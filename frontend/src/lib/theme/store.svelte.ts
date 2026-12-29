@@ -1,0 +1,83 @@
+export type ThemePreference = "system" | "light" | "dark";
+type ResolvedTheme = "light" | "dark";
+
+const STORAGE_KEY = "kakeibo:theme";
+
+function isThemePreference(value: string | null | undefined): value is ThemePreference {
+  return value === "system" || value === "light" || value === "dark";
+}
+
+function getSystemTheme(): ResolvedTheme {
+  if (typeof window === "undefined" || !window.matchMedia) {
+    return "dark";
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function resolveTheme(theme: ThemePreference): ResolvedTheme {
+  return theme === "system" ? getSystemTheme() : theme;
+}
+
+function applyResolvedTheme(resolved: ResolvedTheme) {
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("dark", resolved === "dark");
+  document.documentElement.dataset.mode = resolved;
+}
+
+function persistTheme(theme: ThemePreference) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, theme);
+  } catch {
+    // Keep in-memory preference if storage is unavailable.
+  }
+  window.__kakeiboTheme = theme;
+}
+
+function readStoredTheme(): ThemePreference {
+  if (typeof window === "undefined") {
+    return "system";
+  }
+  const bootstrap = window.__kakeiboTheme;
+  if (isThemePreference(bootstrap)) {
+    return bootstrap;
+  }
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    if (isThemePreference(stored)) {
+      return stored;
+    }
+  } catch {
+    return "system";
+  }
+  return "system";
+}
+
+class ThemeStore {
+  theme = $state<ThemePreference>("system");
+
+  constructor() {
+    const stored = readStoredTheme();
+    this.theme = stored;
+    applyResolvedTheme(resolveTheme(stored));
+
+    if (typeof window !== "undefined" && window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        if (this.theme !== "system") return;
+        applyResolvedTheme(getSystemTheme());
+      });
+    }
+  }
+
+  setTheme = (next: ThemePreference) => {
+    persistTheme(next);
+    this.theme = next;
+    applyResolvedTheme(resolveTheme(next));
+  };
+}
+
+const themeStore = new ThemeStore();
+
+export function useTheme() {
+  return themeStore;
+}

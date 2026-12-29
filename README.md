@@ -14,4 +14,21 @@
 ## 文档
 
 - 产品需求与架构规格书：[docs/requirements.md](./docs/requirements.md)
+- UI 设计系统：[DESIGN.md](./DESIGN.md)
 - AI 协作与工程约定：[AGENTS.md](./AGENTS.md)
+
+## 本地开发
+
+```bash
+cp scripts/.env.example scripts/.env   # 可选，按需自定义环境变量
+./scripts/dev-up.sh                    # 自动拉起本地 PostgreSQL 19 (:5433)、后端 (:9310)、前端 (:3310)
+./scripts/dev-restart.sh               # 重启并重载 scripts/.env
+./scripts/dev-down.sh --kill-by-port   # 停止前后端进程
+```
+
+## 验证命令
+
+```bash
+TEST_POSTGRES_DSN="postgres://kakeibo:kakeibo@127.0.0.1:5433/kakeibo?sslmode=disable" go test ./backend/...
+cd frontend && bun run lint && bun run typecheck && bun test && bun run build
+```

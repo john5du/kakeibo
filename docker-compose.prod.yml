@@ -1,0 +1,60 @@
+# NAS production deployment template for kakeibo.
+#
+# Mode A (recommended): Connect to an existing NAS PostgreSQL 19 instance
+#   1. Create an .env file alongside this Compose file with:
+#        ADMIN_TOKEN=<strong-random-secret>
+#        DATABASE_URL=postgres://<user>:<password>@<nas-pg-host>:5432/kakeibo?sslmode=disable
+#        TZ=Asia/Shanghai
+#   2. Run:
+#        docker compose -f docker-compose.prod.yml up -d --build
+#
+# Mode B: Run kakeibo together with a bundled PostgreSQL 19 container
+#   1. Set in .env:
+#        ADMIN_TOKEN=<strong-random-secret>
+#        POSTGRES_PASSWORD=<strong-db-password>
+#        DATABASE_URL=postgres://kakeibo:<strong-db-password>@postgres:5432/kakeibo?sslmode=disable
+#   2. Run:
+#        docker compose -f docker-compose.prod.yml --profile with-db up -d --build
+
+services:
+  kakeibo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kakeibo
+    restart: unless-stopped
+    ports:
+      - "${KAKEIBO_PORT:-9310}:9310"
+    environment:
+      APP_ENV: production
+      SERVER_ADDR: ":9310"
+      UI_DIST: "/app/frontend/out"
+      TZ: "${TZ:-Asia/Shanghai}"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:?ADMIN_TOKEN must be set}"
+      DATABASE_URL: "${DATABASE_URL:?DATABASE_URL must be set}"
+      TRUST_FORWARDED_HEADERS: "${TRUST_FORWARDED_HEADERS:-false}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-}"
+
+  # Optional bundled PostgreSQL 19 (enabled via --profile with-db).
+  # Note: PostgreSQL 18+ official images use /var/lib/postgresql as the volume mount point.
+  postgres:
+    profiles: ["with-db"]
+    image: postgres:19-alpine
+    container_name: kakeibo-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-kakeibo}"
+      # Required when using --profile with-db (Postgres refuses to initialize if empty).
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-}"
+      POSTGRES_DB: "${POSTGRES_DB:-kakeibo}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - kakeibo-pg19-prod:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kakeibo} -d ${POSTGRES_DB:-kakeibo}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  kakeibo-pg19-prod:

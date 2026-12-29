@@ -1,0 +1,24 @@
+# Dev-only local PostgreSQL 19 for kakeibo.
+# Binds 127.0.0.1:5433 so it is never exposed on LAN and does not conflict with :5432.
+# Note: PostgreSQL 18+ official Docker images mount persistent data at /var/lib/postgresql.
+# Do not use this file as a production Compose stack; see docker-compose.prod.yml.
+services:
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: kakeibo
+      POSTGRES_PASSWORD: kakeibo
+      POSTGRES_DB: kakeibo
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - kakeibo-pg19:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kakeibo -d kakeibo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  kakeibo-pg19:

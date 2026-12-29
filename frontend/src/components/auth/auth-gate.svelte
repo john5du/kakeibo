@@ -1,0 +1,88 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+
+  import ErrorPanel from "@/components/error-panel.svelte";
+  import LoginPage from "@/components/auth/login-page.svelte";
+  import Spinner from "@/components/ui/spinner.svelte";
+  import { clearAdminToken, getAdminToken, setAdminToken } from "@/lib/admin-token";
+  import { probeAPIAuth, validateAdminToken } from "@/lib/api";
+  import type { AuthVerifyResponse } from "@/lib/types";
+
+  type GateState =
+    | { status: "loading" }
+    | { status: "error"; message: string }
+    | { status: "login"; error?: string }
+    | { status: "ready"; authRequired: boolean; meta: AuthVerifyResponse };
+
+  let {
+    children
+  }: {
+    children?: Snippet<[{ authRequired: boolean; meta: AuthVerifyResponse; onSignOut: () => void }]>;
+  } = $props();
+
+  let state = $state<GateState>({ status: "loading" });
+  let bootstrapSeq = 0;
+
+  async function bootstrap() {
+    const seq = ++bootstrapSeq;
+    state = { status: "loading" };
+    const result = await probeAPIAuth();
+    if (seq !== bootstrapSeq) return;
+
+    if (result.mode === "error") {
+      state = { status: "error", message: result.message };
+      return;
+    }
+    if (result.mode === "open") {
+      state = { status: "ready", authRequired: false, meta: result.meta };
+      return;
+    }
+
+    const stored = getAdminToken();
+    if (!stored) {
+      state = { status: "login" };
+      return;
+    }
+
+    const meta = await validateAdminToken(stored);
+    if (seq !== bootstrapSeq) return;
+    if (!meta) {
+      clearAdminToken();
+      state = { status: "login", error: "已保存的管理密钥无效或已更改，请重新登录" };
+      return;
+    }
+    state = { status: "ready", authRequired: true, meta };
+  }
+
+  $effect(() => {
+    void bootstrap();
+  });
+
+  async function handleSubmitToken(token: string) {
+    const meta = await validateAdminToken(token);
+    if (!meta) {
+      clearAdminToken();
+      throw new Error("管理密钥无效，请核对后端 ADMIN_TOKEN 配置");
+    }
+    setAdminToken(token);
+    state = { status: "ready", authRequired: true, meta };
+  }
+
+  function handleSignOut() {
+    clearAdminToken();
+    state = { status: "login" };
+  }
+</script>
+
+{#if state.status === "loading"}
+  <div role="status" class="flex min-h-full items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
+    <Spinner class="h-4 w-4" />
+    <span>正在连接家计簿服务…</span>
+  </div>
+{:else if state.status === "error"}
+  <ErrorPanel error={state.message} title="无法连接后端服务" reset={bootstrap} />
+{:else if state.status === "login"}
+  <LoginPage onSubmitToken={handleSubmitToken} initialError={state.error ?? ""} />
+{:else}
+  {@render children?.({ authRequired: state.authRequired, meta: state.meta, onSignOut: handleSignOut })}
+{/if}

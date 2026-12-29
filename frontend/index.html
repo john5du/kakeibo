@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>家计簿 · Kakeibo</title>
+    <meta name="description" content="个人自用记账本：年度/月度看板、交易流水、专项旅行账本与快捷指令记账。" />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="shortcut icon" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <script>
+      (() => {
+        try {
+          const themeKey = "kakeibo:theme";
+          const storedTheme = window.localStorage.getItem(themeKey);
+          const theme = storedTheme === "light" || storedTheme === "dark" || storedTheme === "system"
+            ? storedTheme
+            : "system";
+          window.__kakeiboTheme = theme;
+          const systemDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const isDark = theme === "dark" || (theme === "system" && systemDark);
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.dataset.mode = isDark ? "dark" : "light";
+        } catch {
+          window.__kakeiboTheme = "system";
+          document.documentElement.classList.add("dark");
+          document.documentElement.dataset.mode = "dark";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

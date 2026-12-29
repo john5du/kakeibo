@@ -1,0 +1,137 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"kakeibo/backend/internal/config"
+)
+
+func TestHealthPublicAndAuthGuard(t *testing.T) {
+	uiDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(uiDir, "index.html"), []byte("<!doctype html><html><body>kakeibo</body></html>"), 0o644); err != nil {
+		t.Fatalf("write index.html: %v", err)
+	}
+
+	srv := NewServerWithConfig(nil, config.Config{
+		UIDist:             uiDir,
+		AdminToken:         "secret-admin-token",
+		CORSAllowedOrigins: []string{"http://localhost:3310"},
+	})
+	srv.verifyAPIToken = func(_ context.Context, rawToken string) (bool, error) {
+		return rawToken == "kb_shortcut_token", nil
+	}
+	srv.mux.HandleFunc("/api/v1/ingest/ping", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"ingested": true})
+	})
+
+	h := srv.Handler()
+
+	t.Run("GET /api/health is public and returns 503 without DB", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("expected 503 when service is nil, got %d", rec.Code)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode health json: %v", err)
+		}
+		if payload["db"] != "unavailable" {
+			t.Fatalf("expected db=unavailable, got %v", payload["db"])
+		}
+	})
+
+	t.Run("GET /api/v1/auth/verify rejects missing or wrong token", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/verify", nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 without token, got %d", rec.Code)
+		}
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/auth/verify", nil)
+		req.Header.Set("Authorization", "Bearer kb_shortcut_token")
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 when using write-only shortcut token on admin route, got %d", rec.Code)
+		}
+	})
+
+	t.Run("GET /api/v1/auth/verify accepts ADMIN_TOKEN", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/verify", nil)
+		req.Header.Set("Authorization", "Bearer secret-admin-token")
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 with admin token, got %d (%s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("ingest endpoint accepts both shortcut API token and ADMIN_TOKEN", func(t *testing.T) {
+		for _, tok := range []string{"kb_shortcut_token", "secret-admin-token"} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/ping", nil)
+			req.Header.Set("Authorization", "Bearer "+tok)
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200 for ingest with token %q, got %d", tok, rec.Code)
+			}
+		}
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/ingest/ping", nil)
+		req.Header.Set("Authorization", "Bearer invalid-token")
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 for ingest with invalid token, got %d", rec.Code)
+		}
+	})
+
+	t.Run("SPA static fallback is public and unknown /api/* returns 404", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/trips/123", nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "kakeibo") {
+			t.Fatalf("expected SPA index.html fallback, got %d %q", rec.Code, rec.Body.String())
+		}
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/nonexistent", nil)
+		req.Header.Set("Authorization", "Bearer secret-admin-token")
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for unknown /api route, got %d", rec.Code)
+		}
+	})
+
+	t.Run("CORS enforces allowed origins", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodOptions, "/api/v1/auth/verify", nil)
+		req.Header.Set("Origin", "http://localhost:3310")
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("expected 204 for allowed origin preflight, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:3310" {
+			t.Fatalf("unexpected ACAO header: %q", got)
+		}
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/ingest/ping", nil)
+		req.Header.Set("Origin", "https://evil.example.com")
+		req.Header.Set("Authorization", "Bearer secret-admin-token")
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for disallowed origin, got %d", rec.Code)
+		}
+	})
+}
