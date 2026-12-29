@@ -62,6 +62,18 @@ function readStoredTheme(): ThemePreference {
   return "system";
 }
 
+export const THEME_LABELS: Record<ThemePreference, string> = {
+  system: "跟随系统",
+  light: "浅色",
+  dark: "深色"
+};
+
+const NEXT_THEME: Record<ThemePreference, ThemePreference> = {
+  system: "light",
+  light: "dark",
+  dark: "system"
+};
+
 class ThemeStore {
   theme = $state<ThemePreference>("system");
 
@@ -82,6 +94,10 @@ class ThemeStore {
     persistTheme(next);
     this.theme = next;
     applyResolvedTheme(resolveTheme(next));
+  };
+
+  cycleTheme = () => {
+    this.setTheme(NEXT_THEME[this.theme]);
   };
 }
 

@@ -12,6 +12,7 @@
 
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
+  import MobileHeaderMenu from "@/components/kakeibo/mobile-header-menu.svelte";
   import MonthlyView from "@/components/kakeibo/views/monthly-view.svelte";
   import SettingsView from "@/components/kakeibo/views/settings-view.svelte";
   import TransactionsView from "@/components/kakeibo/views/transactions-view.svelte";
@@ -42,6 +43,8 @@
     { id: "trips", label: "旅行", icon: Compass },
     { id: "settings", label: "设置", icon: Settings }
   ] as const;
+
+  const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.id !== "settings");
 
   let {
     authRequired,
@@ -342,21 +345,30 @@
           </Button>
         {/if}
 
-        <ThemeToggle />
+        <div class="hidden items-center gap-1.5 md:flex">
+          <ThemeToggle />
 
-        {#if authRequired}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onclick={onSignOut}
-            aria-label="退出登录"
-            title="退出登录"
-            class="text-muted-foreground hover:text-foreground"
-          >
-            <LogOut class="size-4" aria-hidden="true" />
-          </Button>
-        {/if}
+          {#if authRequired}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onclick={onSignOut}
+              aria-label="退出登录"
+              title="退出登录"
+              class="text-muted-foreground hover:text-foreground"
+            >
+              <LogOut class="size-4" aria-hidden="true" />
+            </Button>
+          {/if}
+        </div>
+
+        <MobileHeaderMenu
+          settingsActive={activeSection === "settings"}
+          {authRequired}
+          onOpenSettings={() => navigateSection("settings")}
+          {onSignOut}
+        />
       </div>
     </div>
   </header>
@@ -455,8 +467,8 @@
     aria-label="移动端主导航"
     class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-rule-strong bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
   >
-    <div class="grid grid-cols-5 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-      {#each NAV_ITEMS as item (item.id)}
+    <div class="grid grid-cols-4 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+      {#each MOBILE_NAV_ITEMS as item (item.id)}
         <button
           type="button"
           data-nav-tab
