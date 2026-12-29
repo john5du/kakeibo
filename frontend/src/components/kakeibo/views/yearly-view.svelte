@@ -64,8 +64,7 @@
 
   $effect(() => {
     const year = selectedYear;
-    const _sig = refreshSignal;
-    void _sig;
+    void refreshSignal;
     void loadData(year);
   });
 

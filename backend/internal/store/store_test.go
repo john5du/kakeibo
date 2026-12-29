@@ -99,18 +99,13 @@ func TestAPITokenVerificationAndConstraints(t *testing.T) {
 	sum := sha256.Sum256([]byte(rawToken))
 	hash := hex.EncodeToString(sum[:])
 
-	if _, err := st.execContext(
-		t.Context(),
-		`INSERT INTO api_tokens (name, token_prefix, token_hash, is_active) VALUES (?, ?, ?, TRUE)`,
-		"iOS Shortcut",
-		"kb_test_",
-		hash,
-	); err != nil {
-		t.Fatalf("insert api token: %v", err)
+	token, err := st.CreateAPIToken(t.Context(), "iOS Shortcut", "kb_test_", hash)
+	if err != nil || token.ID <= 0 || !token.IsActive || token.LastUsedAt != nil {
+		t.Fatalf("expected an unused active token, token=%+v err=%v", token, err)
 	}
 
 	verified, err := st.VerifyAndTouchAPITokenHash(t.Context(), hash)
-	if err != nil || verified.ID <= 0 || verified.Name != "iOS Shortcut" || verified.TokenPrefix != "kb_test_" {
+	if err != nil || verified.ID != token.ID || verified.Name != "iOS Shortcut" || verified.TokenPrefix != "kb_test_" {
 		t.Fatalf("expected active token to verify with metadata, verified=%+v err=%v", verified, err)
 	}
 
@@ -120,8 +115,9 @@ func TestAPITokenVerificationAndConstraints(t *testing.T) {
 	}
 
 	// Revoke token and confirm it no longer verifies.
-	if _, err := st.execContext(t.Context(), `UPDATE api_tokens SET is_active = FALSE WHERE token_hash = ?`, hash); err != nil {
-		t.Fatalf("revoke token: %v", err)
+	revoked, err := st.RevokeAPIToken(t.Context(), token.ID)
+	if err != nil || revoked.IsActive || revoked.LastUsedAt == nil {
+		t.Fatalf("expected revoked token to retain its last use, token=%+v err=%v", revoked, err)
 	}
 	verified, err = st.VerifyAndTouchAPITokenHash(t.Context(), hash)
 	if err != nil || verified.ID != 0 {

@@ -34,13 +34,8 @@ LEFT JOIN ingest_requests ir ON ir.trip_expense_id = e.id
 JOIN categories c ON c.id = e.category_id
 JOIN accounts a ON a.id = e.account_id`
 
-func scanTripExpense(scanner interface{ Scan(dest ...any) error }) (domain.TripExpense, error) {
-	var (
-		item       domain.TripExpense
-		foreignAmt sql.NullString
-		foreignCur sql.NullString
-		idempKey   sql.NullString
-	)
+func scanTripExpense(scanner rowScanner) (domain.TripExpense, error) {
+	var item domain.TripExpense
 	if err := scanner.Scan(
 		&item.ID,
 		&item.TripID,
@@ -53,125 +48,66 @@ func scanTripExpense(scanner interface{ Scan(dest ...any) error }) (domain.TripE
 		&item.AccountID,
 		&item.AccountName,
 		&item.Note,
-		&foreignAmt,
-		&foreignCur,
-		&idempKey,
+		&item.ForeignAmount,
+		&item.ForeignCurrency,
+		&item.IdempotencyKey,
 		&item.CreatedAt,
 		&item.UpdatedAt,
 	); err != nil {
 		return domain.TripExpense{}, err
 	}
-	if foreignAmt.Valid {
-		if units, err := domain.ParseForeignUnits(foreignAmt.String); err == nil {
-			v := domain.FormatForeignUnits(units)
-			item.ForeignAmount = &v
-		} else {
-			v := foreignAmt.String
-			item.ForeignAmount = &v
-		}
-	}
-	if foreignCur.Valid {
-		v := foreignCur.String
-		item.ForeignCurrency = &v
-	}
-	if idempKey.Valid {
-		v := idempKey.String
-		item.IdempotencyKey = &v
+	if item.ForeignAmount != nil {
+		*item.ForeignAmount = formatForeignAmount(*item.ForeignAmount)
 	}
 	return item, nil
 }
 
-func scanTripSummaryRow(scanner interface{ Scan(dest ...any) error }) (domain.TripSummary, error) {
-	var (
-		item           domain.TripSummary
-		splitText      string
-		settlementAmt  sql.NullString
-		settlementTxID sql.NullInt64
-		settledAt      sql.NullTime
-		firstExpenseAt sql.NullTime
-		lastExpenseAt  sql.NullTime
-		totalText      string
-	)
-	if err := scanner.Scan(
-		&item.ID,
-		&item.Name,
-		&item.Status,
-		&item.Note,
-		&splitText,
-		&item.SplitNote,
-		&settlementAmt,
-		&settlementTxID,
-		&settledAt,
-		&item.CreatedAt,
-		&firstExpenseAt,
-		&lastExpenseAt,
-		&item.ExpenseCount,
-		&totalText,
-	); err != nil {
-		return domain.TripSummary{}, err
-	}
+const tripColumns = `tr.id, tr.name, tr.status, tr.note,
+  tr.split_reimbursement_cny::numeric(12, 2)::text, tr.split_note,
+  tr.settlement_amount_cny::numeric(12, 2)::text, tr.settlement_transaction_id,
+  tr.settled_at, tr.created_at`
 
-	splitCents, err := domain.ParseCNYCents(splitText)
+const tripSelect = `SELECT ` + tripColumns + ` FROM trips tr`
+
+// Summary queries append aggregates after the same trip columns used for backups.
+func scanTrip(row rowScanner, aggregates ...any) (domain.Trip, error) {
+	var trip domain.Trip
+	fields := []any{
+		&trip.ID, &trip.Name, &trip.Status, &trip.Note,
+		&trip.SplitReimbursementCNY, &trip.SplitNote,
+		&trip.SettlementAmountCNY, &trip.SettlementTransactionID,
+		&trip.SettledAt, &trip.CreatedAt,
+	}
+	err := row.Scan(append(fields, aggregates...)...)
+	return trip, err
+}
+
+func scanTripSummaryRow(scanner rowScanner) (domain.TripSummary, error) {
+	var item domain.TripSummary
+	trip, err := scanTrip(scanner, &item.FirstExpenseAt, &item.LastExpenseAt, &item.ExpenseCount, &item.TotalCNY)
 	if err != nil {
 		return domain.TripSummary{}, err
 	}
-	totalCents, err := domain.ParseCNYCents(totalText)
+	item.Trip = trip
+
+	splitCents, err := domain.ParseCNYCents(item.SplitReimbursementCNY)
 	if err != nil {
 		return domain.TripSummary{}, err
 	}
-	item.SplitReimbursementCNY = domain.FormatCNYCents(splitCents)
-	item.TotalCNY = domain.FormatCNYCents(totalCents)
-	netCents := totalCents - splitCents
-	item.NetCNY = domain.FormatCNYCents(netCents)
+	totalCents, err := domain.ParseCNYCents(item.TotalCNY)
+	if err != nil {
+		return domain.TripSummary{}, err
+	}
+	item.NetCNY = domain.FormatCNYCents(totalCents - splitCents)
 	item.ForeignTotals = []domain.CurrencyTotal{}
 
-	if settlementAmt.Valid {
-		if sc, err := domain.ParseCNYCents(settlementAmt.String); err == nil {
-			v := domain.FormatCNYCents(sc)
-			item.SettlementAmountCNY = &v
-		} else {
-			v := settlementAmt.String
-			item.SettlementAmountCNY = &v
-		}
-	}
-	if settlementTxID.Valid {
-		v := settlementTxID.Int64
-		item.SettlementTransactionID = &v
-	}
-	if settledAt.Valid {
-		t := settledAt.Time
-		item.SettledAt = &t
-	}
-	if firstExpenseAt.Valid {
-		t := firstExpenseAt.Time
-		item.FirstExpenseAt = &t
-	}
-	if lastExpenseAt.Valid {
-		t := lastExpenseAt.Time
-		item.LastExpenseAt = &t
-	}
-
-	if item.Status == domain.TripStatusSettled {
-		if item.SettlementAmountCNY == nil || *item.SettlementAmountCNY != item.NetCNY {
-			item.NeedsResync = true
-		}
-	}
-
+	item.NeedsResync = item.Status == domain.TripStatusSettled &&
+		(item.SettlementAmountCNY == nil || *item.SettlementAmountCNY != item.NetCNY)
 	return item, nil
 }
 
 const tripSummaryBaseQuery = `
-SELECT
-  tr.id,
-  tr.name,
-  tr.status,
-  tr.note,
-  tr.split_reimbursement_cny::numeric(12, 2)::text,
-  tr.split_note,
-  tr.settlement_amount_cny::numeric(12, 2)::text,
-  tr.settlement_transaction_id,
-  tr.settled_at,
-  tr.created_at,
+SELECT ` + tripColumns + `,
   agg.first_expense_at,
   agg.last_expense_at,
   COALESCE(agg.expense_count, 0),
@@ -243,13 +179,9 @@ ORDER BY trip_id ASC, cur ASC`,
 		if !ok {
 			continue
 		}
-		amt := amtText
-		if units, err := domain.ParseForeignUnits(amtText); err == nil {
-			amt = domain.FormatForeignUnits(units)
-		}
 		items[idx].ForeignTotals = append(items[idx].ForeignTotals, domain.CurrencyTotal{
 			Currency: cur,
-			Amount:   amt,
+			Amount:   formatForeignAmount(amtText),
 		})
 	}
 	if err := fRows.Err(); err != nil {
@@ -287,13 +219,9 @@ ORDER BY cur ASC`,
 		if err := fRows.Scan(&cur, &amtText); err != nil {
 			return domain.TripSummary{}, err
 		}
-		amt := amtText
-		if units, err := domain.ParseForeignUnits(amtText); err == nil {
-			amt = domain.FormatForeignUnits(units)
-		}
 		item.ForeignTotals = append(item.ForeignTotals, domain.CurrencyTotal{
 			Currency: cur,
-			Amount:   amt,
+			Amount:   formatForeignAmount(amtText),
 		})
 	}
 	if err := fRows.Err(); err != nil {
@@ -426,13 +354,9 @@ ORDER BY account_id ASC, cur ASC`,
 		if !ok {
 			continue
 		}
-		amt := amtText
-		if units, err := domain.ParseForeignUnits(amtText); err == nil {
-			amt = domain.FormatForeignUnits(units)
-		}
 		accBreakdown[idx].ForeignTotals = append(accBreakdown[idx].ForeignTotals, domain.CurrencyTotal{
 			Currency: cur,
-			Amount:   amt,
+			Amount:   formatForeignAmount(amtText),
 		})
 	}
 	if err := afRows.Err(); err != nil {
@@ -461,56 +385,25 @@ ORDER BY account_id ASC, cur ASC`,
 	}, nil
 }
 
-func (s *Store) FindTripByName(ctx context.Context, name string) (domain.TripSummary, bool, error) {
-	var id int64
-	err := s.queryRowContext(
-		ctx,
-		`SELECT id FROM trips WHERE LOWER(name) = LOWER(?) LIMIT 1`,
-		name,
-	).Scan(&id)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return domain.TripSummary{}, false, nil
-		}
-		return domain.TripSummary{}, false, err
+func (s *Store) GetTrip(ctx context.Context, tripID int64) (domain.Trip, error) {
+	trip, err := scanTrip(s.queryRowContext(ctx, tripSelect+` WHERE tr.id = ?`, tripID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Trip{}, fmt.Errorf("%w: trip %d not found", domain.ErrNotFound, tripID)
 	}
-	summary, err := s.GetTripSummary(ctx, id)
-	if err != nil {
-		return domain.TripSummary{}, false, err
-	}
-	return summary, true, nil
+	return trip, err
 }
 
-func (s *Store) FindActiveOngoingTrip(ctx context.Context) (domain.TripSummary, bool, error) {
-	var id int64
-	err := s.queryRowContext(
-		ctx,
-		`SELECT tr.id
-FROM trips tr
-LEFT JOIN (
-  SELECT trip_id, MAX(occurred_at) AS last_expense_at
-  FROM trip_expenses
-  GROUP BY trip_id
-) agg ON agg.trip_id = tr.id
-WHERE tr.status = 'ongoing'
-ORDER BY COALESCE(agg.last_expense_at, tr.created_at) DESC, tr.id DESC
-LIMIT 1`,
-	).Scan(&id)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return domain.TripSummary{}, false, nil
-		}
-		return domain.TripSummary{}, false, err
+func (s *Store) FindOngoingTrip(ctx context.Context) (domain.Trip, bool, error) {
+	// uq_trips_single_ongoing guarantees at most one match.
+	trip, err := scanTrip(s.queryRowContext(ctx, tripSelect+` WHERE tr.status = 'ongoing'`))
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Trip{}, false, nil
 	}
-	summary, err := s.GetTripSummary(ctx, id)
-	if err != nil {
-		return domain.TripSummary{}, false, err
-	}
-	return summary, true, nil
+	return trip, err == nil, err
 }
 
 func (s *Store) CreateTrip(ctx context.Context, name string, note string) (domain.TripSummary, error) {
-	if active, found, err := s.FindActiveOngoingTrip(ctx); err != nil {
+	if active, found, err := s.FindOngoingTrip(ctx); err != nil {
 		return domain.TripSummary{}, err
 	} else if found {
 		return domain.TripSummary{}, fmt.Errorf("%w: 当前已有进行中的旅行「%s」，同时只能有一个激活中的旅行，请先结账后再新建", domain.ErrConflict, active.Name)
@@ -555,22 +448,15 @@ func (s *Store) UpdateTrip(ctx context.Context, tripID int64, name string, note 
 
 func (s *Store) DeleteTrip(ctx context.Context, tripID int64, force bool) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		var (
-			status         string
-			settlementTxID sql.NullInt64
-		)
-		if err := tx.QueryRowContext(
-			ctx,
-			`SELECT status, settlement_transaction_id FROM trips WHERE id = $1 FOR UPDATE`,
-			tripID,
-		).Scan(&status, &settlementTxID); err != nil {
+		var status domain.TripStatus
+		if err := tx.QueryRowContext(ctx, `SELECT status FROM trips WHERE id = $1 FOR UPDATE`, tripID).Scan(&status); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: trip %d not found", domain.ErrNotFound, tripID)
 			}
 			return err
 		}
 
-		if status == string(domain.TripStatusSettled) {
+		if status == domain.TripStatusSettled {
 			if !force {
 				return fmt.Errorf("%w: 该旅行已结账入主账，请先撤销结账或传入 force=true 确认删除", domain.ErrConflict)
 			}
@@ -641,8 +527,7 @@ func (s *Store) GetTripExpenseByIdempotencyKey(ctx context.Context, key string) 
 	return item, true, nil
 }
 
-type CreateTripExpenseInput struct {
-	TripID          int64
+type TripExpenseInput struct {
 	OccurredAt      time.Time
 	CategoryID      int64
 	AmountCNY       string
@@ -650,10 +535,9 @@ type CreateTripExpenseInput struct {
 	Note            string
 	ForeignAmount   *string
 	ForeignCurrency *string
-	IdempotencyKey  *string
 }
 
-func insertTripExpense(ctx context.Context, q rowQuerier, in CreateTripExpenseInput) (int64, error) {
+func insertTripExpense(ctx context.Context, q querier, tripID int64, in TripExpenseInput, idempotencyKey string) (int64, error) {
 	var id int64
 	err := q.QueryRowContext(
 		ctx,
@@ -661,9 +545,9 @@ func insertTripExpense(ctx context.Context, q rowQuerier, in CreateTripExpenseIn
   trip_id, occurred_at, category_id, amount_cny, account_id,
   note, foreign_amount, foreign_currency, idempotency_key
 )
-VALUES (?, ?, ?, ?::numeric(12, 2), ?, ?, ?::numeric(12, 4), ?, ?)
+VALUES (?, ?, ?, ?::numeric(12, 2), ?, ?, ?::numeric(12, 4), ?, NULLIF(?, ''))
 RETURNING id`),
-		in.TripID,
+		tripID,
 		in.OccurredAt,
 		in.CategoryID,
 		in.AmountCNY,
@@ -671,45 +555,35 @@ RETURNING id`),
 		in.Note,
 		nullableString(in.ForeignAmount),
 		nullableString(in.ForeignCurrency),
-		nullableString(in.IdempotencyKey),
+		idempotencyKey,
 	).Scan(&id)
 	return id, err
 }
 
-func (s *Store) CreateTripExpense(ctx context.Context, in CreateTripExpenseInput) (domain.TripExpense, bool, error) {
-	if in.IdempotencyKey != nil && *in.IdempotencyKey != "" {
-		if existing, found, err := s.GetTripExpenseByIdempotencyKey(ctx, *in.IdempotencyKey); err != nil {
+func (s *Store) CreateTripExpense(ctx context.Context, tripID int64, in TripExpenseInput, idempotencyKey string) (domain.TripExpense, bool, error) {
+	if idempotencyKey != "" {
+		if existing, found, err := s.GetTripExpenseByIdempotencyKey(ctx, idempotencyKey); err != nil {
 			return domain.TripExpense{}, false, err
 		} else if found {
 			return existing, true, nil
 		}
 	}
 
-	id, err := insertTripExpense(ctx, s.db, in)
+	id, err := insertTripExpense(ctx, s.db, tripID, in, idempotencyKey)
 	if err != nil {
-		if in.IdempotencyKey != nil && *in.IdempotencyKey != "" {
-			if existing, found, lookupErr := s.GetTripExpenseByIdempotencyKey(ctx, *in.IdempotencyKey); lookupErr == nil && found {
+		if idempotencyKey != "" {
+			if existing, found, lookupErr := s.GetTripExpenseByIdempotencyKey(ctx, idempotencyKey); lookupErr == nil && found {
 				return existing, true, nil
 			}
 		}
 		return domain.TripExpense{}, false, mapPGError(err, "invalid trip expense parameters")
 	}
 
-	created, err := s.GetTripExpenseByID(ctx, in.TripID, id)
+	created, err := s.GetTripExpenseByID(ctx, tripID, id)
 	return created, false, err
 }
 
-type UpdateTripExpenseInput struct {
-	OccurredAt      time.Time
-	CategoryID      int64
-	AmountCNY       string
-	AccountID       int64
-	Note            string
-	ForeignAmount   *string
-	ForeignCurrency *string
-}
-
-func (s *Store) UpdateTripExpense(ctx context.Context, tripID int64, expenseID int64, in UpdateTripExpenseInput) (domain.TripExpense, error) {
+func (s *Store) UpdateTripExpense(ctx context.Context, tripID int64, expenseID int64, in TripExpenseInput) (domain.TripExpense, error) {
 	res, err := s.execContext(
 		ctx,
 		`UPDATE trip_expenses
@@ -769,6 +643,36 @@ type SettleTripInput struct {
 	Now                     time.Time
 }
 
+func tripExpenseTotals(ctx context.Context, tx *sql.Tx, tripID int64) (int64, sql.NullTime, error) {
+	var totalText string
+	var lastExpenseAt sql.NullTime
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_cny), 0)::numeric(14, 2)::text, MAX(occurred_at)
+FROM trip_expenses
+WHERE trip_id = $1`, tripID).Scan(&totalText, &lastExpenseAt)
+	if err != nil {
+		return 0, sql.NullTime{}, err
+	}
+	cents, err := domain.ParseCNYCents(totalText)
+	return cents, lastExpenseAt, err
+}
+
+const insertSettlementSQL = `INSERT INTO transactions (
+  occurred_at, direction, category_id, amount_cny, account_id,
+  source_type, trip_id, note
+)
+VALUES ($1, 'expense', $2, $3::numeric(12, 2), NULL, 'trip_settlement', $4, $5)
+RETURNING id`
+
+// Historical imports supply the original settlement time. Live settlements use the database clock.
+const markTripSettledSQL = `UPDATE trips
+SET status = 'settled',
+    split_reimbursement_cny = $1::numeric(12, 2),
+    split_note = $2,
+    settlement_amount_cny = $3::numeric(12, 2),
+    settlement_transaction_id = $4,
+    settled_at = COALESCE($5::timestamptz, NOW())
+WHERE id = $6`
+
 // SettleTrip atomically settles an ongoing trip into transactions, or resyncs
 // an already-settled trip's main ledger summary transaction.
 func (s *Store) SettleTrip(ctx context.Context, tripID int64, in SettleTripInput) (domain.TripDetail, error) {
@@ -794,21 +698,7 @@ FOR UPDATE`,
 			return err
 		}
 
-		var (
-			totalText     string
-			lastExpenseAt sql.NullTime
-		)
-		if err := tx.QueryRowContext(
-			ctx,
-			`SELECT COALESCE(SUM(amount_cny), 0)::numeric(14, 2)::text, MAX(occurred_at)
-FROM trip_expenses
-WHERE trip_id = $1`,
-			tripID,
-		).Scan(&totalText, &lastExpenseAt); err != nil {
-			return err
-		}
-
-		totalCents, err := domain.ParseCNYCents(totalText)
+		totalCents, lastExpenseAt, err := tripExpenseTotals(ctx, tx, tripID)
 		if err != nil {
 			return err
 		}
@@ -900,7 +790,8 @@ WHERE trip_id = $1`,
 		splitStr := domain.FormatCNYCents(splitCents)
 		netStr := domain.FormatCNYCents(netCents)
 
-		if status == string(domain.TripStatusSettled) && settlementTxID.Valid && hasExistingTx {
+		txID := settlementTxID.Int64
+		if status == string(domain.TripStatusSettled) && hasExistingTx {
 			if _, err := tx.ExecContext(
 				ctx,
 				`UPDATE transactions
@@ -914,68 +805,18 @@ WHERE id = $5 AND trip_id = $6 AND source_type = 'trip_settlement'`,
 				categoryID,
 				netStr,
 				txNote,
-				settlementTxID.Int64,
+				txID,
 				tripID,
 			); err != nil {
 				return mapPGError(err, "update settlement transaction failed")
 			}
-
-			if _, err := tx.ExecContext(
-				ctx,
-				`UPDATE trips
-SET status = 'settled',
-    split_reimbursement_cny = $1::numeric(12, 2),
-    split_note = $2,
-    settlement_amount_cny = $3::numeric(12, 2),
-    settled_at = NOW()
-WHERE id = $4`,
-				splitStr,
-				splitNote,
-				netStr,
-				tripID,
-			); err != nil {
-				return err
-			}
-			return nil
-		}
-
-		var newTxID int64
-		if err := tx.QueryRowContext(
-			ctx,
-			`INSERT INTO transactions (
-  occurred_at, direction, category_id, amount_cny, account_id,
-  source_type, trip_id, note
-)
-VALUES ($1, 'expense', $2, $3::numeric(12, 2), NULL, 'trip_settlement', $4, $5)
-RETURNING id`,
-			occurredAt,
-			categoryID,
-			netStr,
-			tripID,
-			txNote,
-		).Scan(&newTxID); err != nil {
+		} else if err := tx.QueryRowContext(ctx, insertSettlementSQL,
+			occurredAt, categoryID, netStr, tripID, txNote).Scan(&txID); err != nil {
 			return mapPGError(err, "trip already has a settlement transaction")
 		}
 
-		if _, err := tx.ExecContext(
-			ctx,
-			`UPDATE trips
-SET status = 'settled',
-    split_reimbursement_cny = $1::numeric(12, 2),
-    split_note = $2,
-    settlement_amount_cny = $3::numeric(12, 2),
-    settlement_transaction_id = $4,
-    settled_at = NOW()
-WHERE id = $5`,
-			splitStr,
-			splitNote,
-			netStr,
-			newTxID,
-			tripID,
-		); err != nil {
-			return err
-		}
-		return nil
+		_, err = tx.ExecContext(ctx, markTripSettledSQL, splitStr, splitNote, netStr, txID, nil, tripID)
+		return err
 	}); err != nil {
 		return domain.TripDetail{}, err
 	}
@@ -1085,31 +926,10 @@ ORDER BY tr.id ASC`,
 
 	items := make([]domain.TripReconcileRow, 0, 16)
 	for rows.Next() {
-		var (
-			row         domain.TripReconcileRow
-			totalText   string
-			splitText   string
-			settledText sql.NullString
-		)
-		if err := rows.Scan(&row.TripID, &row.Name, &row.Status, &row.ExpenseCount, &totalText, &splitText, &settledText); err != nil {
+		var row domain.TripReconcileRow
+		if err := rows.Scan(&row.TripID, &row.Name, &row.Status, &row.ExpenseCount,
+			&row.TotalCNY, &row.SplitReimbursementCNY, &row.SettlementAmountCNY); err != nil {
 			return nil, err
-		}
-		if c, err := domain.ParseCNYCents(totalText); err == nil {
-			row.TotalCNY = domain.FormatCNYCents(c)
-		} else {
-			row.TotalCNY = totalText
-		}
-		if c, err := domain.ParseCNYCents(splitText); err == nil {
-			row.SplitReimbursementCNY = domain.FormatCNYCents(c)
-		} else {
-			row.SplitReimbursementCNY = splitText
-		}
-		if settledText.Valid {
-			v := settledText.String
-			if c, err := domain.ParseCNYCents(v); err == nil {
-				v = domain.FormatCNYCents(c)
-			}
-			row.SettlementAmountCNY = &v
 		}
 		items = append(items, row)
 	}

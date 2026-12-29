@@ -5,12 +5,9 @@
     CalendarRange,
     Compass,
     LogOut,
-    Monitor,
-    Moon,
     Plus,
     ReceiptText,
-    Settings,
-    Sun
+    Settings
   } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
@@ -24,7 +21,7 @@
   import { fetchBootstrapData, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
   import { APP_VERSION } from "@/lib/app-version";
-  import { useTheme, type ThemePreference } from "@/lib/theme";
+  import ThemeToggle from "@/components/theme-toggle.svelte";
   import { setCachedTrips, setCachedYearly } from "@/lib/view-cache";
   import type {
     AuthVerifyResponse,
@@ -35,22 +32,15 @@
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
-  const THEME_CYCLE: ThemePreference[] = ["system", "light", "dark"];
-  const VALID_SECTIONS: NavSection[] = ["yearly", "monthly", "transactions", "trips", "settings"];
   const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "recurring", "shortcuts", "logs", "export"];
 
-  interface NavItem {
-    id: NavSection;
-    label: string;
-  }
-
-  const NAV_ITEMS: NavItem[] = [
-    { id: "yearly", label: "年度" },
-    { id: "monthly", label: "月度" },
-    { id: "transactions", label: "流水" },
-    { id: "trips", label: "旅行" },
-    { id: "settings", label: "设置" }
-  ];
+  const NAV_ITEMS = [
+    { id: "yearly", label: "年度", icon: CalendarRange },
+    { id: "monthly", label: "月度", icon: CalendarDays },
+    { id: "transactions", label: "流水", icon: ReceiptText },
+    { id: "trips", label: "旅行", icon: Compass },
+    { id: "settings", label: "设置", icon: Settings }
+  ] as const;
 
   let {
     authRequired,
@@ -62,7 +52,6 @@
     onSignOut: () => void;
   } = $props();
 
-  const theme = useTheme();
   setLedgerTimezone(untrack(() => meta.timezone));
   const now = ledgerToday();
 
@@ -77,8 +66,8 @@
       };
     }
     const params = new URLSearchParams(window.location.search);
-    const rawView = params.get("view") as NavSection | null;
-    const section: NavSection = rawView && VALID_SECTIONS.includes(rawView) ? rawView : "yearly";
+    const rawView = params.get("view");
+    const section = NAV_ITEMS.find((item) => item.id === rawView)?.id ?? "yearly";
     const parsedYear = Number(params.get("year"));
     const year = Number.isInteger(parsedYear) && parsedYear >= 1970 && parsedYear <= 2100
       ? parsedYear
@@ -119,20 +108,12 @@
   let applyingPopState = false;
   let lastTripForHistory: number | null = initialUrl.section === "trips" ? initialUrl.tripId : null;
 
-  const currentThemeLabel = $derived(
-    theme.theme === "light" ? "浅色" : theme.theme === "dark" ? "深色" : "跟随系统"
-  );
-  const nextTheme = $derived(
-    THEME_CYCLE[(THEME_CYCLE.indexOf(theme.theme) + 1) % THEME_CYCLE.length]
-  );
-
   // Context-aware masthead CTA: filled primary on main-ledger views, quiet ink outline when view owns a different primary action
   const mastheadQuickAddVariant = $derived(
     activeSection === "trips" || activeSection === "settings" ? "outline" : "default"
   );
 
-  function syncUrl(mode: "push" | "replace") {
-    if (typeof window === "undefined") return;
+  function currentSearch() {
     // Transactions view owns its own extended filter query parameters once active
     const params = activeSection === "transactions"
       ? new URLSearchParams(window.location.search)
@@ -148,42 +129,26 @@
     } else if (activeSection === "settings") {
       params.set("tab", settingsTab);
     }
-    const nextSearch = `?${params.toString()}`;
-    if (window.location.search !== nextSearch) {
-      const url = `${window.location.pathname}${nextSearch}`;
-      if (mode === "push") {
-        window.history.pushState(null, "", url);
-      } else {
-        window.history.replaceState(null, "", url);
-      }
-    }
+    return `?${params.toString()}`;
   }
 
   $effect(() => {
-    const _sec = activeSection;
-    const _yy = yearlyYear;
-    const _my = monthlyYear;
-    const _mm = monthlyMonth;
-    const _trip = selectedTripId;
-    const _tab = settingsTab;
-    void _sec;
-    void _yy;
-    void _my;
-    void _mm;
-    void _tab;
-
+    // Read the active view's filters even when restoring a history entry.
+    const nextSearch = currentSearch();
+    const shouldPush = pendingHistoryPush || selectedTripId !== lastTripForHistory;
+    lastTripForHistory = selectedTripId;
+    pendingHistoryPush = false;
     if (applyingPopState) {
       applyingPopState = false;
-      lastTripForHistory = _trip;
-      pendingHistoryPush = false;
       return;
     }
-
-    const tripChanged = _trip !== lastTripForHistory;
-    lastTripForHistory = _trip;
-    const shouldPush = pendingHistoryPush || tripChanged;
-    pendingHistoryPush = false;
-    syncUrl(shouldPush ? "push" : "replace");
+    if (window.location.search === nextSearch) return;
+    const url = `${window.location.pathname}${nextSearch}`;
+    if (shouldPush) {
+      window.history.pushState(null, "", url);
+    } else {
+      window.history.replaceState(null, "", url);
+    }
   });
 
   onMount(() => {
@@ -210,7 +175,7 @@
     loadError = null;
     try {
       const [data, yearlyProbe, tripsProbe] = await Promise.all([
-        fetchBootstrapData(meta),
+        fetchBootstrapData(),
         fetchYearlyAnalytics(now.year).catch(() => null),
         fetchTrips().catch(() => null)
       ]);
@@ -233,7 +198,7 @@
 
   async function refreshBootstrapQuietly() {
     try {
-      bootstrap = await fetchBootstrapData(meta);
+      bootstrap = await fetchBootstrapData();
       refreshSignal += 1;
     } catch {
       // keep existing state on transient error
@@ -349,17 +314,7 @@
                 : "border-transparent text-muted-foreground hover:bg-surface-subtle/60 hover:text-foreground"
             )}
           >
-            {#if item.id === "yearly"}
-              <CalendarRange class="size-3.5 shrink-0" aria-hidden="true" />
-            {:else if item.id === "monthly"}
-              <CalendarDays class="size-3.5 shrink-0" aria-hidden="true" />
-            {:else if item.id === "transactions"}
-              <ReceiptText class="size-3.5 shrink-0" aria-hidden="true" />
-            {:else if item.id === "trips"}
-              <Compass class="size-3.5 shrink-0" aria-hidden="true" />
-            {:else}
-              <Settings class="size-3.5 shrink-0" aria-hidden="true" />
-            {/if}
+            <item.icon class="size-3.5 shrink-0" aria-hidden="true" />
             <span>{item.label}</span>
           </button>
         {/each}
@@ -379,23 +334,7 @@
           </Button>
         {/if}
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onclick={() => theme.setTheme(nextTheme)}
-          aria-label={`切换主题：当前${currentThemeLabel}`}
-          title={`当前主题：${currentThemeLabel}`}
-          class="text-muted-foreground hover:text-foreground"
-        >
-          {#if theme.theme === "light"}
-            <Sun class="size-4" aria-hidden="true" />
-          {:else if theme.theme === "dark"}
-            <Moon class="size-4" aria-hidden="true" />
-          {:else}
-            <Monitor class="size-4" aria-hidden="true" />
-          {/if}
-        </Button>
+        <ThemeToggle />
 
         {#if authRequired}
           <Button
@@ -431,18 +370,12 @@
             <div class="almanac-skeleton h-9 w-40"></div>
           </div>
           <div class="grid grid-cols-1 gap-4 border-t border-border pt-5 sm:grid-cols-3">
-            <div class="space-y-2">
-              <div class="almanac-skeleton h-4 w-20"></div>
-              <div class="almanac-skeleton h-8 w-36"></div>
-            </div>
-            <div class="space-y-2">
-              <div class="almanac-skeleton h-4 w-20"></div>
-              <div class="almanac-skeleton h-8 w-36"></div>
-            </div>
-            <div class="space-y-2">
-              <div class="almanac-skeleton h-4 w-20"></div>
-              <div class="almanac-skeleton h-8 w-36"></div>
-            </div>
+            {#each [1, 2, 3] as i (i)}
+              <div class="space-y-2">
+                <div class="almanac-skeleton h-4 w-20"></div>
+                <div class="almanac-skeleton h-8 w-36"></div>
+              </div>
+            {/each}
           </div>
         </div>
         <div class="almanac-sheet h-64 p-6">
@@ -527,17 +460,7 @@
               : "border-transparent text-muted-foreground"
           )}
         >
-          {#if item.id === "yearly"}
-            <CalendarRange class="size-[18px] shrink-0" aria-hidden="true" />
-          {:else if item.id === "monthly"}
-            <CalendarDays class="size-[18px] shrink-0" aria-hidden="true" />
-          {:else if item.id === "transactions"}
-            <ReceiptText class="size-[18px] shrink-0" aria-hidden="true" />
-          {:else if item.id === "trips"}
-            <Compass class="size-[18px] shrink-0" aria-hidden="true" />
-          {:else}
-            <Settings class="size-[18px] shrink-0" aria-hidden="true" />
-          {/if}
+          <item.icon class="size-[18px] shrink-0" aria-hidden="true" />
           <span>{item.label}</span>
         </button>
       {/each}

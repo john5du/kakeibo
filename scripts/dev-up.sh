@@ -1,49 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-skip_install=false
-wait_timeout_sec=120
-
-usage() {
-  cat <<'EOF'
-Usage: ./scripts/dev-up.sh [--skip-install] [--wait-timeout-sec N]
-EOF
-}
-
-log_step() {
-  printf '[dev-up] %s\n' "$1"
-}
-
-die() {
-  printf '[dev-up] %s\n' "$1" >&2
-  exit 1
-}
-
-is_integer() {
-  case "${1:-}" in
-    ''|*[!0-9]*)
-      return 1
-      ;;
-    *)
-      return 0
-      ;;
-  esac
-}
-
-require_cmd() {
-  if ! command -v "$1" >/dev/null 2>&1; then
-    die "Required command not found: $1"
-  fi
-}
-
-get_listener_pid() {
-  local port="$1"
-  local pid
-  pid="$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)"
-  if [ -n "$pid" ]; then
-    printf '%s\n' "$pid"
-  fi
-}
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/dev-common.sh
+source "$script_dir/lib/dev-common.sh"
+parse_dev_args --skip-install 120 "$@"
+skip_install="$option_enabled"
 
 wait_port_open() {
   local port="$1"
@@ -135,41 +97,11 @@ wait_service_ready() {
   printf '%s\n' "$pid"
 }
 
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --skip-install)
-      skip_install=true
-      shift
-      ;;
-    --wait-timeout-sec)
-      if [ "$#" -lt 2 ]; then
-        usage
-        die "Missing value for --wait-timeout-sec"
-      fi
-      if ! is_integer "$2"; then
-        usage
-        die "Invalid wait timeout: $2"
-      fi
-      wait_timeout_sec="$2"
-      shift 2
-      ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    *)
-      usage
-      die "Unknown argument: $1"
-      ;;
-  esac
-done
-
 require_cmd lsof
 require_cmd go
 require_cmd bun
 require_cmd curl
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 # shellcheck source=lib/load-env.sh
 source "$script_dir/lib/load-env.sh"

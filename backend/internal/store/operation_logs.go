@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"strings"
 	"time"
@@ -49,8 +48,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)`,
 		string(source),
 		strings.TrimSpace(in.Action),
 		strings.TrimSpace(in.ResourceType),
-		nullableInt64(in.ResourceID),
-		nullableInt64(in.APITokenID),
+		in.ResourceID,
+		in.APITokenID,
 		strings.TrimSpace(in.APITokenName),
 		strings.TrimSpace(in.APITokenPrefix),
 		strings.TrimSpace(in.Summary),
@@ -138,8 +137,6 @@ LIMIT ? OFFSET ?`,
 	for rows.Next() {
 		var (
 			item       domain.OperationLog
-			resourceID sql.NullInt64
-			tokenID    sql.NullInt64
 			detailText string
 		)
 		if err := rows.Scan(
@@ -148,8 +145,8 @@ LIMIT ? OFFSET ?`,
 			&item.Source,
 			&item.Action,
 			&item.ResourceType,
-			&resourceID,
-			&tokenID,
+			&item.ResourceID,
+			&item.APITokenID,
 			&item.APITokenName,
 			&item.APITokenPrefix,
 			&item.Summary,
@@ -157,14 +154,6 @@ LIMIT ? OFFSET ?`,
 			&item.RemoteAddr,
 		); err != nil {
 			return domain.OperationLogListResult{}, err
-		}
-		if resourceID.Valid {
-			v := resourceID.Int64
-			item.ResourceID = &v
-		}
-		if tokenID.Valid {
-			v := tokenID.Int64
-			item.APITokenID = &v
 		}
 		trimmedDetail := strings.TrimSpace(detailText)
 		if trimmedDetail != "" && trimmedDetail != "{}" {

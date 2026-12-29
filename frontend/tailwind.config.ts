@@ -15,10 +15,7 @@ const config: Config = {
       },
       borderRadius: {
         card: "var(--radius-card)",
-        pill: "var(--radius-pill)",
-        lg: "var(--radius)",
-        md: "var(--radius)",
-        sm: "var(--radius)"
+        pill: "var(--radius-pill)"
       },
       colors: {
         paper: {
@@ -29,19 +26,10 @@ const config: Config = {
         sheet: "var(--color-sheet)",
         "rule-2": "var(--color-rule-2)",
         "rule-strong": "var(--color-rule-strong)",
-        "band-ink": {
-          DEFAULT: "var(--band-ink)",
-          foreground: "var(--band-ink-fg)",
-          muted: "var(--band-ink-muted)",
-          rule: "var(--band-ink-rule)",
-          accent: "var(--band-ink-accent)"
-        },
-        sidebar: "var(--sidebar)",
         selection: { DEFAULT: "var(--selection)", foreground: "var(--selection-foreground)" },
         border: "var(--border)",
         input: "var(--input)",
         ring: "var(--ring)",
-        "ring-soft": "var(--ring-soft)",
         background: "var(--background)",
         foreground: "var(--foreground)",
         primary: {
@@ -51,18 +39,7 @@ const config: Config = {
           foreground: "var(--primary-foreground)",
           signal: "var(--primary-signal)"
         },
-        secondary: {
-          DEFAULT: "var(--secondary)",
-          foreground: "var(--secondary-foreground)"
-        },
-        muted: {
-          DEFAULT: "var(--muted)",
-          foreground: "var(--muted-foreground)"
-        },
-        accent: {
-          DEFAULT: "var(--accent)",
-          foreground: "var(--accent-foreground)"
-        },
+        "muted-foreground": "var(--muted-foreground)",
         destructive: {
           DEFAULT: "var(--destructive)",
           foreground: "var(--destructive-foreground)",
@@ -72,39 +49,30 @@ const config: Config = {
         },
         success: {
           DEFAULT: "var(--success)",
-          foreground: "var(--success-foreground)",
           soft: "var(--success-soft)",
           border: "var(--success-border)",
           muted: "var(--success-muted)"
         },
         warning: {
           DEFAULT: "var(--warning)",
-          foreground: "var(--warning-foreground)",
           soft: "var(--warning-soft)",
           border: "var(--warning-border)",
           muted: "var(--warning-muted)"
         },
         info: {
           DEFAULT: "var(--info)",
-          foreground: "var(--info-foreground)",
           soft: "var(--info-soft)",
           border: "var(--info-border)",
           muted: "var(--info-muted)"
         },
-        card: {
-          DEFAULT: "var(--card)",
-          foreground: "var(--card-foreground)"
-        },
+        card: "var(--card)",
         popover: {
           DEFAULT: "var(--popover)",
           foreground: "var(--popover-foreground)"
         },
         "surface-subtle": "var(--surface-subtle)",
         "surface-strong": "var(--surface-strong)",
-        "surface-hover": "var(--surface-hover)",
-        "foreground-muted": "var(--foreground-muted)",
-        "foreground-subtle": "var(--foreground-subtle)",
-        "ring-offset": "var(--ring-offset)"
+        "surface-hover": "var(--surface-hover)"
       }
     }
   },

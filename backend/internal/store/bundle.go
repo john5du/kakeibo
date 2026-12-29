@@ -22,12 +22,12 @@ func (s *Store) ImportBundle(ctx context.Context, req domain.ImportBundleRequest
 	var result domain.ImportBundleResult
 
 	if err := s.withTx(ctx, func(tx *sql.Tx) error {
-		// Load existing categories & accounts into lookup maps.
-		catList, err := loadCategoriesTx(ctx, tx)
+		// Include inactive categories and accounts when matching historical records.
+		catList, err := listCategories(ctx, tx, "", true)
 		if err != nil {
 			return err
 		}
-		accList, err := loadAccountsTx(ctx, tx)
+		accList, err := listAccounts(ctx, tx, true)
 		if err != nil {
 			return err
 		}
@@ -53,19 +53,19 @@ func (s *Store) ImportBundle(ctx context.Context, req domain.ImportBundleRequest
 			if sortOrder <= 0 {
 				sortOrder = nextCategorySortTx(catList, dir)
 			}
-			var created domain.Category
-			if err := tx.QueryRowContext(
+			created, err := scanCategory(tx.QueryRowContext(
 				ctx,
 				`INSERT INTO categories (direction, name, emoji, color, sort_order, is_active)
 VALUES ($1, $2, $3, $4, $5, TRUE)
 ON CONFLICT (direction, name) DO UPDATE SET name = EXCLUDED.name
-RETURNING id, direction, name, emoji, color, sort_order, is_active, created_at`,
+RETURNING `+categoryColumns,
 				string(dir),
 				name,
 				emoji,
 				domain.CleanText(in.Color),
 				sortOrder,
-			).Scan(&created.ID, &created.Direction, &created.Name, &created.Emoji, &created.Color, &created.SortOrder, &created.IsActive, &created.CreatedAt); err != nil {
+			))
+			if err != nil {
 				return err
 			}
 			catList = append(catList, created)
@@ -89,17 +89,17 @@ RETURNING id, direction, name, emoji, color, sort_order, is_active, created_at`,
 			if sortOrder <= 0 {
 				sortOrder = nextAccountSortTx(accList)
 			}
-			var created domain.Account
-			if err := tx.QueryRowContext(
+			created, err := scanAccount(tx.QueryRowContext(
 				ctx,
 				`INSERT INTO accounts (name, default_currency, sort_order, is_active)
 VALUES ($1, $2, $3, TRUE)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-RETURNING id, name, default_currency, sort_order, is_active, created_at`,
+RETURNING `+accountColumns,
 				name,
 				cur,
 				sortOrder,
-			).Scan(&created.ID, &created.Name, &created.DefaultCurrency, &created.SortOrder, &created.IsActive, &created.CreatedAt); err != nil {
+			))
+			if err != nil {
 				return err
 			}
 			accList = append(accList, created)
@@ -123,17 +123,17 @@ RETURNING id, name, default_currency, sort_order, is_active, created_at`,
 				return found, nil
 			}
 			sortOrder := nextCategorySortTx(catList, dir)
-			var created domain.Category
-			if err := tx.QueryRowContext(
+			created, err := scanCategory(tx.QueryRowContext(
 				ctx,
 				`INSERT INTO categories (direction, name, emoji, color, sort_order, is_active)
 VALUES ($1, $2, $3, '#7E8594', $4, TRUE)
-RETURNING id, direction, name, emoji, color, sort_order, is_active, created_at`,
+RETURNING `+categoryColumns,
 				string(dir),
 				plain,
 				emoji,
 				sortOrder,
-			).Scan(&created.ID, &created.Direction, &created.Name, &created.Emoji, &created.Color, &created.SortOrder, &created.IsActive, &created.CreatedAt); err != nil {
+			))
+			if err != nil {
 				return domain.Category{}, err
 			}
 			catList = append(catList, created)
@@ -154,16 +154,16 @@ RETURNING id, direction, name, emoji, color, sort_order, is_active, created_at`,
 				defaultCur = fc
 			}
 			sortOrder := nextAccountSortTx(accList)
-			var created domain.Account
-			if err := tx.QueryRowContext(
+			created, err := scanAccount(tx.QueryRowContext(
 				ctx,
 				`INSERT INTO accounts (name, default_currency, sort_order, is_active)
 VALUES ($1, $2, $3, TRUE)
-RETURNING id, name, default_currency, sort_order, is_active, created_at`,
+RETURNING `+accountColumns,
 				cleaned,
 				defaultCur,
 				sortOrder,
-			).Scan(&created.ID, &created.Name, &created.DefaultCurrency, &created.SortOrder, &created.IsActive, &created.CreatedAt); err != nil {
+			))
+			if err != nil {
 				return domain.Account{}, err
 			}
 			accList = append(accList, created)
@@ -175,7 +175,7 @@ RETURNING id, name, default_currency, sort_order, is_active, created_at`,
 		if req.Settings != nil {
 			var (
 				bookName  string
-				tripCatID sql.NullInt64
+				tripCatID *int64
 			)
 			if err := tx.QueryRowContext(
 				ctx,
@@ -186,16 +186,12 @@ RETURNING id, name, default_currency, sort_order, is_active, created_at`,
 			if bn := domain.CleanText(req.Settings.BookName); bn != "" {
 				bookName = bn
 			}
-			var tripCatArg any
-			if tripCatID.Valid {
-				tripCatArg = tripCatID.Int64
-			}
 			if catName := domain.CleanText(req.Settings.DefaultTripCategoryName); catName != "" {
 				cat, err := resolveOrCreateCategory(domain.DirectionExpense, catName)
 				if err != nil {
 					return err
 				}
-				tripCatArg = cat.ID
+				tripCatID = &cat.ID
 			}
 			if _, err := tx.ExecContext(
 				ctx,
@@ -203,7 +199,7 @@ RETURNING id, name, default_currency, sort_order, is_active, created_at`,
 SET book_name = $1, default_trip_category_id = $2, updated_at = NOW()
 WHERE id = 1`,
 				bookName,
-				tripCatArg,
+				tripCatID,
 			); err != nil {
 				return err
 			}
@@ -432,52 +428,29 @@ WHERE id = $3`,
 						return fmt.Errorf("trips[%d].settlement resync: %w", tIdx, err)
 					}
 				}
-			} else if tr.Settlement != nil && (createdAsPendingSettlement || tripStatus != string(domain.TripStatusSettled)) {
-				var (
-					totalText     string
-					lastExpenseAt sql.NullTime
-				)
-				if err := tx.QueryRowContext(
-					ctx,
-					`SELECT COALESCE(SUM(amount_cny), 0)::numeric(14, 2)::text, MAX(occurred_at)
-FROM trip_expenses
-WHERE trip_id = $1`,
-					tripID,
-				).Scan(&totalText, &lastExpenseAt); err != nil {
-					return err
-				}
-				totalCents, err := domain.ParseCNYCents(totalText)
+			} else if tr.Settlement != nil {
+				totalCents, lastExpenseAt, err := tripExpenseTotals(ctx, tx, tripID)
 				if err != nil {
 					return err
 				}
 
-				var (
-					splitCents      int64
-					settlementCents int64
-				)
-				if sRaw := tr.Settlement.SettlementAmountCNY.String(); sRaw != "" {
-					sc, err := domain.ParseCNYCents(sRaw)
-					if err != nil || sc < 0 {
-						return fmt.Errorf("trips[%d].settlement: %w: invalid settlementAmountCny %q", tIdx, domain.ErrBadRequest, sRaw)
+				var splitCents, settlementCents int64
+				settlementRaw := tr.Settlement.SettlementAmountCNY.String()
+				if settlementRaw != "" {
+					settlementCents, err = domain.ParseCNYCents(settlementRaw)
+					if err != nil || settlementCents < 0 {
+						return fmt.Errorf("trips[%d].settlement: %w: invalid settlementAmountCny %q", tIdx, domain.ErrBadRequest, settlementRaw)
 					}
-					settlementCents = sc
-					if spRaw := tr.Settlement.SplitReimbursementCNY.String(); spRaw != "" {
-						sp, err := domain.ParseCNYCents(spRaw)
-						if err != nil || sp < 0 {
-							return fmt.Errorf("trips[%d].settlement: %w: invalid splitReimbursementCny %q", tIdx, domain.ErrBadRequest, spRaw)
-						}
-						splitCents = sp
-					} else if totalCents >= settlementCents {
-						splitCents = totalCents - settlementCents
+				}
+				if splitRaw := tr.Settlement.SplitReimbursementCNY.String(); splitRaw != "" {
+					splitCents, err = domain.ParseCNYCents(splitRaw)
+					if err != nil || splitCents < 0 {
+						return fmt.Errorf("trips[%d].settlement: %w: invalid splitReimbursementCny %q", tIdx, domain.ErrBadRequest, splitRaw)
 					}
-				} else {
-					if spRaw := tr.Settlement.SplitReimbursementCNY.String(); spRaw != "" {
-						sp, err := domain.ParseCNYCents(spRaw)
-						if err != nil || sp < 0 {
-							return fmt.Errorf("trips[%d].settlement: %w: invalid splitReimbursementCny %q", tIdx, domain.ErrBadRequest, spRaw)
-						}
-						splitCents = sp
-					}
+				} else if settlementRaw != "" {
+					splitCents = max(0, totalCents-settlementCents)
+				}
+				if settlementRaw == "" {
 					settlementCents = totalCents - splitCents
 					if settlementCents < 0 {
 						return fmt.Errorf("trips[%d].settlement: %w: split exceeds trip total", tIdx, domain.ErrBadRequest)
@@ -521,40 +494,14 @@ WHERE trip_id = $1`,
 				}
 
 				var txID int64
-				if err := tx.QueryRowContext(
-					ctx,
-					`INSERT INTO transactions (
-  occurred_at, direction, category_id, amount_cny, account_id,
-  source_type, trip_id, note
-)
-VALUES ($1, 'expense', $2, $3::numeric(12, 2), NULL, 'trip_settlement', $4, $5)
-RETURNING id`,
-					occurredAt,
-					catID,
-					domain.FormatCNYCents(settlementCents),
-					tripID,
-					txNote,
-				).Scan(&txID); err != nil {
+				netStr := domain.FormatCNYCents(settlementCents)
+				if err := tx.QueryRowContext(ctx, insertSettlementSQL,
+					occurredAt, catID, netStr, tripID, txNote).Scan(&txID); err != nil {
 					return fmt.Errorf("trips[%d].settlement: %w", tIdx, mapPGError(err, "trip settlement failed"))
 				}
-
-				if _, err := tx.ExecContext(
-					ctx,
-					`UPDATE trips
-SET status = 'settled',
-    split_reimbursement_cny = $1::numeric(12, 2),
-    split_note = $2,
-    settlement_amount_cny = $3::numeric(12, 2),
-    settlement_transaction_id = $4,
-    settled_at = $5
-WHERE id = $6`,
-					domain.FormatCNYCents(splitCents),
-					domain.CleanText(tr.Settlement.SplitNote),
-					domain.FormatCNYCents(settlementCents),
-					txID,
-					occurredAt,
-					tripID,
-				); err != nil {
+				if _, err := tx.ExecContext(ctx, markTripSettledSQL,
+					domain.FormatCNYCents(splitCents), domain.CleanText(tr.Settlement.SplitNote),
+					netStr, txID, occurredAt, tripID); err != nil {
 					return fmt.Errorf("trips[%d].settlement: %w", tIdx, err)
 				}
 				result.TripsSettled++
@@ -594,19 +541,7 @@ func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezon
 	}
 
 	// Raw trips
-	tripRows, err := s.queryContext(
-		ctx,
-		`SELECT
-  id, name, status, note,
-  split_reimbursement_cny::numeric(12, 2)::text,
-  split_note,
-  settlement_amount_cny::numeric(12, 2)::text,
-  settlement_transaction_id,
-  settled_at,
-  created_at
-FROM trips
-ORDER BY id ASC`,
-	)
+	tripRows, err := s.queryContext(ctx, tripSelect+` ORDER BY tr.id ASC`)
 	if err != nil {
 		return domain.FullBackupExport{}, err
 	}
@@ -614,30 +549,9 @@ ORDER BY id ASC`,
 
 	trips := make([]domain.Trip, 0, 16)
 	for tripRows.Next() {
-		var (
-			tr             domain.Trip
-			settlementAmt  sql.NullString
-			settlementTxID sql.NullInt64
-			settledAt      sql.NullTime
-		)
-		if err := tripRows.Scan(
-			&tr.ID, &tr.Name, &tr.Status, &tr.Note,
-			&tr.SplitReimbursementCNY, &tr.SplitNote,
-			&settlementAmt, &settlementTxID, &settledAt, &tr.CreatedAt,
-		); err != nil {
+		tr, err := scanTrip(tripRows)
+		if err != nil {
 			return domain.FullBackupExport{}, err
-		}
-		if settlementAmt.Valid {
-			v := settlementAmt.String
-			tr.SettlementAmountCNY = &v
-		}
-		if settlementTxID.Valid {
-			v := settlementTxID.Int64
-			tr.SettlementTransactionID = &v
-		}
-		if settledAt.Valid {
-			t := settledAt.Time
-			tr.SettledAt = &t
 		}
 		trips = append(trips, tr)
 	}
@@ -686,52 +600,6 @@ ORDER BY id ASC`,
 		Transactions:   transactions,
 		RecurringRules: rules,
 	}, nil
-}
-
-func loadCategoriesTx(ctx context.Context, tx *sql.Tx) ([]domain.Category, error) {
-	rows, err := tx.QueryContext(
-		ctx,
-		`SELECT id, direction, name, emoji, color, sort_order, is_active, created_at
-FROM categories
-ORDER BY direction ASC, sort_order ASC, id ASC`,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var list []domain.Category
-	for rows.Next() {
-		var c domain.Category
-		if err := rows.Scan(&c.ID, &c.Direction, &c.Name, &c.Emoji, &c.Color, &c.SortOrder, &c.IsActive, &c.CreatedAt); err != nil {
-			return nil, err
-		}
-		list = append(list, c)
-	}
-	return list, rows.Err()
-}
-
-func loadAccountsTx(ctx context.Context, tx *sql.Tx) ([]domain.Account, error) {
-	rows, err := tx.QueryContext(
-		ctx,
-		`SELECT id, name, default_currency, sort_order, is_active, created_at
-FROM accounts
-ORDER BY sort_order ASC, id ASC`,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var list []domain.Account
-	for rows.Next() {
-		var a domain.Account
-		if err := rows.Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt); err != nil {
-			return nil, err
-		}
-		list = append(list, a)
-	}
-	return list, rows.Err()
 }
 
 func findCategoryInList(list []domain.Category, dir domain.Direction, raw string) (domain.Category, bool) {
@@ -811,13 +679,10 @@ func parseDirectionStrict(raw string) (domain.Direction, error) {
 func parseOptionalForeign(amountRaw string, currencyRaw string) (any, any, error) {
 	amtClean := domain.CleanText(amountRaw)
 	curClean := strings.ToUpper(domain.CleanText(currencyRaw))
-	if amtClean == "" && curClean == "" {
+	if amtClean == "" {
 		return nil, nil, nil
 	}
-	if amtClean == "" && curClean != "" {
-		return nil, nil, nil
-	}
-	if amtClean != "" && curClean == "" {
+	if curClean == "" {
 		return nil, nil, fmt.Errorf("%w: foreignCurrency is required when foreignAmount is set", domain.ErrBadRequest)
 	}
 	units, err := domain.ParseForeignUnits(amtClean)

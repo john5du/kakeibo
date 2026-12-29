@@ -1,65 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-skip_install=false
-wait_timeout_sec=30
-
-usage() {
-  cat <<'EOF'
-Usage: ./scripts/dev-restart.sh [--skip-install] [--wait-timeout-sec N]
-EOF
-}
-
-log_step() {
-  printf '[dev-restart] %s\n' "$1"
-}
-
-die() {
-  printf '[dev-restart] %s\n' "$1" >&2
-  exit 1
-}
-
-is_integer() {
-  case "${1:-}" in
-    ''|*[!0-9]*)
-      return 1
-      ;;
-    *)
-      return 0
-      ;;
-  esac
-}
-
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --skip-install)
-      skip_install=true
-      shift
-      ;;
-    --wait-timeout-sec)
-      if [ "$#" -lt 2 ]; then
-        usage
-        die "Missing value for --wait-timeout-sec"
-      fi
-      if ! is_integer "$2"; then
-        usage
-        die "Invalid wait timeout: $2"
-      fi
-      wait_timeout_sec="$2"
-      shift 2
-      ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    *)
-      usage
-      die "Unknown argument: $1"
-      ;;
-  esac
-done
-
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/dev-common.sh
+source "$script_dir/lib/dev-common.sh"
+parse_dev_args --skip-install 30 "$@"
+skip_install="$option_enabled"
+
 down_script="$script_dir/dev-down.sh"
 up_script="$script_dir/dev-up.sh"
 

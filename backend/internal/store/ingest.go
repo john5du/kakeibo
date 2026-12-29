@@ -31,7 +31,7 @@ func (s *Store) LookupIngest(ctx context.Context, key IngestKey) (IngestReceipt,
 	return lookupIngest(ctx, s.db, key)
 }
 
-func lookupIngest(ctx context.Context, q rowQuerier, key IngestKey) (IngestReceipt, error) {
+func lookupIngest(ctx context.Context, q querier, key IngestKey) (IngestReceipt, error) {
 	var hash []byte
 	var receipt IngestReceipt
 	err := q.QueryRowContext(ctx, `
@@ -58,7 +58,7 @@ WHERE r.caller_id = $1 AND r.idempotency_key = $2`, key.CallerID, key.Key).
 
 // CreateIngest claims the key and writes its result in one transaction. A concurrent
 // retry waits on the unique constraint and sees the winner in the next statement.
-func (s *Store) CreateIngest(ctx context.Context, key IngestKey, tripMode domain.IngestTripMode, in CreateTransactionInput) (IngestReceipt, error) {
+func (s *Store) CreateIngest(ctx context.Context, key IngestKey, tripMode domain.IngestTripMode, in TransactionInput) (IngestReceipt, error) {
 	if in.AccountID == nil {
 		return IngestReceipt{}, fmt.Errorf("%w: 请选择账户", domain.ErrBadRequest)
 	}
@@ -95,39 +95,27 @@ SELECT EXISTS (SELECT 1 FROM transactions WHERE idempotency_key = $1)
 			}
 		}
 
-		// The per-table keys remain exclusively for imports and direct ledger writes.
-		in.IdempotencyKey = nil
-		var err error
-		writeToTrip := false
-		switch mode {
-		case domain.IngestTripModeTrue:
-			err = tx.QueryRowContext(ctx, "SELECT id FROM trips WHERE status = 'ongoing' FOR UPDATE").Scan(&receipt.TripID)
+		if mode == domain.IngestTripModeTrue || (mode == domain.IngestTripModeAuto && in.Direction == domain.DirectionExpense) {
+			err := tx.QueryRowContext(ctx, "SELECT id FROM trips WHERE status = 'ongoing' FOR UPDATE").Scan(&receipt.TripID)
 			if errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("%w: 当前没有进行中的旅行，无法记入旅行账本，请先新建旅行", domain.ErrBadRequest)
-			}
-			if err != nil {
-				return err
-			}
-			writeToTrip = true
-		case domain.IngestTripModeAuto:
-			if in.Direction == domain.DirectionExpense {
-				err = tx.QueryRowContext(ctx, "SELECT id FROM trips WHERE status = 'ongoing' FOR UPDATE").Scan(&receipt.TripID)
-				if err == nil {
-					writeToTrip = true
-				} else if !errors.Is(err, sql.ErrNoRows) {
-					return err
+				if mode == domain.IngestTripModeTrue {
+					return fmt.Errorf("%w: 当前没有进行中的旅行，无法记入旅行账本，请先新建旅行", domain.ErrBadRequest)
 				}
+			} else if err != nil {
+				return err
 			}
 		}
 
-		if writeToTrip {
-			receipt.ExpenseID, err = insertTripExpense(ctx, tx, CreateTripExpenseInput{
-				TripID: receipt.TripID, OccurredAt: in.OccurredAt, CategoryID: in.CategoryID,
+		// Per-table keys are reserved for imports and direct ledger writes.
+		var err error
+		if receipt.TripID != 0 {
+			receipt.ExpenseID, err = insertTripExpense(ctx, tx, receipt.TripID, TripExpenseInput{
+				OccurredAt: in.OccurredAt, CategoryID: in.CategoryID,
 				AmountCNY: in.AmountCNY, AccountID: *in.AccountID, Note: in.Note,
 				ForeignAmount: in.ForeignAmount, ForeignCurrency: in.ForeignCurrency,
-			})
+			}, "")
 		} else {
-			receipt.TransactionID, err = insertTransaction(ctx, tx, in)
+			receipt.TransactionID, err = insertTransaction(ctx, tx, in, "")
 		}
 		if err != nil {
 			return mapPGError(err, "invalid ingest parameters")

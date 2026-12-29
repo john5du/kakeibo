@@ -11,6 +11,7 @@
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
   import LedgerEntry from "@/components/kakeibo/ledger-entry.svelte";
+  import Pagination from "@/components/kakeibo/pagination.svelte";
   import { Button } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
   import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@
     downloadTransactionsCSV,
     fetchTransactions
   } from "@/lib/api";
+  import { foreignCurrencies } from "@/lib/entry";
   import {
     formatCentsToDecimal,
     formatCNY,
@@ -65,7 +67,6 @@
 
   const MONTHS = Array.from({ length: 12 }, (_, idx) => idx + 1);
   const PAGE_SIZE = 50;
-  const PRESET_CURRENCIES = ["USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
 
   let {
     categories,
@@ -355,27 +356,9 @@
     });
   });
 
-  const currencyFilterOptions = $derived.by(() => {
-    const set = new Set<string>(PRESET_CURRENCIES);
-    for (const acc of accounts) {
-      if (acc.defaultCurrency && acc.defaultCurrency.toUpperCase() !== "CNY") {
-        set.add(acc.defaultCurrency.toUpperCase());
-      }
-    }
-    for (const cur of seenForeignCurrencies) {
-      if (cur && cur !== "CNY") {
-        set.add(cur);
-      }
-    }
-    if (
-      filterCurrency !== "all" &&
-      filterCurrency !== "foreign" &&
-      filterCurrency.toUpperCase() !== "CNY"
-    ) {
-      set.add(filterCurrency.toUpperCase());
-    }
-    return [...set];
-  });
+  const currencyFilterOptions = $derived(
+    foreignCurrencies(accounts, ...seenForeignCurrencies, filterCurrency === "all" || filterCurrency === "foreign" ? "" : filterCurrency)
+  );
 
   const isForeignCurrencyResult = $derived(
     resultCurrency !== "all" && resultCurrency.toUpperCase() !== "CNY"
@@ -560,8 +543,7 @@
 
   $effect(() => {
     const params = currentFilterParams;
-    const _sig = refreshSignal;
-    void _sig;
+    void refreshSignal;
     if (invalidRange) {
       // Invalidate an earlier request so stale amounts cannot replace the date warning.
       requestSeq++;
@@ -1239,31 +1221,7 @@
 
       <!-- Pagination -->
       {#if result && totalPages > 1}
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <span class="font-body text-sm text-muted-foreground">
-            第 <span class="num font-mono text-foreground">{result.page}</span> / <span class="num font-mono">{totalPages}</span> 页，共 <span class="num font-mono text-foreground">{result.total}</span> 条
-          </span>
-          <div class="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={page <= 1}
-              onclick={() => changePage(page - 1)}
-            >
-              上一页
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={page >= totalPages}
-              onclick={() => changePage(page + 1)}
-            >
-              下一页
-            </Button>
-          </div>
-        </div>
+        <Pagination {result} {page} {totalPages} onChange={changePage} class="pt-4" />
       {/if}
     </div>
   {/if}

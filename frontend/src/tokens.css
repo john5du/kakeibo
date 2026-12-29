@@ -8,51 +8,32 @@
   --space-sm: 12px;
   --space-md: 16px;
   --space-lg: 24px;
-  --space-xl: 40px;
   --space-2xl: 64px;
   --space-3xl: 96px;
-  --space-4xl: 144px;
 
   /* App-screen fixed type scale (1.2 ratio) */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-md: 1rem;
-  --text-lg: 1.2rem;
   --text-xl: 1.44rem;
   --text-2xl: 1.728rem;
   --text-3xl: 2.074rem;
-  --text-display-s: 1.44rem;
   --text-display: 1.728rem;
   --text-section: 1.2rem;
   --text-title: 1rem;
-  --text-lead: 1rem;
 
   /* Motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms;
   --dur-short: 220ms;
-  --dur-long: 420ms;
   --motion-fast: var(--dur-micro);
   --motion-menu: 160ms;
   --motion-base: var(--dur-short);
-  --motion-slow: 260ms;
   --motion-ease-out: var(--ease-out);
   --motion-ease-soft: var(--ease-in-out);
 
-  /* Layout & layers */
-  --container: 1320px;
-  --gutter: 32px;
-  --gap-columns: 24px;
-  --z-base: 1;
-  --z-raised: 10;
-  --z-dropdown: 100;
-  --z-sticky: 200;
-  --z-sticky-nav: 300;
-  --z-modal: 400;
   --z-toast: 500;
-  --z-tooltip: 600;
 
   /* Almanac typography: Hanken Grotesk heads/buttons, Newsreader body/labels, IBM Plex Mono numerals */
   --font-display: "Hanken Grotesk", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
@@ -66,24 +47,18 @@
   /* Almanac shape: square surfaces, two rule weights, zero shadows */
   --radius-card: 0px;
   --radius-pill: 2px;
-  --radius: 2px;
   --rule-hair: 1px;
   --rule-bar: 2px;
-  --shadow-card: none;
-  --shadow-menu: none;
-  --shadow-dialog: none;
 
   /* Almanac Light: cool slate stock (245°), pale printed sheet, blue-black ink, deep chart magenta (350°) */
   --color-paper: oklch(84% 0.012 245);
   --color-paper-2: oklch(81% 0.012 245);
   --color-paper-3: oklch(77% 0.012 245);
   --color-sheet: oklch(93.5% 0.008 245);
-  --color-sidebar: oklch(80% 0.012 245);
 
   --color-ink: oklch(16% 0.020 245);
   --color-ink-2: oklch(24% 0.018 245);
   --color-muted: oklch(38% 0.016 245);
-  --color-subtle: oklch(43% 0.015 245);
 
   --color-rule: oklch(73% 0.013 240);
   --color-rule-2: oklch(32% 0.018 240);
@@ -97,14 +72,7 @@
   --color-accent-signal: oklch(45% 0.180 350);
   --color-focus: oklch(46% 0.190 350);
 
-  /* Almanac deep ink band (light mode: dark slate plate with pale sheet ink) */
-  --band-ink: oklch(16% 0.020 245);
-  --band-ink-fg: oklch(93.5% 0.008 245);
-  --band-ink-muted: oklch(74% 0.012 245);
-  --band-ink-rule: oklch(31% 0.016 245);
-  --band-ink-accent: oklch(74% 0.155 350);
-
-  /* Printed sea-chart category swatch tokens (zero hot pink, zero violet, zero Tailwind stock hexes) */
+  /* Category swatches are also referenced by saved category colors. */
   --chart-swatch-1: oklch(45% 0.165 350);
   --chart-swatch-2: oklch(43% 0.115 245);
   --chart-swatch-3: oklch(43% 0.110 152);
@@ -116,7 +84,6 @@
 
   /* Restrained printed-chart financial accents */
   --color-success: oklch(42% 0.115 152);
-  --color-success-ink: oklch(97% 0.006 245);
   --color-success-muted: oklch(40% 0.115 152);
   --color-success-soft: oklch(89.5% 0.026 152);
 
@@ -126,12 +93,10 @@
   --color-error-soft: oklch(90% 0.030 22);
 
   --color-warning: oklch(46% 0.125 68);
-  --color-warning-ink: oklch(97% 0.006 245);
   --color-warning-muted: oklch(44% 0.125 68);
   --color-warning-soft: oklch(90.5% 0.032 82);
 
   --color-info: oklch(43% 0.140 250);
-  --color-info-ink: oklch(97% 0.006 245);
   --color-info-muted: oklch(41% 0.140 250);
   --color-info-soft: oklch(89.5% 0.024 250);
 
@@ -139,13 +104,10 @@
 
   /* Semantic aliases for Tailwind utilities and components */
   --background: var(--color-paper);
-  --sidebar: var(--color-sidebar);
   --card: var(--color-sheet);
   --popover: var(--color-sheet);
   --foreground: var(--color-ink);
   --muted-foreground: var(--color-muted);
-  --foreground-muted: var(--color-muted);
-  --foreground-subtle: var(--color-subtle);
   --border: var(--color-rule);
   --input: var(--color-input-edge);
   --surface-subtle: var(--color-paper-2);
@@ -161,22 +123,14 @@
   --selection: oklch(86% 0.024 350);
   --selection-foreground: var(--color-ink);
 
-  --secondary: var(--color-paper-2);
-  --secondary-foreground: var(--color-ink);
-  --muted: var(--color-paper-2);
-  --accent: var(--surface-hover);
-  --accent-foreground: var(--color-ink);
-  --card-foreground: var(--color-ink);
   --popover-foreground: var(--color-ink);
 
   --success: var(--color-success);
-  --success-foreground: var(--color-success-ink);
   --success-muted: var(--color-success-muted);
   --success-soft: var(--color-success-soft);
   --success-border: color-mix(in oklab, var(--success) 34%, var(--color-rule));
 
   --warning: var(--color-warning);
-  --warning-foreground: var(--color-warning-ink);
   --warning-muted: var(--color-warning-muted);
   --warning-soft: var(--color-warning-soft);
   --warning-border: color-mix(in oklab, var(--warning) 36%, var(--color-rule));
@@ -188,17 +142,14 @@
   --destructive-border: color-mix(in oklab, var(--destructive) 36%, var(--color-rule));
 
   --info: var(--color-info);
-  --info-foreground: var(--color-info-ink);
   --info-muted: var(--color-info-muted);
   --info-soft: var(--color-info-soft);
   --info-border: color-mix(in oklab, var(--info) 34%, var(--color-rule));
 
   --ring: var(--color-focus);
-  --ring-soft: color-mix(in oklab, var(--ring) 28%, transparent);
-  --ring-offset: var(--card);
 }
 
-/* Almanac Dark: re-derived with anchor hue 245° and chart magenta 350° preserved, shadows off */
+/* index.html resolves system preferences before the app loads. */
 :root.dark,
 [data-mode="dark"] {
   color-scheme: dark;
@@ -207,12 +158,10 @@
   --color-paper-2: oklch(18.5% 0.015 245);
   --color-paper-3: oklch(22.5% 0.015 245);
   --color-sheet: oklch(20.5% 0.015 245);
-  --color-sidebar: oklch(13.5% 0.014 245);
 
   --color-ink: oklch(94.0% 0.008 245);
   --color-ink-2: oklch(84.0% 0.010 245);
   --color-muted: oklch(68.5% 0.012 245);
-  --color-subtle: oklch(62.5% 0.012 245);
 
   --color-rule: oklch(29.5% 0.014 245);
   --color-rule-2: oklch(38.0% 0.015 245);
@@ -227,12 +176,6 @@
   --color-accent-signal: oklch(72.0% 0.155 350);
   --color-focus: oklch(72.0% 0.155 350);
 
-  --band-ink: oklch(12.8% 0.015 245);
-  --band-ink-fg: oklch(94.0% 0.008 245);
-  --band-ink-muted: oklch(68.5% 0.012 245);
-  --band-ink-rule: oklch(29.5% 0.014 245);
-  --band-ink-accent: oklch(74.0% 0.155 350);
-
   --chart-swatch-1: oklch(72.0% 0.145 350);
   --chart-swatch-2: oklch(72.0% 0.115 245);
   --chart-swatch-3: oklch(75.0% 0.120 152);
@@ -243,7 +186,6 @@
   --chart-swatch-8: oklch(68.0% 0.025 245);
 
   --color-success: oklch(77.0% 0.130 152);
-  --color-success-ink: oklch(15.5% 0.025 152);
   --color-success-muted: oklch(79.0% 0.120 152);
   --color-success-soft: oklch(25.0% 0.035 152);
 
@@ -253,86 +195,18 @@
   --color-error-soft: oklch(25.5% 0.048 22);
 
   --color-warning: oklch(81.0% 0.135 80);
-  --color-warning-ink: oklch(17.0% 0.030 74);
   --color-warning-muted: oklch(83.0% 0.125 80);
   --color-warning-soft: oklch(26.0% 0.042 74);
 
   --color-info: oklch(74.0% 0.125 250);
-  --color-info-ink: oklch(15.5% 0.025 250);
   --color-info-muted: oklch(77.0% 0.115 250);
   --color-info-soft: oklch(25.0% 0.040 250);
 
   --overlay-strong: oklch(10% 0.014 245 / 0.78);
-  --shadow-card: none;
-  --shadow-menu: none;
-  --shadow-dialog: none;
 
   --surface-subtle: var(--color-paper-2);
   --surface-strong: var(--color-paper-3);
   --surface-hover: oklch(24.5% 0.015 245);
   --selection: oklch(30% 0.045 350);
   --selection-foreground: oklch(96% 0.006 245);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-mode]) {
-    color-scheme: dark;
-    --color-paper: oklch(15.5% 0.014 245);
-    --color-paper-2: oklch(18.5% 0.015 245);
-    --color-paper-3: oklch(22.5% 0.015 245);
-    --color-sheet: oklch(20.5% 0.015 245);
-    --color-sidebar: oklch(13.5% 0.014 245);
-    --color-ink: oklch(94.0% 0.008 245);
-    --color-ink-2: oklch(84.0% 0.010 245);
-    --color-muted: oklch(68.5% 0.012 245);
-    --color-subtle: oklch(62.5% 0.012 245);
-    --color-rule: oklch(29.5% 0.014 245);
-    --color-rule-2: oklch(38.0% 0.015 245);
-    --color-rule-strong: oklch(48.0% 0.018 245);
-    --color-input-edge: oklch(55.0% 0.014 245);
-    --color-accent: oklch(50.0% 0.160 350);
-    --color-accent-2: oklch(56.0% 0.155 350);
-    --color-accent-pressed: oklch(44.0% 0.150 350);
-    --color-accent-ink: oklch(97.0% 0.006 245);
-    --color-accent-signal: oklch(72.0% 0.155 350);
-    --color-focus: oklch(72.0% 0.155 350);
-    --band-ink: oklch(12.8% 0.015 245);
-    --band-ink-fg: oklch(94.0% 0.008 245);
-    --band-ink-muted: oklch(68.5% 0.012 245);
-    --band-ink-rule: oklch(29.5% 0.014 245);
-    --band-ink-accent: oklch(74.0% 0.155 350);
-    --chart-swatch-1: oklch(72.0% 0.145 350);
-    --chart-swatch-2: oklch(72.0% 0.115 245);
-    --chart-swatch-3: oklch(75.0% 0.120 152);
-    --chart-swatch-4: oklch(79.0% 0.125 76);
-    --chart-swatch-5: oklch(73.0% 0.140 30);
-    --chart-swatch-6: oklch(74.0% 0.100 196);
-    --chart-swatch-7: oklch(76.0% 0.105 118);
-    --chart-swatch-8: oklch(68.0% 0.025 245);
-    --color-success: oklch(77.0% 0.130 152);
-    --color-success-ink: oklch(15.5% 0.025 152);
-    --color-success-muted: oklch(79.0% 0.120 152);
-    --color-success-soft: oklch(25.0% 0.035 152);
-    --color-error: oklch(73.0% 0.165 24);
-    --color-error-ink: oklch(16.0% 0.035 24);
-    --color-error-muted: oklch(76.0% 0.150 24);
-    --color-error-soft: oklch(25.5% 0.048 22);
-    --color-warning: oklch(81.0% 0.135 80);
-    --color-warning-ink: oklch(17.0% 0.030 74);
-    --color-warning-muted: oklch(83.0% 0.125 80);
-    --color-warning-soft: oklch(26.0% 0.042 74);
-    --color-info: oklch(74.0% 0.125 250);
-    --color-info-ink: oklch(15.5% 0.025 250);
-    --color-info-muted: oklch(77.0% 0.115 250);
-    --color-info-soft: oklch(25.0% 0.040 250);
-    --overlay-strong: oklch(10% 0.014 245 / 0.78);
-    --shadow-card: none;
-    --shadow-menu: none;
-    --shadow-dialog: none;
-    --surface-subtle: var(--color-paper-2);
-    --surface-strong: var(--color-paper-3);
-    --surface-hover: oklch(24.5% 0.015 245);
-    --selection: oklch(30% 0.045 350);
-    --selection-foreground: oklch(96% 0.006 245);
-  }
 }

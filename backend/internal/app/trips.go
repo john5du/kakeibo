@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"kakeibo/backend/internal/domain"
 	"kakeibo/backend/internal/store"
@@ -63,7 +62,7 @@ func (s *Service) UpdateTrip(ctx context.Context, tripID int64, req UpdateTripRe
 	if err := s.requireStore(); err != nil {
 		return domain.TripSummary{}, err
 	}
-	existing, err := s.store.GetTripSummary(ctx, tripID)
+	existing, err := s.store.GetTrip(ctx, tripID)
 	if err != nil {
 		return domain.TripSummary{}, err
 	}
@@ -138,13 +137,13 @@ func (s *Service) ListTripExpenses(ctx context.Context, tripID int64, order stri
 	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
-	if _, err := s.store.GetTripSummary(ctx, tripID); err != nil {
+	if _, err := s.store.GetTrip(ctx, tripID); err != nil {
 		return nil, err
 	}
 	return s.store.ListTripExpenses(ctx, tripID, order)
 }
 
-type CreateTripExpenseRequest struct {
+type TripExpenseRequest struct {
 	OccurredAt      string                 `json:"occurredAt"`
 	CategoryID      int64                  `json:"categoryId"`
 	AmountCNY       domain.FlexibleDecimal `json:"amountCny"`
@@ -152,46 +151,38 @@ type CreateTripExpenseRequest struct {
 	Note            string                 `json:"note"`
 	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
 	ForeignCurrency string                 `json:"foreignCurrency"`
-	IdempotencyKey  string                 `json:"idempotencyKey"`
 }
 
-func (s *Service) CreateTripExpense(ctx context.Context, tripID int64, req CreateTripExpenseRequest) (domain.TripExpense, bool, error) {
-	if err := s.requireStore(); err != nil {
-		return domain.TripExpense{}, false, err
-	}
-	trip, err := s.store.GetTripSummary(ctx, tripID)
-	if err != nil {
-		return domain.TripExpense{}, false, err
-	}
+type CreateTripExpenseRequest struct {
+	TripExpenseRequest
+	IdempotencyKey string `json:"idempotencyKey"`
+}
+
+func (s *Service) tripExpenseFields(ctx context.Context, req TripExpenseRequest) (store.TripExpenseInput, error) {
 	occurredAt, err := domain.ParseOccurredAt(req.OccurredAt, s.Location(), s.Now())
 	if err != nil {
-		return domain.TripExpense{}, false, err
+		return store.TripExpenseInput{}, err
 	}
 	cents, err := domain.ParseCNYCents(req.AmountCNY.String())
 	if err != nil || cents <= 0 {
-		return domain.TripExpense{}, false, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
+		return store.TripExpenseInput{}, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
 	}
 	cat, err := s.store.GetCategoryByID(ctx, req.CategoryID)
 	if err != nil {
-		return domain.TripExpense{}, false, fmt.Errorf("%w: 支出分类不存在", domain.ErrBadRequest)
+		return store.TripExpenseInput{}, fmt.Errorf("%w: 支出分类不存在", domain.ErrBadRequest)
 	}
 	if cat.Direction != domain.DirectionExpense {
-		return domain.TripExpense{}, false, fmt.Errorf("%w: 旅行明细仅支持支出分类", domain.ErrBadRequest)
+		return store.TripExpenseInput{}, fmt.Errorf("%w: 旅行明细仅支持支出分类", domain.ErrBadRequest)
 	}
 	acc, err := s.store.GetAccountByID(ctx, req.AccountID)
 	if err != nil {
-		return domain.TripExpense{}, false, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
+		return store.TripExpenseInput{}, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
 	}
 	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
 	if err != nil {
-		return domain.TripExpense{}, false, err
+		return store.TripExpenseInput{}, err
 	}
-	var idempPtr *string
-	if cleaned := domain.CleanText(req.IdempotencyKey); cleaned != "" {
-		idempPtr = &cleaned
-	}
-	created, duplicate, err := s.store.CreateTripExpense(ctx, store.CreateTripExpenseInput{
-		TripID:          tripID,
+	return store.TripExpenseInput{
 		OccurredAt:      occurredAt,
 		CategoryID:      cat.ID,
 		AmountCNY:       domain.FormatCNYCents(cents),
@@ -199,8 +190,26 @@ func (s *Service) CreateTripExpense(ctx context.Context, tripID int64, req Creat
 		Note:            domain.CleanText(req.Note),
 		ForeignAmount:   foreignAmt,
 		ForeignCurrency: foreignCur,
-		IdempotencyKey:  idempPtr,
-	})
+	}, nil
+}
+
+func (s *Service) CreateTripExpense(ctx context.Context, tripID int64, req CreateTripExpenseRequest) (domain.TripExpense, bool, error) {
+	if err := s.requireStore(); err != nil {
+		return domain.TripExpense{}, false, err
+	}
+	trip, err := s.store.GetTrip(ctx, tripID)
+	if err != nil {
+		return domain.TripExpense{}, false, err
+	}
+	return s.createTripExpense(ctx, trip, req)
+}
+
+func (s *Service) createTripExpense(ctx context.Context, trip domain.Trip, req CreateTripExpenseRequest) (domain.TripExpense, bool, error) {
+	in, err := s.tripExpenseFields(ctx, req.TripExpenseRequest)
+	if err != nil {
+		return domain.TripExpense{}, false, err
+	}
+	created, duplicate, err := s.store.CreateTripExpense(ctx, trip.ID, in, domain.CleanText(req.IdempotencyKey))
 	if err != nil {
 		return domain.TripExpense{}, false, err
 	}
@@ -217,40 +226,11 @@ func (s *Service) CreateTripExpense(ctx context.Context, tripID int64, req Creat
 	return created, duplicate, nil
 }
 
-type UpdateTripExpenseRequest struct {
-	OccurredAt      string                 `json:"occurredAt"`
-	CategoryID      int64                  `json:"categoryId"`
-	AmountCNY       domain.FlexibleDecimal `json:"amountCny"`
-	AccountID       int64                  `json:"accountId"`
-	Note            string                 `json:"note"`
-	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
-	ForeignCurrency string                 `json:"foreignCurrency"`
-}
-
-func (s *Service) UpdateTripExpense(ctx context.Context, tripID int64, expenseID int64, req UpdateTripExpenseRequest) (domain.TripExpense, error) {
+func (s *Service) UpdateTripExpense(ctx context.Context, tripID int64, expenseID int64, req TripExpenseRequest) (domain.TripExpense, error) {
 	if err := s.requireStore(); err != nil {
 		return domain.TripExpense{}, err
 	}
-	occurredAt, err := domain.ParseOccurredAt(req.OccurredAt, s.Location(), s.Now())
-	if err != nil {
-		return domain.TripExpense{}, err
-	}
-	cents, err := domain.ParseCNYCents(req.AmountCNY.String())
-	if err != nil || cents <= 0 {
-		return domain.TripExpense{}, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
-	}
-	cat, err := s.store.GetCategoryByID(ctx, req.CategoryID)
-	if err != nil {
-		return domain.TripExpense{}, fmt.Errorf("%w: 支出分类不存在", domain.ErrBadRequest)
-	}
-	if cat.Direction != domain.DirectionExpense {
-		return domain.TripExpense{}, fmt.Errorf("%w: 旅行明细仅支持支出分类", domain.ErrBadRequest)
-	}
-	acc, err := s.store.GetAccountByID(ctx, req.AccountID)
-	if err != nil {
-		return domain.TripExpense{}, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
-	}
-	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	in, err := s.tripExpenseFields(ctx, req)
 	if err != nil {
 		return domain.TripExpense{}, err
 	}
@@ -258,16 +238,8 @@ func (s *Service) UpdateTripExpense(ctx context.Context, tripID int64, expenseID
 	if err != nil {
 		return domain.TripExpense{}, err
 	}
-	trip, _ := s.store.GetTripSummary(ctx, tripID)
-	updated, err := s.store.UpdateTripExpense(ctx, tripID, expenseID, store.UpdateTripExpenseInput{
-		OccurredAt:      occurredAt,
-		CategoryID:      cat.ID,
-		AmountCNY:       domain.FormatCNYCents(cents),
-		AccountID:       acc.ID,
-		Note:            domain.CleanText(req.Note),
-		ForeignAmount:   foreignAmt,
-		ForeignCurrency: foreignCur,
-	})
+	trip, _ := s.store.GetTrip(ctx, tripID)
+	updated, err := s.store.UpdateTripExpense(ctx, tripID, expenseID, in)
 	if err != nil {
 		return domain.TripExpense{}, err
 	}
@@ -296,7 +268,7 @@ func (s *Service) DeleteTripExpense(ctx context.Context, tripID int64, expenseID
 	if err != nil {
 		return err
 	}
-	trip, _ := s.store.GetTripSummary(ctx, tripID)
+	trip, _ := s.store.GetTrip(ctx, tripID)
 	if err := s.store.DeleteTripExpense(ctx, tripID, expenseID); err != nil {
 		return err
 	}
@@ -363,7 +335,7 @@ func (s *Service) SettleTrip(ctx context.Context, tripID int64, req SettleTripRe
 		in.Note = &cleaned
 	}
 
-	beforeTrip, _ := s.store.GetTripSummary(ctx, tripID)
+	beforeTrip, _ := s.store.GetTrip(ctx, tripID)
 	wasSettled := beforeTrip.Status == domain.TripStatusSettled
 
 	detail, err := s.store.SettleTrip(ctx, tripID, in)
@@ -409,7 +381,7 @@ func (s *Service) UnsettleTrip(ctx context.Context, tripID int64) (domain.TripDe
 	if err := s.requireStore(); err != nil {
 		return domain.TripDetail{}, err
 	}
-	beforeTrip, _ := s.store.GetTripSummary(ctx, tripID)
+	beforeTrip, _ := s.store.GetTrip(ctx, tripID)
 	detail, err := s.store.UnsettleTrip(ctx, tripID)
 	if err != nil {
 		return domain.TripDetail{}, err
@@ -428,6 +400,3 @@ func (s *Service) UnsettleTrip(ctx context.Context, tripID int64) (domain.TripDe
 	)
 	return detail, nil
 }
-
-// Keep time import referenced for future extensions if needed.
-var _ = time.UTC

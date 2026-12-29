@@ -7,9 +7,15 @@ import (
 	"strings"
 )
 
-// Both *sql.DB and *sql.Tx can execute the shared single-row inserts.
-type rowQuerier interface {
+// Both *sql.Row and *sql.Rows scan the same column lists.
+type rowScanner interface {
+	Scan(...any) error
+}
+
+// Shared by *sql.DB and *sql.Tx.
+type querier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
 func (s *Store) execContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
@@ -20,10 +26,14 @@ func (s *Store) execContext(ctx context.Context, query string, args ...any) (sql
 }
 
 func (s *Store) queryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return queryRows(ctx, s.db, query, args...)
+}
+
+func queryRows(ctx context.Context, q querier, query string, args ...any) (*sql.Rows, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return s.db.QueryContext(ctx, rebind(query), args...)
+	return q.QueryContext(ctx, rebind(query), args...)
 }
 
 func (s *Store) queryRowContext(ctx context.Context, query string, args ...any) *sql.Row {

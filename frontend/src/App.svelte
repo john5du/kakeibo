@@ -3,10 +3,6 @@
   import AuthGate from "@/components/auth/auth-gate.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import AppShell from "@/components/kakeibo/app-shell.svelte";
-  import { useTheme } from "@/lib/theme";
-
-  // Initialise theme store (hydrates persisted preference and OS listener).
-  useTheme();
 </script>
 
 <div class="flex min-h-dvh flex-col">

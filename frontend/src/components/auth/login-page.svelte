@@ -1,14 +1,12 @@
 <script lang="ts">
-  import { CircleAlert, Eye, EyeOff, KeyRound, Monitor, Moon, Sun } from "@lucide/svelte";
+  import { CircleAlert, Eye, EyeOff, KeyRound } from "@lucide/svelte";
   import { untrack } from "svelte";
 
   import { APP_VERSION } from "@/lib/app-version";
-  import { useTheme, type ThemePreference } from "@/lib/theme";
+  import ThemeToggle from "@/components/theme-toggle.svelte";
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
   import Spinner from "@/components/ui/spinner.svelte";
-
-  const THEME_CYCLE: ThemePreference[] = ["system", "light", "dark"];
 
   let {
     onSubmitToken,
@@ -18,19 +16,10 @@
     initialError?: string;
   } = $props();
 
-  const theme = useTheme();
-
   let token = $state("");
   let showToken = $state(false);
   let submitting = $state(false);
   let error = $state(untrack(() => initialError));
-
-  const currentThemeLabel = $derived(
-    theme.theme === "light" ? "浅色" : theme.theme === "dark" ? "深色" : "跟随系统"
-  );
-  const nextTheme = $derived(
-    THEME_CYCLE[(THEME_CYCLE.indexOf(theme.theme) + 1) % THEME_CYCLE.length]
-  );
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
@@ -65,24 +54,7 @@
         <span class="font-display text-sm font-semibold text-foreground">家计簿</span>
       </div>
 
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        class="h-9 gap-1.5 px-2.5 text-sm text-muted-foreground hover:text-foreground"
-        onclick={() => theme.setTheme(nextTheme)}
-        aria-label={`切换主题：当前${currentThemeLabel}`}
-        title={`当前主题：${currentThemeLabel}`}
-      >
-        {#if theme.theme === "light"}
-          <Sun class="h-4 w-4" aria-hidden="true" />
-        {:else if theme.theme === "dark"}
-          <Moon class="h-4 w-4" aria-hidden="true" />
-        {:else}
-          <Monitor class="h-4 w-4" aria-hidden="true" />
-        {/if}
-        <span class="hidden sm:inline">{currentThemeLabel}</span>
-      </Button>
+      <ThemeToggle showLabel />
     </div>
   </header>
 

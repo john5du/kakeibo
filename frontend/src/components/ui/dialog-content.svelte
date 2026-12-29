@@ -5,12 +5,11 @@
   import { X } from "@lucide/svelte";
   import { cn } from "@/lib/utils";
 
-  export type DialogSize = "sm" | "md" | "lg";
+  type DialogSize = "sm" | "md";
 
   const dialogSizeClassName: Record<DialogSize, string> = {
     sm: "sm:h-auto sm:w-[min(32rem,94vw)] sm:max-w-[32rem] sm:max-h-[min(90dvh,100%)]",
-    md: "sm:h-auto sm:w-[min(40rem,94vw)] sm:max-w-[40rem] sm:max-h-[min(90dvh,100%)]",
-    lg: "sm:h-auto sm:w-[min(50rem,94vw)] sm:max-w-[50rem] sm:max-h-[min(90dvh,100%)]"
+    md: "sm:h-auto sm:w-[min(40rem,94vw)] sm:max-w-[40rem] sm:max-h-[min(90dvh,100%)]"
   };
 
   const dialogContentBaseClassName =

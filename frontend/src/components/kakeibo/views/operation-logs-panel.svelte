@@ -12,6 +12,7 @@
 
   import ErrorPanel from "@/components/error-panel.svelte";
   import { Badge } from "@/components/ui/badge";
+  import Pagination from "@/components/kakeibo/pagination.svelte";
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -177,8 +178,7 @@
 
   $effect(() => {
     const params = filterParams;
-    const _signal = refreshSignal;
-    void _signal;
+    void refreshSignal;
     void loadLogs(params);
   });
 
@@ -387,31 +387,7 @@
     </div>
 
     {#if totalPages > 1}
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-subtle/40 px-4 py-3 sm:px-6">
-        <span class="font-body text-sm text-muted-foreground">
-          第 <span class="num font-mono text-foreground">{result.page}</span> / <span class="num font-mono">{totalPages}</span> 页，共 <span class="num font-mono text-foreground">{result.total}</span> 条
-        </span>
-        <div class="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={page <= 1}
-            onclick={() => changePage(page - 1)}
-          >
-            上一页
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={page >= totalPages}
-            onclick={() => changePage(page + 1)}
-          >
-            下一页
-          </Button>
-        </div>
-      </div>
+      <Pagination {result} {page} {totalPages} onChange={changePage} class="bg-surface-subtle/40 px-4 py-3 sm:px-6" />
     {/if}
   {/if}
 </div>

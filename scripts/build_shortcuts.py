@@ -25,7 +25,6 @@ from typing import Any
 # Match modern macOS / iOS Shortcuts client metadata.
 WORKFLOW_CLIENT_VERSION = "5206.0.6.501"
 WORKFLOW_MIN_CLIENT_VERSION = 1106
-WORKFLOW_MIN_CLIENT_VERSION_STR = "1106"
 
 # Shared config file relative to the default iCloud Drive "Shortcuts" folder.
 SHARED_CONFIG_PATH = "kakeibo-config.json"
@@ -140,36 +139,16 @@ class ShortcutBuilder:
         self._icon_color = icon_color
         self._icon_glyph = icon_glyph
         self.actions: list[dict[str, Any]] = []
-        self.import_questions: list[dict[str, Any]] = []
 
     def next_uuid(self, label: str) -> str:
         self._seq += 1
         return str(uuid.uuid5(_UUID_NAMESPACE, f"{self._seed}:{self._seq}:{label}")).upper()
 
-    def add(self, identifier: str, params: dict[str, Any] | None = None) -> int:
-        idx = len(self.actions)
+    def add(self, identifier: str, params: dict[str, Any] | None = None) -> None:
         self.actions.append(
             {
                 "WFWorkflowActionIdentifier": identifier,
                 "WFWorkflowActionParameters": params or {},
-            }
-        )
-        return idx
-
-    def add_import_question(
-        self,
-        action_index: int,
-        parameter_key: str,
-        prompt: str,
-        default_value: str = "",
-    ) -> None:
-        self.import_questions.append(
-            {
-                "ActionIndex": action_index,
-                "Category": "Parameter",
-                "DefaultValue": default_value,
-                "ParameterKey": parameter_key,
-                "Text": prompt,
             }
         )
 
@@ -764,10 +743,10 @@ class ShortcutBuilder:
                 "WFWorkflowIconGlyphNumber": self._icon_glyph,
                 "WFWorkflowIconStartColor": self._icon_color,
             },
-            "WFWorkflowImportQuestions": self.import_questions,
+            "WFWorkflowImportQuestions": [],
             "WFWorkflowInputContentItemClasses": DEFAULT_INPUT_CLASSES,
             "WFWorkflowMinimumClientVersion": WORKFLOW_MIN_CLIENT_VERSION,
-            "WFWorkflowMinimumClientVersionString": WORKFLOW_MIN_CLIENT_VERSION_STR,
+            "WFWorkflowMinimumClientVersionString": str(WORKFLOW_MIN_CLIENT_VERSION),
             "WFWorkflowOutputContentItemClasses": [],
             "WFWorkflowTypes": ["Watch", "WFWorkflowTypeShowInSearch"],
         }

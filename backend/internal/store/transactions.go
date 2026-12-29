@@ -40,15 +40,16 @@ JOIN categories c ON c.id = t.category_id
 LEFT JOIN accounts a ON a.id = t.account_id
 LEFT JOIN trips tr ON tr.id = t.trip_id`
 
-func scanTransaction(scanner interface{ Scan(dest ...any) error }) (domain.Transaction, error) {
-	var (
-		tx         domain.Transaction
-		accountID  sql.NullInt64
-		tripID     sql.NullInt64
-		foreignAmt sql.NullString
-		foreignCur sql.NullString
-		idempKey   sql.NullString
-	)
+func formatForeignAmount(raw string) string {
+	units, err := domain.ParseForeignUnits(raw)
+	if err != nil {
+		return raw
+	}
+	return domain.FormatForeignUnits(units)
+}
+
+func scanTransaction(scanner rowScanner) (domain.Transaction, error) {
+	var tx domain.Transaction
 	if err := scanner.Scan(
 		&tx.ID,
 		&tx.OccurredAt,
@@ -58,46 +59,24 @@ func scanTransaction(scanner interface{ Scan(dest ...any) error }) (domain.Trans
 		&tx.CategoryEmoji,
 		&tx.CategoryColor,
 		&tx.AmountCNY,
-		&accountID,
+		&tx.AccountID,
 		&tx.AccountName,
 		&tx.SourceType,
 		&tx.RecurringRuleID,
 		&tx.RecurringMonth,
-		&tripID,
+		&tx.TripID,
 		&tx.TripName,
 		&tx.Note,
-		&foreignAmt,
-		&foreignCur,
-		&idempKey,
+		&tx.ForeignAmount,
+		&tx.ForeignCurrency,
+		&tx.IdempotencyKey,
 		&tx.CreatedAt,
 		&tx.UpdatedAt,
 	); err != nil {
 		return domain.Transaction{}, err
 	}
-	if accountID.Valid {
-		v := accountID.Int64
-		tx.AccountID = &v
-	}
-	if tripID.Valid {
-		v := tripID.Int64
-		tx.TripID = &v
-	}
-	if foreignAmt.Valid {
-		if units, err := domain.ParseForeignUnits(foreignAmt.String); err == nil {
-			formatted := domain.FormatForeignUnits(units)
-			tx.ForeignAmount = &formatted
-		} else {
-			v := foreignAmt.String
-			tx.ForeignAmount = &v
-		}
-	}
-	if foreignCur.Valid {
-		v := foreignCur.String
-		tx.ForeignCurrency = &v
-	}
-	if idempKey.Valid {
-		v := idempKey.String
-		tx.IdempotencyKey = &v
+	if tx.ForeignAmount != nil {
+		*tx.ForeignAmount = formatForeignAmount(*tx.ForeignAmount)
 	}
 	return tx, nil
 }
@@ -347,7 +326,7 @@ func (s *Store) GetTransactionByIdempotencyKey(ctx context.Context, key string) 
 	return tx, true, nil
 }
 
-type CreateTransactionInput struct {
+type TransactionInput struct {
 	OccurredAt      time.Time
 	Direction       domain.Direction
 	CategoryID      int64
@@ -356,10 +335,9 @@ type CreateTransactionInput struct {
 	Note            string
 	ForeignAmount   *string
 	ForeignCurrency *string
-	IdempotencyKey  *string
 }
 
-func insertTransaction(ctx context.Context, q rowQuerier, in CreateTransactionInput) (int64, error) {
+func insertTransaction(ctx context.Context, q querier, in TransactionInput, idempotencyKey string) (int64, error) {
 	var id int64
 	err := q.QueryRowContext(
 		ctx,
@@ -367,37 +345,37 @@ func insertTransaction(ctx context.Context, q rowQuerier, in CreateTransactionIn
   occurred_at, direction, category_id, amount_cny, account_id,
   source_type, trip_id, note, foreign_amount, foreign_currency, idempotency_key
 )
-VALUES (?, ?, ?, ?::numeric(12, 2), ?, 'normal', NULL, ?, ?::numeric(12, 4), ?, ?)
+VALUES (?, ?, ?, ?::numeric(12, 2), ?, 'normal', NULL, ?, ?::numeric(12, 4), ?, NULLIF(?, ''))
 RETURNING id`),
 		in.OccurredAt,
 		string(in.Direction),
 		in.CategoryID,
 		in.AmountCNY,
-		nullableInt64(in.AccountID),
+		in.AccountID,
 		in.Note,
 		nullableString(in.ForeignAmount),
 		nullableString(in.ForeignCurrency),
-		nullableString(in.IdempotencyKey),
+		idempotencyKey,
 	).Scan(&id)
 	return id, err
 }
 
 // CreateTransaction inserts a normal transaction. If idempotencyKey already
 // exists, it returns the existing transaction with duplicate=true.
-func (s *Store) CreateTransaction(ctx context.Context, in CreateTransactionInput) (domain.Transaction, bool, error) {
-	if in.IdempotencyKey != nil && *in.IdempotencyKey != "" {
-		if existing, found, err := s.GetTransactionByIdempotencyKey(ctx, *in.IdempotencyKey); err != nil {
+func (s *Store) CreateTransaction(ctx context.Context, in TransactionInput, idempotencyKey string) (domain.Transaction, bool, error) {
+	if idempotencyKey != "" {
+		if existing, found, err := s.GetTransactionByIdempotencyKey(ctx, idempotencyKey); err != nil {
 			return domain.Transaction{}, false, err
 		} else if found {
 			return existing, true, nil
 		}
 	}
 
-	id, err := insertTransaction(ctx, s.db, in)
+	id, err := insertTransaction(ctx, s.db, in, idempotencyKey)
 	if err != nil {
 		// Handle concurrent race on identical idempotency key.
-		if in.IdempotencyKey != nil && *in.IdempotencyKey != "" {
-			if existing, found, lookupErr := s.GetTransactionByIdempotencyKey(ctx, *in.IdempotencyKey); lookupErr == nil && found {
+		if idempotencyKey != "" {
+			if existing, found, lookupErr := s.GetTransactionByIdempotencyKey(ctx, idempotencyKey); lookupErr == nil && found {
 				return existing, true, nil
 			}
 		}
@@ -408,18 +386,7 @@ func (s *Store) CreateTransaction(ctx context.Context, in CreateTransactionInput
 	return created, false, err
 }
 
-type UpdateTransactionInput struct {
-	OccurredAt      time.Time
-	Direction       domain.Direction
-	CategoryID      int64
-	AmountCNY       string
-	AccountID       *int64
-	Note            string
-	ForeignAmount   *string
-	ForeignCurrency *string
-}
-
-func (s *Store) UpdateTransaction(ctx context.Context, id int64, in UpdateTransactionInput) (domain.Transaction, error) {
+func (s *Store) UpdateTransaction(ctx context.Context, id int64, in TransactionInput) (domain.Transaction, error) {
 	var sourceType string
 	if err := s.queryRowContext(ctx, `SELECT source_type FROM transactions WHERE id = ?`, id).Scan(&sourceType); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -448,7 +415,7 @@ WHERE id = ? AND source_type IN ('normal', 'recurring')`,
 		string(in.Direction),
 		in.CategoryID,
 		in.AmountCNY,
-		nullableInt64(in.AccountID),
+		in.AccountID,
 		in.Note,
 		nullableString(in.ForeignAmount),
 		nullableString(in.ForeignCurrency),
@@ -545,13 +512,6 @@ WHERE direction = ? AND occurred_at >= ? AND occurred_at < ?`,
 		return 0, err
 	}
 	return domain.ParseCNYCents(totalText)
-}
-
-func nullableInt64(ptr *int64) any {
-	if ptr == nil {
-		return nil
-	}
-	return *ptr
 }
 
 func nullableString(ptr *string) any {

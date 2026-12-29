@@ -73,8 +73,7 @@
   }
 
   $effect(() => {
-    const _sig = refreshSignal;
-    void _sig;
+    void refreshSignal;
     if (selectedTripId === null) {
       void loadTrips();
     }

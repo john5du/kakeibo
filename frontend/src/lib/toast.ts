@@ -1,11 +1,8 @@
 export type ToastLevel = "error" | "info" | "success";
 
-export interface AppToastPayload {
+interface AppToastPayload {
   level: ToastLevel;
-  title?: string;
   message: string;
-  detail?: string;
-  durationMs?: number;
 }
 
 export interface AppToastEventDetail extends AppToastPayload {

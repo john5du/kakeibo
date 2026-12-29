@@ -14,15 +14,11 @@ export const buttonVariants = cva(
         secondary:
           "border-border bg-surface-subtle text-foreground hover:border-rule-2 hover:bg-surface-hover active:bg-surface-strong",
         ghost:
-          "border-transparent bg-transparent text-foreground hover:bg-surface-subtle active:bg-surface-strong",
-        link:
-          "rounded-none border-transparent bg-transparent text-foreground underline decoration-primary-signal underline-offset-4 hover:decoration-2"
+          "border-transparent bg-transparent text-foreground hover:bg-surface-subtle active:bg-surface-strong"
       },
       size: {
         default: "h-9 px-4 lg:h-10 lg:px-5",
         sm: "h-9 px-3.5 text-sm",
-        lg: "h-10 px-6",
-        icon: "h-9 w-9 lg:h-10 lg:w-10",
         "icon-sm": "h-9 w-9 shrink-0"
       }
     },

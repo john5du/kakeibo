@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Globe } from "@lucide/svelte";
+  import { untrack } from "svelte";
 
   import CategoryPicker from "./category-picker.svelte";
+  import PaymentFields from "./payment-fields.svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -13,20 +14,17 @@
     DialogTitle
   } from "@/components/ui/dialog";
   import { Input } from "@/components/ui/input";
-  import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import Spinner from "@/components/ui/spinner.svelte";
   import { createTripExpense, updateTripExpense } from "@/lib/api";
+  import { entryDraft, entryOptions, entryPayload, foreignCurrencies } from "@/lib/entry";
   import {
     entryAmountError,
-    formatImpliedRate,
     fromDateTimeLocalValue,
     ledgerTimezoneLabel,
     toDateTimeLocalValue
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import type { Account, Category, TripExpense } from "@/lib/types";
-
-  const PRESET_CURRENCIES = ["USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
 
   let {
     open = $bindable(false),
@@ -46,53 +44,19 @@
     onSaved: () => void;
   } = $props();
 
-  let categoryId = $state<string>("");
-  let accountId = $state<string>("");
+  let draft = $state(entryDraft());
   let occurredAt = $state<string>(toDateTimeLocalValue());
-  let amountCny = $state<string>("");
-  let note = $state<string>("");
-  let showForeign = $state<boolean>(false);
-  let foreignAmount = $state<string>("");
-  let foreignCurrency = $state<string>("USD");
   let submitting = $state(false);
   let formError = $state<string | null>(null);
   let validateAmounts = $state(false);
-  const amountError = $derived(validateAmounts ? entryAmountError(amountCny, showForeign ? foreignAmount : "") : null);
+  const amountError = $derived(
+    validateAmounts ? entryAmountError(draft.amountCny, draft.showForeign ? draft.foreignAmount : "") : null
+  );
 
   const expenseCategories = $derived(
-    categories
-      .filter((c) => c.direction === "expense" && (c.isActive || (editing && editing.categoryId === c.id)))
-      .sort((a, b) => a.sortOrder - b.sortOrder)
+    entryOptions(categories.filter((c) => c.direction === "expense"), editing?.categoryId)
   );
-
-  const availableAccounts = $derived(
-    accounts
-      .filter((a) => a.isActive || (editing && editing.accountId === a.id))
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-  );
-
-  const selectedAccount = $derived(
-    availableAccounts.find((a) => String(a.id) === accountId) ?? null
-  );
-
-  const currencyChoices = $derived.by(() => {
-    const set = new Set<string>(PRESET_CURRENCIES);
-    for (const acc of accounts) {
-      if (acc.defaultCurrency && acc.defaultCurrency !== "CNY") {
-        set.add(acc.defaultCurrency.toUpperCase());
-      }
-    }
-    if (foreignCurrency && foreignCurrency !== "CNY") {
-      set.add(foreignCurrency.toUpperCase());
-    }
-    return [...set];
-  });
-
-  const impliedRate = $derived(
-    showForeign && !entryAmountError(amountCny, foreignAmount)
-      ? formatImpliedRate(amountCny, foreignAmount, foreignCurrency)
-      : null
-  );
+  const availableAccounts = $derived(entryOptions(accounts, editing?.accountId));
 
   $effect(() => {
     if (!open) return;
@@ -100,43 +64,12 @@
     validateAmounts = false;
     submitting = false;
 
-    if (editing) {
-      categoryId = String(editing.categoryId);
-      accountId = String(editing.accountId);
-      occurredAt = toDateTimeLocalValue(editing.occurredAt);
-      amountCny = editing.amountCny;
-      note = editing.note ?? "";
-      const hasForeign = Boolean(editing.foreignAmount && editing.foreignCurrency);
-      showForeign = hasForeign;
-      foreignAmount = editing.foreignAmount ?? "";
-      foreignCurrency = editing.foreignCurrency ?? "USD";
-    } else {
-      const firstCat = expenseCategories[0];
-      const firstAcc = availableAccounts[0];
-      categoryId = firstCat ? String(firstCat.id) : "";
-      accountId = firstAcc ? String(firstAcc.id) : "";
-      occurredAt = toDateTimeLocalValue(new Date());
-      amountCny = "";
-      note = "";
-      if (firstAcc && firstAcc.defaultCurrency && firstAcc.defaultCurrency !== "CNY") {
-        showForeign = true;
-        foreignCurrency = firstAcc.defaultCurrency.toUpperCase();
-      } else {
-        showForeign = false;
-        foreignCurrency = "USD";
-      }
-      foreignAmount = "";
-    }
+    const target = editing;
+    untrack(() => {
+      draft = entryDraft(target, expenseCategories[0], availableAccounts[0]);
+      occurredAt = toDateTimeLocalValue(target?.occurredAt);
+    });
   });
-
-  function handleAccountChange(nextId: string) {
-    accountId = nextId;
-    const acc = availableAccounts.find((a) => String(a.id) === nextId);
-    if (acc && acc.defaultCurrency && acc.defaultCurrency !== "CNY") {
-      showForeign = true;
-      foreignCurrency = acc.defaultCurrency.toUpperCase();
-    }
-  }
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
@@ -147,32 +80,22 @@
       document.getElementById(amountError.field === "cny" ? "trip-exp-amount" : "trip-exp-foreign")?.focus();
       return;
     }
-    const catNum = Number(categoryId);
-    if (!catNum) {
+    const entry = entryPayload(draft);
+    if (!entry.categoryId) {
       formError = "请选择支出分类。";
       return;
     }
-    const accNum = Number(accountId);
-    if (!accNum) {
+    if (!entry.accountId) {
       formError = "请选择支付账户。";
       return;
     }
 
-    const trimmedForeign = foreignAmount.trim();
-    if (showForeign && trimmedForeign && !foreignCurrency.trim()) {
+    if (entry.foreignAmount && !entry.foreignCurrency) {
       formError = "请选择外币币种。";
       return;
     }
 
-    const payload = {
-      occurredAt: fromDateTimeLocalValue(occurredAt, editing?.occurredAt),
-      categoryId: catNum,
-      amountCny: amountCny.trim(),
-      accountId: accNum,
-      note: note.trim(),
-      foreignAmount: showForeign && trimmedForeign ? trimmedForeign : "",
-      foreignCurrency: showForeign && trimmedForeign ? foreignCurrency.trim().toUpperCase() : ""
-    };
+    const payload = { ...entry, occurredAt: fromDateTimeLocalValue(occurredAt, editing?.occurredAt) };
 
     submitting = true;
     try {
@@ -223,7 +146,7 @@
                 type="text"
                 inputmode="decimal"
                 placeholder="0.00"
-                bind:value={amountCny}
+                bind:value={draft.amountCny}
                 required
                 class="num pl-7 font-mono text-base font-medium"
               />
@@ -244,111 +167,18 @@
           </div>
         </div>
 
-        <CategoryPicker label="支出分类" categories={expenseCategories} bind:categoryId />
+        <CategoryPicker label="支出分类" categories={expenseCategories} bind:categoryId={draft.categoryId} />
 
-        <div class="space-y-1.5">
-          <span class="block font-body text-sm font-medium text-foreground">支付账户</span>
-          <Select value={accountId} disabled={!availableAccounts.length} onValueChange={handleAccountChange}>
-            <SelectTrigger aria-label="选择支付账户">
-              <span>
-                {#if selectedAccount}
-                  {selectedAccount.name}
-                  <span class="ml-1.5 font-mono text-xs text-muted-foreground">
-                    {selectedAccount.defaultCurrency}
-                  </span>
-                {:else}
-                  {availableAccounts.length ? "请选择账户" : "暂无可用账户"}
-                {/if}
-              </span>
-            </SelectTrigger>
-            <SelectContent>
-              {#each availableAccounts as acc (acc.id)}
-                <SelectItem value={String(acc.id)} label={acc.name}>
-                  <span class="flex w-full items-center justify-between gap-2">
-                    <span>{acc.name}{acc.isActive ? "" : "（已停用）"}</span>
-                    <span class="font-mono text-xs text-muted-foreground">{acc.defaultCurrency}</span>
-                  </span>
-                </SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
-          {#if !availableAccounts.length}
-            <p class="text-sm text-muted-foreground">请先在设置中启用或新增账户。</p>
-          {/if}
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="trip-exp-note" class="block font-body text-sm font-medium text-foreground">
-            备注（选填）
-          </label>
-          <Input
-            id="trip-exp-note"
-            type="text"
-            placeholder="例如：酒店住宿、JR Pass、特色晚餐…"
-            bind:value={note}
-          />
-        </div>
-
-        <div class="border-t border-border pt-3.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="inline-flex items-center gap-1.5 font-body text-sm font-medium text-foreground">
-              <Globe class="size-3.5 text-muted-foreground" aria-hidden="true" />
-              外币金额（选填）
-            </span>
-            <button
-              type="button"
-              aria-expanded={showForeign}
-              onclick={() => {
-                showForeign = !showForeign;
-                if (!showForeign) foreignAmount = "";
-              }}
-              class="focus-ring whitespace-nowrap px-2 py-0.5 font-display text-sm text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground hover:decoration-primary-signal"
-            >
-              {showForeign ? "收起" : "展开填写"}
-            </button>
-          </div>
-
-          {#if showForeign}
-            <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div class="space-y-1">
-                <label for="trip-exp-foreign" class="block font-body text-sm text-muted-foreground">
-                  原币金额（最多 4 位小数）
-                </label>
-                <Input
-                  id="trip-exp-foreign"
-                  aria-invalid={amountError?.field === "foreign"}
-                  aria-describedby={amountError?.field === "foreign" ? "trip-exp-error" : undefined}
-                  type="text"
-                  inputmode="decimal"
-                  placeholder="例如：19.38"
-                  bind:value={foreignAmount}
-                  size="sm"
-                  class="num font-mono"
-                />
-              </div>
-              <div class="space-y-1">
-                <span class="block font-body text-sm text-muted-foreground">原币币种</span>
-                <Select value={foreignCurrency} onValueChange={(v) => (foreignCurrency = v)}>
-                  <SelectTrigger size="sm" aria-label="选择外币币种">
-                    <span class="font-mono">{foreignCurrency}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {#each currencyChoices as cur (cur)}
-                      <SelectItem value={cur} label={cur}>
-                        <span class="font-mono">{cur}</span>
-                      </SelectItem>
-                    {/each}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            {#if impliedRate}
-              <p class="mt-2 font-body text-sm text-info-muted">
-                隐含汇率：<span class="num font-mono text-xs">{impliedRate}</span>
-              </p>
-            {/if}
-          {/if}
-        </div>
+        <PaymentFields
+          bind:draft
+          {availableAccounts}
+          currencyChoices={foreignCurrencies(accounts, draft.foreignCurrency)}
+          invalid={amountError?.field === "foreign"}
+          isTrip
+          noteId="trip-exp-note"
+          foreignId="trip-exp-foreign"
+          errorId="trip-exp-error"
+        />
       </DialogBody>
 
       <DialogFooter errorId="trip-exp-error" error={amountError?.message ?? formError}>

@@ -51,20 +51,18 @@ export function normalizeDecimal(raw: string): string | null {
   return value.replaceAll(",", "");
 }
 
-/**
- * Parse a decimal string (up to 2 decimal places) into exact integer cents.
- * Returns null if invalid.
- */
-export function parseDecimalToCents(raw: string): number | null {
+function parseDecimalUnits(raw: string, scale: 2 | 4): number | null {
   const cleaned = normalizeDecimal(raw);
   if (!cleaned) return null;
-  const match = cleaned.match(/^([+-])?(\d+)(?:\.(\d{0,2}))?$/);
-  if (!match) return null;
-  const sign = match[1] === "-" ? -1 : 1;
-  const whole = Number(match[2]);
-  const frac = Number((match[3] ?? "").padEnd(2, "0"));
-  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) return null;
-  return sign * (whole * 100 + frac);
+  const sign = cleaned.startsWith("-") ? -1 : 1;
+  const [whole, fraction = ""] = cleaned.replace(/^[+-]/, "").split(".");
+  if (fraction.length > scale) return null;
+  const units = Number(whole + fraction.padEnd(scale, "0"));
+  return Number.isSafeInteger(units) ? sign * units : null;
+}
+
+export function parseDecimalToCents(raw: string): number | null {
+  return parseDecimalUnits(raw, 2);
 }
 
 /**
@@ -78,22 +76,8 @@ export function formatCentsToDecimal(cents: number): string {
   return `${sign}${whole}.${frac}`;
 }
 
-/**
- * Parse a decimal string (up to 4 decimal places) into exact integer ten-thousandths.
- * Returns null if invalid.
- */
 export function parseDecimalToForeignUnits(raw: string): number | null {
-  const cleaned = normalizeDecimal(raw);
-  if (!cleaned) return null;
-  const match = cleaned.match(/^([+-])?(\d+)(?:\.(\d{0,4}))?$/);
-  if (!match) return null;
-  const sign = match[1] === "-" ? -1 : 1;
-  const whole = Number(match[2]);
-  const frac = Number((match[3] ?? "").padEnd(4, "0"));
-  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) return null;
-  const total = whole * 10000 + frac;
-  if (!Number.isSafeInteger(total)) return null;
-  return sign * total;
+  return parseDecimalUnits(raw, 4);
 }
 
 /** Validate the two monetary fields shared by the main ledger and travel entries. */
@@ -180,24 +164,15 @@ export function formatImpliedRate(
 function ledgerFormatter(timeZone = "Asia/Shanghai"): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  });
-}
-
-function ledgerSecondsFormatter(timeZone = "Asia/Shanghai"): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
   });
 }
 
 // One authenticated ledger per SPA. Configure it before initializing any view or filter.
 let formatter = ledgerFormatter();
-let secondsFormatter = ledgerSecondsFormatter();
 
 export function setLedgerTimezone(timeZone?: string): void {
   formatter = ledgerFormatter(timeZone);
-  secondsFormatter = ledgerSecondsFormatter(timeZone);
 }
 
 export function ledgerTimezoneLabel(): string {
@@ -207,29 +182,21 @@ export function ledgerTimezoneLabel(): string {
 
 type Timestamp = string | Date | null | undefined;
 
-function ledgerMinute(input: Timestamp): string | null {
+function ledgerTimestamp(input: Timestamp): string | null {
   if (!input) return null;
   const date = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(date.getTime())) return null;
   const parts = Object.fromEntries(formatter.formatToParts(date).map(({ type, value }) => [type, value]));
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
+function ledgerMinute(input: Timestamp): string | null {
+  return ledgerTimestamp(input)?.slice(0, -3) ?? null;
 }
 
 export function ledgerToday(now: Date = new Date()) {
   const [year, month, day] = formatDateOnly(now).split("-").map(Number);
   return { year, month, day };
-}
-
-/** Compare calendar days in the ledger timezone, independent of DST. */
-export function calculateTrackedDays(startDate: string | null | undefined, now: Date = new Date()): number {
-  if (!startDate) return 0;
-  const parts = startDate.split("-").map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return 0;
-  const [year, month, day] = parts;
-  const startUTC = Date.UTC(year, month - 1, day);
-  const today = ledgerToday(now);
-  const todayUTC = Date.UTC(today.year, today.month - 1, today.day);
-  return Math.max(0, Math.floor((todayUTC - startUTC) / 86_400_000));
 }
 
 export function formatShortDateTime(iso: Timestamp): string {
@@ -241,11 +208,7 @@ export function formatFullDateTime(iso: Timestamp): string {
 }
 
 export function formatDateTimeWithSeconds(iso: Timestamp): string {
-  if (!iso) return "—";
-  const date = iso instanceof Date ? iso : new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  const parts = Object.fromEntries(secondsFormatter.formatToParts(date).map(({ type, value }) => [type, value]));
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+  return ledgerTimestamp(iso)?.replace("T", " ") ?? "—";
 }
 
 export function formatDateOnly(iso: Timestamp): string {

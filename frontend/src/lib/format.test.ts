@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { buildApiURL, resolveApiBase } from "@/lib/api";
 import {
   calculateSplitReimbursementCents,
-  calculateTrackedDays,
   entryAmountError,
   formatCentsToDecimal,
   formatCNY,
@@ -73,6 +71,9 @@ describe("formatForeign & exact decimal cents", () => {
     expect(parseDecimalToCents("45.5")).toBe(4550);
     expect(parseDecimalToCents("0")).toBe(0);
     expect(parseDecimalToCents("12.345")).toBeNull();
+    expect(parseDecimalToCents("+00012.")).toBe(1200);
+    expect(parseDecimalToCents("90071992547409.91")).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseDecimalToCents("90071992547409.92")).toBeNull();
     expect(formatCentsToDecimal(12345)).toBe("123.45");
     expect(formatCentsToDecimal(-505)).toBe("-5.05");
   });
@@ -152,23 +153,5 @@ describe("ledger timezone", () => {
     } finally {
       setLedgerTimezone();
     }
-  });
-
-  it("computes non-negative elapsed days", () => {
-    expect(calculateTrackedDays(null, new Date("2025-10-15T00:00:00+08:00"))).toBe(0);
-    expect(calculateTrackedDays("", new Date("2025-10-15T00:00:00+08:00"))).toBe(0);
-    expect(calculateTrackedDays("2025-10-15", new Date("2025-10-15T00:00:00+08:00"))).toBe(0);
-    expect(calculateTrackedDays("2025-10-15", new Date("2025-10-24T16:00:00Z"))).toBe(10);
-    expect(calculateTrackedDays("2026-12-31", new Date("2026-01-01T00:00:00Z"))).toBe(0);
-  });
-});
-
-describe("resolveApiBase", () => {
-  it("resolves dev backend URL on port 3310 and respects explicit override", () => {
-    expect(resolveApiBase("", "3310")).toBe("http://localhost:9310");
-    expect(resolveApiBase("", "9310")).toBe("");
-    expect(resolveApiBase("https://ledger.example.com/", "3310")).toBe("https://ledger.example.com");
-    expect(buildApiURL("/api/health", "", "3310")).toBe("http://localhost:9310/api/health");
-    expect(buildApiURL("/api/health", "", "9310")).toBe("/api/health");
   });
 });

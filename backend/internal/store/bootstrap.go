@@ -18,9 +18,8 @@ func (s *Store) GetSettings(ctx context.Context, loc *time.Location) (domain.Led
 		loc = time.UTC
 	}
 	var (
-		out       domain.LedgerSettings
-		tripCatID sql.NullInt64
-		earliest  sql.NullTime
+		out      domain.LedgerSettings
+		earliest sql.NullTime
 	)
 	err := s.queryRowContext(
 		ctx,
@@ -36,7 +35,7 @@ func (s *Store) GetSettings(ctx context.Context, loc *time.Location) (domain.Led
   ) AS earliest_occurred_at
 FROM ledger_settings
 WHERE id = 1`,
-	).Scan(&out.ID, &out.BookName, &out.BaseCurrency, &tripCatID, &out.UpdatedAt, &earliest)
+	).Scan(&out.ID, &out.BookName, &out.BaseCurrency, &out.DefaultTripCategoryID, &out.UpdatedAt, &earliest)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.LedgerSettings{}, domain.ErrNotFound
@@ -46,10 +45,6 @@ WHERE id = 1`,
 	if earliest.Valid {
 		formatted := earliest.Time.In(loc).Format("2006-01-02")
 		out.TrackingStartDate = &formatted
-	}
-	if tripCatID.Valid {
-		v := tripCatID.Int64
-		out.DefaultTripCategoryID = &v
 	}
 	return out, nil
 }
@@ -61,10 +56,6 @@ type UpdateSettingsInput struct {
 }
 
 func (s *Store) UpdateSettings(ctx context.Context, in UpdateSettingsInput, loc *time.Location) (domain.LedgerSettings, error) {
-	var tripCatArg any
-	if in.DefaultTripCategoryID != nil {
-		tripCatArg = *in.DefaultTripCategoryID
-	}
 	_, err := s.execContext(
 		ctx,
 		`UPDATE ledger_settings
@@ -75,7 +66,7 @@ SET book_name = ?,
 WHERE id = 1`,
 		in.BookName,
 		in.BaseCurrency,
-		tripCatArg,
+		in.DefaultTripCategoryID,
 	)
 	if err != nil {
 		return domain.LedgerSettings{}, mapPGError(err, "invalid default trip category")
@@ -83,9 +74,21 @@ WHERE id = 1`,
 	return s.GetSettings(ctx, loc)
 }
 
+const categoryColumns = `id, direction, name, emoji, color, sort_order, is_active, created_at`
+
+func scanCategory(row rowScanner) (domain.Category, error) {
+	var c domain.Category
+	err := row.Scan(&c.ID, &c.Direction, &c.Name, &c.Emoji, &c.Color, &c.SortOrder, &c.IsActive, &c.CreatedAt)
+	return c, err
+}
+
 // ListCategories returns categories ordered by direction, sort_order, and id.
 func (s *Store) ListCategories(ctx context.Context, direction string, includeInactive bool) ([]domain.Category, error) {
-	query := `SELECT id, direction, name, emoji, color, sort_order, is_active, created_at
+	return listCategories(ctx, s.db, direction, includeInactive)
+}
+
+func listCategories(ctx context.Context, q querier, direction string, includeInactive bool) ([]domain.Category, error) {
+	query := `SELECT ` + categoryColumns + `
 FROM categories
 WHERE 1 = 1`
 	args := make([]any, 0, 2)
@@ -98,7 +101,7 @@ WHERE 1 = 1`
 	}
 	query += ` ORDER BY direction ASC, sort_order ASC, id ASC`
 
-	rows, err := s.queryContext(ctx, query, args...)
+	rows, err := queryRows(ctx, q, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -106,8 +109,8 @@ WHERE 1 = 1`
 
 	items := make([]domain.Category, 0, 16)
 	for rows.Next() {
-		var c domain.Category
-		if err := rows.Scan(&c.ID, &c.Direction, &c.Name, &c.Emoji, &c.Color, &c.SortOrder, &c.IsActive, &c.CreatedAt); err != nil {
+		c, err := scanCategory(rows)
+		if err != nil {
 			return nil, err
 		}
 		items = append(items, c)
@@ -116,14 +119,13 @@ WHERE 1 = 1`
 }
 
 func (s *Store) GetCategoryByID(ctx context.Context, id int64) (domain.Category, error) {
-	var c domain.Category
-	err := s.queryRowContext(
+	c, err := scanCategory(s.queryRowContext(
 		ctx,
-		`SELECT id, direction, name, emoji, color, sort_order, is_active, created_at
+		`SELECT `+categoryColumns+`
 FROM categories
 WHERE id = ?`,
 		id,
-	).Scan(&c.ID, &c.Direction, &c.Name, &c.Emoji, &c.Color, &c.SortOrder, &c.IsActive, &c.CreatedAt)
+	))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Category{}, fmt.Errorf("%w: category %d not found", domain.ErrNotFound, id)
@@ -158,19 +160,18 @@ func (s *Store) CreateCategory(ctx context.Context, in CreateCategoryInput) (dom
 		sortOrder = maxOrder + 10
 	}
 
-	var c domain.Category
-	err := s.queryRowContext(
+	c, err := scanCategory(s.queryRowContext(
 		ctx,
 		`INSERT INTO categories (direction, name, emoji, color, sort_order, is_active)
 VALUES (?, ?, ?, ?, ?, ?)
-RETURNING id, direction, name, emoji, color, sort_order, is_active, created_at`,
+RETURNING `+categoryColumns,
 		string(in.Direction),
 		in.Name,
 		in.Emoji,
 		in.Color,
 		sortOrder,
 		in.IsActive,
-	).Scan(&c.ID, &c.Direction, &c.Name, &c.Emoji, &c.Color, &c.SortOrder, &c.IsActive, &c.CreatedAt)
+	))
 	if err != nil {
 		return domain.Category{}, mapPGError(err, "category name already exists for this direction")
 	}
@@ -188,19 +189,20 @@ type UpdateCategoryInput struct {
 func (s *Store) UpdateCategory(ctx context.Context, id int64, in UpdateCategoryInput) (domain.Category, error) {
 	var c domain.Category
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(
+		var err error
+		c, err = scanCategory(tx.QueryRowContext(
 			ctx,
 			rebind(`UPDATE categories
 SET name = ?, emoji = ?, color = ?, sort_order = ?, is_active = ?
 WHERE id = ?
-RETURNING id, direction, name, emoji, color, sort_order, is_active, created_at`),
+RETURNING `+categoryColumns),
 			in.Name,
 			in.Emoji,
 			in.Color,
 			in.SortOrder,
 			in.IsActive,
 			id,
-		).Scan(&c.ID, &c.Direction, &c.Name, &c.Emoji, &c.Color, &c.SortOrder, &c.IsActive, &c.CreatedAt)
+		))
 		if err == nil && !in.IsActive {
 			result, err := tx.ExecContext(ctx, `UPDATE recurring_rules SET next_month = NULL WHERE category_id = $1 AND next_month IS NOT NULL`, id)
 			if err != nil {
@@ -281,16 +283,28 @@ func (s *Store) ReorderCategories(ctx context.Context, direction domain.Directio
 	})
 }
 
+const accountColumns = `id, name, default_currency, sort_order, is_active, created_at`
+
+func scanAccount(row rowScanner) (domain.Account, error) {
+	var a domain.Account
+	err := row.Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt)
+	return a, err
+}
+
 // ListAccounts returns accounts ordered by sort_order and id.
 func (s *Store) ListAccounts(ctx context.Context, includeInactive bool) ([]domain.Account, error) {
-	query := `SELECT id, name, default_currency, sort_order, is_active, created_at
+	return listAccounts(ctx, s.db, includeInactive)
+}
+
+func listAccounts(ctx context.Context, q querier, includeInactive bool) ([]domain.Account, error) {
+	query := `SELECT ` + accountColumns + `
 FROM accounts`
 	if !includeInactive {
 		query += ` WHERE is_active = TRUE`
 	}
 	query += ` ORDER BY sort_order ASC, id ASC`
 
-	rows, err := s.queryContext(ctx, query)
+	rows, err := queryRows(ctx, q, query)
 	if err != nil {
 		return nil, err
 	}
@@ -298,8 +312,8 @@ FROM accounts`
 
 	items := make([]domain.Account, 0, 8)
 	for rows.Next() {
-		var a domain.Account
-		if err := rows.Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt); err != nil {
+		a, err := scanAccount(rows)
+		if err != nil {
 			return nil, err
 		}
 		items = append(items, a)
@@ -308,14 +322,13 @@ FROM accounts`
 }
 
 func (s *Store) GetAccountByID(ctx context.Context, id int64) (domain.Account, error) {
-	var a domain.Account
-	err := s.queryRowContext(
+	a, err := scanAccount(s.queryRowContext(
 		ctx,
-		`SELECT id, name, default_currency, sort_order, is_active, created_at
+		`SELECT `+accountColumns+`
 FROM accounts
 WHERE id = ?`,
 		id,
-	).Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt)
+	))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Account{}, fmt.Errorf("%w: account %d not found", domain.ErrNotFound, id)
@@ -344,17 +357,16 @@ func (s *Store) CreateAccount(ctx context.Context, in CreateAccountInput) (domai
 		sortOrder = maxOrder + 10
 	}
 
-	var a domain.Account
-	err := s.queryRowContext(
+	a, err := scanAccount(s.queryRowContext(
 		ctx,
 		`INSERT INTO accounts (name, default_currency, sort_order, is_active)
 VALUES (?, ?, ?, ?)
-RETURNING id, name, default_currency, sort_order, is_active, created_at`,
+RETURNING `+accountColumns,
 		in.Name,
 		in.DefaultCurrency,
 		sortOrder,
 		in.IsActive,
-	).Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt)
+	))
 	if err != nil {
 		return domain.Account{}, mapPGError(err, "account name already exists")
 	}
@@ -371,18 +383,19 @@ type UpdateAccountInput struct {
 func (s *Store) UpdateAccount(ctx context.Context, id int64, in UpdateAccountInput) (domain.Account, error) {
 	var a domain.Account
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(
+		var err error
+		a, err = scanAccount(tx.QueryRowContext(
 			ctx,
 			rebind(`UPDATE accounts
 SET name = ?, default_currency = ?, sort_order = ?, is_active = ?
 WHERE id = ?
-RETURNING id, name, default_currency, sort_order, is_active, created_at`),
+RETURNING `+accountColumns),
 			in.Name,
 			in.DefaultCurrency,
 			in.SortOrder,
 			in.IsActive,
 			id,
-		).Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt)
+		))
 		if err == nil && !in.IsActive {
 			result, err := tx.ExecContext(ctx, `UPDATE recurring_rules SET next_month = NULL WHERE account_id = $1 AND next_month IS NOT NULL`, id)
 			if err != nil {
@@ -455,13 +468,18 @@ func (s *Store) ReorderAccounts(ctx context.Context, ids []int64) error {
 	})
 }
 
+const apiTokenColumns = `id, name, token_prefix, last_used_at, is_active, created_at`
+
+func scanAPIToken(row rowScanner) (domain.APIToken, error) {
+	var tok domain.APIToken
+	err := row.Scan(&tok.ID, &tok.Name, &tok.TokenPrefix, &tok.LastUsedAt, &tok.IsActive, &tok.CreatedAt)
+	return tok, err
+}
+
 func (s *Store) ListAPITokens(ctx context.Context) ([]domain.APIToken, error) {
-	rows, err := s.queryContext(
-		ctx,
-		`SELECT id, name, token_prefix, last_used_at, is_active, created_at
+	rows, err := s.queryContext(ctx, `SELECT `+apiTokenColumns+`
 FROM api_tokens
-ORDER BY is_active DESC, created_at DESC, id DESC`,
-	)
+ORDER BY is_active DESC, created_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -469,16 +487,9 @@ ORDER BY is_active DESC, created_at DESC, id DESC`,
 
 	items := make([]domain.APIToken, 0, 8)
 	for rows.Next() {
-		var (
-			tok      domain.APIToken
-			lastUsed sql.NullTime
-		)
-		if err := rows.Scan(&tok.ID, &tok.Name, &tok.TokenPrefix, &lastUsed, &tok.IsActive, &tok.CreatedAt); err != nil {
+		tok, err := scanAPIToken(rows)
+		if err != nil {
 			return nil, err
-		}
-		if lastUsed.Valid {
-			t := lastUsed.Time
-			tok.LastUsedAt = &t
 		}
 		items = append(items, tok)
 	}
@@ -486,78 +497,29 @@ ORDER BY is_active DESC, created_at DESC, id DESC`,
 }
 
 func (s *Store) CreateAPIToken(ctx context.Context, name string, tokenPrefix string, tokenHash string) (domain.APIToken, error) {
-	var (
-		tok      domain.APIToken
-		lastUsed sql.NullTime
-	)
-	err := s.queryRowContext(
-		ctx,
-		`INSERT INTO api_tokens (name, token_prefix, token_hash, is_active)
+	tok, err := scanAPIToken(s.queryRowContext(ctx, `INSERT INTO api_tokens (name, token_prefix, token_hash, is_active)
 VALUES (?, ?, ?, TRUE)
-RETURNING id, name, token_prefix, last_used_at, is_active, created_at`,
-		name,
-		tokenPrefix,
-		tokenHash,
-	).Scan(&tok.ID, &tok.Name, &tok.TokenPrefix, &lastUsed, &tok.IsActive, &tok.CreatedAt)
+RETURNING `+apiTokenColumns, name, tokenPrefix, tokenHash))
 	if err != nil {
 		return domain.APIToken{}, mapPGError(err, "token collision")
-	}
-	if lastUsed.Valid {
-		t := lastUsed.Time
-		tok.LastUsedAt = &t
 	}
 	return tok, nil
 }
 
 func (s *Store) RevokeAPIToken(ctx context.Context, id int64) (domain.APIToken, error) {
-	var (
-		tok      domain.APIToken
-		lastUsed sql.NullTime
-	)
-	err := s.queryRowContext(
-		ctx,
-		`UPDATE api_tokens
-SET is_active = FALSE
-WHERE id = ?
-RETURNING id, name, token_prefix, last_used_at, is_active, created_at`,
-		id,
-	).Scan(&tok.ID, &tok.Name, &tok.TokenPrefix, &lastUsed, &tok.IsActive, &tok.CreatedAt)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return domain.APIToken{}, fmt.Errorf("%w: token %d not found", domain.ErrNotFound, id)
-		}
-		return domain.APIToken{}, err
-	}
-	if lastUsed.Valid {
-		t := lastUsed.Time
-		tok.LastUsedAt = &t
-	}
-	return tok, nil
+	return s.changeAPIToken(ctx, `UPDATE api_tokens SET is_active = FALSE WHERE id = ?`, id)
 }
 
 func (s *Store) DeleteAPIToken(ctx context.Context, id int64) (domain.APIToken, error) {
-	var (
-		tok      domain.APIToken
-		lastUsed sql.NullTime
-	)
-	err := s.queryRowContext(
-		ctx,
-		`DELETE FROM api_tokens
-WHERE id = ?
-RETURNING id, name, token_prefix, last_used_at, is_active, created_at`,
-		id,
-	).Scan(&tok.ID, &tok.Name, &tok.TokenPrefix, &lastUsed, &tok.IsActive, &tok.CreatedAt)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return domain.APIToken{}, fmt.Errorf("%w: token %d not found", domain.ErrNotFound, id)
-		}
-		return domain.APIToken{}, err
+	return s.changeAPIToken(ctx, `DELETE FROM api_tokens WHERE id = ?`, id)
+}
+
+func (s *Store) changeAPIToken(ctx context.Context, query string, id int64) (domain.APIToken, error) {
+	tok, err := scanAPIToken(s.queryRowContext(ctx, query+" RETURNING "+apiTokenColumns, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.APIToken{}, fmt.Errorf("%w: token %d not found", domain.ErrNotFound, id)
 	}
-	if lastUsed.Valid {
-		t := lastUsed.Time
-		tok.LastUsedAt = &t
-	}
-	return tok, nil
+	return tok, err
 }
 
 // VerifyAndTouchAPITokenHash returns the active token metadata, or a zero ID for no match.

@@ -183,7 +183,7 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 	}
 
 	ctx = ensureActorSource(ctx, domain.OperationSourceShortcut)
-	receipt, err := s.store.CreateIngest(ctx, key, tripMode, store.CreateTransactionInput{
+	receipt, err := s.store.CreateIngest(ctx, key, tripMode, store.TransactionInput{
 		OccurredAt:      occurredAt,
 		Direction:       dir,
 		CategoryID:      cat.ID,
@@ -431,7 +431,7 @@ func (s *Service) IngestTripControl(ctx context.Context, req IngestTripRequest) 
 		}, nil
 
 	case "", "status", "查看", "查询", "当前", "查看当前旅行":
-		active, found, err := s.store.FindActiveOngoingTrip(ctx)
+		active, found, err := s.store.FindOngoingTrip(ctx)
 		if err != nil {
 			return IngestTripResult{}, err
 		}
@@ -442,15 +442,19 @@ func (s *Service) IngestTripControl(ctx context.Context, req IngestTripRequest) 
 				Summary: "当前没有进行中的旅行，记账将写入主账本",
 			}, nil
 		}
+		summary, err := s.store.GetTripSummary(ctx, active.ID)
+		if err != nil {
+			return IngestTripResult{}, err
+		}
 		return IngestTripResult{
 			Action:  "status",
 			Active:  true,
-			Trip:    &active,
-			Summary: buildTripStatusSummary(active),
+			Trip:    &summary,
+			Summary: buildTripStatusSummary(summary),
 		}, nil
 
 	case "settle", "end", "结束", "结账", "结束旅行":
-		active, found, err := s.store.FindActiveOngoingTrip(ctx)
+		active, found, err := s.store.FindOngoingTrip(ctx)
 		if err != nil {
 			return IngestTripResult{}, err
 		}

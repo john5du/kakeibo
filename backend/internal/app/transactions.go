@@ -67,8 +67,8 @@ type CreateTripExpenseRecordResult struct {
 
 // Keep manual entries and recurring templates on the same exact-decimal,
 // category, account and optional foreign currency validation path.
-func (s *Service) transactionFields(ctx context.Context, req TransactionFields) (store.UpdateTransactionInput, error) {
-	var in store.UpdateTransactionInput
+func (s *Service) transactionFields(ctx context.Context, req TransactionFields) (store.TransactionInput, error) {
+	var in store.TransactionInput
 	dir, err := parseDirection(req.Direction, false)
 	if err != nil {
 		return in, err
@@ -98,7 +98,7 @@ func (s *Service) transactionFields(ctx context.Context, req TransactionFields) 
 	if err != nil {
 		return in, err
 	}
-	return store.UpdateTransactionInput{
+	return store.TransactionInput{
 		Direction: dir, CategoryID: cat.ID, AccountID: &acc.ID,
 		AmountCNY: domain.FormatCNYCents(cents), Note: domain.CleanText(req.Note),
 		ForeignAmount: foreignAmt, ForeignCurrency: foreignCur,
@@ -117,17 +117,8 @@ func (s *Service) CreateTransaction(ctx context.Context, req CreateTransactionRe
 	if err != nil {
 		return domain.Transaction{}, false, err
 	}
-	var idempPtr *string
-	if cleaned := domain.CleanText(req.IdempotencyKey); cleaned != "" {
-		idempPtr = &cleaned
-	}
-
-	created, duplicate, err := s.store.CreateTransaction(ctx, store.CreateTransactionInput{
-		OccurredAt: occurredAt, Direction: fields.Direction, CategoryID: fields.CategoryID,
-		AmountCNY: fields.AmountCNY, AccountID: fields.AccountID, Note: fields.Note,
-		ForeignAmount: fields.ForeignAmount, ForeignCurrency: fields.ForeignCurrency,
-		IdempotencyKey: idempPtr,
-	})
+	fields.OccurredAt = occurredAt
+	created, duplicate, err := s.store.CreateTransaction(ctx, fields, domain.CleanText(req.IdempotencyKey))
 	if err != nil {
 		return domain.Transaction{}, false, err
 	}
@@ -176,7 +167,7 @@ func (s *Service) CreateActiveTripExpense(ctx context.Context, req CreateTransac
 		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 旅行记账仅支持支出，不支持收入", domain.ErrBadRequest)
 	}
 
-	activeTrip, found, err := s.store.FindActiveOngoingTrip(ctx)
+	activeTrip, found, err := s.store.FindOngoingTrip(ctx)
 	if err != nil {
 		return CreateTripExpenseRecordResult{}, false, err
 	}
@@ -191,15 +182,17 @@ func (s *Service) CreateActiveTripExpense(ctx context.Context, req CreateTransac
 		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 请选择支出分类", domain.ErrBadRequest)
 	}
 
-	expense, duplicate, err := s.CreateTripExpense(ctx, activeTrip.ID, CreateTripExpenseRequest{
-		OccurredAt:      req.OccurredAt,
-		CategoryID:      req.CategoryID,
-		AmountCNY:       req.AmountCNY,
-		AccountID:       *req.AccountID,
-		Note:            req.Note,
-		ForeignAmount:   req.ForeignAmount,
-		ForeignCurrency: req.ForeignCurrency,
-		IdempotencyKey:  req.IdempotencyKey,
+	expense, duplicate, err := s.createTripExpense(ctx, activeTrip, CreateTripExpenseRequest{
+		TripExpenseRequest: TripExpenseRequest{
+			OccurredAt:      req.OccurredAt,
+			CategoryID:      req.CategoryID,
+			AmountCNY:       req.AmountCNY,
+			AccountID:       *req.AccountID,
+			Note:            req.Note,
+			ForeignAmount:   req.ForeignAmount,
+			ForeignCurrency: req.ForeignCurrency,
+		},
+		IdempotencyKey: req.IdempotencyKey,
 	})
 	if err != nil {
 		return CreateTripExpenseRecordResult{}, false, err

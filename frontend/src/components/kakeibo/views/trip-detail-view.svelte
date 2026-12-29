@@ -104,8 +104,7 @@
   $effect(() => {
     const id = tripId;
     const ord = order;
-    const _sig = refreshSignal;
-    void _sig;
+    void refreshSignal;
     void loadDetail(id, ord);
   });
 

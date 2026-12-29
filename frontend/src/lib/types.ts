@@ -64,7 +64,6 @@ export interface BootstrapData {
   settings: LedgerSettings;
   categories: Category[];
   accounts: Account[];
-  meta: AuthVerifyResponse;
 }
 
 export interface CurrencyTotal {
@@ -284,15 +283,7 @@ export interface TripDetail {
   settlementTransaction?: Transaction | null;
 }
 
-export interface TripExpensePayload {
-  occurredAt: string;
-  categoryId: number;
-  amountCny: string;
-  accountId: number;
-  note: string;
-  foreignAmount?: string;
-  foreignCurrency?: string;
-}
+export type TripExpensePayload = Omit<TransactionPayload, "direction" | "isTrip">;
 
 export interface SettleTripPayload {
   splitReimbursementCny?: string;

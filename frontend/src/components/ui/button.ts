@@ -1,2 +1,2 @@
 export { default as Button } from "./button.svelte";
-export { buttonVariants, type ButtonVariantProps } from "./button-variants.ts";
+export { buttonVariants } from "./button-variants.ts";

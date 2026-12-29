@@ -71,19 +71,15 @@ TX_HEADER_ALIASES: dict[str, set[str]] = {
     },
 }
 
-TRIP_EXPENSE_HEADER_ALIASES: dict[str, set[str]] = {
-    "trip_name": {
-        "旅行", "旅行名称", "旅行名", "所属旅行", "旅行项目", "行程", "行程名称",
-        "目的地", "名称", "trip", "tripname", "trip_name",
-    },
-    **TX_HEADER_ALIASES,
+TRIP_NAME_ALIASES = {
+    "旅行", "旅行名称", "旅行名", "所属旅行", "旅行项目", "行程", "行程名称",
+    "目的地", "名称", "trip", "tripname", "trip_name",
 }
 
+TRIP_EXPENSE_HEADER_ALIASES = {"trip_name": TRIP_NAME_ALIASES, **TX_HEADER_ALIASES}
+
 TRIP_SUMMARY_HEADER_ALIASES: dict[str, set[str]] = {
-    "trip_name": {
-        "旅行", "旅行名称", "旅行名", "所属旅行", "旅行项目", "行程", "行程名称",
-        "目的地", "名称", "trip", "tripname", "trip_name",
-    },
+    "trip_name": TRIP_NAME_ALIASES,
     "status": {"状态", "结账状态", "是否结账", "status"},
     "note": {"备注", "说明", "note"},
 }
@@ -273,9 +269,7 @@ def is_summary_or_empty_row(row: list[Any], required_indices: list[int | None]) 
     first_non_empty = next((t.lower() for t in texts if t), "")
     if first_non_empty in SUMMARY_ROW_MARKERS:
         return True
-    if all(clean_text(cell_at(row, idx)) == "" for idx in required_indices):
-        return True
-    return False
+    return all(clean_text(cell_at(row, idx)) == "" for idx in required_indices)
 
 
 def make_idempotency_key(prefix: str, canonical_parts: list[str], seen_counts: dict[str, int]) -> str:
@@ -298,6 +292,19 @@ class ParsedLedger:
     local_monthly: dict[tuple[int, int], dict[str, Any]]
     local_trips: dict[str, dict[str, Any]]
     stats: ParseStats
+
+
+def parse_foreign_fields(
+    row: list[Any], cols: dict[str, int], row_label: str, stats: ParseStats,
+) -> tuple[str, str]:
+    amount = parse_row_amount(cell_at(row, cols.get("foreign_amount")), 4, f"{row_label}原币")
+    if amount is None or amount <= 0:
+        return "", ""
+    currency = clean_text(cell_at(row, cols.get("foreign_currency"))).upper()
+    if not currency:
+        stats.warnings.append(f"{row_label}存在外币金额 {amount} 但缺少外币币种，已忽略原币字段")
+        return "", ""
+    return format_foreign(amount), currency
 
 
 def parse_tabular_ledger(
@@ -346,25 +353,9 @@ def parse_tabular_ledger(
             category = clean_text(cell_at(row, cols.get("category")))
             account = clean_text(cell_at(row, cols.get("account")))
             note = clean_text(cell_at(row, cols.get("note")))
-            f_amt = parse_row_amount(cell_at(row, cols.get("foreign_amount")), 4, f"交易流水第 {row_num} 行原币")
-            f_cur = clean_text(cell_at(row, cols.get("foreign_currency"))).upper()
-
-            if f_amt is not None and f_amt <= 0:
-                f_amt = None
-                f_cur = ""
-            if f_amt is None:
-                f_cur = ""
-            if f_amt is not None and not f_cur:
-                stats.warnings.append(
-                    f"交易流水第 {row_num} 行存在外币金额 {f_amt} 但缺少外币币种，已忽略原币字段"
-                )
-                f_amt = None
-
+            foreign_amount, currency = parse_foreign_fields(row, cols, f"交易流水第 {row_num} 行", stats)
             if account and account != trip_summary_account:
-                if f_cur and account not in accounts_currency:
-                    accounts_currency[account] = f_cur
-                elif account not in accounts_currency:
-                    accounts_currency[account] = "CNY"
+                accounts_currency.setdefault(account, currency or "CNY")
 
             # Trip settlement summary row inside main transactions
             if account == trip_summary_account and note:
@@ -395,12 +386,11 @@ def parse_tabular_ledger(
                 category = "📦其他支出" if direction == "expense" else "📩其他收入"
 
             amount_str = format_cny(amount)
-            foreign_amt_str = format_foreign(f_amt) if f_amt is not None else ""
             occurred_iso = occurred.isoformat()
 
             key = make_idempotency_key(
                 "num_tx",
-                [occurred_iso, direction, category, amount_str, account, note, foreign_amt_str, f_cur],
+                [occurred_iso, direction, category, amount_str, account, note, foreign_amount, currency],
                 tx_seen,
             )
             entry: dict[str, Any] = {
@@ -412,13 +402,13 @@ def parse_tabular_ledger(
                 "note": note,
                 "idempotencyKey": key,
             }
-            if foreign_amt_str and f_cur:
-                entry["foreignAmount"] = foreign_amt_str
-                entry["foreignCurrency"] = f_cur
+            if foreign_amount:
+                entry["foreignAmount"] = foreign_amount
+                entry["foreignCurrency"] = currency
             normal_transactions.append(entry)
 
     # 2. Parse optional trip summary metadata (captures trips with 0 expenses)
-    trip_meta: dict[str, dict[str, str]] = {}
+    trip_notes: dict[str, str] = {}
     if trip_summary_rows:
         hdr = find_header_row(trip_summary_rows, TRIP_SUMMARY_HEADER_ALIASES, required={"trip_name"})
         if hdr is not None:
@@ -429,19 +419,11 @@ def parse_tabular_ledger(
                 tname = clean_text(cell_at(row, cols.get("trip_name")))
                 if not tname:
                     continue
-                trip_meta[tname] = {
-                    "status": clean_text(cell_at(row, cols.get("status"))),
-                    "note": clean_text(cell_at(row, cols.get("note"))),
-                }
+                trip_notes[tname] = clean_text(cell_at(row, cols.get("note")))
 
     # 3. Parse trip expenses table
     trip_expenses_by_name: dict[str, list[dict[str, Any]]] = defaultdict(list)
     trip_totals_by_name: dict[str, Decimal] = defaultdict(lambda: Decimal("0.00"))
-    trip_order: list[str] = []
-
-    def register_trip(name: str) -> None:
-        if name not in trip_order:
-            trip_order.append(name)
 
     if trip_expense_rows:
         hdr = find_header_row(
@@ -468,31 +450,14 @@ def parse_tabular_ledger(
                 category = clean_text(cell_at(row, cols.get("category"))) or "📦其他支出"
                 account = clean_text(cell_at(row, cols.get("account"))) or "默认账户"
                 note = clean_text(cell_at(row, cols.get("note")))
-                f_amt = parse_row_amount(cell_at(row, cols.get("foreign_amount")), 4, f"旅行明细第 {row_num} 行原币")
-                f_cur = clean_text(cell_at(row, cols.get("foreign_currency"))).upper()
-                if f_amt is not None and f_amt <= 0:
-                    f_amt = None
-                    f_cur = ""
-                if f_amt is None:
-                    f_cur = ""
-                if f_amt is not None and not f_cur:
-                    stats.warnings.append(
-                        f"旅行明细第 {row_num} 行存在外币金额 {f_amt} 但缺少外币币种，已忽略原币字段"
-                    )
-                    f_amt = None
+                foreign_amount, currency = parse_foreign_fields(row, cols, f"旅行明细第 {row_num} 行", stats)
+                accounts_currency.setdefault(account, currency or "CNY")
 
-                if f_cur:
-                    accounts_currency.setdefault(account, f_cur)
-                else:
-                    accounts_currency.setdefault(account, "CNY")
-
-                register_trip(tname)
                 amount_str = format_cny(amount)
-                foreign_amt_str = format_foreign(f_amt) if f_amt is not None else ""
                 occurred_iso = occurred.isoformat()
                 key = make_idempotency_key(
                     "num_te",
-                    [tname, occurred_iso, category, amount_str, account, note, foreign_amt_str, f_cur],
+                    [tname, occurred_iso, category, amount_str, account, note, foreign_amount, currency],
                     trip_exp_seen,
                 )
                 exp_entry: dict[str, Any] = {
@@ -503,35 +468,32 @@ def parse_tabular_ledger(
                     "note": note,
                     "idempotencyKey": key,
                 }
-                if foreign_amt_str and f_cur:
-                    exp_entry["foreignAmount"] = foreign_amt_str
-                    exp_entry["foreignCurrency"] = f_cur
+                if foreign_amount:
+                    exp_entry["foreignAmount"] = foreign_amount
+                    exp_entry["foreignCurrency"] = currency
 
                 trip_expenses_by_name[tname].append(exp_entry)
                 trip_totals_by_name[tname] += amount
 
-    for tname in trip_meta:
-        register_trip(tname)
     for tname in settlements_by_trip:
         if tname not in trip_expenses_by_name:
             stats.warnings.append(
                 f"主账存在旅行汇总行「{tname}」，但旅行明细表中未找到对应细项；仍会创建已结账旅行记录"
             )
-        register_trip(tname)
 
     # 4. Assemble trips with split reimbursement reconciliation
     trips_payload: list[dict[str, Any]] = []
     local_trips: dict[str, dict[str, Any]] = {}
 
-    for tname in trip_order:
+    # Preserve first appearance in details, then summaries, then settlement-only trips.
+    for tname in dict.fromkeys([*trip_expenses_by_name, *trip_notes, *settlements_by_trip]):
         expenses = trip_expenses_by_name.get(tname, [])
         total_dec = trip_totals_by_name.get(tname, Decimal("0.00"))
-        meta = trip_meta.get(tname, {})
         settlement_raw = settlements_by_trip.get(tname)
 
         trip_obj: dict[str, Any] = {
             "name": tname,
-            "note": meta.get("note", ""),
+            "note": trip_notes.get(tname, ""),
             "expenses": expenses,
         }
 
@@ -745,36 +707,18 @@ def select_tables_from_sheets(
     if len(trip_expense_tables) == 1:
         trip_expense_rows = trip_expense_tables[0].matrix
     elif len(trip_expense_tables) > 1:
-        canonical_header = ["旅行名称", "日期", "类别", "金额", "账户", "备注", "对手金额", "对手币种"]
-        merged: list[list[Any]] = [canonical_header]
+        trip_expense_rows = [[label for _, label in CANONICAL_TRIP_EXP_FIELDS]]
         for blk in trip_expense_tables:
-            hdr = find_header_row(
-                blk.matrix, TRIP_EXPENSE_HEADER_ALIASES, required={"trip_name", "amount"}
-            )
-            if hdr is None:
-                continue
-            cols = map_headers(blk.matrix[hdr], TRIP_EXPENSE_HEADER_ALIASES)
-            for row in blk.matrix[hdr + 1 :]:
-                merged.append(
-                    [
-                        cell_at(row, cols.get("trip_name")),
-                        cell_at(row, cols.get("occurred_at")),
-                        cell_at(row, cols.get("category")),
-                        cell_at(row, cols.get("amount")),
-                        cell_at(row, cols.get("account")),
-                        cell_at(row, cols.get("note")),
-                        cell_at(row, cols.get("foreign_amount")),
-                        cell_at(row, cols.get("foreign_currency")),
-                    ]
+            trip_expense_rows.extend(
+                normalize_matrix_rows(
+                    blk.matrix, TRIP_EXPENSE_HEADER_ALIASES, {"trip_name", "amount"}, CANONICAL_TRIP_EXP_FIELDS
                 )
-        trip_expense_rows = merged
+            )
 
     return tx_rows, trip_expense_rows, trip_summary_rows, describe_tables(tables)
 
 
-CANONICAL_TX_FIELDS = [
-    ("occurred_at", "日期"),
-    ("direction", "类型"),
+COMMON_ENTRY_FIELDS = [
     ("category", "类别"),
     ("amount", "金额"),
     ("account", "账户"),
@@ -783,16 +727,8 @@ CANONICAL_TX_FIELDS = [
     ("foreign_currency", "对手币种"),
 ]
 
-CANONICAL_TRIP_EXP_FIELDS = [
-    ("trip_name", "旅行名称"),
-    ("occurred_at", "日期"),
-    ("category", "类别"),
-    ("amount", "金额"),
-    ("account", "账户"),
-    ("note", "备注"),
-    ("foreign_amount", "对手金额"),
-    ("foreign_currency", "对手币种"),
-]
+CANONICAL_TX_FIELDS = [("occurred_at", "日期"), ("direction", "类型"), *COMMON_ENTRY_FIELDS]
+CANONICAL_TRIP_EXP_FIELDS = [("trip_name", "旅行名称"), ("occurred_at", "日期"), *COMMON_ENTRY_FIELDS]
 
 CANONICAL_TRIP_SUM_FIELDS = [
     ("trip_name", "旅行名称"),
@@ -985,7 +921,7 @@ def print_local_report(parsed: ParsedLedger) -> None:
     tx_count = len(parsed.bundle["transactions"])
     trip_count = len(parsed.bundle["trips"])
     trip_exp_count = sum(len(t["expenses"]) for t in parsed.bundle["trips"])
-    print(f"\n=== 清洗结果汇总 ===")
+    print("\n=== 清洗结果汇总 ===")
     print(
         f"主账普通流水: {tx_count} 笔 | 旅行: {trip_count} 次 | 旅行明细: {trip_exp_count} 笔 | "
         f"跳过空/汇总行: {parsed.stats.empty_rows_skipped}"

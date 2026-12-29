@@ -149,7 +149,7 @@ func (s *Server) handleTripExpenses(w http.ResponseWriter, r *http.Request, trip
 func (s *Server) handleTripExpenseByID(w http.ResponseWriter, r *http.Request, tripID int64, expenseID int64) {
 	switch r.Method {
 	case http.MethodPut:
-		var req app.UpdateTripExpenseRequest
+		var req app.TripExpenseRequest
 		if !decodeJSONBody(w, r, &req) {
 			return
 		}

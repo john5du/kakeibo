@@ -444,6 +444,56 @@ func TestTransactionsForeignCurrencySummaries(t *testing.T) {
 	}
 }
 
+func TestDirectEntryRetriesAndTripExpenseEdits(t *testing.T) {
+	h := newTestHarness(t)
+	cats, err := h.service.ListCategories(t.Context(), "expense", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := h.service.ListAccounts(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := map[string]any{
+		"categoryId": cats[0].ID, "accountId": accounts[0].ID, "amountCny": "15.90",
+		"direction": "expense", "idempotencyKey": "  direct\u200b  ",
+	}
+	post := func(path string) *httptest.ResponseRecorder {
+		return h.doJSON(http.MethodPost, path, testAdminToken, entry)
+	}
+	tx := decodeResponse[domain.Transaction](t, post("/api/v1/transactions"), http.StatusCreated)
+	retry := decodeResponse[domain.Transaction](t, post("/api/v1/transactions"), http.StatusOK)
+	if retry.ID != tx.ID || tx.IdempotencyKey == nil || *tx.IdempotencyKey != "direct" || tx.TripID != nil || tx.ForeignAmount != nil {
+		t.Fatalf("unexpected direct transaction: %+v, retry: %+v", tx, retry)
+	}
+
+	// Direct writes use independent keys in the main ledger and trip expenses.
+	trip := decodeResponse[domain.TripSummary](t, h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken,
+		map[string]string{"name": "测试行程"}), http.StatusCreated)
+	path := fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID)
+	delete(entry, "direction")
+	entry["foreignAmount"], entry["foreignCurrency"] = "2.5430", "usd"
+	expense := decodeResponse[domain.TripExpense](t, post(path), http.StatusCreated)
+	again := decodeResponse[domain.TripExpense](t, post(path), http.StatusOK)
+	if again.ID != expense.ID || expense.IdempotencyKey == nil || *expense.IdempotencyKey != "direct" ||
+		expense.ForeignAmount == nil || *expense.ForeignAmount != "2.543" || expense.ForeignCurrency == nil || *expense.ForeignCurrency != "USD" {
+		t.Fatalf("unexpected trip expense: %+v, retry: %+v", expense, again)
+	}
+
+	itemPath := fmt.Sprintf("%s/%d", path, expense.ID)
+	delete(entry, "idempotencyKey")
+	entry["foreignAmount"] = "2.54321"
+	if rec := h.doJSON(http.MethodPut, itemPath, testAdminToken, entry); rec.Code != http.StatusBadRequest {
+		t.Fatalf("edit accepted excess precision: %d %s", rec.Code, rec.Body)
+	}
+	entry["amountCny"], entry["foreignAmount"], entry["foreignCurrency"] = "16", "", ""
+	edited := decodeResponse[domain.TripExpense](t, h.doJSON(http.MethodPut, itemPath, testAdminToken, entry), http.StatusOK)
+	if edited.AmountCNY != "16.00" || edited.ForeignAmount != nil || edited.ForeignCurrency != nil ||
+		edited.IdempotencyKey == nil || *edited.IdempotencyKey != "direct" {
+		t.Fatalf("edit should clear only the foreign fields and retain the key: %+v", edited)
+	}
+}
+
 func TestTripLifecycleSplitSettlementAndProtection(t *testing.T) {
 	h := newTestHarness(t)
 
@@ -878,14 +928,14 @@ func TestImportBundleIdempotencyAndExports(t *testing.T) {
 						"idempotencyKey": "imp-te-1",
 					},
 					{
-						"occurredAt":     "2026-05-03 11:00:00",
-						"category":       "住宿",
-						"amountCny":      "700",
-						"account":        "U",
-						"foreignAmount":  "98.50",
+						"occurredAt":      "2026-05-03 11:00:00",
+						"category":        "住宿",
+						"amountCny":       "700",
+						"account":         "U",
+						"foreignAmount":   "98.50",
 						"foreignCurrency": "USD",
-						"note":           "民宿",
-						"idempotencyKey": "imp-te-2",
+						"note":            "民宿",
+						"idempotencyKey":  "imp-te-2",
 					},
 				},
 				"settlement": map[string]any{
@@ -962,6 +1012,16 @@ func TestImportBundleIdempotencyAndExports(t *testing.T) {
 	}
 	if backup.Settings.TrackingStartDate == nil || *backup.Settings.TrackingStartDate != "2026-05-01" {
 		t.Fatalf("expected dynamic trackingStartDate 2026-05-01 from earliest imported entry, got %v", backup.Settings.TrackingStartDate)
+	}
+	for _, trip := range backup.Trips {
+		if trip.ID == xiamenTrip.TripID {
+			settledAt := time.Date(2026, 5, 4, 20, 0, 0, 0, h.service.Location())
+			if trip.SettledAt == nil || !trip.SettledAt.Equal(settledAt) || trip.SettlementTransactionID == nil {
+				t.Fatalf("expected original settlement time and transaction in backup: %+v", trip)
+			}
+		} else if trip.SettledAt != nil || trip.SettlementTransactionID != nil || trip.SettlementAmountCNY != nil {
+			t.Fatalf("ongoing trip should have no settlement fields: %+v", trip)
+		}
 	}
 }
 

@@ -55,6 +55,7 @@
     updateCategory,
     updateSettings
   } from "@/lib/api";
+  import { CURRENCY_OPTIONS } from "@/lib/entry";
   import { formatFullDateTime, ledgerToday } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import { getCachedAPITokens, setCachedAPITokens } from "@/lib/view-cache";
@@ -69,18 +70,6 @@
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
-  // Almanac printed sea-chart swatch tokens declared in tokens.css (zero literal hexes, zero Tailwind defaults)
-  const COLOR_SWATCHES: string[] = [
-    "var(--chart-swatch-1)",
-    "var(--chart-swatch-2)",
-    "var(--chart-swatch-3)",
-    "var(--chart-swatch-4)",
-    "var(--chart-swatch-5)",
-    "var(--chart-swatch-6)",
-    "var(--chart-swatch-7)",
-    "var(--chart-swatch-8)"
-  ];
-
   const SWATCH_LABELS: Record<string, string> = {
     "var(--chart-swatch-1)": "海图洋红",
     "var(--chart-swatch-2)": "青石蓝",
@@ -92,7 +81,7 @@
     "var(--chart-swatch-8)": "铅灰墨"
   };
 
-  const CURRENCY_OPTIONS = ["CNY", "USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
+  const COLOR_SWATCHES = Object.keys(SWATCH_LABELS);
 
   let {
     activeTab = $bindable<SettingsTab>("general"),

@@ -1,9 +1,3 @@
-/* Hallmark · shape: app screen · genre: editorial · theme: Almanac (deal 3/3, seed personal-household-ledger-yearly-3ca7·0a570326·2026-12-29·r0) · redesign: full · modes: light+dark
- * nav: sticky Almanac masthead with underline tabs and context-aware primary action · signature: ruled printed yearly and monthly almanac sheet · states: loading, empty, error, full
- * axes: mid/grotesk-sans/chromatic-magenta · posture: restrained · contrast: pass · finish-review: subagent · 8 findings · 8 resolved 0 unresolved · gap: none · v2.0.0 */
-/* Hallmark · pre-emit critique: P5 H5 E5 S4 R5 V5 · weakest: S, annual overview risked echoing a generic KPI dashboard; anchored every screen on the ruled Almanac printed sheet and ink-band shortcut specimens */
-/* Hallmark · dropped onclick={onQuickAdd}, onQuickAdd={() => (quickAddOpen = true)}, kakeibo-income-fill, kakeibo-expense-fill · consolidated duplicate quick-add button into the sticky masthead and removed translucent chart area gradients per Almanac surface rules */
-/* Hallmark · dismissed 49 · every flagged Svelte button renders 2 to 4 CJK characters or icon-only controls with explicit whitespace-nowrap; sloplint counts raw Svelte template blocks as label text */
 @config "../tailwind.config.ts";
 /* Use configured content paths so previous builds never become input. */
 @import "tailwindcss" source(none);
@@ -159,8 +153,7 @@
   }
 
   /* Almanac printed sheet: pale stock laid on slate canvas, 2px firm top ink rule, hairline enclosure, zero shadow */
-  .almanac-sheet,
-  .surface-panel {
+  .almanac-sheet {
     background: var(--color-sheet);
     color: var(--color-ink);
     border-top: var(--rule-bar) solid var(--color-rule-strong);
@@ -176,16 +169,6 @@
     color: var(--color-ink);
     border-top: var(--rule-bar) solid var(--color-rule-2);
     border-bottom: var(--rule-hair) solid var(--color-rule);
-  }
-
-  /* Almanac deep ink specimen band */
-  .almanac-band-ink {
-    background: var(--band-ink);
-    color: var(--band-ink-fg);
-    border-top: var(--rule-bar) solid var(--color-accent-signal);
-    border-right: var(--rule-hair) solid var(--band-ink-rule);
-    border-bottom: var(--rule-hair) solid var(--band-ink-rule);
-    border-left: var(--rule-hair) solid var(--band-ink-rule);
   }
 
   /* At ~0.6em per monospace glyph, reserve room for every digit in the
@@ -213,16 +196,6 @@
     animation: skeleton-pulse 1.6s var(--ease-in-out) infinite;
   }
 
-  .surface-subtle {
-    background: var(--surface-subtle);
-  }
-
-  .surface-status-success {
-    background-color: var(--success-soft);
-    color: var(--success-muted);
-    border-color: var(--success-border);
-  }
-
   .surface-status-warning {
     background-color: var(--warning-soft);
     color: var(--warning-muted);
@@ -233,12 +206,6 @@
     background-color: var(--destructive-soft);
     color: var(--destructive-muted);
     border-color: var(--destructive-border);
-  }
-
-  .surface-status-info {
-    background-color: var(--info-soft);
-    color: var(--info-muted);
-    border-color: var(--info-border);
   }
 
   .focus-ring {

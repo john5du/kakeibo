@@ -26,6 +26,30 @@ class ImportNumbersTests(unittest.TestCase):
                 ["旅行A", "2026-01-01", 100, "1,,2"],
             ])
 
+    def test_foreign_fields_and_trip_order_across_tables(self) -> None:
+        rows = [
+            ["日期", "金额", "账户", "原币金额", "原币币种", "备注"],
+            ["2026-01-01", 20, "外币卡", "3.5012", " hkd "],
+            ["2026-01-02", 21, "外币卡", 4, ""],
+            ["2026-01-03", 22, "旅行汇总", None, None, "仅结账"],
+        ]
+        details = [["旅行名称", *rows[0]], ["甲", *rows[1]], ["甲", *rows[2]],
+                   ["乙", "2026-01-02", 30, "现金", 0, "EUR"]]
+        summary = [["旅行名称", "备注"], ["丙", "待出发"], ["甲", "已出发"]]
+        parsed = mod.parse_tabular_ledger(rows, details, summary)
+        trips = parsed.bundle["trips"]
+        self.assertEqual([trip["name"] for trip in trips], ["甲", "乙", "丙", "仅结账"])
+        self.assertEqual(trips[0]["note"], "已出发")
+        for entries in [parsed.bundle["transactions"], trips[0]["expenses"]]:
+            self.assertEqual(entries[0]["foreignAmount"], "3.5012")
+            self.assertEqual(entries[0]["foreignCurrency"], "HKD")
+            self.assertNotIn("foreignAmount", entries[1])
+            self.assertNotIn("foreignCurrency", entries[1])
+        self.assertNotIn("foreignCurrency", trips[1]["expenses"][0])
+        self.assertEqual([a["defaultCurrency"] for a in parsed.bundle["accounts"]], ["HKD", "CNY"])
+        for table in ("交易流水", "旅行明细"):
+            self.assertTrue(any(f"{table}第 3 行存在外币金额" in w for w in parsed.stats.warnings))
+
     def test_travel_ledger_never_doubles_as_main_ledger(self) -> None:
         main = mod.TableBlock("交易流水", "主账", [
             ["日期", "类型", "金额", "类别"], ["2026-01-01", "收入", 500, "工资"],

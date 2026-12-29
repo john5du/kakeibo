@@ -76,10 +76,6 @@ func (s *Service) Ping(ctx context.Context) error {
 }
 
 func (s *Service) VersionInfo() domain.VersionInfo {
-	dbType := "postgres"
-	if s != nil && s.store != nil {
-		dbType = s.store.DatabaseType()
-	}
 	tz := config.DefaultTimezone
 	if s != nil && strings.TrimSpace(s.cfg.Timezone) != "" {
 		tz = s.cfg.Timezone
@@ -87,7 +83,7 @@ func (s *Service) VersionInfo() domain.VersionInfo {
 	return domain.VersionInfo{
 		Version:      version.Value,
 		Timezone:     tz,
-		DatabaseType: dbType,
+		DatabaseType: "postgres",
 	}
 }
 
@@ -308,17 +304,7 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, req UpdateCatego
 	if err != nil {
 		return domain.Category{}, err
 	}
-	statusNote := ""
-	if existing.IsActive != updated.IsActive {
-		if updated.IsActive {
-			statusNote = "（已启用）"
-		} else {
-			statusNote = "（已停用）"
-		}
-	}
-	if updated.PausedRecurringRules > 0 {
-		statusNote += fmt.Sprintf("，已暂停 %d 条自动记账规则", updated.PausedRecurringRules)
-	}
+	statusNote := activationNote(existing.IsActive, updated.IsActive, updated.PausedRecurringRules)
 	s.recordOperationLog(
 		ctx,
 		"category.update",
@@ -505,17 +491,7 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccount
 	if err != nil {
 		return domain.Account{}, err
 	}
-	statusNote := ""
-	if existing.IsActive != updated.IsActive {
-		if updated.IsActive {
-			statusNote = "（已启用）"
-		} else {
-			statusNote = "（已停用）"
-		}
-	}
-	if updated.PausedRecurringRules > 0 {
-		statusNote += fmt.Sprintf("，已暂停 %d 条自动记账规则", updated.PausedRecurringRules)
-	}
+	statusNote := activationNote(existing.IsActive, updated.IsActive, updated.PausedRecurringRules)
 	s.recordOperationLog(
 		ctx,
 		"account.update",
@@ -686,6 +662,21 @@ func (s *Service) DeleteAPIToken(ctx context.Context, id int64) error {
 }
 
 // --- Shared helpers ---
+
+func activationNote(wasActive, isActive bool, pausedRules int64) string {
+	note := ""
+	if wasActive != isActive {
+		if isActive {
+			note = "（已启用）"
+		} else {
+			note = "（已停用）"
+		}
+	}
+	if pausedRules > 0 {
+		note += fmt.Sprintf("，已暂停 %d 条自动记账规则", pausedRules)
+	}
+	return note
+}
 
 func parseDirection(raw string, defaultExpense bool) (domain.Direction, error) {
 	switch strings.ToLower(domain.CleanText(raw)) {

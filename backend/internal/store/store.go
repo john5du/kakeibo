@@ -60,7 +60,3 @@ func (s *Store) Close() error {
 	}
 	return s.db.Close()
 }
-
-func (s *Store) DatabaseType() string {
-	return "postgres"
-}

@@ -15,7 +15,7 @@ const recurringColumns = `
   account_id, note, foreign_amount::text, foreign_currency, next_month,
   COALESCE(to_char(last_month, 'YYYY-MM'), '')`
 
-func scanRecurringRule(row interface{ Scan(...any) error }, loc *time.Location) (domain.RecurringRule, error) {
+func scanRecurringRule(row rowScanner, loc *time.Location) (domain.RecurringRule, error) {
 	var r domain.RecurringRule
 	var month sql.NullTime
 	err := row.Scan(&r.ID, &r.DayOfMonth, &r.TimeOfDay, &r.Direction, &r.CategoryID,
