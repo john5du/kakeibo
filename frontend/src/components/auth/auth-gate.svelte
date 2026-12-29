@@ -26,6 +26,17 @@
   async function bootstrap() {
     const seq = ++bootstrapSeq;
     state = { status: "loading" };
+
+    const stored = getAdminToken();
+    if (stored) {
+      const meta = await validateAdminToken(stored);
+      if (seq !== bootstrapSeq) return;
+      if (meta) {
+        state = { status: "ready", authRequired: meta.authRequired, meta };
+        return;
+      }
+    }
+
     const result = await probeAPIAuth();
     if (seq !== bootstrapSeq) return;
 
@@ -38,20 +49,12 @@
       return;
     }
 
-    const stored = getAdminToken();
-    if (!stored) {
-      state = { status: "login" };
-      return;
-    }
-
-    const meta = await validateAdminToken(stored);
-    if (seq !== bootstrapSeq) return;
-    if (!meta) {
+    if (stored) {
       clearAdminToken();
       state = { status: "login", error: "已保存的管理密钥无效或已更改，请重新登录" };
       return;
     }
-    state = { status: "ready", authRequired: true, meta };
+    state = { status: "login" };
   }
 
   $effect(() => {

@@ -1,0 +1,1309 @@
+<script lang="ts">
+  import {
+    ArrowDown,
+    ArrowUp,
+    BookOpen,
+    Check,
+    Copy,
+    Download,
+    FileJson,
+    FileSpreadsheet,
+    KeyRound,
+    Layers,
+    Pencil,
+    Plus,
+    ShieldAlert,
+    Smartphone,
+    Trash2,
+    Wallet
+  } from "@lucide/svelte";
+
+  import { Badge } from "@/components/ui/badge";
+  import { Button } from "@/components/ui/button";
+  import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
+  import {
+    Dialog,
+    DialogBody,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle
+  } from "@/components/ui/dialog";
+  import { Input } from "@/components/ui/input";
+  import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+  import Spinner from "@/components/ui/spinner.svelte";
+  import Switch from "@/components/ui/switch.svelte";
+  import {
+    createAccount,
+    createAPIToken,
+    createCategory,
+    deleteAccount,
+    deleteCategory,
+    downloadFullBackupJSON,
+    downloadTransactionsCSV,
+    fetchAPITokens,
+    reorderAccounts,
+    reorderCategories,
+    revokeAPIToken,
+    updateAccount,
+    updateCategory,
+    updateSettings
+  } from "@/lib/api";
+  import { formatFullDateTime } from "@/lib/format";
+  import { emitToast } from "@/lib/toast";
+  import type {
+    Account,
+    APIToken,
+    Category,
+    CreatedAPIToken,
+    Direction,
+    LedgerSettings
+  } from "@/lib/types";
+  import { cn } from "@/lib/utils";
+
+  type SettingsTab = "general" | "categories" | "accounts" | "shortcuts" | "export";
+
+  const COLOR_SWATCHES = [
+    "#D97757",
+    "#3B82F6",
+    "#10B981",
+    "#8B5CF6",
+    "#F59E0B",
+    "#EC4899",
+    "#14B8A6",
+    "#6366F1",
+    "#EF4444",
+    "#7E8594"
+  ];
+
+  const CURRENCY_OPTIONS = ["CNY", "USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
+
+  let {
+    settings,
+    categories,
+    accounts,
+    availableYears = [],
+    onBootstrapChanged
+  }: {
+    settings: LedgerSettings;
+    categories: Category[];
+    accounts: Account[];
+    availableYears?: number[];
+    onBootstrapChanged: () => Promise<void> | void;
+  } = $props();
+
+  let activeTab = $state<SettingsTab>("general");
+
+  // --- General Settings State ---
+  let bookName = $state("");
+  let trackingStartDate = $state("");
+  let defaultTripCategoryId = $state<string>("none");
+  let savingGeneral = $state(false);
+
+  $effect(() => {
+    bookName = settings.bookName;
+    trackingStartDate = settings.trackingStartDate;
+    defaultTripCategoryId = settings.defaultTripCategoryId
+      ? String(settings.defaultTripCategoryId)
+      : "none";
+  });
+
+  // --- Category Management State ---
+  let catDialogOpen = $state(false);
+  let editingCat = $state<Category | null>(null);
+  let catDirection = $state<Direction>("expense");
+  let catName = $state("");
+  let catEmoji = $state("🏷️");
+  let catColor = $state(COLOR_SWATCHES[0]);
+  let catSaving = $state(false);
+  let catDeleting = $state<Category | null>(null);
+  let catDeleteOpen = $state(false);
+  let catDeleteBusy = $state(false);
+  let catReorderBusy = $state(false);
+
+  const expenseCategories = $derived(
+    categories.filter((c) => c.direction === "expense").sort((a, b) => a.sortOrder - b.sortOrder)
+  );
+  const incomeCategories = $derived(
+    categories.filter((c) => c.direction === "income").sort((a, b) => a.sortOrder - b.sortOrder)
+  );
+  const activeExpenseCategories = $derived(expenseCategories.filter((c) => c.isActive));
+
+  // --- Account Management State ---
+  let accDialogOpen = $state(false);
+  let editingAcc = $state<Account | null>(null);
+  let accName = $state("");
+  let accCurrency = $state("CNY");
+  let accSaving = $state(false);
+  let accDeleting = $state<Account | null>(null);
+  let accDeleteOpen = $state(false);
+  let accDeleteBusy = $state(false);
+  let accReorderBusy = $state(false);
+
+  const sortedAccounts = $derived([...accounts].sort((a, b) => a.sortOrder - b.sortOrder));
+
+  // --- API Tokens State ---
+  let tokens = $state<APIToken[]>([]);
+  let tokensLoading = $state(false);
+  let newTokenName = $state("");
+  let creatingToken = $state(false);
+  let justCreatedToken = $state<CreatedAPIToken | null>(null);
+  let revokingToken = $state<APIToken | null>(null);
+  let revokeConfirmOpen = $state(false);
+  let revokeBusy = $state(false);
+  let copiedKey = $state<string | null>(null);
+
+  // --- Export State ---
+  let exportYear = $state<string>(String(new Date().getFullYear()));
+  let exportingCSV = $state(false);
+  let exportingJSON = $state(false);
+
+  const exportYearOptions = $derived.by(() => {
+    const set = new Set<number>([new Date().getFullYear(), ...availableYears]);
+    return [...set].sort((a, b) => b - a);
+  });
+
+  const apiOrigin = $derived(
+    typeof window !== "undefined" ? window.location.origin : "https://your-kakeibo-host"
+  );
+
+  const sampleToken = $derived(justCreatedToken?.token ?? "<YOUR_SHORTCUT_TOKEN>");
+
+  const txCurlCommand = $derived(
+    `curl -X POST "${apiOrigin}/api/v1/ingest/transaction" \\\n` +
+      `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
+      `  -H "Content-Type: application/json" \\\n` +
+      `  -d '{\n` +
+      `    "direction": "支出",\n` +
+      `    "category": "餐饮",\n` +
+      `    "amount": "45.5",\n` +
+      `    "account": "微信",\n` +
+      `    "note": "午餐"\n` +
+      `  }'`
+  );
+
+  const tripCurlCommand = $derived(
+    `curl -X POST "${apiOrigin}/api/v1/ingest/trip-expense" \\\n` +
+      `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
+      `  -H "Content-Type: application/json" \\\n` +
+      `  -d '{\n` +
+      `    "tripName": "",\n` +
+      `    "category": "餐饮",\n` +
+      `    "amount": "128",\n` +
+      `    "account": "微信",\n` +
+      `    "note": "特色晚餐"\n` +
+      `  }'`
+  );
+
+  async function loadTokens() {
+    tokensLoading = true;
+    try {
+      tokens = await fetchAPITokens();
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "加载 API Token 列表失败"
+      });
+    } finally {
+      tokensLoading = false;
+    }
+  }
+
+  $effect(() => {
+    if (activeTab === "shortcuts") {
+      void loadTokens();
+    }
+  });
+
+  async function copyText(key: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      copiedKey = key;
+      emitToast({ level: "success", message: "已复制到剪贴板" });
+      window.setTimeout(() => {
+        if (copiedKey === key) copiedKey = null;
+      }, 1800);
+    } catch {
+      emitToast({ level: "error", message: "复制失败，请手动选中复制" });
+    }
+  }
+
+  // --- General handlers ---
+  async function handleSaveGeneral(event: SubmitEvent) {
+    event.preventDefault();
+    if (!bookName.trim()) {
+      emitToast({ level: "error", message: "账本名称不能为空" });
+      return;
+    }
+    savingGeneral = true;
+    try {
+      await updateSettings({
+        bookName: bookName.trim(),
+        trackingStartDate: trackingStartDate.trim(),
+        baseCurrency: settings.baseCurrency || "CNY",
+        defaultTripCategoryId: defaultTripCategoryId === "none" ? null : Number(defaultTripCategoryId)
+      });
+      await onBootstrapChanged();
+      emitToast({ level: "success", message: "账本基础配置已保存" });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "保存失败"
+      });
+    } finally {
+      savingGeneral = false;
+    }
+  }
+
+  // --- Category handlers ---
+  function openCreateCategory(dir: Direction) {
+    editingCat = null;
+    catDirection = dir;
+    catName = "";
+    catEmoji = dir === "expense" ? "🏷️" : "💰";
+    catColor = COLOR_SWATCHES[0];
+    catDialogOpen = true;
+  }
+
+  function openEditCategory(cat: Category) {
+    editingCat = cat;
+    catDirection = cat.direction;
+    catName = cat.name;
+    catEmoji = cat.emoji;
+    catColor = cat.color || COLOR_SWATCHES[0];
+    catDialogOpen = true;
+  }
+
+  async function handleSaveCategory(event: SubmitEvent) {
+    event.preventDefault();
+    if (!catName.trim()) {
+      emitToast({ level: "error", message: "请输入分类名称" });
+      return;
+    }
+    catSaving = true;
+    try {
+      if (editingCat) {
+        await updateCategory(editingCat.id, {
+          name: catName.trim(),
+          emoji: catEmoji.trim(),
+          color: catColor.trim()
+        });
+        emitToast({ level: "success", message: "分类已更新" });
+      } else {
+        await createCategory({
+          direction: catDirection,
+          name: catName.trim(),
+          emoji: catEmoji.trim(),
+          color: catColor.trim()
+        });
+        emitToast({ level: "success", message: "分类已创建" });
+      }
+      catDialogOpen = false;
+      await onBootstrapChanged();
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "保存分类失败"
+      });
+    } finally {
+      catSaving = false;
+    }
+  }
+
+  async function toggleCategoryActive(cat: Category, next: boolean) {
+    try {
+      await updateCategory(cat.id, { isActive: next });
+      await onBootstrapChanged();
+      emitToast({
+        level: "success",
+        message: next ? `已启用「${cat.name}」` : `已停用「${cat.name}」`
+      });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "更新状态失败"
+      });
+    }
+  }
+
+  async function moveCategory(list: Category[], index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= list.length || catReorderBusy) return;
+    const reordered = [...list];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved);
+    catReorderBusy = true;
+    try {
+      await reorderCategories(
+        moved.direction,
+        reordered.map((item) => item.id)
+      );
+      await onBootstrapChanged();
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "调整排序失败"
+      });
+    } finally {
+      catReorderBusy = false;
+    }
+  }
+
+  async function confirmDeleteCategory() {
+    if (!catDeleting) return;
+    catDeleteBusy = true;
+    try {
+      await deleteCategory(catDeleting.id);
+      catDeleteOpen = false;
+      catDeleting = null;
+      await onBootstrapChanged();
+      emitToast({ level: "success", message: "分类已删除" });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "删除分类失败（若已有流水引用请改用停用）"
+      });
+    } finally {
+      catDeleteBusy = false;
+    }
+  }
+
+  // --- Account handlers ---
+  function openCreateAccount() {
+    editingAcc = null;
+    accName = "";
+    accCurrency = "CNY";
+    accDialogOpen = true;
+  }
+
+  function openEditAccount(acc: Account) {
+    editingAcc = acc;
+    accName = acc.name;
+    accCurrency = acc.defaultCurrency || "CNY";
+    accDialogOpen = true;
+  }
+
+  async function handleSaveAccount(event: SubmitEvent) {
+    event.preventDefault();
+    if (!accName.trim()) {
+      emitToast({ level: "error", message: "请输入账户名称" });
+      return;
+    }
+    accSaving = true;
+    try {
+      if (editingAcc) {
+        await updateAccount(editingAcc.id, {
+          name: accName.trim(),
+          defaultCurrency: accCurrency
+        });
+        emitToast({ level: "success", message: "账户已更新" });
+      } else {
+        await createAccount({
+          name: accName.trim(),
+          defaultCurrency: accCurrency
+        });
+        emitToast({ level: "success", message: "账户已创建" });
+      }
+      accDialogOpen = false;
+      await onBootstrapChanged();
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "保存账户失败"
+      });
+    } finally {
+      accSaving = false;
+    }
+  }
+
+  async function toggleAccountActive(acc: Account, next: boolean) {
+    try {
+      await updateAccount(acc.id, { isActive: next });
+      await onBootstrapChanged();
+      emitToast({
+        level: "success",
+        message: next ? `已启用账户「${acc.name}」` : `已停用账户「${acc.name}」`
+      });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "更新账户状态失败"
+      });
+    }
+  }
+
+  async function moveAccount(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= sortedAccounts.length || accReorderBusy) return;
+    const reordered = [...sortedAccounts];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved);
+    accReorderBusy = true;
+    try {
+      await reorderAccounts(reordered.map((item) => item.id));
+      await onBootstrapChanged();
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "调整排序失败"
+      });
+    } finally {
+      accReorderBusy = false;
+    }
+  }
+
+  async function confirmDeleteAccount() {
+    if (!accDeleting) return;
+    accDeleteBusy = true;
+    try {
+      await deleteAccount(accDeleting.id);
+      accDeleteOpen = false;
+      accDeleting = null;
+      await onBootstrapChanged();
+      emitToast({ level: "success", message: "账户已删除" });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "删除账户失败（若已有流水引用请改用停用）"
+      });
+    } finally {
+      accDeleteBusy = false;
+    }
+  }
+
+  // --- API Token handlers ---
+  async function handleCreateToken(event: SubmitEvent) {
+    event.preventDefault();
+    if (!newTokenName.trim()) {
+      emitToast({ level: "error", message: "请输入 Token 名称" });
+      return;
+    }
+    creatingToken = true;
+    try {
+      const created = await createAPIToken(newTokenName.trim());
+      justCreatedToken = created;
+      newTokenName = "";
+      await loadTokens();
+      emitToast({ level: "success", message: "快捷指令 Token 已生成，请立即复制保存" });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "创建 Token 失败"
+      });
+    } finally {
+      creatingToken = false;
+    }
+  }
+
+  async function confirmRevokeToken() {
+    if (!revokingToken) return;
+    revokeBusy = true;
+    try {
+      await revokeAPIToken(revokingToken.id);
+      revokeConfirmOpen = false;
+      revokingToken = null;
+      await loadTokens();
+      emitToast({ level: "success", message: "API Token 已吊销" });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "吊销 Token 失败"
+      });
+    } finally {
+      revokeBusy = false;
+    }
+  }
+
+  // --- Export handlers ---
+  async function handleExportCSV() {
+    exportingCSV = true;
+    try {
+      const params = exportYear === "all" ? {} : { year: Number(exportYear) };
+      const filename = await downloadTransactionsCSV(params);
+      emitToast({ level: "success", message: `已下载 ${filename}` });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "导出 CSV 失败"
+      });
+    } finally {
+      exportingCSV = false;
+    }
+  }
+
+  async function handleExportJSON() {
+    exportingJSON = true;
+    try {
+      const filename = await downloadFullBackupJSON();
+      emitToast({ level: "success", message: `已下载完整备份 ${filename}` });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "导出 JSON 失败"
+      });
+    } finally {
+      exportingJSON = false;
+    }
+  }
+
+  const TABS: { id: SettingsTab; label: string }[] = [
+    { id: "general", label: "账本配置" },
+    { id: "categories", label: "分类管理" },
+    { id: "accounts", label: "账户管理" },
+    { id: "shortcuts", label: "快捷指令" },
+    { id: "export", label: "数据导出" }
+  ];
+
+  const selectedDefaultTripCatLabel = $derived.by(() => {
+    if (defaultTripCategoryId === "none") return "不设置默认分类";
+    const found = expenseCategories.find((c) => String(c.id) === defaultTripCategoryId);
+    return found ? `${found.emoji}${found.name}` : "请选择分类";
+  });
+</script>
+
+<section class="space-y-5">
+  <div class="space-y-1">
+    <h1 class="font-display text-2xl font-semibold text-foreground">系统设置</h1>
+    <p class="text-xs text-muted-foreground">
+      维护账本基础信息、收支分类、支付账户、iOS 快捷指令只写 Token 及数据备份
+    </p>
+  </div>
+
+  <!-- Sub-navigation Tabs -->
+  <div
+    role="tablist"
+    aria-label="设置分组"
+    class="flex flex-wrap gap-1.5 border-b border-border pb-3"
+  >
+    {#each TABS as tab (tab.id)}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeTab === tab.id}
+        onclick={() => (activeTab = tab.id)}
+        class={cn(
+          "ui-control surface-transition focus-ring inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium",
+          activeTab === tab.id
+            ? "bg-primary text-primary-foreground"
+            : "border border-border bg-card text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+        )}
+      >
+        {#if tab.id === "general"}
+          <BookOpen class="size-3.5" aria-hidden="true" />
+        {:else if tab.id === "categories"}
+          <Layers class="size-3.5" aria-hidden="true" />
+        {:else if tab.id === "accounts"}
+          <Wallet class="size-3.5" aria-hidden="true" />
+        {:else if tab.id === "shortcuts"}
+          <Smartphone class="size-3.5" aria-hidden="true" />
+        {:else}
+          <Download class="size-3.5" aria-hidden="true" />
+        {/if}
+        <span>{tab.label}</span>
+      </button>
+    {/each}
+  </div>
+
+  <!-- Tab 1: General Settings -->
+  {#if activeTab === "general"}
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <form onsubmit={handleSaveGeneral} class="surface-panel space-y-5 p-5 sm:p-6 lg:col-span-8">
+        <div class="space-y-1">
+          <h2 class="text-sm font-semibold text-foreground">账本基础信息</h2>
+          <p class="text-xs text-muted-foreground">
+            记账起始日用于首页计算「已记账天数」；默认旅行分类用于旅行结账入主账的默认归类。
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="space-y-1.5">
+            <label for="setting-book-name" class="block text-xs font-medium text-foreground">
+              账本名称
+            </label>
+            <Input id="setting-book-name" bind:value={bookName} placeholder="我的账本" required />
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="setting-start-date" class="block text-xs font-medium text-foreground">
+              记账起始日期
+            </label>
+            <Input
+              id="setting-start-date"
+              type="date"
+              bind:value={trackingStartDate}
+              required
+              class="num font-mono"
+            />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <span class="block text-xs font-medium text-foreground">旅行默认结账入主账分类</span>
+          <div class="max-w-sm">
+            <Select value={defaultTripCategoryId} onValueChange={(v) => (defaultTripCategoryId = v)}>
+              <SelectTrigger aria-label="选择旅行默认结账分类">
+                <span>{selectedDefaultTripCatLabel}</span>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none" label="不设置默认分类">不设置默认分类</SelectItem>
+                {#each activeExpenseCategories as cat (cat.id)}
+                  <SelectItem value={String(cat.id)} label={`${cat.emoji}${cat.name}`}>
+                    <span class="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true">{cat.emoji}</span>
+                      <span>{cat.name}</span>
+                    </span>
+                  </SelectItem>
+                {/each}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end border-t border-border pt-4">
+          <Button type="submit" disabled={savingGeneral}>
+            {#if savingGeneral}
+              <Spinner class="size-4" />
+            {/if}
+            <span>保存配置</span>
+          </Button>
+        </div>
+      </form>
+
+      <aside class="surface-panel flex flex-col justify-between gap-4 p-5 sm:p-6 lg:col-span-4">
+        <div class="space-y-3">
+          <h3 class="text-sm font-semibold text-foreground">当前账本摘要</h3>
+          <dl class="space-y-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2 border-b border-border pb-2">
+              <dt class="text-muted-foreground">本位币</dt>
+              <dd class="font-mono font-medium text-foreground">{settings.baseCurrency || "CNY"}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-2 border-b border-border pb-2">
+              <dt class="text-muted-foreground">启用支出分类</dt>
+              <dd class="num font-mono font-medium text-foreground">
+                {activeExpenseCategories.length} / {expenseCategories.length}
+              </dd>
+            </div>
+            <div class="flex items-center justify-between gap-2 border-b border-border pb-2">
+              <dt class="text-muted-foreground">启用收入分类</dt>
+              <dd class="num font-mono font-medium text-foreground">
+                {incomeCategories.filter((c) => c.isActive).length} / {incomeCategories.length}
+              </dd>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <dt class="text-muted-foreground">启用账户数</dt>
+              <dd class="num font-mono font-medium text-foreground">
+                {accounts.filter((a) => a.isActive).length} / {accounts.length}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <p class="text-xs leading-relaxed text-muted-foreground">
+          所有自然月与自然年边界均按服务端配置时区统计，金额以精确十进制存储，不产生浮点误差。
+        </p>
+      </aside>
+    </div>
+
+  <!-- Tab 2: Categories -->
+  {:else if activeTab === "categories"}
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      {#each [
+        { dir: "expense" as Direction, title: "支出分类", list: expenseCategories },
+        { dir: "income" as Direction, title: "收入分类", list: incomeCategories }
+      ] as section (section.dir)}
+        <div class="surface-panel overflow-hidden">
+          <div class="flex items-center justify-between border-b border-border px-5 py-3.5">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold text-foreground">{section.title}</h2>
+              <Badge variant="secondary" class="num font-mono">{section.list.length}</Badge>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onclick={() => openCreateCategory(section.dir)}
+            >
+              <Plus class="size-3.5" aria-hidden="true" />
+              <span>新增</span>
+            </Button>
+          </div>
+
+          <div class="divide-y divide-border">
+            {#each section.list as cat, idx (cat.id)}
+              <div class="flex items-center justify-between gap-2 px-4 py-3 sm:px-5">
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span
+                    class="size-3 shrink-0 rounded-full border border-border"
+                    style={`background-color: ${cat.color || "var(--foreground)"}`}
+                    aria-hidden="true"
+                  ></span>
+                  <span class={cn("truncate text-sm font-medium", !cat.isActive && "text-muted-foreground line-through")}>
+                    <span aria-hidden="true">{cat.emoji}</span>{cat.name}
+                  </span>
+                  {#if !cat.isActive}
+                    <Badge variant="outline" class="text-[10px]">已停用</Badge>
+                  {/if}
+                </div>
+
+                <div class="flex shrink-0 items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={idx === 0 || catReorderBusy}
+                    aria-label={`上移分类 ${cat.name}`}
+                    class="h-8 w-8 text-muted-foreground"
+                    onclick={() => moveCategory(section.list, idx, -1)}
+                  >
+                    <ArrowUp class="size-3.5" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={idx === section.list.length - 1 || catReorderBusy}
+                    aria-label={`下移分类 ${cat.name}`}
+                    class="h-8 w-8 text-muted-foreground"
+                    onclick={() => moveCategory(section.list, idx, 1)}
+                  >
+                    <ArrowDown class="size-3.5" aria-hidden="true" />
+                  </Button>
+                  <Switch
+                    checked={cat.isActive}
+                    aria-label={`启用或停用分类 ${cat.name}`}
+                    onCheckedChange={(v) => toggleCategoryActive(cat, v)}
+                    class="mx-1"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`编辑分类 ${cat.name}`}
+                    class="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onclick={() => openEditCategory(cat)}
+                  >
+                    <Pencil class="size-3.5" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`删除分类 ${cat.name}`}
+                    class="h-8 w-8 text-muted-foreground hover:text-destructive-muted"
+                    onclick={() => {
+                      catDeleting = cat;
+                      catDeleteOpen = true;
+                    }}
+                  >
+                    <Trash2 class="size-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/each}
+    </div>
+
+  <!-- Tab 3: Accounts -->
+  {:else if activeTab === "accounts"}
+    <div class="surface-panel overflow-hidden">
+      <div class="flex items-center justify-between border-b border-border px-5 py-3.5">
+        <div>
+          <h2 class="text-sm font-semibold text-foreground">支付账户管理</h2>
+          <p class="mt-0.5 text-xs text-muted-foreground">
+            记账选择外币偏好账户（如 USD / HKD）时将自动展开外币原币录入区。
+          </p>
+        </div>
+        <Button type="button" size="sm" onclick={openCreateAccount}>
+          <Plus class="size-3.5" aria-hidden="true" />
+          <span>新增账户</span>
+        </Button>
+      </div>
+
+      <div class="divide-y divide-border">
+        {#each sortedAccounts as acc, idx (acc.id)}
+          <div class="flex items-center justify-between gap-2 px-4 py-3 sm:px-5">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <span class={cn("truncate text-sm font-medium", !acc.isActive && "text-muted-foreground line-through")}>
+                {acc.name}
+              </span>
+              <Badge variant={acc.defaultCurrency !== "CNY" ? "info" : "secondary"} class="font-mono text-[11px]">
+                {acc.defaultCurrency}
+              </Badge>
+              {#if !acc.isActive}
+                <Badge variant="outline" class="text-[10px]">已停用</Badge>
+              {/if}
+            </div>
+
+            <div class="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={idx === 0 || accReorderBusy}
+                aria-label={`上移账户 ${acc.name}`}
+                class="h-8 w-8 text-muted-foreground"
+                onclick={() => moveAccount(idx, -1)}
+              >
+                <ArrowUp class="size-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={idx === sortedAccounts.length - 1 || accReorderBusy}
+                aria-label={`下移账户 ${acc.name}`}
+                class="h-8 w-8 text-muted-foreground"
+                onclick={() => moveAccount(idx, 1)}
+              >
+                <ArrowDown class="size-3.5" aria-hidden="true" />
+              </Button>
+              <Switch
+                checked={acc.isActive}
+                aria-label={`启用或停用账户 ${acc.name}`}
+                onCheckedChange={(v) => toggleAccountActive(acc, v)}
+                class="mx-1"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`编辑账户 ${acc.name}`}
+                class="h-8 w-8 text-muted-foreground hover:text-foreground"
+                onclick={() => openEditAccount(acc)}
+              >
+                <Pencil class="size-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`删除账户 ${acc.name}`}
+                class="h-8 w-8 text-muted-foreground hover:text-destructive-muted"
+                onclick={() => {
+                  accDeleting = acc;
+                  accDeleteOpen = true;
+                }}
+              >
+                <Trash2 class="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+
+  <!-- Tab 4: iOS Shortcuts & API Tokens -->
+  {:else if activeTab === "shortcuts"}
+    <div class="space-y-5">
+      <!-- Create Token & List -->
+      <div class="surface-panel space-y-4 p-5">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <KeyRound class="size-4 text-muted-foreground" aria-hidden="true" />
+            <h2 class="text-sm font-semibold text-foreground">快捷指令只写 API Token</h2>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            专用 Token 仅具备写入
+            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">/api/v1/ingest/*</code>
+            的最小权限，数据库仅保存 SHA-256 哈希，支持随时吊销。
+          </p>
+        </div>
+
+        <form onsubmit={handleCreateToken} class="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            type="text"
+            placeholder="输入 Token 备注名称，例如：iPhone 17 Pro 快捷指令"
+            bind:value={newTokenName}
+            class="sm:max-w-sm"
+          />
+          <Button type="submit" size="sm" disabled={creatingToken}>
+            {#if creatingToken}
+              <Spinner class="size-3.5" />
+            {:else}
+              <Plus class="size-4" aria-hidden="true" />
+            {/if}
+            <span>生成只写 Token</span>
+          </Button>
+        </form>
+
+        {#if justCreatedToken}
+          <div
+            role="status"
+            class="surface-status-warning space-y-2 rounded-lg border p-4"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold">
+                <ShieldAlert class="size-4" aria-hidden="true" />
+                新 Token 已生成（仅此一次明文展示，请立即复制保存）
+              </span>
+              <button
+                type="button"
+                class="focus-ring rounded px-1.5 text-xs underline"
+                onclick={() => (justCreatedToken = null)}
+              >
+                我已保存
+              </button>
+            </div>
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <code class="block flex-1 overflow-x-auto rounded-md border border-warning-border bg-card px-3 py-2 font-mono text-xs text-foreground">
+                {justCreatedToken.token}
+              </code>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onclick={() => justCreatedToken && copyText("new-token", justCreatedToken.token)}
+              >
+                {#if copiedKey === "new-token"}
+                  <Check class="size-3.5" aria-hidden="true" />
+                  <span>已复制</span>
+                {:else}
+                  <Copy class="size-3.5" aria-hidden="true" />
+                  <span>复制 Token</span>
+                {/if}
+              </Button>
+            </div>
+          </div>
+        {/if}
+
+        <!-- Token Table -->
+        <div class="overflow-hidden rounded-lg border border-border">
+          {#if tokensLoading && tokens.length === 0}
+            <div class="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
+              <Spinner class="size-4" />
+              <span>正在加载 Token…</span>
+            </div>
+          {:else if tokens.length === 0}
+            <p class="py-8 text-center text-xs text-muted-foreground">
+              尚未创建快捷指令 Token。生成后即可在 Apple 快捷指令中使用。
+            </p>
+          {:else}
+            <div class="divide-y divide-border">
+              {#each tokens as tok (tok.id)}
+                <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div class="space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm font-medium text-foreground">{tok.name}</span>
+                      <code class="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                        {tok.tokenPrefix}…
+                      </code>
+                      {#if tok.isActive}
+                        <Badge variant="success">生效中</Badge>
+                      {:else}
+                        <Badge variant="secondary">已吊销</Badge>
+                      {/if}
+                    </div>
+                    <div class="num flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[11px] text-muted-foreground">
+                      <span>创建于 {formatFullDateTime(tok.createdAt)}</span>
+                      <span>
+                        最近使用：{tok.lastUsedAt ? formatFullDateTime(tok.lastUsedAt) : "尚未使用"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {#if tok.isActive}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      class="self-start text-destructive-muted hover:text-destructive-muted sm:self-center"
+                      onclick={() => {
+                        revokingToken = tok;
+                        revokeConfirmOpen = true;
+                      }}
+                    >
+                      吊销
+                    </Button>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </div>
+
+      <!-- Shortcuts Configuration Templates -->
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div class="surface-panel space-y-3 p-5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-foreground">主账本快捷记账接口</h3>
+              <p class="mt-0.5 font-mono text-xs text-muted-foreground">
+                POST /api/v1/ingest/transaction
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onclick={() => copyText("tx-curl", txCurlCommand)}
+            >
+              {#if copiedKey === "tx-curl"}
+                <Check class="size-3.5" aria-hidden="true" />
+                <span>已复制</span>
+              {:else}
+                <Copy class="size-3.5" aria-hidden="true" />
+                <span>复制 curl</span>
+              {/if}
+            </Button>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            支持中文分类模糊匹配（如「餐饮」自动匹配「🍽️餐饮」）、自动清洗零宽字符，
+            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">occurredAt</code>
+            留空默认当前东八区时间，成功响应返回
+            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">summary</code>
+            字段供快捷指令直接弹出通知。
+          </p>
+          <pre class="overflow-x-auto rounded-lg border border-border bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-foreground">{txCurlCommand}</pre>
+        </div>
+
+        <div class="surface-panel space-y-3 p-5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-foreground">旅行明细快捷记账接口</h3>
+              <p class="mt-0.5 font-mono text-xs text-muted-foreground">
+                POST /api/v1/ingest/trip-expense
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onclick={() => copyText("trip-curl", tripCurlCommand)}
+            >
+              {#if copiedKey === "trip-curl"}
+                <Check class="size-3.5" aria-hidden="true" />
+                <span>已复制</span>
+              {:else}
+                <Copy class="size-3.5" aria-hidden="true" />
+                <span>复制 curl</span>
+              {/if}
+            </Button>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">tripName</code>
+            留空时将自动归入当前进行中（<code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">ongoing</code>）的旅行；支持传入外币
+            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">foreignAmount</code>
+            /
+            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">foreignCurrency</code>
+            与
+            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">idempotencyKey</code>
+            防重。
+          </p>
+          <pre class="overflow-x-auto rounded-lg border border-border bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-foreground">{tripCurlCommand}</pre>
+        </div>
+      </div>
+    </div>
+
+  <!-- Tab 5: Export -->
+  {:else if activeTab === "export"}
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div class="surface-panel flex flex-col justify-between gap-4 p-5">
+        <div class="space-y-2">
+          <div class="flex items-center gap-2">
+            <FileSpreadsheet class="size-4 text-muted-foreground" aria-hidden="true" />
+            <h2 class="text-sm font-semibold text-foreground">导出交易流水 CSV</h2>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            导出的 CSV 文件带 UTF-8 BOM 头，可直接用 Apple Numbers 或 Excel 打开不乱码。
+          </p>
+          <div class="pt-1">
+            <span class="mb-1.5 block text-xs font-medium text-foreground">导出范围</span>
+            <div class="w-40">
+              <Select value={exportYear} onValueChange={(v) => (exportYear = v)}>
+                <SelectTrigger size="sm" aria-label="选择导出年份">
+                  <span class="num font-mono">
+                    {exportYear === "all" ? "全部历史年份" : `${exportYear} 年`}
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" label="全部历史年份">全部历史年份</SelectItem>
+                  {#each exportYearOptions as y (y)}
+                    <SelectItem value={String(y)} label={`${y} 年`}>
+                      <span class="num font-mono">{y} 年</span>
+                    </SelectItem>
+                  {/each}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+
+        <div class="border-t border-border pt-4">
+          <Button type="button" disabled={exportingCSV} onclick={handleExportCSV}>
+            {#if exportingCSV}
+              <Spinner class="size-4" />
+            {:else}
+              <Download class="size-4" aria-hidden="true" />
+            {/if}
+            <span>下载 CSV 文件</span>
+          </Button>
+        </div>
+      </div>
+
+      <div class="surface-panel flex flex-col justify-between gap-4 p-5">
+        <div class="space-y-2">
+          <div class="flex items-center gap-2">
+            <FileJson class="size-4 text-muted-foreground" aria-hidden="true" />
+            <h2 class="text-sm font-semibold text-foreground">全量 JSON 数据备份</h2>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            一次性导出账本设置、全部分类、全部账户、所有旅行与旅行明细以及全部主账本流水，适合定期归档留存。
+          </p>
+        </div>
+
+        <div class="border-t border-border pt-4">
+          <Button type="button" variant="outline" disabled={exportingJSON} onclick={handleExportJSON}>
+            {#if exportingJSON}
+              <Spinner class="size-4" />
+            {:else}
+              <Download class="size-4" aria-hidden="true" />
+            {/if}
+            <span>下载全量 JSON 备份</span>
+          </Button>
+        </div>
+      </div>
+    </div>
+  {/if}
+</section>
+
+<!-- Category Create/Edit Dialog -->
+<Dialog bind:open={catDialogOpen}>
+  <DialogContent size="sm">
+    <DialogHeader>
+      <DialogTitle>{editingCat ? "编辑分类" : `新增${catDirection === "expense" ? "支出" : "收入"}分类`}</DialogTitle>
+      <DialogDescription>分类名称、Emoji 与颜色将同步应用到所有年度/月度图表和记账页。</DialogDescription>
+    </DialogHeader>
+    <form onsubmit={handleSaveCategory} class="flex min-h-0 flex-1 flex-col">
+      <DialogBody class="space-y-4">
+        <div class="grid grid-cols-3 gap-3">
+          <div class="space-y-1.5">
+            <label for="cat-emoji" class="block text-xs font-medium text-foreground">Emoji</label>
+            <Input id="cat-emoji" bind:value={catEmoji} placeholder="🍽️" class="text-center text-base" />
+          </div>
+          <div class="col-span-2 space-y-1.5">
+            <label for="cat-name" class="block text-xs font-medium text-foreground">分类名称</label>
+            <Input id="cat-name" bind:value={catName} placeholder="例如：餐饮" required />
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <span class="block text-xs font-medium text-foreground">图表配色</span>
+          <div class="flex flex-wrap items-center gap-2">
+            {#each COLOR_SWATCHES as swatch (swatch)}
+              <button
+                type="button"
+                aria-label={`选择颜色 ${swatch}`}
+                onclick={() => (catColor = swatch)}
+                class={cn(
+                  "focus-ring flex size-7 items-center justify-center rounded-full border-2",
+                  catColor.toLowerCase() === swatch.toLowerCase()
+                    ? "border-foreground scale-105"
+                    : "border-transparent"
+                )}
+                style={`background-color: ${swatch}`}
+              ></button>
+            {/each}
+            <Input
+              type="text"
+              size="sm"
+              aria-label="自定义颜色十六进制"
+              bind:value={catColor}
+              class="w-24 font-mono text-xs"
+            />
+          </div>
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={catSaving} onclick={() => (catDialogOpen = false)}>
+          取消
+        </Button>
+        <Button type="submit" disabled={catSaving}>
+          {#if catSaving}
+            <Spinner class="size-4" />
+          {/if}
+          <span>{editingCat ? "保存修改" : "创建分类"}</span>
+        </Button>
+      </DialogFooter>
+    </form>
+  </DialogContent>
+</Dialog>
+
+<!-- Account Create/Edit Dialog -->
+<Dialog bind:open={accDialogOpen}>
+  <DialogContent size="sm">
+    <DialogHeader>
+      <DialogTitle>{editingAcc ? "编辑账户" : "新增支付账户"}</DialogTitle>
+      <DialogDescription>设置账户名称及默认记账币种偏好。</DialogDescription>
+    </DialogHeader>
+    <form onsubmit={handleSaveAccount} class="flex min-h-0 flex-1 flex-col">
+      <DialogBody class="space-y-4">
+        <div class="space-y-1.5">
+          <label for="acc-name" class="block text-xs font-medium text-foreground">账户名称</label>
+          <Input id="acc-name" bind:value={accName} placeholder="例如：微信、招商银行、U" required />
+        </div>
+        <div class="space-y-1.5">
+          <span class="block text-xs font-medium text-foreground">默认币种偏好</span>
+          <Select value={accCurrency} onValueChange={(v) => (accCurrency = v)}>
+            <SelectTrigger aria-label="选择默认币种">
+              <span class="font-mono">{accCurrency}</span>
+            </SelectTrigger>
+            <SelectContent>
+              {#each CURRENCY_OPTIONS as cur (cur)}
+                <SelectItem value={cur} label={cur}>
+                  <span class="font-mono">{cur}</span>
+                </SelectItem>
+              {/each}
+            </SelectContent>
+          </Select>
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={accSaving} onclick={() => (accDialogOpen = false)}>
+          取消
+        </Button>
+        <Button type="submit" disabled={accSaving}>
+          {#if accSaving}
+            <Spinner class="size-4" />
+          {/if}
+          <span>{editingAcc ? "保存修改" : "创建账户"}</span>
+        </Button>
+      </DialogFooter>
+    </form>
+  </DialogContent>
+</Dialog>
+
+<ConfirmDialog
+  bind:open={catDeleteOpen}
+  title="删除分类"
+  description={catDeleting
+    ? `确定要删除分类「${catDeleting.emoji}${catDeleting.name}」吗？若该分类已有历史流水，后端将拒绝删除以保护数据完整性，此时请直接切换开关停用。`
+    : "确定删除该分类吗？"}
+  confirmLabel="确认删除"
+  busy={catDeleteBusy}
+  onConfirm={confirmDeleteCategory}
+/>
+
+<ConfirmDialog
+  bind:open={accDeleteOpen}
+  title="删除账户"
+  description={accDeleting
+    ? `确定要删除账户「${accDeleting.name}」吗？若该账户已有历史流水，请改为停用账户。`
+    : "确定删除该账户吗？"}
+  confirmLabel="确认删除"
+  busy={accDeleteBusy}
+  onConfirm={confirmDeleteAccount}
+/>
+
+<ConfirmDialog
+  bind:open={revokeConfirmOpen}
+  title="吊销快捷指令 Token"
+  description={revokingToken
+    ? `确定要吊销「${revokingToken.name}」(${revokingToken.tokenPrefix}…) 吗？吊销后使用该 Token 的快捷指令将立即失效。`
+    : "确定吊销该 Token 吗？"}
+  confirmLabel="确认吊销"
+  busy={revokeBusy}
+  onConfirm={confirmRevokeToken}
+/>

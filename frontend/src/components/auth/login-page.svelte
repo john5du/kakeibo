@@ -114,15 +114,14 @@
               id="admin-token"
               type={showToken ? "text" : "password"}
               autocomplete="current-password"
-              value={token}
+              bind:value={token}
               disabled={submitting}
               aria-label="管理密钥"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "login-error" : undefined}
-              placeholder="输入后端配置的 ADMIN_TOKEN"
+              placeholder="请输入 ADMIN_TOKEN"
               class="h-10 bg-background pl-10 pr-12 font-mono text-sm placeholder:font-sans lg:h-11"
-              oninput={(event) => {
-                token = event.currentTarget.value;
+              oninput={() => {
                 if (error) {
                   error = "";
                 }

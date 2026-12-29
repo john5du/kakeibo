@@ -372,8 +372,63 @@ ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 				}
 			}
 
-			// Settle trip if settlement info provided and trip is still ongoing.
-			if tr.Settlement != nil && tripStatus != string(domain.TripStatusSettled) {
+			// Settle trip if settlement info provided and trip is still ongoing;
+			// if already settled and new expenses were backfilled on a re-import,
+			// recompute split_reimbursement_cny and split_note to stay consistent.
+			if tr.Settlement != nil && tripStatus == string(domain.TripStatusSettled) {
+				var (
+					totalText       string
+					existingSettled sql.NullString
+					existingNote    string
+				)
+				if err := tx.QueryRowContext(
+					ctx,
+					`SELECT
+  COALESCE((SELECT SUM(amount_cny) FROM trip_expenses WHERE trip_id = t.id), 0)::numeric(14, 2)::text,
+  t.settlement_amount_cny::numeric(12, 2)::text,
+  t.split_note
+FROM trips t
+WHERE t.id = $1`,
+					tripID,
+				).Scan(&totalText, &existingSettled, &existingNote); err != nil {
+					return err
+				}
+				totalCents, err := domain.ParseCNYCents(totalText)
+				if err != nil {
+					return err
+				}
+				if existingSettled.Valid {
+					settledCents, err := domain.ParseCNYCents(existingSettled.String)
+					if err != nil {
+						return err
+					}
+					var splitCents int64
+					if spRaw := tr.Settlement.SplitReimbursementCNY.String(); spRaw != "" {
+						sp, err := domain.ParseCNYCents(spRaw)
+						if err == nil && sp >= 0 {
+							splitCents = sp
+						}
+					} else if totalCents >= settledCents {
+						splitCents = totalCents - settledCents
+					}
+					splitNote := domain.CleanText(tr.Settlement.SplitNote)
+					if splitNote == "" {
+						splitNote = existingNote
+					}
+					if _, err := tx.ExecContext(
+						ctx,
+						`UPDATE trips
+SET split_reimbursement_cny = $1::numeric(12, 2),
+    split_note = $2
+WHERE id = $3`,
+						domain.FormatCNYCents(splitCents),
+						splitNote,
+						tripID,
+					); err != nil {
+						return fmt.Errorf("trips[%d].settlement resync: %w", tIdx, err)
+					}
+				}
+			} else if tr.Settlement != nil && tripStatus != string(domain.TripStatusSettled) {
 				var (
 					totalText     string
 					lastExpenseAt sql.NullTime

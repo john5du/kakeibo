@@ -8,8 +8,9 @@
 """One-time Apple Numbers -> Kakeibo migration & reconciliation CLI.
 
 Usage:
-  uv run --with numbers-parser scripts/import_numbers.py /path/to/ledger.numbers --dry-run
-  uv run --with numbers-parser scripts/import_numbers.py /path/to/ledger.numbers \
+  # Single or multiple .numbers files (e.g. 2025 + 2026)
+  uv run --with numbers-parser scripts/import_numbers.py /path/to/2025.numbers /path/to/2026.numbers --dry-run
+  uv run --with numbers-parser scripts/import_numbers.py /path/to/2025.numbers /path/to/2026.numbers \
     --api-base http://127.0.0.1:9310 --token "$ADMIN_TOKEN"
 
 Privacy notice:
@@ -46,25 +47,49 @@ FUSED_DT_RE = re.compile(
 SUMMARY_ROW_MARKERS = {"合计", "总计", "小计", "汇总", "total", "sum"}
 
 TX_HEADER_ALIASES: dict[str, set[str]] = {
-    "occurred_at": {"日期", "时间", "交易时间", "消费时间", "日期时间", "date", "time", "occurredat"},
+    "occurred_at": {
+        "日期", "时间", "交易时间", "消费时间", "日期时间", "日期/时间",
+        "消费日期", "交易日期", "发生时间", "记账时间", "date", "time",
+        "datetime", "timestamp", "occurredat",
+    },
     "direction": {"类型", "收支", "收支类型", "方向", "type", "direction"},
-    "category": {"类别", "分类", "支出类别", "收入类别", "category"},
-    "amount": {"金额", "金额(cny)", "金额（cny）", "cny", "人民币", "花费", "amount", "amountcny"},
-    "account": {"账户", "支付方式", "支付账户", "卡种", "account"},
-    "note": {"备注", "说明", "描述", "摘要", "note", "memo"},
-    "foreign_amount": {"对手金额", "外币金额", "原币金额", "foreignamount"},
-    "foreign_currency": {"对手币种", "外币币种", "原币币种", "币种", "foreigncurrency", "currency"},
+    "category": {"类别", "分类", "支出类别", "收入类别", "消费类别", "消费分类", "科目", "category"},
+    "amount": {
+        "金额", "金额(cny)", "金额(元)", "金额(人民币)", "cny", "cny金额",
+        "人民币", "人民币金额", "花费", "消费金额", "支出金额", "rmb",
+        "amount", "amountcny", "amount_cny",
+    },
+    "account": {"账户", "支付方式", "支付账户", "付款账户", "付款方式", "支付渠道", "卡种", "渠道", "account"},
+    "note": {"备注", "说明", "描述", "摘要", "事由", "项目", "note", "memo"},
+    "foreign_amount": {
+        "对手金额", "外币金额", "原币金额", "外币", "原币", "对手方金额",
+        "foreignamount", "foreign_amount",
+    },
+    "foreign_currency": {
+        "对手币种", "外币币种", "原币币种", "币种", "外币种", "原币种", "货币",
+        "foreigncurrency", "foreign_currency", "currency",
+    },
 }
 
 TRIP_EXPENSE_HEADER_ALIASES: dict[str, set[str]] = {
-    "trip_name": {"旅行", "旅行名称", "行程", "行程名称", "trip", "tripname"},
+    "trip_name": {
+        "旅行", "旅行名称", "旅行名", "所属旅行", "旅行项目", "行程", "行程名称",
+        "目的地", "名称", "trip", "tripname", "trip_name",
+    },
     **TX_HEADER_ALIASES,
 }
 
 TRIP_SUMMARY_HEADER_ALIASES: dict[str, set[str]] = {
-    "trip_name": {"旅行", "旅行名称", "行程", "行程名称", "trip", "tripname"},
-    "status": {"状态", "结账状态", "status"},
+    "trip_name": {
+        "旅行", "旅行名称", "旅行名", "所属旅行", "旅行项目", "行程", "行程名称",
+        "目的地", "名称", "trip", "tripname", "trip_name",
+    },
+    "status": {"状态", "结账状态", "是否结账", "status"},
     "note": {"备注", "说明", "note"},
+}
+
+GENERIC_TABLE_NAMES = {
+    "旅行明细", "明细", "旅行消费", "消费明细", "旅行支出", "表格1", "table1", "sheet1",
 }
 
 
@@ -78,6 +103,7 @@ def clean_text(value: Any) -> str:
 
 def normalize_header(value: Any) -> str:
     cleaned = clean_text(value).lower()
+    cleaned = cleaned.replace("（", "(").replace("）", ")")
     return re.sub(r"\s+", "", cleaned)
 
 
@@ -606,9 +632,285 @@ def find_header_row(
     return None
 
 
+@dataclass
+class TableBlock:
+    sheet_name: str
+    table_name: str
+    matrix: list[list[Any]]
+
+
+def is_summary_table_name(table_name: str) -> bool:
+    low = clean_text(table_name).lower()
+    return "汇总" in low or "总览" in low or "summary" in low
+
+
+def is_detail_table_name(table_name: str) -> bool:
+    low = clean_text(table_name).lower()
+    return "明细" in low or "detail" in low or "expense" in low or "流水" in low
+
+
+def select_tables_from_sheets(
+    tables: list[TableBlock], tx_sheet_hint: str = "", trip_sheet_hint: str = ""
+) -> tuple[list[list[Any]], list[list[Any]] | None, list[list[Any]] | None, list[str]]:
+    """Select main transactions, trip expenses, and trip summary matrices from workbook tables."""
+    tx_rows: list[list[Any]] | None = None
+    trip_expense_tables: list[TableBlock] = []
+    trip_summary_rows: list[list[Any]] | None = None
+    diagnostics: list[str] = []
+
+    def is_trip_sheet(sname: str) -> bool:
+        if trip_sheet_hint:
+            return sname == trip_sheet_hint
+        return "旅行" in sname or "trip" in sname.lower()
+
+    def is_tx_sheet(sname: str) -> bool:
+        if tx_sheet_hint:
+            return sname == tx_sheet_hint
+        return "交易" in sname or "流水" in sname or "transaction" in sname.lower()
+
+    # Pass 1: Identify trip summary tables & trip expense detail tables in trip sheets
+    for blk in tables:
+        if not blk.matrix:
+            continue
+        if not is_trip_sheet(blk.sheet_name):
+            continue
+
+        hdr_full = find_header_row(
+            blk.matrix, TRIP_EXPENSE_HEADER_ALIASES, required={"trip_name", "occurred_at", "amount"}
+        )
+        hdr_cat = find_header_row(
+            blk.matrix, TRIP_EXPENSE_HEADER_ALIASES, required={"trip_name", "category", "amount"}
+        )
+        hdr_no_trip = find_header_row(
+            blk.matrix, TX_HEADER_ALIASES, required={"occurred_at", "amount"}
+        )
+        hdr_sum = find_header_row(
+            blk.matrix, TRIP_SUMMARY_HEADER_ALIASES, required={"trip_name"}
+        )
+
+        # Explicitly recognize summary tables FIRST so they never hijack trip_expense_rows.
+        if is_summary_table_name(blk.table_name) and hdr_full is None:
+            if trip_summary_rows is None and hdr_sum is not None:
+                trip_summary_rows = blk.matrix
+            continue
+
+        # Expense detail table with explicit trip_name column
+        if hdr_full is not None or hdr_cat is not None:
+            trip_expense_tables.append(blk)
+            continue
+
+        # Detail table explicitly named "明细" with at least trip_name + amount
+        if is_detail_table_name(blk.table_name):
+            if (
+                find_header_row(
+                    blk.matrix, TRIP_EXPENSE_HEADER_ALIASES, required={"trip_name", "amount"}
+                )
+                is not None
+            ):
+                trip_expense_tables.append(blk)
+                continue
+
+        # Per-trip detail table where the table name itself is the trip name (no trip_name column)
+        norm_tname = re.sub(r"\s+", "", clean_text(blk.table_name)).lower()
+        if hdr_no_trip is not None and not is_summary_table_name(blk.table_name) and norm_tname not in GENERIC_TABLE_NAMES:
+            # Synthesize a prepended trip_name column using the table name
+            header_row = ["旅行名称", *blk.matrix[hdr_no_trip]]
+            augmented = [header_row]
+            for r in blk.matrix[hdr_no_trip + 1 :]:
+                augmented.append([clean_text(blk.table_name), *r])
+            trip_expense_tables.append(TableBlock(blk.sheet_name, blk.table_name, augmented))
+            continue
+
+        # Fallback: non-detail table with trip_name column is treated as summary metadata
+        if trip_summary_rows is None and hdr_sum is not None:
+            trip_summary_rows = blk.matrix
+
+    # Pass 2: Main transactions table
+    for blk in tables:
+        if not blk.matrix:
+            continue
+        if tx_rows is None and is_tx_sheet(blk.sheet_name):
+            if (
+                find_header_row(
+                    blk.matrix, TX_HEADER_ALIASES, required={"occurred_at", "amount"}
+                )
+                is not None
+            ):
+                tx_rows = blk.matrix
+                break
+
+    # Pass 3: Fallback scan across ALL sheets if trip expenses weren't found yet
+    if not trip_expense_tables:
+        for blk in tables:
+            if not blk.matrix or blk.matrix is tx_rows or is_summary_table_name(blk.table_name):
+                continue
+            if (
+                find_header_row(
+                    blk.matrix,
+                    TRIP_EXPENSE_HEADER_ALIASES,
+                    required={"trip_name", "occurred_at", "amount"},
+                )
+                is not None
+            ):
+                trip_expense_tables.append(blk)
+
+    # Pass 4: Fallback scan for main transactions if sheet names differed from defaults
+    if tx_rows is None:
+        trip_matrices = {id(b.matrix) for b in trip_expense_tables}
+        for blk in tables:
+            if not blk.matrix or id(blk.matrix) in trip_matrices:
+                continue
+            if (
+                find_header_row(
+                    blk.matrix, TX_HEADER_ALIASES, required={"occurred_at", "amount"}
+                )
+                is not None
+                and find_header_row(
+                    blk.matrix,
+                    TRIP_EXPENSE_HEADER_ALIASES,
+                    required={"trip_name", "occurred_at", "amount"},
+                )
+                is None
+            ):
+                tx_rows = blk.matrix
+                break
+
+    if tx_rows is None:
+        raise ValueError("在 .numbers 工作簿中未找到交易流水表，请使用 --tx-sheet 指定工作表名")
+
+    # Merge one or multiple trip expense tables into a single canonical matrix
+    trip_expense_rows: list[list[Any]] | None = None
+    if len(trip_expense_tables) == 1:
+        trip_expense_rows = trip_expense_tables[0].matrix
+    elif len(trip_expense_tables) > 1:
+        canonical_header = ["旅行名称", "日期", "类别", "金额", "账户", "备注", "对手金额", "对手币种"]
+        merged: list[list[Any]] = [canonical_header]
+        for blk in trip_expense_tables:
+            hdr = find_header_row(
+                blk.matrix, TRIP_EXPENSE_HEADER_ALIASES, required={"trip_name", "amount"}
+            )
+            if hdr is None:
+                continue
+            cols = map_headers(blk.matrix[hdr], TRIP_EXPENSE_HEADER_ALIASES)
+            for row in blk.matrix[hdr + 1 :]:
+                merged.append(
+                    [
+                        cell_at(row, cols.get("trip_name")),
+                        cell_at(row, cols.get("occurred_at")),
+                        cell_at(row, cols.get("category")),
+                        cell_at(row, cols.get("amount")),
+                        cell_at(row, cols.get("account")),
+                        cell_at(row, cols.get("note")),
+                        cell_at(row, cols.get("foreign_amount")),
+                        cell_at(row, cols.get("foreign_currency")),
+                    ]
+                )
+        trip_expense_rows = merged
+
+    for blk in tables:
+        first_non_empty = next(
+            ([clean_text(c) for c in r if clean_text(c)] for r in blk.matrix[:5] if any(clean_text(c) for c in r)),
+            [],
+        )
+        diagnostics.append(
+            f"工作表「{blk.sheet_name}」/ 表格「{blk.table_name}」({len(blk.matrix)} 行) 首行表头: {first_non_empty[:10]}"
+        )
+
+    return tx_rows, trip_expense_rows, trip_summary_rows, diagnostics
+
+
+CANONICAL_TX_FIELDS = [
+    ("occurred_at", "日期"),
+    ("direction", "类型"),
+    ("category", "类别"),
+    ("amount", "金额"),
+    ("account", "账户"),
+    ("note", "备注"),
+    ("foreign_amount", "对手金额"),
+    ("foreign_currency", "对手币种"),
+]
+
+CANONICAL_TRIP_EXP_FIELDS = [
+    ("trip_name", "旅行名称"),
+    ("occurred_at", "日期"),
+    ("category", "类别"),
+    ("amount", "金额"),
+    ("account", "账户"),
+    ("note", "备注"),
+    ("foreign_amount", "对手金额"),
+    ("foreign_currency", "对手币种"),
+]
+
+CANONICAL_TRIP_SUM_FIELDS = [
+    ("trip_name", "旅行名称"),
+    ("status", "状态"),
+    ("note", "备注"),
+]
+
+
+def normalize_matrix_rows(
+    matrix: list[list[Any]] | None,
+    aliases: dict[str, set[str]],
+    required: set[str],
+    canonical_fields: list[tuple[str, str]],
+) -> list[list[Any]]:
+    """Extract data rows normalized into canonical column order based on each table's own header."""
+    if not matrix:
+        return []
+    hdr = find_header_row(matrix, aliases, required=required)
+    if hdr is None:
+        return []
+    cols = map_headers(matrix[hdr], aliases)
+    out: list[list[Any]] = []
+    for row in matrix[hdr + 1 :]:
+        out.append([cell_at(row, cols.get(field_key)) for field_key, _ in canonical_fields])
+    return out
+
+
+def merge_multi_workbook_tables(
+    workbooks: list[tuple[list[list[Any]], list[list[Any]] | None, list[list[Any]] | None]],
+) -> tuple[list[list[Any]], list[list[Any]] | None, list[list[Any]] | None]:
+    """Normalize and merge transactions, trip expenses, and trip summaries across multiple workbooks."""
+    merged_tx: list[list[Any]] = [[label for _, label in CANONICAL_TX_FIELDS]]
+    merged_trip_exp: list[list[Any]] = [[label for _, label in CANONICAL_TRIP_EXP_FIELDS]]
+    merged_trip_sum: list[list[Any]] = [[label for _, label in CANONICAL_TRIP_SUM_FIELDS]]
+
+    for tx_rows, trip_exp_rows, trip_sum_rows in workbooks:
+        merged_tx.extend(
+            normalize_matrix_rows(
+                tx_rows,
+                TX_HEADER_ALIASES,
+                required={"occurred_at", "amount"},
+                canonical_fields=CANONICAL_TX_FIELDS,
+            )
+        )
+        merged_trip_exp.extend(
+            normalize_matrix_rows(
+                trip_exp_rows,
+                TRIP_EXPENSE_HEADER_ALIASES,
+                required={"trip_name", "amount"},
+                canonical_fields=CANONICAL_TRIP_EXP_FIELDS,
+            )
+        )
+        merged_trip_sum.extend(
+            normalize_matrix_rows(
+                trip_sum_rows,
+                TRIP_SUMMARY_HEADER_ALIASES,
+                required={"trip_name"},
+                canonical_fields=CANONICAL_TRIP_SUM_FIELDS,
+            )
+        )
+
+    return (
+        merged_tx,
+        merged_trip_exp if len(merged_trip_exp) > 1 else None,
+        merged_trip_sum if len(merged_trip_sum) > 1 else None,
+    )
+
+
 def load_numbers_tables(
     numbers_path: Path, tx_sheet_hint: str = "", trip_sheet_hint: str = ""
-) -> tuple[list[list[Any]], list[list[Any]] | None, list[list[Any]] | None]:
+) -> tuple[list[list[Any]], list[list[Any]] | None, list[list[Any]] | None, list[str]]:
     try:
         from numbers_parser import Document  # type: ignore
     except ImportError as exc:
@@ -617,85 +919,20 @@ def load_numbers_tables(
         ) from exc
 
     doc = Document(str(numbers_path))
-
-    tx_rows: list[list[Any]] | None = None
-    trip_expense_rows: list[list[Any]] | None = None
-    trip_summary_rows: list[list[Any]] | None = None
-
+    blocks: list[TableBlock] = []
     for sheet in doc.sheets:
         sname = clean_text(sheet.name)
         for table in sheet.tables:
             tname = clean_text(table.name)
-            rows = table.rows(values_only=True)
-            matrix = [list(r) for r in rows]
-            if not matrix:
-                continue
+            matrix = [list(r) for r in table.rows(values_only=True)]
+            if matrix:
+                blocks.append(TableBlock(sname, tname, matrix))
 
-            is_trip_sheet = (
-                (trip_sheet_hint and sname == trip_sheet_hint)
-                or "旅行" in sname
-                or "trip" in sname.lower()
-            )
-            is_tx_sheet = (
-                (tx_sheet_hint and sname == tx_sheet_hint)
-                or "交易" in sname
-                or "流水" in sname
-                or "transaction" in sname.lower()
-            )
-
-            if is_trip_sheet:
-                if trip_expense_rows is None and (
-                    "明细" in tname
-                    or find_header_row(
-                        matrix, TRIP_EXPENSE_HEADER_ALIASES, required={"trip_name", "amount"}
-                    )
-                    is not None
-                ):
-                    trip_expense_rows = matrix
-                    continue
-                if trip_summary_rows is None and (
-                    "汇总" in tname
-                    or find_header_row(
-                        matrix, TRIP_SUMMARY_HEADER_ALIASES, required={"trip_name"}
-                    )
-                    is not None
-                ):
-                    trip_summary_rows = matrix
-                    continue
-
-            if tx_rows is None and is_tx_sheet:
-                if (
-                    find_header_row(
-                        matrix, TX_HEADER_ALIASES, required={"occurred_at", "amount"}
-                    )
-                    is not None
-                ):
-                    tx_rows = matrix
-
-    # Fallback scan if sheet names differed from defaults
-    if tx_rows is None:
-        for sheet in doc.sheets:
-            for table in sheet.tables:
-                matrix = [list(r) for r in table.rows(values_only=True)]
-                if (
-                    find_header_row(
-                        matrix, TX_HEADER_ALIASES, required={"occurred_at", "amount"}
-                    )
-                    is not None
-                    and find_header_row(
-                        matrix, TRIP_EXPENSE_HEADER_ALIASES, required={"trip_name", "amount"}
-                    )
-                    is None
-                ):
-                    tx_rows = matrix
-                    break
-            if tx_rows is not None:
-                break
-
-    if tx_rows is None:
-        raise ValueError("在 .numbers 工作簿中未找到交易流水表，请使用 --tx-sheet 指定工作表名")
-
-    return tx_rows, trip_expense_rows, trip_summary_rows
+    tx_rows, trip_exp_rows, trip_sum_rows, diag = select_tables_from_sheets(
+        blocks, tx_sheet_hint=tx_sheet_hint, trip_sheet_hint=trip_sheet_hint
+    )
+    prefixed_diag = [f"[{numbers_path.name}] {line}" for line in diag]
+    return tx_rows, trip_exp_rows, trip_sum_rows, prefixed_diag
 
 
 def post_import_bundle(api_base: str, token: str, bundle: dict[str, Any]) -> dict[str, Any]:
@@ -718,19 +955,32 @@ def post_import_bundle(api_base: str, token: str, bundle: dict[str, Any]) -> dic
         raise RuntimeError(f"导入 API 返回 HTTP {exc.code}: {detail}") from exc
 
 
-def reconcile_import(parsed: ParsedLedger, remote: dict[str, Any]) -> list[str]:
+def reconcile_import(
+    parsed: ParsedLedger, remote: dict[str, Any], *, strict_full: bool = False
+) -> tuple[list[str], list[str]]:
+    """Reconcile parsed ledger against backend database totals.
+
+    Returns (mismatches, notes). By default allows extra historical months/trips
+    already in the database from previously imported yearly files (reported as notes);
+    set strict_full=True to require an exact 1:1 full-database match.
+    """
     mismatches: list[str] = []
+    notes: list[str] = []
 
     remote_monthly = {
         (int(row["year"]), int(row["month"])): row
         for row in remote.get("monthlyReconcile", [])
     }
+    extra_months: list[str] = []
     all_months = sorted(set(parsed.local_monthly.keys()) | set(remote_monthly.keys()))
     for ym in all_months:
         loc = parsed.local_monthly.get(ym)
         rem = remote_monthly.get(ym)
         if loc is None:
-            mismatches.append(f"月份 {ym[0]}-{ym[1]:02d}：数据库多出 {rem}")
+            if strict_full:
+                mismatches.append(f"月份 {ym[0]}-{ym[1]:02d}：数据库多出 {rem}")
+            else:
+                extra_months.append(f"{ym[0]}-{ym[1]:02d}")
             continue
         if rem is None:
             mismatches.append(f"月份 {ym[0]}-{ym[1]:02d}：数据库缺失本地数据 {loc}")
@@ -741,13 +991,22 @@ def reconcile_import(parsed: ParsedLedger, remote: dict[str, Any]) -> list[str]:
                     f"月份 {ym[0]}-{ym[1]:02d} {field_name} 不一致：本地={loc[field_name]} 数据库={rem[field_name]}"
                 )
 
+    if extra_months:
+        notes.append(
+            f"数据库中另有 {len(extra_months)} 个其他月份记录（如此前导入的其他年份：{', '.join(extra_months[:6])}{' 等' if len(extra_months) > 6 else ''}），已原样保留"
+        )
+
     remote_trips = {row["name"]: row for row in remote.get("tripReconcile", [])}
+    extra_trips: list[str] = []
     all_trips = sorted(set(parsed.local_trips.keys()) | set(remote_trips.keys()))
     for tname in all_trips:
         loc = parsed.local_trips.get(tname)
         rem = remote_trips.get(tname)
         if loc is None:
-            mismatches.append(f"旅行「{tname}」：数据库多出 {rem}")
+            if strict_full:
+                mismatches.append(f"旅行「{tname}」：数据库多出 {rem}")
+            else:
+                extra_trips.append(tname)
             continue
         if rem is None:
             mismatches.append(f"旅行「{tname}」：数据库缺失本地数据 {loc}")
@@ -758,7 +1017,12 @@ def reconcile_import(parsed: ParsedLedger, remote: dict[str, Any]) -> list[str]:
                     f"旅行「{tname}」{field_name} 不一致：本地={loc.get(field_name)} 数据库={rem.get(field_name)}"
                 )
 
-    return mismatches
+    if extra_trips:
+        notes.append(
+            f"数据库中另有 {len(extra_trips)} 次其他历史旅行记录（如此前导入的其他年份），已原样保留"
+        )
+
+    return mismatches, notes
 
 
 def print_local_report(parsed: ParsedLedger) -> None:
@@ -798,9 +1062,14 @@ def print_local_report(parsed: ParsedLedger) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="解析、清洗并幂等导入 Apple Numbers 历史账本至 Kakeibo"
+        description="解析、清洗并幂等导入一个或多个 Apple Numbers 历史账本至 Kakeibo"
     )
-    parser.add_argument("numbers_file", type=Path, help="本地 .numbers 账本文件路径")
+    parser.add_argument(
+        "numbers_files",
+        type=Path,
+        nargs="+",
+        help="一个或多个本地 .numbers 账本文件路径（例如 2025.numbers 2026.numbers）",
+    )
     parser.add_argument(
         "--api-base",
         default=os.environ.get("KAKEIBO_API_BASE", "http://127.0.0.1:9310"),
@@ -821,16 +1090,49 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--book-name", default="", help="可选：覆盖账本名称")
     parser.add_argument("--tracking-start-date", default="", help="可选：覆盖记账起始日 YYYY-MM-DD")
     parser.add_argument("--dry-run", action="store_true", help="仅解析与打印对账报告，不调用后端导入")
+    parser.add_argument("--inspect", action="store_true", help="打印工作簿所有工作表/表名及表头列名（不含数据行）用于排查识别问题")
+    parser.add_argument(
+        "--strict-full-reconcile",
+        action="store_true",
+        help="严格全库对账（若数据库存在不在本次文件内的其他年份/旅行也视为不一致）",
+    )
     parser.add_argument("--dump-json", type=Path, default=None, help="可选：将清洗后的 bundle 导出到指定 JSON 文件")
 
     args = parser.parse_args(argv)
-    if not args.numbers_file.is_file():
-        print(f"错误：文件不存在: {args.numbers_file}", file=sys.stderr)
-        return 2
+    seen_paths: set[Path] = set()
+    for path in args.numbers_files:
+        if not path.is_file():
+            print(f"错误：文件不存在: {path}", file=sys.stderr)
+            return 2
+        resolved = path.resolve()
+        if resolved in seen_paths:
+            print(
+                f"错误：检测到重复传入同一文件: {path}（为防止金额翻倍已中止，请核对文件路径）",
+                file=sys.stderr,
+            )
+            return 2
+        seen_paths.add(resolved)
 
-    tx_rows, trip_exp_rows, trip_sum_rows = load_numbers_tables(
-        args.numbers_file, tx_sheet_hint=args.tx_sheet, trip_sheet_hint=args.trip_sheet
-    )
+    loaded_workbooks: list[tuple[list[list[Any]], list[list[Any]] | None, list[list[Any]] | None]] = []
+    all_diagnostics: list[str] = []
+    for path in args.numbers_files:
+        tx_rows, trip_exp_rows, trip_sum_rows, diag = load_numbers_tables(
+            path, tx_sheet_hint=args.tx_sheet, trip_sheet_hint=args.trip_sheet
+        )
+        loaded_workbooks.append((tx_rows, trip_exp_rows, trip_sum_rows))
+        all_diagnostics.extend(diag)
+
+    if args.inspect:
+        print("=== 工作簿表结构诊断（仅表头）===")
+        for line in all_diagnostics:
+            print(f"  - {line}")
+        return 0
+
+    if len(loaded_workbooks) == 1:
+        tx_rows, trip_exp_rows, trip_sum_rows = loaded_workbooks[0]
+    else:
+        tx_rows, trip_exp_rows, trip_sum_rows = merge_multi_workbook_tables(loaded_workbooks)
+
     parsed = parse_tabular_ledger(
         tx_rows,
         trip_exp_rows,
@@ -841,6 +1143,11 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     print_local_report(parsed)
+    trip_exp_total = sum(len(t["expenses"]) for t in parsed.bundle["trips"])
+    if trip_exp_total == 0:
+        print("\n[提示] 未解析到任何旅行明细行。当前工作簿表格结构如下（仅表头）：")
+        for line in all_diagnostics:
+            print(f"  - {line}")
 
     if args.dump_json is not None:
         args.dump_json.write_text(
@@ -865,14 +1172,18 @@ def main(argv: list[str] | None = None) -> int:
         f"完成结账: {remote['tripsSettled']}"
     )
 
-    mismatches = reconcile_import(parsed, remote)
+    mismatches, notes = reconcile_import(
+        parsed, remote, strict_full=args.strict_full_reconcile
+    )
+    for note in notes:
+        print(f"\n[提示] {note}")
     if mismatches:
         print("\n[FAIL] 导入后对账存在差异：", file=sys.stderr)
         for msg in mismatches:
             print(f"  - {msg}", file=sys.stderr)
         return 1
 
-    print("\n[PASS] 逐月主账与逐旅行金额 100% 精确对账一致！")
+    print("\n[PASS] 本次导入涉及的逐月主账与逐旅行金额 100% 精确对账一致！")
     return 0
 
 

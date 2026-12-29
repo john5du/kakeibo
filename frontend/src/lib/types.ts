@@ -1,5 +1,9 @@
 export type Direction = "expense" | "income";
 
+export type TripStatus = "ongoing" | "settled";
+
+export type TransactionSourceType = "normal" | "trip_settlement";
+
 export type NavSection = "yearly" | "monthly" | "transactions" | "trips" | "settings";
 
 export interface LedgerSettings {
@@ -44,4 +48,261 @@ export interface BootstrapData {
   categories: Category[];
   accounts: Account[];
   meta: AuthVerifyResponse;
+}
+
+export interface CurrencyTotal {
+  currency: string;
+  amount: string;
+}
+
+export interface CategoryAggregate {
+  categoryId: number;
+  name: string;
+  emoji: string;
+  color: string;
+  isActive: boolean;
+  sortOrder: number;
+  amountCny: string;
+  percentage: string;
+  count: number;
+}
+
+export interface MonthAggregate {
+  month: number;
+  incomeCny: string;
+  expenseCny: string;
+  balanceCny: string;
+  count: number;
+}
+
+export interface YearlyAnalytics {
+  year: number;
+  bookName: string;
+  trackingStartDate: string;
+  trackedDays: number;
+  availableYears: number[];
+  incomeCny: string;
+  expenseCny: string;
+  balanceCny: string;
+  savingsRate: string | null;
+  transactionCount: number;
+  expenseCategories: CategoryAggregate[];
+  incomeCategories: CategoryAggregate[];
+  months: MonthAggregate[];
+}
+
+export interface MonthlyAnalytics {
+  year: number;
+  month: number;
+  incomeCny: string;
+  expenseCny: string;
+  balanceCny: string;
+  transactionCount: number;
+  expenseCategories: CategoryAggregate[];
+  incomeCategories: CategoryAggregate[];
+}
+
+export interface Transaction {
+  id: number;
+  occurredAt: string;
+  direction: Direction;
+  categoryId: number;
+  categoryName?: string;
+  categoryEmoji?: string;
+  categoryColor?: string;
+  amountCny: string;
+  accountId?: number | null;
+  accountName?: string;
+  sourceType: TransactionSourceType;
+  tripId?: number | null;
+  tripName?: string;
+  note: string;
+  foreignAmount?: string | null;
+  foreignCurrency?: string | null;
+  idempotencyKey?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransactionSummary {
+  incomeCny: string;
+  expenseCny: string;
+  netCny: string;
+  count: number;
+}
+
+export interface TransactionListResult {
+  items: Transaction[];
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: TransactionSummary;
+}
+
+export interface TransactionFilterParams {
+  year?: number;
+  month?: number;
+  startDate?: string;
+  endDate?: string;
+  direction?: Direction | "";
+  categoryId?: number;
+  accountId?: number;
+  currency?: string;
+  q?: string;
+  sourceType?: TransactionSourceType | "";
+  page?: number;
+  pageSize?: number;
+}
+
+export interface NoteSuggestion {
+  note: string;
+  count: number;
+}
+
+export interface TransactionPayload {
+  occurredAt: string;
+  direction: Direction;
+  categoryId: number;
+  amountCny: string;
+  accountId: number;
+  note: string;
+  foreignAmount?: string;
+  foreignCurrency?: string;
+}
+
+export interface TripSummary {
+  id: number;
+  name: string;
+  status: TripStatus;
+  note: string;
+  splitReimbursementCny: string;
+  splitNote: string;
+  settlementAmountCny?: string | null;
+  settlementTransactionId?: number | null;
+  settledAt?: string | null;
+  createdAt: string;
+  firstExpenseAt?: string | null;
+  lastExpenseAt?: string | null;
+  expenseCount: number;
+  totalCny: string;
+  netCny: string;
+  foreignTotals: CurrencyTotal[];
+  needsResync: boolean;
+}
+
+export interface TripCategoryBreakdown {
+  categoryId: number;
+  categoryName: string;
+  categoryEmoji: string;
+  categoryColor: string;
+  amountCny: string;
+  percentage: string;
+  count: number;
+}
+
+export interface TripAccountBreakdown {
+  accountId: number;
+  accountName: string;
+  totalCny: string;
+  count: number;
+  foreignTotals: CurrencyTotal[];
+}
+
+export interface TripExpense {
+  id: number;
+  tripId: number;
+  occurredAt: string;
+  categoryId: number;
+  categoryName?: string;
+  categoryEmoji?: string;
+  categoryColor?: string;
+  amountCny: string;
+  accountId: number;
+  accountName?: string;
+  note: string;
+  foreignAmount?: string | null;
+  foreignCurrency?: string | null;
+  idempotencyKey?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TripDetail {
+  trip: TripSummary;
+  categoryBreakdown: TripCategoryBreakdown[];
+  accountBreakdown: TripAccountBreakdown[];
+  expenses: TripExpense[];
+  settlementTransaction?: Transaction | null;
+}
+
+export interface TripExpensePayload {
+  occurredAt: string;
+  categoryId: number;
+  amountCny: string;
+  accountId: number;
+  note: string;
+  foreignAmount?: string;
+  foreignCurrency?: string;
+}
+
+export interface SettleTripPayload {
+  splitReimbursementCny?: string;
+  splitNote?: string;
+  occurredAt?: string;
+  categoryId?: number;
+  note?: string;
+}
+
+export interface APIToken {
+  id: number;
+  name: string;
+  tokenPrefix: string;
+  lastUsedAt?: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface CreatedAPIToken {
+  token: string;
+  item: APIToken;
+}
+
+export interface UpdateSettingsPayload {
+  bookName: string;
+  trackingStartDate: string;
+  baseCurrency?: string;
+  defaultTripCategoryId: number | null;
+}
+
+export interface CreateCategoryPayload {
+  direction: Direction;
+  name: string;
+  emoji: string;
+  color: string;
+}
+
+export interface UpdateCategoryPayload {
+  name?: string;
+  emoji?: string;
+  color?: string;
+  isActive?: boolean;
+}
+
+export interface CreateAccountPayload {
+  name: string;
+  defaultCurrency: string;
+}
+
+export interface UpdateAccountPayload {
+  name?: string;
+  defaultCurrency?: string;
+  isActive?: boolean;
+}
+
+export interface TransactionDrilldown {
+  year?: number;
+  month?: number;
+  direction?: Direction;
+  categoryId?: number;
+  accountId?: number;
 }

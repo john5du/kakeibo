@@ -3,24 +3,33 @@
     CalendarDays,
     CalendarRange,
     Compass,
-    Database,
     LogOut,
     Monitor,
     Moon,
+    Plus,
     ReceiptText,
     Settings,
     Sun
   } from "@lucide/svelte";
 
-  import { Badge } from "@/components/ui/badge";
+  import ErrorPanel from "@/components/error-panel.svelte";
+  import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
+  import MonthlyView from "@/components/kakeibo/views/monthly-view.svelte";
+  import SettingsView from "@/components/kakeibo/views/settings-view.svelte";
+  import TransactionsView from "@/components/kakeibo/views/transactions-view.svelte";
+  import TripsView from "@/components/kakeibo/views/trips-view.svelte";
+  import YearlyView from "@/components/kakeibo/views/yearly-view.svelte";
   import { Button } from "@/components/ui/button";
   import Spinner from "@/components/ui/spinner.svelte";
-  import ErrorPanel from "@/components/error-panel.svelte";
-  import { fetchBootstrapData } from "@/lib/api";
+  import { fetchBootstrapData, fetchYearlyAnalytics } from "@/lib/api";
   import { APP_VERSION } from "@/lib/app-version";
-  import { calculateTrackedDays, formatCNY } from "@/lib/format";
   import { useTheme, type ThemePreference } from "@/lib/theme";
-  import type { AuthVerifyResponse, BootstrapData, NavSection } from "@/lib/types";
+  import type {
+    AuthVerifyResponse,
+    BootstrapData,
+    NavSection,
+    TransactionDrilldown
+  } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   const THEME_CYCLE: ThemePreference[] = ["system", "light", "dark"];
@@ -28,15 +37,14 @@
   interface NavItem {
     id: NavSection;
     label: string;
-    description: string;
   }
 
   const NAV_ITEMS: NavItem[] = [
-    { id: "yearly", label: "年度", description: "年度收支 KPI、分类占比双环形图与 1–12 月趋势折线图" },
-    { id: "monthly", label: "月度", description: "月度翻页看板、当月收支分类汇总表与柱状对比" },
-    { id: "transactions", label: "流水", description: "按月分组主账明细、多维筛选、备注联想与记一笔" },
-    { id: "trips", label: "旅行", description: "专项旅行子账本、外币合计、同行分摊试算与一键结账入主账" },
-    { id: "settings", label: "设置", description: "分类/账户维护、账本配置、快捷指令只写 Token 与数据导出" }
+    { id: "yearly", label: "年度" },
+    { id: "monthly", label: "月度" },
+    { id: "transactions", label: "流水" },
+    { id: "trips", label: "旅行" },
+    { id: "settings", label: "设置" }
   ];
 
   let {
@@ -50,10 +58,24 @@
   } = $props();
 
   const theme = useTheme();
+  const now = new Date();
+
   let activeSection = $state<NavSection>("yearly");
   let loading = $state(true);
   let loadError = $state<string | null>(null);
   let bootstrap = $state<BootstrapData | null>(null);
+  let availableYears = $state<number[]>([now.getFullYear()]);
+
+  // Cross-view shared navigation state
+  let yearlyYear = $state<number>(now.getFullYear());
+  let monthlyYear = $state<number>(now.getFullYear());
+  let monthlyMonth = $state<number>(now.getMonth() + 1);
+  let txDrilldown = $state<TransactionDrilldown | null>(null);
+  let selectedTripId = $state<number | null>(null);
+  let refreshSignal = $state<number>(0);
+
+  // Global quick-add modal
+  let quickAddOpen = $state(false);
 
   const currentThemeLabel = $derived(
     theme.theme === "light" ? "浅色" : theme.theme === "dark" ? "深色" : "跟随系统"
@@ -62,27 +84,18 @@
     THEME_CYCLE[(THEME_CYCLE.indexOf(theme.theme) + 1) % THEME_CYCLE.length]
   );
 
-  const expenseCategories = $derived(
-    (bootstrap?.categories ?? []).filter((item) => item.direction === "expense")
-  );
-  const incomeCategories = $derived(
-    (bootstrap?.categories ?? []).filter((item) => item.direction === "income")
-  );
-  const trackedDays = $derived(
-    bootstrap ? calculateTrackedDays(bootstrap.settings.trackingStartDate) : 0
-  );
-  const defaultTripCategory = $derived(
-    bootstrap?.categories.find((item) => item.id === bootstrap?.settings.defaultTripCategoryId) ?? null
-  );
-  const activeNav = $derived(
-    NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0]
-  );
-
   async function loadBootstrap() {
     loading = true;
     loadError = null;
     try {
-      bootstrap = await fetchBootstrapData(meta);
+      const [data, yearlyProbe] = await Promise.all([
+        fetchBootstrapData(meta),
+        fetchYearlyAnalytics(now.getFullYear()).catch(() => null)
+      ]);
+      bootstrap = data;
+      if (yearlyProbe?.availableYears?.length) {
+        availableYears = yearlyProbe.availableYears;
+      }
     } catch (error) {
       loadError = error instanceof Error ? error.message : "加载基础配置失败";
     } finally {
@@ -90,16 +103,68 @@
     }
   }
 
+  async function refreshBootstrapQuietly() {
+    try {
+      bootstrap = await fetchBootstrapData(meta);
+      refreshSignal += 1;
+    } catch {
+      // keep existing state on transient error
+    }
+  }
+
   $effect(() => {
     void loadBootstrap();
   });
+
+  function handleDataChanged() {
+    refreshSignal += 1;
+    // Also refresh available years quietly in case a transaction was logged in a new year
+    void fetchYearlyAnalytics(yearlyYear)
+      .then((res) => {
+        if (res.availableYears?.length) {
+          availableYears = res.availableYears;
+        }
+      })
+      .catch(() => {});
+  }
+
+  function handleDrilldownTransactions(filter: TransactionDrilldown) {
+    txDrilldown = { ...filter };
+    activeSection = "transactions";
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function handleSelectMonth(year: number, month: number) {
+    monthlyYear = year;
+    monthlyMonth = month;
+    activeSection = "monthly";
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function handleOpenTrip(tripId: number) {
+    selectedTripId = tripId;
+    activeSection = "trips";
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function navigateSection(section: NavSection) {
+    if (section === "trips" && activeSection === "trips") {
+      // Tapping Trips tab again returns to list
+      selectedTripId = null;
+    }
+    activeSection = section;
+  }
 </script>
 
 <div class="flex min-h-dvh flex-col bg-background text-foreground">
   <!-- Desktop fused top bar + mobile compact header -->
   <header class="sticky top-0 z-[200] border-b border-border bg-card/95 backdrop-blur-sm">
-    <div class="mx-auto flex h-14 max-w-[1280px] items-center gap-4 px-4 sm:px-6">
-      <div class="flex min-w-0 items-center gap-2.5">
+    <div class="mx-auto flex h-14 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
+      <button
+        type="button"
+        onclick={() => navigateSection("yearly")}
+        class="focus-ring flex min-w-0 items-center gap-2.5 rounded-lg text-left"
+      >
         <img
           src="/icon.svg"
           alt=""
@@ -111,18 +176,18 @@
           <span class="truncate font-display text-base font-semibold tracking-tight text-foreground">
             {bootstrap?.settings.bookName ?? "我的账本"}
           </span>
-          <span class="hidden font-mono text-xs text-muted-foreground sm:inline">
+          <span class="hidden font-mono text-xs text-muted-foreground lg:inline">
             {`v${meta.version ?? APP_VERSION}`}
           </span>
         </div>
-      </div>
+      </button>
 
       <!-- Desktop primary navigation -->
       <nav aria-label="主导航" class="mx-auto hidden items-center gap-1 md:flex">
         {#each NAV_ITEMS as item (item.id)}
           <button
             type="button"
-            onclick={() => (activeSection = item.id)}
+            onclick={() => navigateSection(item.id)}
             aria-current={activeSection === item.id ? "page" : undefined}
             class={cn(
               "ui-control surface-transition focus-ring flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium",
@@ -147,7 +212,20 @@
         {/each}
       </nav>
 
+      <!-- Right Actions -->
       <div class="ml-auto flex items-center gap-1.5 md:ml-0">
+        {#if bootstrap}
+          <Button
+            type="button"
+            size="sm"
+            onclick={() => (quickAddOpen = true)}
+            class="h-8 px-3 text-xs sm:h-9 sm:px-3.5 sm:text-sm"
+          >
+            <Plus class="size-4" aria-hidden="true" />
+            <span>记一笔</span>
+          </Button>
+        {/if}
+
         <Button
           type="button"
           variant="ghost"
@@ -184,116 +262,60 @@
   </header>
 
   <!-- Main workspace -->
-  <div class="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-10">
+  <div class="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-12">
     {#if loading}
       <div role="status" class="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-muted-foreground">
         <Spinner class="size-4" />
-        <span>正在读取账本基础配置…</span>
+        <span>正在读取账本配置…</span>
       </div>
     {:else if loadError}
       <ErrorPanel error={loadError} title="加载基础数据失败" reset={loadBootstrap} />
     {:else if bootstrap}
-      <section class="space-y-6">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div class="space-y-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="font-display text-2xl font-semibold text-foreground">{activeNav.label}</h1>
-              <Badge variant="success">阶段一已就绪</Badge>
-              <Badge variant="secondary" class="font-mono">
-                {meta.timezone ?? "Asia/Shanghai"}
-              </Badge>
-            </div>
-            <p class="text-sm text-muted-foreground">{activeNav.description}</p>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span class="inline-flex items-center gap-1.5">
-              <Database class="size-3.5" aria-hidden="true" />
-              PostgreSQL 19 已连接
-            </span>
-            <span class="num font-mono">
-              起始日 {bootstrap.settings.trackingStartDate} · 已记账 {trackedDays} 天
-            </span>
-          </div>
-        </div>
-
-        <!-- KPI Preview Strip -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div class="surface-panel p-4">
-            <div class="text-xs text-muted-foreground">年度收入（占位）</div>
-            <div class="num mt-1 font-mono text-2xl font-semibold text-success-muted">
-              {formatCNY("0")}
-            </div>
-          </div>
-          <div class="surface-panel p-4">
-            <div class="text-xs text-muted-foreground">年度支出（占位）</div>
-            <div class="num mt-1 font-mono text-2xl font-semibold text-destructive-muted">
-              {formatCNY("0")}
-            </div>
-          </div>
-          <div class="surface-panel p-4">
-            <div class="text-xs text-muted-foreground">年度结余（占位）</div>
-            <div class="num mt-1 font-mono text-2xl font-semibold text-foreground">
-              {formatCNY("0")}
-            </div>
-          </div>
-        </div>
-
-        <!-- Live Seeded Database Verification Cards -->
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div class="surface-panel p-5">
-            <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-foreground">预置支出分类</h2>
-              <Badge variant="secondary" class="num font-mono">{expenseCategories.length} 类</Badge>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              {#each expenseCategories as cat (cat.id)}
-                <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs text-foreground">
-                  <span aria-hidden="true">{cat.emoji}</span>
-                  <span>{cat.name}</span>
-                </span>
-              {/each}
-            </div>
-            {#if defaultTripCategory}
-              <p class="mt-3 text-xs text-muted-foreground">
-                默认旅行结账归类：{defaultTripCategory.emoji}{defaultTripCategory.name}
-              </p>
-            {/if}
-          </div>
-
-          <div class="surface-panel flex flex-col justify-between gap-4 p-5">
-            <div>
-              <div class="mb-3 flex items-center justify-between">
-                <h2 class="text-sm font-semibold text-foreground">预置收入分类</h2>
-                <Badge variant="secondary" class="num font-mono">{incomeCategories.length} 类</Badge>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                {#each incomeCategories as cat (cat.id)}
-                  <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs text-foreground">
-                    <span aria-hidden="true">{cat.emoji}</span>
-                    <span>{cat.name}</span>
-                  </span>
-                {/each}
-              </div>
-            </div>
-
-            <div class="border-t border-border pt-4">
-              <div class="mb-2.5 flex items-center justify-between">
-                <h2 class="text-sm font-semibold text-foreground">预置账户</h2>
-                <Badge variant="secondary" class="num font-mono">{bootstrap.accounts.length} 个</Badge>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                {#each bootstrap.accounts as acc (acc.id)}
-                  <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs text-foreground">
-                    <span>{acc.name}</span>
-                    <span class="font-mono text-muted-foreground">{acc.defaultCurrency}</span>
-                  </span>
-                {/each}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {#if activeSection === "yearly"}
+        <YearlyView
+          bind:selectedYear={yearlyYear}
+          {refreshSignal}
+          onDrilldownTransactions={handleDrilldownTransactions}
+          onSelectMonth={handleSelectMonth}
+          onQuickAdd={() => (quickAddOpen = true)}
+        />
+      {:else if activeSection === "monthly"}
+        <MonthlyView
+          bind:selectedYear={monthlyYear}
+          bind:selectedMonth={monthlyMonth}
+          {availableYears}
+          {refreshSignal}
+          onDrilldownTransactions={handleDrilldownTransactions}
+          onQuickAdd={() => (quickAddOpen = true)}
+        />
+      {:else if activeSection === "transactions"}
+        <TransactionsView
+          categories={bootstrap.categories}
+          accounts={bootstrap.accounts}
+          {availableYears}
+          drilldown={txDrilldown}
+          {refreshSignal}
+          onDataChanged={handleDataChanged}
+          onOpenTrip={handleOpenTrip}
+        />
+      {:else if activeSection === "trips"}
+        <TripsView
+          bind:selectedTripId
+          categories={bootstrap.categories}
+          accounts={bootstrap.accounts}
+          defaultTripCategoryId={bootstrap.settings.defaultTripCategoryId}
+          {refreshSignal}
+          onDataChanged={handleDataChanged}
+        />
+      {:else}
+        <SettingsView
+          settings={bootstrap.settings}
+          categories={bootstrap.categories}
+          accounts={bootstrap.accounts}
+          {availableYears}
+          onBootstrapChanged={refreshBootstrapQuietly}
+        />
+      {/if}
     {/if}
   </div>
 
@@ -306,7 +328,7 @@
       {#each NAV_ITEMS as item (item.id)}
         <button
           type="button"
-          onclick={() => (activeSection = item.id)}
+          onclick={() => navigateSection(item.id)}
           aria-current={activeSection === item.id ? "page" : undefined}
           class={cn(
             "surface-transition focus-ring-inset flex min-h-12 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium",
@@ -332,3 +354,12 @@
     </div>
   </nav>
 </div>
+
+{#if bootstrap}
+  <TransactionDialog
+    bind:open={quickAddOpen}
+    categories={bootstrap.categories}
+    accounts={bootstrap.accounts}
+    onSaved={handleDataChanged}
+  />
+{/if}

@@ -18,9 +18,20 @@
     }
   );
 
-  type Props = Omit<HTMLInputAttributes, "size"> & VariantProps<typeof inputVariants>;
+  type Props = Omit<HTMLInputAttributes, "size" | "value"> &
+    VariantProps<typeof inputVariants> & {
+      value?: string | number | null;
+      ref?: HTMLInputElement | null;
+    };
 
-  let { class: className, type = "text", size = "default", ...rest }: Props = $props();
+  let {
+    class: className,
+    type = "text",
+    size = "default",
+    value = $bindable(""),
+    ref = $bindable<HTMLInputElement | null>(null),
+    ...rest
+  }: Props = $props();
 </script>
 
-<input type={type} {...rest} class={cn(inputVariants({ size }), className)} />
+<input bind:this={ref} bind:value {type} {...rest} class={cn(inputVariants({ size }), className)} />

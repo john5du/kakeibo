@@ -1,5 +1,31 @@
 import { getAdminToken } from "@/lib/admin-token";
-import type { Account, AuthVerifyResponse, BootstrapData, Category, LedgerSettings } from "@/lib/types";
+import type {
+  Account,
+  APIToken,
+  AuthVerifyResponse,
+  BootstrapData,
+  Category,
+  CreateAccountPayload,
+  CreateCategoryPayload,
+  CreatedAPIToken,
+  Direction,
+  LedgerSettings,
+  MonthlyAnalytics,
+  NoteSuggestion,
+  SettleTripPayload,
+  Transaction,
+  TransactionFilterParams,
+  TransactionListResult,
+  TransactionPayload,
+  TripDetail,
+  TripExpense,
+  TripExpensePayload,
+  TripSummary,
+  UpdateAccountPayload,
+  UpdateCategoryPayload,
+  UpdateSettingsPayload,
+  YearlyAnalytics
+} from "@/lib/types";
 
 export function resolveApiBase(envBase?: string, locationPort?: string): string {
   const configured = (envBase ?? import.meta.env.VITE_API_BASE ?? "").trim();
@@ -19,6 +45,16 @@ export function buildApiURL(path: string, envBase?: string, locationPort?: strin
   const base = resolveApiBase(envBase, locationPort);
   if (!base) return path;
   return `${base}${path}`;
+}
+
+function buildQuery(params: Record<string, string | number | boolean | undefined | null>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    search.set(key, String(value));
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
 }
 
 async function apiRequest<T>(path: string, init: RequestInit = {}, tokenOverride?: string): Promise<T> {
@@ -45,6 +81,40 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, tokenOverride
     throw new Error(message);
   }
   return (await response.json()) as T;
+}
+
+async function apiDownload(path: string, fallbackFilename: string): Promise<string> {
+  const token = getAdminToken().trim();
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const response = await fetch(buildApiURL(path), { headers });
+  if (!response.ok) {
+    let message = `导出失败（HTTP ${response.status}）`;
+    try {
+      const payload = (await response.json()) as { error?: string };
+      if (payload?.error) message = payload.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(message);
+  }
+
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] ?? fallbackFilename;
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return filename;
 }
 
 export type AuthProbeResult =
@@ -98,4 +168,238 @@ export async function fetchBootstrapData(meta: AuthVerifyResponse): Promise<Boot
     accounts: accResp.items ?? [],
     meta
   };
+}
+
+// --- Analytics ---
+
+export function fetchYearlyAnalytics(year?: number): Promise<YearlyAnalytics> {
+  return apiRequest<YearlyAnalytics>(`/api/v1/analytics/yearly${buildQuery({ year })}`);
+}
+
+export function fetchMonthlyAnalytics(year: number, month: number): Promise<MonthlyAnalytics> {
+  return apiRequest<MonthlyAnalytics>(`/api/v1/analytics/monthly${buildQuery({ year, month })}`);
+}
+
+// --- Transactions ---
+
+export function fetchTransactions(params: TransactionFilterParams = {}): Promise<TransactionListResult> {
+  return apiRequest<TransactionListResult>(
+    `/api/v1/transactions${buildQuery({
+      year: params.year,
+      month: params.month,
+      startDate: params.startDate,
+      endDate: params.endDate,
+      direction: params.direction,
+      categoryId: params.categoryId,
+      accountId: params.accountId,
+      currency: params.currency,
+      q: params.q,
+      sourceType: params.sourceType,
+      page: params.page,
+      pageSize: params.pageSize
+    })}`
+  );
+}
+
+export function createTransaction(payload: TransactionPayload): Promise<Transaction> {
+  return apiRequest<Transaction>("/api/v1/transactions", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateTransaction(id: number, payload: TransactionPayload): Promise<Transaction> {
+  return apiRequest<Transaction>(`/api/v1/transactions/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteTransaction(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/transactions/${id}`, {
+    method: "DELETE"
+  });
+}
+
+export async function fetchNoteSuggestions(params: {
+  q?: string;
+  direction?: Direction;
+  categoryId?: number;
+  limit?: number;
+}): Promise<NoteSuggestion[]> {
+  const res = await apiRequest<{ items: NoteSuggestion[] }>(
+    `/api/v1/transactions/note-suggestions${buildQuery(params)}`
+  );
+  return res.items ?? [];
+}
+
+// --- Trips ---
+
+export async function fetchTrips(): Promise<TripSummary[]> {
+  const res = await apiRequest<{ items: TripSummary[] }>("/api/v1/trips");
+  return res.items ?? [];
+}
+
+export function fetchTripDetail(tripId: number, order: "asc" | "desc" = "desc"): Promise<TripDetail> {
+  return apiRequest<TripDetail>(`/api/v1/trips/${tripId}${buildQuery({ order })}`);
+}
+
+export function createTrip(payload: { name: string; note?: string }): Promise<TripSummary> {
+  return apiRequest<TripSummary>("/api/v1/trips", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateTrip(tripId: number, payload: { name?: string; note?: string }): Promise<TripSummary> {
+  return apiRequest<TripSummary>(`/api/v1/trips/${tripId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteTrip(tripId: number, force = false): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/trips/${tripId}${buildQuery({ force: force ? "true" : undefined })}`, {
+    method: "DELETE"
+  });
+}
+
+export function createTripExpense(tripId: number, payload: TripExpensePayload): Promise<TripExpense> {
+  return apiRequest<TripExpense>(`/api/v1/trips/${tripId}/expenses`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateTripExpense(
+  tripId: number,
+  expenseId: number,
+  payload: TripExpensePayload
+): Promise<TripExpense> {
+  return apiRequest<TripExpense>(`/api/v1/trips/${tripId}/expenses/${expenseId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteTripExpense(tripId: number, expenseId: number): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/trips/${tripId}/expenses/${expenseId}`, {
+    method: "DELETE"
+  });
+}
+
+export function settleTrip(tripId: number, payload: SettleTripPayload): Promise<TripDetail> {
+  return apiRequest<TripDetail>(`/api/v1/trips/${tripId}/settle`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function unsettleTrip(tripId: number): Promise<TripDetail> {
+  return apiRequest<TripDetail>(`/api/v1/trips/${tripId}/unsettle`, {
+    method: "POST"
+  });
+}
+
+// --- Settings, Categories, Accounts, API Tokens ---
+
+export function updateSettings(payload: UpdateSettingsPayload): Promise<LedgerSettings> {
+  return apiRequest<LedgerSettings>("/api/v1/settings", {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function createCategory(payload: CreateCategoryPayload): Promise<Category> {
+  return apiRequest<Category>("/api/v1/categories", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateCategory(id: number, payload: UpdateCategoryPayload): Promise<Category> {
+  return apiRequest<Category>(`/api/v1/categories/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteCategory(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/categories/${id}`, {
+    method: "DELETE"
+  });
+}
+
+export function reorderCategories(direction: Direction, ids: number[]): Promise<{ ok: boolean }> {
+  return apiRequest<{ ok: boolean }>("/api/v1/categories/reorder", {
+    method: "PUT",
+    body: JSON.stringify({ direction, ids })
+  });
+}
+
+export function createAccount(payload: CreateAccountPayload): Promise<Account> {
+  return apiRequest<Account>("/api/v1/accounts", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateAccount(id: number, payload: UpdateAccountPayload): Promise<Account> {
+  return apiRequest<Account>(`/api/v1/accounts/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteAccount(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/accounts/${id}`, {
+    method: "DELETE"
+  });
+}
+
+export function reorderAccounts(ids: number[]): Promise<{ ok: boolean }> {
+  return apiRequest<{ ok: boolean }>("/api/v1/accounts/reorder", {
+    method: "PUT",
+    body: JSON.stringify({ ids })
+  });
+}
+
+export async function fetchAPITokens(): Promise<APIToken[]> {
+  const res = await apiRequest<{ items: APIToken[] }>("/api/v1/tokens");
+  return res.items ?? [];
+}
+
+export function createAPIToken(name: string): Promise<CreatedAPIToken> {
+  return apiRequest<CreatedAPIToken>("/api/v1/tokens", {
+    method: "POST",
+    body: JSON.stringify({ name })
+  });
+}
+
+export function revokeAPIToken(id: number): Promise<APIToken> {
+  return apiRequest<APIToken>(`/api/v1/tokens/${id}`, {
+    method: "DELETE"
+  });
+}
+
+// --- Exports ---
+
+export function downloadTransactionsCSV(params: TransactionFilterParams = {}): Promise<string> {
+  const qs = buildQuery({
+    year: params.year,
+    month: params.month,
+    startDate: params.startDate,
+    endDate: params.endDate,
+    direction: params.direction,
+    categoryId: params.categoryId,
+    accountId: params.accountId,
+    currency: params.currency,
+    q: params.q,
+    sourceType: params.sourceType
+  });
+  return apiDownload(`/api/v1/export/csv${qs}`, "kakeibo-transactions.csv");
+}
+
+export function downloadFullBackupJSON(): Promise<string> {
+  return apiDownload("/api/v1/export/json", "kakeibo-backup.json");
 }

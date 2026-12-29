@@ -79,7 +79,8 @@ class ImportNumbersTests(unittest.TestCase):
                 {"name": "进行中测试行", **ongoing_trip},
             ],
         }
-        self.assertEqual(mod.reconcile_import(parsed, remote_ok), [])
+        mismatches_ok, _ = mod.reconcile_import(parsed, remote_ok, strict_full=True)
+        self.assertEqual(mismatches_ok, [])
 
         remote_bad = {
             "monthlyReconcile": [{**sep, "expenseCny": "645.00"}],
@@ -88,7 +89,96 @@ class ImportNumbersTests(unittest.TestCase):
                 {"name": "进行中测试行", **ongoing_trip},
             ],
         }
-        self.assertTrue(len(mod.reconcile_import(parsed, remote_bad)) > 0)
+        mismatches_bad, _ = mod.reconcile_import(parsed, remote_bad, strict_full=True)
+        self.assertTrue(len(mismatches_bad) > 0)
+
+        # Incremental reconcile allows pre-existing months from another yearly file
+        remote_with_prior_year = {
+            "monthlyReconcile": [
+                {"year": 2025, "month": 11, "incomeCny": "5000.00", "expenseCny": "1000.00", "balanceCny": "4000.00", "count": 4},
+                sep,
+            ],
+            "tripReconcile": [
+                {"name": "2025旧旅行", "status": "settled", "expenseCount": 2, "totalCny": "500.00", "splitReimbursementCny": "0.00", "settlementAmountCny": "500.00"},
+                {"name": "合成测试行", **settled_trip},
+                {"name": "进行中测试行", **ongoing_trip},
+            ],
+        }
+        inc_mismatches, inc_notes = mod.reconcile_import(parsed, remote_with_prior_year)
+        self.assertEqual(inc_mismatches, [])
+        self.assertEqual(len(inc_notes), 2)
+
+    def test_trip_summary_table_before_detail_table_does_not_hijack_expenses(self) -> None:
+        tx_matrix = [
+            ["日期", "类型", "类别", "金额", "账户", "备注"],
+            ["2026-10-05 18:00:00", "支出", "⛰️风景", "800", "旅行汇总", "示例旅行A"],
+        ]
+        # Summary table appears FIRST in the "旅行" sheet and includes "旅行名称" + "花费"/"CNY"
+        summary_matrix = [
+            ["旅行名称", "状态", "CNY", "备注"],
+            ["示例旅行A", "已结束", "1000", "二人出行"],
+        ]
+        detail_matrix = [
+            ["旅行名称", "消费时间", "类别", "金额（CNY）", "账户", "备注"],
+            ["示例旅行A", "2026-10-02 12:00:00", "🍽️餐饮", "400", "卡A", "午餐"],
+            ["示例旅行A", "2026-10-03 19:00:00", "🏠住宿", "600", "卡A", "酒店"],
+        ]
+
+        blocks = [
+            mod.TableBlock("交易流水", "交易", tx_matrix),
+            mod.TableBlock("旅行", "旅行汇总", summary_matrix),
+            mod.TableBlock("旅行", "旅行明细", detail_matrix),
+        ]
+
+        tx_rows, trip_exp_rows, trip_sum_rows, _ = mod.select_tables_from_sheets(blocks)
+        self.assertIsNotNone(trip_exp_rows)
+        self.assertIsNotNone(trip_sum_rows)
+
+        parsed = mod.parse_tabular_ledger(tx_rows, trip_exp_rows, trip_sum_rows)
+        self.assertEqual(len(parsed.bundle["trips"]), 1)
+        self.assertEqual(len(parsed.bundle["trips"][0]["expenses"]), 2)
+        self.assertEqual(parsed.local_trips["示例旅行A"]["totalCny"], "1000.00")
+        self.assertEqual(parsed.local_trips["示例旅行A"]["splitReimbursementCny"], "200.00")
+        self.assertEqual(parsed.local_trips["示例旅行A"]["settlementAmountCny"], "800.00")
+
+    def test_merge_multiple_yearly_workbooks_with_different_column_order_and_cross_year_trip(self) -> None:
+        # 2025 file: different column order + cross-year trip expenses recorded in Dec 2025
+        wb_2025_tx = [
+            ["金额", "日期", "类别", "类型", "账户", "备注"],
+            ["100", "2025-12-20 12:00:00", "🍽️餐饮", "支出", "卡A", "年末聚餐"],
+        ]
+        wb_2025_trip_exp = [
+            ["日期", "旅行名称", "金额", "类别", "账户", "备注"],
+            ["2025-12-31 19:00:00", "跨年雪乡行", "600", "🏠住宿", "卡A", "跨年酒店"],
+        ]
+
+        # 2026 file: standard column order + remaining expense & settlement in Jan 2026
+        wb_2026_tx = [
+            ["日期", "类型", "类别", "金额", "账户", "备注"],
+            ["2026-01-03 20:00:00", "支出", "⛰️风景", "500", "旅行汇总", "跨年雪乡行"],
+        ]
+        wb_2026_trip_exp = [
+            ["旅行名称", "日期", "类别", "金额", "账户", "备注"],
+            ["跨年雪乡行", "2026-01-01 12:00:00", "🍽️餐饮", "400", "卡B", "新年午餐"],
+        ]
+
+        tx_rows, trip_exp_rows, trip_sum_rows = mod.merge_multi_workbook_tables(
+            [
+                (wb_2025_tx, wb_2025_trip_exp, None),
+                (wb_2026_tx, wb_2026_trip_exp, None),
+            ]
+        )
+        parsed = mod.parse_tabular_ledger(tx_rows, trip_exp_rows, trip_sum_rows)
+
+        self.assertEqual(len(parsed.bundle["transactions"]), 1)
+        self.assertEqual(len(parsed.bundle["trips"]), 1)
+        cross = parsed.local_trips["跨年雪乡行"]
+        self.assertEqual(cross["expenseCount"], 2)
+        self.assertEqual(cross["totalCny"], "1000.00")
+        self.assertEqual(cross["splitReimbursementCny"], "500.00")
+        self.assertEqual(cross["settlementAmountCny"], "500.00")
+        self.assertIn((2025, 12), parsed.local_monthly)
+        self.assertIn((2026, 1), parsed.local_monthly)
 
 
 if __name__ == "__main__":
