@@ -319,20 +319,46 @@ func TestTripLifecycleSplitSettlementAndProtection(t *testing.T) {
 		http.StatusCreated,
 	)
 
-	// Add 2 expenses across 2 accounts & 2 currencies
-	_ = decodeResponse[domain.TripExpense](
+	// Second ongoing trip is rejected with 409 Conflict
+	if rec := h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken, map[string]any{
+		"name": "北海道冬季行",
+	}); rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 creating second ongoing trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Unified POST /api/v1/transactions with isTrip=true routes to active ongoing trip
+	activeTripRec := decodeResponse[app.CreateTripExpenseRecordResult](
 		t,
-		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID), testAdminToken, map[string]any{
+		h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
 			"occurredAt":      "2026-10-02 18:30:00",
+			"direction":       "expense",
 			"categoryId":      foodID,
 			"amountCny":       "600.00",
 			"accountId":       acc1,
 			"note":            "怀石料理",
 			"foreignAmount":   "12000",
 			"foreignCurrency": "JPY",
+			"isTrip":          true,
 		}),
 		http.StatusCreated,
 	)
+	if !activeTripRec.IsTrip || activeTripRec.Trip.ID != trip.ID || activeTripRec.Expense.AmountCNY != "600.00" {
+		t.Fatalf("unexpected unified trip transaction result: %+v", activeTripRec)
+	}
+
+	// Unified POST /api/v1/transactions with isTrip=true rejects income
+	if rec := h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt": "2026-10-02 19:00:00",
+		"direction":  "income",
+		"categoryId": foodID,
+		"amountCny":  "100.00",
+		"accountId":  acc1,
+		"isTrip":     true,
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for income with isTrip=true, got %d", rec.Code)
+	}
+
+	// Add second expense on another account & currency
 	_ = decodeResponse[domain.TripExpense](
 		t,
 		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID), testAdminToken, map[string]any{
@@ -435,6 +461,35 @@ func TestTripLifecycleSplitSettlementAndProtection(t *testing.T) {
 		t.Fatalf("expected resynced tx id=%d amount=1200.00, got %+v", txID, resynced)
 	}
 
+	// After settling, no ongoing trip is active -> isTrip=true on POST /api/v1/transactions must fail with 400
+	if rec := h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt": "2026-10-05 10:00:00",
+		"direction":  "expense",
+		"categoryId": foodID,
+		"amountCny":  "50.00",
+		"accountId":  acc1,
+		"isTrip":     true,
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for isTrip=true with no ongoing trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Creating a new ongoing trip succeeds once the first trip is settled,
+	// and unsettling the first trip while the second is ongoing must fail with 409.
+	trip2 := decodeResponse[domain.TripSummary](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken, map[string]any{
+			"name": "北海道冬季行",
+		}),
+		http.StatusCreated,
+	)
+	if rec := h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/unsettle", trip.ID), testAdminToken, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 unsettling trip while another trip is ongoing, got %d: %s", rec.Code, rec.Body.String())
+	}
+	// Delete the second ongoing trip so unsettling trip1 succeeds
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/trips/%d", trip2.ID), testAdminToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 deleting ongoing trip2, got %d", rec.Code)
+	}
+
 	// Unsettle removes main ledger tx and restores ongoing status
 	unsettled := decodeResponse[domain.TripDetail](
 		t,
@@ -495,7 +550,7 @@ func TestShortcutsIngestTokensAndIdempotency(t *testing.T) {
 		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, ingestReq),
 		http.StatusCreated,
 	)
-	if res1.Duplicate || res1.Transaction.AmountCNY != "45.50" || res1.Transaction.CategoryName != "餐饮" {
+	if res1.IsTrip || res1.Duplicate || res1.Transaction == nil || res1.Transaction.AmountCNY != "45.50" || res1.Transaction.CategoryName != "餐饮" {
 		t.Fatalf("unexpected ingest result: %+v", res1)
 	}
 	if res1.Transaction.ForeignCurrency == nil || *res1.Transaction.ForeignCurrency != "USD" {
@@ -511,40 +566,72 @@ func TestShortcutsIngestTokensAndIdempotency(t *testing.T) {
 		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, ingestReq),
 		http.StatusOK,
 	)
-	if !res2.Duplicate || res2.Transaction.ID != res1.Transaction.ID {
+	if res2.IsTrip || !res2.Duplicate || res2.Transaction == nil || res2.Transaction.ID != res1.Transaction.ID {
 		t.Fatalf("expected idempotent retry to return original tx %d, got %+v", res1.Transaction.ID, res2)
 	}
 
-	// Trip expense ingest without ongoing trip fails with 400
+	// Legacy separate /api/v1/ingest/trip-expense route has been merged & removed
 	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/trip-expense", tokResp.Token, map[string]any{
 		"category": "餐饮",
 		"amount":   "128",
 		"account":  "U",
-	}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 with no ongoing trip, got %d", rec.Code)
+	}); rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for removed /api/v1/ingest/trip-expense route, got %d", rec.Code)
 	}
 
-	// Create ongoing trip, then ingest with blank tripName -> auto-routes!
+	// Unified ingest with isTrip=true without an active ongoing trip fails with 400
+	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, map[string]any{
+		"category": "餐饮",
+		"amount":   "128",
+		"account":  "U",
+		"isTrip":   true,
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 with no ongoing trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Create ongoing trip, then ingest with isTrip="旅行" -> routes to sole active ongoing trip!
 	trip := decodeResponse[domain.TripSummary](
 		t,
 		h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken, map[string]any{"name": "川西自驾"}),
 		http.StatusCreated,
 	)
-	tripIngest := decodeResponse[app.IngestTripExpenseResult](
+	tripIngestReq := map[string]any{
+		"isTrip":         "\u200b旅行",
+		"category":       "餐饮",
+		"amount":         128,
+		"account":        "U",
+		"note":           "牦牛肉火锅",
+		"foreignAmount":  19.38,
+		"idempotencyKey": "sc-trip-001",
+	}
+	tripIngest := decodeResponse[app.IngestTransactionResult](
 		t,
-		h.doJSON(http.MethodPost, "/api/v1/ingest/trip-expense", tokResp.Token, map[string]any{
-			"tripName":       "\u200b",
-			"category":       "餐饮",
-			"amount":         128,
-			"account":        "U",
-			"note":           "牦牛肉火锅",
-			"foreignAmount":  19.38,
-			"idempotencyKey": "sc-trip-001",
-		}),
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, tripIngestReq),
 		http.StatusCreated,
 	)
-	if tripIngest.Trip.ID != trip.ID || tripIngest.Trip.TotalCNY != "128.00" || !strings.Contains(tripIngest.Summary, "川西自驾") {
+	if !tripIngest.IsTrip || tripIngest.Trip == nil || tripIngest.Expense == nil || tripIngest.Trip.ID != trip.ID || tripIngest.Trip.TotalCNY != "128.00" || !strings.Contains(tripIngest.Summary, "川西自驾") {
 		t.Fatalf("unexpected trip ingest result: %+v", tripIngest)
+	}
+
+	// Idempotent retry for trip ingest returns 200 OK with duplicate=true
+	tripIngestDup := decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, tripIngestReq),
+		http.StatusOK,
+	)
+	if !tripIngestDup.IsTrip || !tripIngestDup.Duplicate || tripIngestDup.Expense == nil || tripIngestDup.Expense.ID != tripIngest.Expense.ID {
+		t.Fatalf("expected idempotent retry for trip ingest, got %+v", tripIngestDup)
+	}
+
+	// Unified ingest rejects income when isTrip=true
+	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, map[string]any{
+		"direction": "收入",
+		"category":  "工资",
+		"amount":    "100",
+		"account":   "U",
+		"isTrip":    true,
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for income with isTrip=true, got %d", rec.Code)
 	}
 
 	// Revoke token -> subsequent ingest returns 401
@@ -560,6 +647,14 @@ func TestShortcutsIngestTokensAndIdempotency(t *testing.T) {
 
 func TestImportBundleIdempotencyAndExports(t *testing.T) {
 	h := newTestHarness(t)
+
+	// Pre-create an ongoing trip to verify settled historical trips in ImportBundle do not
+	// collide with the single-ongoing-trip partial unique index.
+	_ = decodeResponse[domain.TripSummary](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken, map[string]any{"name": "当前进行中测试行程"}),
+		http.StatusCreated,
+	)
 
 	bundle := map[string]any{
 		"settings": map[string]any{
@@ -632,7 +727,17 @@ func TestImportBundleIdempotencyAndExports(t *testing.T) {
 	if first.TransactionsInserted != 2 || first.TripsCreated != 1 || first.TripExpensesInserted != 2 || first.TripsSettled != 1 {
 		t.Fatalf("unexpected first import result: %+v", first)
 	}
-	if len(first.TripReconcile) != 1 || first.TripReconcile[0].SplitReimbursementCNY != "350.00" || *first.TripReconcile[0].SettlementAmountCNY != "650.00" {
+	if len(first.TripReconcile) != 2 {
+		t.Fatalf("expected 2 trips in reconcile, got %+v", first.TripReconcile)
+	}
+	var xiamenTrip *domain.TripReconcileRow
+	for i := range first.TripReconcile {
+		if first.TripReconcile[i].Name == "五一厦门行" {
+			xiamenTrip = &first.TripReconcile[i]
+			break
+		}
+	}
+	if xiamenTrip == nil || xiamenTrip.SplitReimbursementCNY != "350.00" || xiamenTrip.SettlementAmountCNY == nil || *xiamenTrip.SettlementAmountCNY != "650.00" {
 		t.Fatalf("expected auto-derived split 350.00 and settlement 650.00, got %+v", first.TripReconcile)
 	}
 	if len(first.MonthlyReconcile) != 1 || first.MonthlyReconcile[0].ExpenseCNY != "718.50" || first.MonthlyReconcile[0].IncomeCNY != "12000.00" {
@@ -672,7 +777,7 @@ func TestImportBundleIdempotencyAndExports(t *testing.T) {
 		h.doJSON(http.MethodGet, "/api/v1/export/json", testAdminToken, nil),
 		http.StatusOK,
 	)
-	if backup.Settings.BookName != "导入测试账本" || len(backup.Trips) != 1 || len(backup.TripExpenses) != 2 || len(backup.Transactions) != 3 {
+	if backup.Settings.BookName != "导入测试账本" || len(backup.Trips) != 2 || len(backup.TripExpenses) != 2 || len(backup.Transactions) != 3 {
 		t.Fatalf("unexpected JSON backup counts: trips=%d expenses=%d tx=%d", len(backup.Trips), len(backup.TripExpenses), len(backup.Transactions))
 	}
 }

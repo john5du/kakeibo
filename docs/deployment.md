@@ -237,4 +237,4 @@ docker compose -f docker-compose.prod.yml up -d --no-build
 | `GET /api/health` 返回 `503` | PostgreSQL 未就绪、主机/端口不通或密码错误；查看 `docker logs kakeibo` 定位连接错误 |
 | 容器启动立即报 `exec format error` | 镜像架构与 NAS CPU 架构不一致；确认 NAS 架构（`uname -m`）并使用对应 `--platform linux/amd64` 或 `linux/arm64` 重新构建 |
 | 月末跨零点账单归属月份偏差 | 检查容器 `TZ` 是否为 `Asia/Shanghai`（可通过已鉴权的 `GET /api/health` 查看返回中的 `timezone` 字段） |
-| 快捷指令报 `401 Unauthorized` | 检查请求头是否为 `Authorization: Bearer <token>`、Token 是否被吊销，或专用只写 Token 是否误请求了非 `/api/v1/ingest/*` 路径 |
+| 快捷指令报 `401 Unauthorized` | 检查请求头是否为 `Authorization: Bearer <token>`、Token 是否被吊销，或专用只写 Token 是否误请求了非 `/api/v1/ingest/transaction` 路径 |

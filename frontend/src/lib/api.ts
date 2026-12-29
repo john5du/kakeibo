@@ -8,6 +8,7 @@ import type {
   CreateAccountPayload,
   CreateCategoryPayload,
   CreatedAPIToken,
+  CreateTransactionResponse,
   Direction,
   LedgerSettings,
   MonthlyAnalytics,
@@ -201,8 +202,8 @@ export function fetchTransactions(params: TransactionFilterParams = {}): Promise
   );
 }
 
-export function createTransaction(payload: TransactionPayload): Promise<Transaction> {
-  return apiRequest<Transaction>("/api/v1/transactions", {
+export function createTransaction(payload: TransactionPayload): Promise<CreateTransactionResponse> {
+  return apiRequest<CreateTransactionResponse>("/api/v1/transactions", {
     method: "POST",
     body: JSON.stringify(payload)
   });

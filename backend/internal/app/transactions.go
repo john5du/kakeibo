@@ -52,6 +52,13 @@ type CreateTransactionRequest struct {
 	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
 	ForeignCurrency string                 `json:"foreignCurrency"`
 	IdempotencyKey  string                 `json:"idempotencyKey"`
+	IsTrip          domain.FlexibleBool    `json:"isTrip"`
+}
+
+type CreateTripExpenseRecordResult struct {
+	IsTrip  bool               `json:"isTrip"`
+	Trip    domain.TripSummary `json:"trip"`
+	Expense domain.TripExpense `json:"expense"`
 }
 
 func (s *Service) CreateTransaction(ctx context.Context, req CreateTransactionRequest) (domain.Transaction, bool, error) {
@@ -110,6 +117,79 @@ func (s *Service) CreateTransaction(ctx context.Context, req CreateTransactionRe
 		ForeignCurrency: foreignCur,
 		IdempotencyKey:  idempPtr,
 	})
+}
+
+// CreateActiveTripExpense records a travel expense into the sole active ongoing trip.
+// Fails with ErrBadRequest if no trip is currently active.
+func (s *Service) CreateActiveTripExpense(ctx context.Context, req CreateTransactionRequest) (CreateTripExpenseRecordResult, bool, error) {
+	if err := s.requireStore(); err != nil {
+		return CreateTripExpenseRecordResult{}, false, err
+	}
+
+	// Fast path: idempotent retry returns existing trip expense even if trip was settled later.
+	if cleaned := domain.CleanText(req.IdempotencyKey); cleaned != "" {
+		if existing, found, err := s.store.GetTripExpenseByIdempotencyKey(ctx, cleaned); err != nil {
+			return CreateTripExpenseRecordResult{}, false, err
+		} else if found {
+			tripSummary, err := s.store.GetTripSummary(ctx, existing.TripID)
+			if err != nil {
+				return CreateTripExpenseRecordResult{}, false, err
+			}
+			return CreateTripExpenseRecordResult{
+				IsTrip:  true,
+				Trip:    tripSummary,
+				Expense: existing,
+			}, true, nil
+		}
+	}
+
+	dir, err := parseDirection(req.Direction, true)
+	if err != nil {
+		return CreateTripExpenseRecordResult{}, false, err
+	}
+	if dir != domain.DirectionExpense {
+		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 旅行记账仅支持支出，不支持收入", domain.ErrBadRequest)
+	}
+
+	activeTrip, found, err := s.store.FindActiveOngoingTrip(ctx)
+	if err != nil {
+		return CreateTripExpenseRecordResult{}, false, err
+	}
+	if !found {
+		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 当前没有进行中的旅行，无法记入旅行账本，请先新建旅行", domain.ErrBadRequest)
+	}
+
+	if req.AccountID == nil || *req.AccountID <= 0 {
+		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 请选择账户", domain.ErrBadRequest)
+	}
+	if req.CategoryID <= 0 {
+		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 请选择支出分类", domain.ErrBadRequest)
+	}
+
+	expense, duplicate, err := s.CreateTripExpense(ctx, activeTrip.ID, CreateTripExpenseRequest{
+		OccurredAt:      req.OccurredAt,
+		CategoryID:      req.CategoryID,
+		AmountCNY:       req.AmountCNY,
+		AccountID:       *req.AccountID,
+		Note:            req.Note,
+		ForeignAmount:   req.ForeignAmount,
+		ForeignCurrency: req.ForeignCurrency,
+		IdempotencyKey:  req.IdempotencyKey,
+	})
+	if err != nil {
+		return CreateTripExpenseRecordResult{}, false, err
+	}
+
+	updatedTrip, err := s.store.GetTripSummary(ctx, expense.TripID)
+	if err != nil {
+		return CreateTripExpenseRecordResult{}, false, err
+	}
+
+	return CreateTripExpenseRecordResult{
+		IsTrip:  true,
+		Trip:    updatedTrip,
+		Expense: expense,
+	}, duplicate, nil
 }
 
 type UpdateTransactionRequest struct {

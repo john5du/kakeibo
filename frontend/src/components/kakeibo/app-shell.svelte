@@ -21,10 +21,10 @@
   import TripsView from "@/components/kakeibo/views/trips-view.svelte";
   import YearlyView from "@/components/kakeibo/views/yearly-view.svelte";
   import { Button } from "@/components/ui/button";
-  import { fetchBootstrapData, fetchYearlyAnalytics } from "@/lib/api";
+  import { fetchBootstrapData, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
   import { APP_VERSION } from "@/lib/app-version";
   import { useTheme, type ThemePreference } from "@/lib/theme";
-  import { setCachedYearly } from "@/lib/view-cache";
+  import { setCachedTrips, setCachedYearly } from "@/lib/view-cache";
   import type {
     AuthVerifyResponse,
     BootstrapData,
@@ -206,9 +206,10 @@
     loading = true;
     loadError = null;
     try {
-      const [data, yearlyProbe] = await Promise.all([
+      const [data, yearlyProbe, tripsProbe] = await Promise.all([
         fetchBootstrapData(meta),
-        fetchYearlyAnalytics(now.getFullYear()).catch(() => null)
+        fetchYearlyAnalytics(now.getFullYear()).catch(() => null),
+        fetchTrips().catch(() => null)
       ]);
       bootstrap = data;
       if (yearlyProbe) {
@@ -216,6 +217,9 @@
         if (yearlyProbe.availableYears?.length) {
           availableYears = yearlyProbe.availableYears;
         }
+      }
+      if (tripsProbe) {
+        setCachedTrips(tripsProbe);
       }
     } catch (error) {
       loadError = error instanceof Error ? error.message : "加载基础配置失败";
@@ -246,6 +250,9 @@
           availableYears = res.availableYears;
         }
       })
+      .catch(() => {});
+    void fetchTrips()
+      .then((list) => setCachedTrips(list))
       .catch(() => {});
   }
 

@@ -79,6 +79,19 @@ func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
 		if !decodeJSONBody(w, r, &req) {
 			return
 		}
+		if req.IsTrip.Bool() {
+			created, duplicate, err := s.service.CreateActiveTripExpense(r.Context(), req)
+			if err != nil {
+				writeAppError(w, err)
+				return
+			}
+			status := http.StatusCreated
+			if duplicate {
+				status = http.StatusOK
+			}
+			writeJSON(w, status, created)
+			return
+		}
 		created, duplicate, err := s.service.CreateTransaction(r.Context(), req)
 		if err != nil {
 			writeAppError(w, err)

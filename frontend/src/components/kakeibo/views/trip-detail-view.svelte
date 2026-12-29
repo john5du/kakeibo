@@ -474,7 +474,7 @@
         <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <p class="font-display text-base font-semibold text-foreground">还没有旅行消费明细</p>
           <p class="font-body text-sm text-muted-foreground">
-            点击下方按钮手工记录，或使用 iOS 快捷指令直接记入进行中的旅行。
+            点击下方按钮手工记录，或通过「记一笔」/ iOS 快捷指令开启「记入旅行」直接记入当前进行中的旅行。
           </p>
           <Button type="button" variant="outline" size="sm" onclick={openAddExpense}>
             <Plus class="size-3.5" aria-hidden="true" />

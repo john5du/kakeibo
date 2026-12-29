@@ -158,4 +158,20 @@ VALUES (NOW(), 'expense', ?, 100.00, 'trip_settlement', ?, '云南行重复')`,
 	); err == nil {
 		t.Fatalf("expected duplicate trip_id settlement transaction to violate unique index")
 	}
+
+	// Verify single ongoing trip partial unique index on trips.
+	if _, err := st.execContext(
+		t.Context(),
+		`INSERT INTO trips (name, status) VALUES ('北海道行', 'ongoing')`,
+	); err == nil {
+		t.Fatalf("expected second ongoing trip to violate uq_trips_single_ongoing")
+	}
+
+	// Settled trips can coexist alongside one ongoing trip.
+	if _, err := st.execContext(
+		t.Context(),
+		`INSERT INTO trips (name, status) VALUES ('北海道行', 'settled')`,
+	); err != nil {
+		t.Fatalf("expected settled trip insert alongside ongoing trip to succeed: %v", err)
+	}
 }

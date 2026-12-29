@@ -509,6 +509,12 @@ LIMIT 1`,
 }
 
 func (s *Store) CreateTrip(ctx context.Context, name string, note string) (domain.TripSummary, error) {
+	if active, found, err := s.FindActiveOngoingTrip(ctx); err != nil {
+		return domain.TripSummary{}, err
+	} else if found {
+		return domain.TripSummary{}, fmt.Errorf("%w: 当前已有进行中的旅行「%s」，同时只能有一个激活中的旅行，请先结账后再新建", domain.ErrConflict, active.Name)
+	}
+
 	var id int64
 	err := s.queryRowContext(
 		ctx,
@@ -517,6 +523,9 @@ func (s *Store) CreateTrip(ctx context.Context, name string, note string) (domai
 		note,
 	).Scan(&id)
 	if err != nil {
+		if isPGUniqueConstraint(err, "uq_trips_single_ongoing") {
+			return domain.TripSummary{}, fmt.Errorf("%w: 当前已有进行中的旅行，同时只能有一个激活中的旅行，请先结账后再新建", domain.ErrConflict)
+		}
 		return domain.TripSummary{}, mapPGError(err, "trip name already exists")
 	}
 	return s.GetTripSummary(ctx, id)
@@ -990,6 +999,17 @@ func (s *Store) UnsettleTrip(ctx context.Context, tripID int64) (domain.TripDeta
 			return fmt.Errorf("%w: 该旅行尚未结账", domain.ErrConflict)
 		}
 
+		var activeTripName string
+		if err := tx.QueryRowContext(
+			ctx,
+			`SELECT name FROM trips WHERE status = 'ongoing' AND id <> $1 LIMIT 1`,
+			tripID,
+		).Scan(&activeTripName); err == nil {
+			return fmt.Errorf("%w: 当前已有进行中的旅行「%s」，同时只能有一个激活中的旅行，请先结账后再撤销本次结账", domain.ErrConflict, activeTripName)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+
 		if _, err := tx.ExecContext(
 			ctx,
 			`UPDATE trips
@@ -1000,6 +1020,9 @@ SET status = 'ongoing',
 WHERE id = $1`,
 			tripID,
 		); err != nil {
+			if isPGUniqueConstraint(err, "uq_trips_single_ongoing") {
+				return fmt.Errorf("%w: 当前已有进行中的旅行，同时只能有一个激活中的旅行，请先结账后再撤销本次结账", domain.ErrConflict)
+			}
 			return err
 		}
 

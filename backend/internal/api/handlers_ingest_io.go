@@ -33,31 +33,6 @@ func (s *Server) handleIngestTransaction(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, status, res)
 }
 
-func (s *Server) handleIngestTripExpense(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	var req app.IngestTripExpenseRequest
-	if !decodeJSONBody(w, r, &req) {
-		return
-	}
-	res, err := s.service.IngestTripExpense(r.Context(), req)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	status := http.StatusCreated
-	if res.Duplicate {
-		status = http.StatusOK
-	}
-	writeJSON(w, status, res)
-}
-
 func (s *Server) handleImportBundle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

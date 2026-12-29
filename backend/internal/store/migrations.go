@@ -202,6 +202,11 @@ var migrations = []migration{
 		name:    "seed_defaults",
 		apply:   applySeedDefaults,
 	},
+	{
+		version: 3,
+		name:    "single_ongoing_trip_index",
+		apply:   applySingleOngoingTripIndex,
+	},
 }
 
 func (s *Store) migrate() error {
@@ -304,6 +309,23 @@ ON CONFLICT (id) DO NOTHING`,
 		return fmt.Errorf("seed ledger_settings: %w", err)
 	}
 
+	return nil
+}
+
+func applySingleOngoingTripIndex(ctx context.Context, tx *sql.Tx) error {
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM trips WHERE status = 'ongoing'`).Scan(&count); err != nil {
+		return fmt.Errorf("count ongoing trips: %w", err)
+	}
+	if count > 1 {
+		return fmt.Errorf("found %d ongoing trips; settle extra ongoing trips before enforcing single active trip constraint", count)
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`CREATE UNIQUE INDEX IF NOT EXISTS uq_trips_single_ongoing ON trips ((1)) WHERE status = 'ongoing'`,
+	); err != nil {
+		return fmt.Errorf("create uq_trips_single_ongoing: %w", err)
+	}
 	return nil
 }
 

@@ -73,6 +73,32 @@ func TestFlexibleDecimalUnmarshal(t *testing.T) {
 	}
 }
 
+func TestFlexibleBoolUnmarshal(t *testing.T) {
+	type payload struct {
+		A FlexibleBool `json:"a"`
+		B FlexibleBool `json:"b"`
+		C FlexibleBool `json:"c"`
+		D FlexibleBool `json:"d"`
+		E FlexibleBool `json:"e"`
+		F FlexibleBool `json:"f"`
+		G FlexibleBool `json:"g"`
+		H FlexibleBool `json:"h"`
+	}
+	var p payload
+	raw := `{"a":true,"b":false,"c":1,"d":0,"e":"\u200b是 ","f":"旅行","g":"普通","h":null}`
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		t.Fatalf("unmarshal FlexibleBool failed: %v", err)
+	}
+	if !p.A.Bool() || p.B.Bool() || !p.C.Bool() || p.D.Bool() || !p.E.Bool() || !p.F.Bool() || p.G.Bool() || p.H.Bool() {
+		t.Fatalf("unexpected FlexibleBool values: %+v", p)
+	}
+
+	var invalid FlexibleBool
+	if err := json.Unmarshal([]byte(`"maybe"`), &invalid); err == nil {
+		t.Fatalf("expected invalid FlexibleBool string to fail")
+	}
+}
+
 func TestNormalizeCategoryKey(t *testing.T) {
 	if got := NormalizeCategoryKey("🍽️ 餐饮"); got != "餐饮" {
 		t.Fatalf("expected 餐饮, got %q", got)

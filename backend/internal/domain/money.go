@@ -48,6 +48,47 @@ func (d FlexibleDecimal) String() string {
 	return CleanText(string(d))
 }
 
+// FlexibleBool accepts JSON booleans, numeric 0/1, null, or fault-tolerant
+// strings (including Chinese labels and zero-width characters) for iOS Shortcuts.
+type FlexibleBool bool
+
+func (b *FlexibleBool) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*b = false
+		return nil
+	}
+	switch string(trimmed) {
+	case "true", "1":
+		*b = true
+		return nil
+	case "false", "0":
+		*b = false
+		return nil
+	}
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return err
+		}
+		switch strings.ToLower(CleanText(s)) {
+		case "", "false", "0", "no", "off", "否", "普通", "主账", "主账本":
+			*b = false
+			return nil
+		case "true", "1", "yes", "on", "是", "旅行", "旅行账本", "旅行消费":
+			*b = true
+			return nil
+		default:
+			return fmt.Errorf("invalid boolean value %q", s)
+		}
+	}
+	return fmt.Errorf("invalid boolean value %q", string(trimmed))
+}
+
+func (b FlexibleBool) Bool() bool {
+	return bool(b)
+}
+
 func isJSONNumberToken(s string) bool {
 	if s == "" {
 		return false

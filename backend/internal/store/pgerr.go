@@ -34,3 +34,11 @@ func mapPGError(err error, conflictMsg string) error {
 		return err
 	}
 }
+
+func isPGUniqueConstraint(err error, constraintName string) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	return pgErr.Code == "23505" && pgErr.ConstraintName == constraintName
+}

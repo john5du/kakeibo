@@ -182,31 +182,31 @@
   );
 
   const sampleToken = $derived(justCreatedToken?.token ?? "<YOUR_SHORTCUT_TOKEN>");
+  let curlPreviewTrip = $state(false);
 
-  const txCurlCommand = $derived(
-    `curl -X POST "${apiOrigin}/api/v1/ingest/transaction" \\\n` +
-      `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
-      `  -H "Content-Type: application/json" \\\n` +
-      `  -d '{\n` +
-      `    "direction": "支出",\n` +
-      `    "category": "餐饮",\n` +
-      `    "amount": "45.5",\n` +
-      `    "account": "微信",\n` +
-      `    "note": "午餐"\n` +
-      `  }'`
-  );
-
-  const tripCurlCommand = $derived(
-    `curl -X POST "${apiOrigin}/api/v1/ingest/trip-expense" \\\n` +
-      `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
-      `  -H "Content-Type: application/json" \\\n` +
-      `  -d '{\n` +
-      `    "tripName": "",\n` +
-      `    "category": "餐饮",\n` +
-      `    "amount": "128",\n` +
-      `    "account": "微信",\n` +
-      `    "note": "特色晚餐"\n` +
-      `  }'`
+  const ingestCurlCommand = $derived(
+    curlPreviewTrip
+      ? `curl -X POST "${apiOrigin}/api/v1/ingest/transaction" \\\n` +
+          `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
+          `  -H "Content-Type: application/json" \\\n` +
+          `  -d '{\n` +
+          `    "category": "餐饮",\n` +
+          `    "amount": "128",\n` +
+          `    "account": "微信",\n` +
+          `    "note": "特色晚餐",\n` +
+          `    "isTrip": true\n` +
+          `  }'`
+      : `curl -X POST "${apiOrigin}/api/v1/ingest/transaction" \\\n` +
+          `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
+          `  -H "Content-Type: application/json" \\\n` +
+          `  -d '{\n` +
+          `    "direction": "支出",\n` +
+          `    "category": "餐饮",\n` +
+          `    "amount": "45.5",\n` +
+          `    "account": "微信",\n` +
+          `    "note": "午餐",\n` +
+          `    "isTrip": false\n` +
+          `  }'`
   );
 
   async function loadTokens() {
@@ -933,9 +933,9 @@
             <h2 class="font-display text-base font-semibold text-foreground">快捷指令只写 API Token</h2>
           </div>
           <p class="font-body text-sm text-muted-foreground">
-            专用 Token 仅具备写入
-            <code class="bg-surface-subtle px-1 py-0.5 font-mono text-xs text-foreground">/api/v1/ingest/*</code>
-            的最小权限，数据库仅保存 SHA-256 哈希，支持随时吊销。
+            专用 Token 仅具备调用
+            <code class="bg-surface-subtle px-1 py-0.5 font-mono text-xs text-foreground">POST /api/v1/ingest/transaction</code>
+            写入账单的最小权限，数据库仅保存 SHA-256 哈希，支持随时吊销。
           </p>
         </div>
 
@@ -1052,53 +1052,83 @@
         {/if}
       </div>
 
-      <!-- Almanac Range Signature: Deep Ink Band for Shortcuts API Specimens -->
+      <!-- Almanac Range Signature: Single Unified Shortcuts API Specimen -->
       <div class="almanac-band-ink">
         <div class="grid grid-cols-1 divide-y divide-band-ink-rule lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-          <div class="space-y-3 p-5 sm:p-6">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <h3 class="font-display text-base font-semibold text-band-ink-foreground">主账本快捷记账接口</h3>
-                <p class="mt-1 font-mono text-xs text-band-ink-accent">
-                  POST /api/v1/ingest/transaction
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onclick={() => copyText("tx-curl", txCurlCommand)}
-              >
-                {#if copiedKey === "tx-curl"}
-                  <Check class="size-3.5" aria-hidden="true" />
-                  <span>已复制</span>
-                {:else}
-                  <Copy class="size-3.5" aria-hidden="true" />
-                  <span>复制 curl</span>
-                {/if}
-              </Button>
+          <div class="space-y-4 p-5 sm:p-6">
+            <div>
+              <h3 class="font-display text-base font-semibold text-band-ink-foreground">统一快捷记账接口</h3>
+              <p class="mt-1 font-mono text-xs text-band-ink-accent">
+                POST /api/v1/ingest/transaction
+              </p>
             </div>
             <p class="font-body text-sm leading-relaxed text-band-ink-muted">
-              支持中文分类模糊匹配、自动清洗零宽字符，<code class="font-mono text-xs text-band-ink-foreground">occurredAt</code> 留空默认当前东八区时间，响应附带 <code class="font-mono text-xs text-band-ink-foreground">summary</code> 文案供快捷指令弹窗通知。
+              普通记账与旅行记账共用同一接口，通过 <code class="font-mono text-xs text-band-ink-foreground">isTrip</code> 控制归属，自动清洗零宽字符并模糊匹配中文分类，响应统一附带 <code class="font-mono text-xs text-band-ink-foreground">summary</code> 供快捷指令通知展示。
             </p>
-            <pre class="overflow-x-auto border-t border-band-ink-rule pt-3 font-mono text-xs leading-relaxed text-band-ink-foreground">{txCurlCommand}</pre>
+            <dl class="space-y-2 border-t border-band-ink-rule pt-3 text-sm">
+              <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+                <dt class="shrink-0 font-mono text-xs text-band-ink-accent sm:w-28">isTrip</dt>
+                <dd class="font-body text-band-ink-muted">
+                  默认 <code class="font-mono text-xs text-band-ink-foreground">false</code>（记入主账本）；传 <code class="font-mono text-xs text-band-ink-foreground">true</code> / <code class="font-mono text-xs text-band-ink-foreground">"是"</code> / <code class="font-mono text-xs text-band-ink-foreground">"旅行"</code> 记入当前唯一进行中的旅行（仅支出，无激活旅行则返回 400 失败）。
+                </dd>
+              </div>
+              <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+                <dt class="shrink-0 font-mono text-xs text-band-ink-accent sm:w-28">direction</dt>
+                <dd class="font-body text-band-ink-muted">
+                  <code class="font-mono text-xs text-band-ink-foreground">"支出"</code> / <code class="font-mono text-xs text-band-ink-foreground">"收入"</code>，留空默认支出。
+                </dd>
+              </div>
+              <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+                <dt class="shrink-0 font-mono text-xs text-band-ink-accent sm:w-28">occurredAt</dt>
+                <dd class="font-body text-band-ink-muted">
+                  选填，留空默认东八区当前时间。
+                </dd>
+              </div>
+              <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+                <dt class="shrink-0 font-mono text-xs text-band-ink-accent sm:w-28">外币 / 幂等</dt>
+                <dd class="font-body text-band-ink-muted">
+                  选填 <code class="font-mono text-xs text-band-ink-foreground">foreignAmount</code>、<code class="font-mono text-xs text-band-ink-foreground">foreignCurrency</code>、<code class="font-mono text-xs text-band-ink-foreground">idempotencyKey</code>。
+                </dd>
+              </div>
+            </dl>
           </div>
 
           <div class="space-y-3 p-5 sm:p-6">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <h3 class="font-display text-base font-semibold text-band-ink-foreground">旅行明细快捷记账接口</h3>
-                <p class="mt-1 font-mono text-xs text-band-ink-accent">
-                  POST /api/v1/ingest/trip-expense
-                </p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="inline-flex border border-band-ink-rule" role="group" aria-label="切换 curl 示例参数">
+                <button
+                  type="button"
+                  onclick={() => (curlPreviewTrip = false)}
+                  class={cn(
+                    "surface-transition focus-ring-inset whitespace-nowrap px-3 py-1 font-display text-xs font-medium",
+                    !curlPreviewTrip
+                      ? "bg-band-ink-foreground text-band-ink"
+                      : "text-band-ink-muted hover:text-band-ink-foreground"
+                  )}
+                >
+                  普通（默认）
+                </button>
+                <button
+                  type="button"
+                  onclick={() => (curlPreviewTrip = true)}
+                  class={cn(
+                    "surface-transition focus-ring-inset whitespace-nowrap border-l border-band-ink-rule px-3 py-1 font-display text-xs font-medium",
+                    curlPreviewTrip
+                      ? "bg-band-ink-foreground text-band-ink"
+                      : "text-band-ink-muted hover:text-band-ink-foreground"
+                  )}
+                >
+                  旅行（isTrip=true）
+                </button>
               </div>
+
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                onclick={() => copyText("trip-curl", tripCurlCommand)}
+                onclick={() => copyText("ingest-curl", ingestCurlCommand)}
               >
-                {#if copiedKey === "trip-curl"}
+                {#if copiedKey === "ingest-curl"}
                   <Check class="size-3.5" aria-hidden="true" />
                   <span>已复制</span>
                 {:else}
@@ -1107,10 +1137,7 @@
                 {/if}
               </Button>
             </div>
-            <p class="font-body text-sm leading-relaxed text-band-ink-muted">
-              <code class="font-mono text-xs text-band-ink-foreground">tripName</code> 留空时自动归入进行中的旅行，支持外币 <code class="font-mono text-xs text-band-ink-foreground">foreignAmount</code> / <code class="font-mono text-xs text-band-ink-foreground">foreignCurrency</code> 与 <code class="font-mono text-xs text-band-ink-foreground">idempotencyKey</code> 防重。
-            </p>
-            <pre class="overflow-x-auto border-t border-band-ink-rule pt-3 font-mono text-xs leading-relaxed text-band-ink-foreground">{tripCurlCommand}</pre>
+            <pre class="overflow-x-auto border-t border-band-ink-rule pt-3 font-mono text-xs leading-relaxed text-band-ink-foreground">{ingestCurlCommand}</pre>
           </div>
         </div>
       </div>

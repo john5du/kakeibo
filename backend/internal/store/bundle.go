@@ -291,8 +291,9 @@ ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 			}
 
 			var (
-				tripID     int64
-				tripStatus string
+				tripID                     int64
+				tripStatus                 string
+				createdAsPendingSettlement bool
 			)
 			err := tx.QueryRowContext(
 				ctx,
@@ -300,12 +301,23 @@ ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 				tripName,
 			).Scan(&tripID, &tripStatus)
 			if errors.Is(err, sql.ErrNoRows) {
+				initialStatus := string(domain.TripStatusOngoing)
+				if tr.Settlement != nil {
+					// Insert already-settled historical trips as 'settled' so they do not
+					// collide with the single-ongoing-trip partial unique index.
+					initialStatus = string(domain.TripStatusSettled)
+					createdAsPendingSettlement = true
+				}
 				if err := tx.QueryRowContext(
 					ctx,
-					`INSERT INTO trips (name, status, note) VALUES ($1, 'ongoing', $2) RETURNING id, status`,
+					`INSERT INTO trips (name, status, note) VALUES ($1, $2, $3) RETURNING id, status`,
 					tripName,
+					initialStatus,
 					domain.CleanText(tr.Note),
 				).Scan(&tripID, &tripStatus); err != nil {
+					if isPGUniqueConstraint(err, "uq_trips_single_ongoing") {
+						return fmt.Errorf("trips[%d]: %w: 同时只能有一个进行中的旅行，请先结账现有进行中的旅行", tIdx, domain.ErrConflict)
+					}
 					return fmt.Errorf("trips[%d]: %w", tIdx, err)
 				}
 				result.TripsCreated++
@@ -372,10 +384,10 @@ ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 				}
 			}
 
-			// Settle trip if settlement info provided and trip is still ongoing;
-			// if already settled and new expenses were backfilled on a re-import,
+			// Settle trip if settlement info provided and trip is newly imported or still ongoing;
+			// if already settled on a previous import and new expenses were backfilled,
 			// recompute split_reimbursement_cny and split_note to stay consistent.
-			if tr.Settlement != nil && tripStatus == string(domain.TripStatusSettled) {
+			if tr.Settlement != nil && tripStatus == string(domain.TripStatusSettled) && !createdAsPendingSettlement {
 				var (
 					totalText       string
 					existingSettled sql.NullString
@@ -428,7 +440,7 @@ WHERE id = $3`,
 						return fmt.Errorf("trips[%d].settlement resync: %w", tIdx, err)
 					}
 				}
-			} else if tr.Settlement != nil && tripStatus != string(domain.TripStatusSettled) {
+			} else if tr.Settlement != nil && (createdAsPendingSettlement || tripStatus != string(domain.TripStatusSettled)) {
 				var (
 					totalText     string
 					lastExpenseAt sql.NullTime

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Globe, Sparkles } from "@lucide/svelte";
+  import { untrack } from "svelte";
+  import { Compass, Globe, Sparkles } from "@lucide/svelte";
 
   import { Button } from "@/components/ui/button";
   import {
@@ -14,9 +15,11 @@
   import { Input } from "@/components/ui/input";
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import Spinner from "@/components/ui/spinner.svelte";
+  import Switch from "@/components/ui/switch.svelte";
   import {
     createTransaction,
     fetchNoteSuggestions,
+    fetchTrips,
     updateTransaction
   } from "@/lib/api";
   import {
@@ -26,7 +29,15 @@
     toDateTimeLocalValue
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
-  import type { Account, Category, Direction, NoteSuggestion, Transaction } from "@/lib/types";
+  import { getCachedTrips, setCachedTrips } from "@/lib/view-cache";
+  import type {
+    Account,
+    Category,
+    Direction,
+    NoteSuggestion,
+    Transaction,
+    TripSummary
+  } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   const PRESET_CURRENCIES = ["USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
@@ -48,6 +59,7 @@
   } = $props();
 
   let direction = $state<Direction>("expense");
+  let isTrip = $state<boolean>(false);
   let categoryId = $state<string>("");
   let accountId = $state<string>("");
   let occurredAt = $state<string>(toDateTimeLocalValue());
@@ -57,9 +69,16 @@
   let foreignAmount = $state<string>("");
   let foreignCurrency = $state<string>("USD");
 
+  let trips = $state<TripSummary[]>([]);
+  let tripsLoading = $state(false);
+  let tripsRequestSeq = 0;
+
   let suggestions = $state<NoteSuggestion[]>([]);
   let submitting = $state(false);
   let formError = $state<string | null>(null);
+
+  const isTripMode = $derived(!editing && isTrip);
+  const activeTrip = $derived(trips.find((t) => t.status === "ongoing") ?? null);
 
   const availableCategories = $derived(
     categories
@@ -96,42 +115,80 @@
 
   $effect(() => {
     if (!open) return;
-    formError = null;
-    submitting = false;
+    const editTarget = editing;
+    const defDir = defaultDirection;
 
-    if (editing) {
-      direction = editing.direction;
-      categoryId = String(editing.categoryId);
-      accountId = editing.accountId ? String(editing.accountId) : "";
-      occurredAt = toDateTimeLocalValue(editing.occurredAt);
-      amountCny = editing.amountCny;
-      note = editing.note ?? "";
-      const hasForeign = Boolean(editing.foreignAmount && editing.foreignCurrency);
-      showForeign = hasForeign;
-      foreignAmount = editing.foreignAmount ?? "";
-      foreignCurrency = editing.foreignCurrency ?? "USD";
-    } else {
-      direction = defaultDirection;
-      const firstCat = categories
-        .filter((c) => c.direction === defaultDirection && c.isActive)
-        .sort((a, b) => a.sortOrder - b.sortOrder)[0];
-      const firstAcc = accounts
-        .filter((a) => a.isActive)
-        .sort((a, b) => a.sortOrder - b.sortOrder)[0];
-      categoryId = firstCat ? String(firstCat.id) : "";
-      accountId = firstAcc ? String(firstAcc.id) : "";
-      occurredAt = toDateTimeLocalValue(new Date());
-      amountCny = "";
-      note = "";
-      if (firstAcc && firstAcc.defaultCurrency && firstAcc.defaultCurrency !== "CNY") {
-        showForeign = true;
-        foreignCurrency = firstAcc.defaultCurrency.toUpperCase();
+    untrack(() => {
+      formError = null;
+      submitting = false;
+      isTrip = false;
+
+      if (editTarget) {
+        direction = editTarget.direction;
+        categoryId = String(editTarget.categoryId);
+        accountId = editTarget.accountId ? String(editTarget.accountId) : "";
+        occurredAt = toDateTimeLocalValue(editTarget.occurredAt);
+        amountCny = editTarget.amountCny;
+        note = editTarget.note ?? "";
+        const hasForeign = Boolean(editTarget.foreignAmount && editTarget.foreignCurrency);
+        showForeign = hasForeign;
+        foreignAmount = editTarget.foreignAmount ?? "";
+        foreignCurrency = editTarget.foreignCurrency ?? "USD";
       } else {
-        showForeign = false;
-        foreignCurrency = "USD";
+        direction = defDir;
+        const firstCat = categories
+          .filter((c) => c.direction === defDir && c.isActive)
+          .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+        const firstAcc = accounts
+          .filter((a) => a.isActive)
+          .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+        categoryId = firstCat ? String(firstCat.id) : "";
+        accountId = firstAcc ? String(firstAcc.id) : "";
+        occurredAt = toDateTimeLocalValue(new Date());
+        amountCny = "";
+        note = "";
+        if (firstAcc && firstAcc.defaultCurrency && firstAcc.defaultCurrency !== "CNY") {
+          showForeign = true;
+          foreignCurrency = firstAcc.defaultCurrency.toUpperCase();
+        } else {
+          showForeign = false;
+          foreignCurrency = "USD";
+        }
+        foreignAmount = "";
+
+        const cached = getCachedTrips();
+        trips = cached ?? [];
       }
-      foreignAmount = "";
+    });
+  });
+
+  // Quietly refresh trips so active ongoing trip hint is always accurate when creating a record.
+  $effect(() => {
+    if (!open || editing) return;
+    const seq = ++tripsRequestSeq;
+    const hasCached = untrack(() => trips.length > 0);
+    if (!hasCached) {
+      tripsLoading = true;
     }
+
+    void fetchTrips()
+      .then((list) => {
+        if (seq !== tripsRequestSeq) return;
+        setCachedTrips(list);
+        trips = list;
+      })
+      .catch(() => {
+        // Keep cached state; backend enforces active trip validation on submit.
+      })
+      .finally(() => {
+        if (seq === tripsRequestSeq) {
+          tripsLoading = false;
+        }
+      });
+
+    return () => {
+      tripsRequestSeq += 1;
+    };
   });
 
   $effect(() => {
@@ -165,12 +222,25 @@
   });
 
   function switchDirection(next: Direction) {
+    if (isTripMode && next === "income") return;
     if (direction === next) return;
     direction = next;
     const first = categories
       .filter((c) => c.direction === next && c.isActive)
       .sort((a, b) => a.sortOrder - b.sortOrder)[0];
     categoryId = first ? String(first.id) : "";
+  }
+
+  function handleTripToggle(checked: boolean) {
+    isTrip = checked;
+    formError = null;
+    if (checked && direction !== "expense") {
+      direction = "expense";
+      const firstExpense = categories
+        .filter((c) => c.direction === "expense" && c.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+      categoryId = firstExpense ? String(firstExpense.id) : "";
+    }
   }
 
   function handleAccountChange(nextId: string) {
@@ -188,12 +258,14 @@
 
     const cents = parseDecimalToCents(amountCny);
     if (cents === null || cents <= 0) {
-      formError = "请输入大于 0 的人民币金额（最多 2 位小数）。";
+      formError = isTripMode
+        ? "请输入大于 0 的人民币全额（最多 2 位小数）。"
+        : "请输入大于 0 的人民币金额（最多 2 位小数）。";
       return;
     }
     const catNum = Number(categoryId);
     if (!catNum) {
-      formError = "请选择分类。";
+      formError = isTripMode ? "请选择支出分类。" : "请选择分类。";
       return;
     }
     const accNum = Number(accountId);
@@ -217,7 +289,7 @@
 
     const payload = {
       occurredAt: fromDateTimeLocalValue(occurredAt),
-      direction,
+      direction: isTripMode ? ("expense" as const) : direction,
       categoryId: catNum,
       amountCny: amountCny.trim(),
       accountId: accNum,
@@ -232,8 +304,15 @@
         await updateTransaction(editing.id, payload);
         emitToast({ level: "success", message: "流水已更新" });
       } else {
-        await createTransaction(payload);
-        emitToast({ level: "success", message: "已记入主账本" });
+        const res = await createTransaction({
+          ...payload,
+          isTrip: isTripMode
+        });
+        if ("isTrip" in res && res.isTrip) {
+          emitToast({ level: "success", message: `已记入旅行「${res.trip.name}」` });
+        } else {
+          emitToast({ level: "success", message: "已记入主账本" });
+        }
       }
       open = false;
       onSaved();
@@ -250,7 +329,13 @@
     <DialogHeader>
       <DialogTitle>{editing ? "编辑交易流水" : "记一笔"}</DialogTitle>
       <DialogDescription>
-        {editing ? "修改主账本流水记录" : "录入一笔主账本收入或支出"}
+        {#if editing}
+          修改主账本流水记录
+        {:else if isTripMode}
+          将作为旅行消费明细记入当前激活中的旅行（结账时统一扣除同行分摊）
+        {:else}
+          录入一笔主账本收入或支出，开启「记入旅行」可记入当前激活中的旅行
+        {/if}
       </DialogDescription>
     </DialogHeader>
 
@@ -272,9 +357,11 @@
           </button>
           <button
             type="button"
+            disabled={isTripMode}
+            title={isTripMode ? "旅行记账仅支持支出" : undefined}
             onclick={() => switchDirection("income")}
             class={cn(
-              "surface-transition focus-ring-inset whitespace-nowrap border-l border-input py-2 font-display text-sm font-medium",
+              "surface-transition focus-ring-inset whitespace-nowrap border-l border-input py-2 font-display text-sm font-medium disabled:cursor-not-allowed disabled:opacity-45",
               direction === "income"
                 ? "bg-foreground text-sheet"
                 : "text-muted-foreground hover:text-foreground"
@@ -284,11 +371,70 @@
           </button>
         </div>
 
+        {#if !editing}
+          <!-- Travel Ledger Option (default OFF) -->
+          <div
+            class={cn(
+              "surface-transition flex items-center justify-between gap-3 border px-3 py-2.5",
+              isTrip
+                ? activeTrip
+                  ? "border-primary bg-selection/40"
+                  : "border-destructive-border bg-destructive-soft/70"
+                : "border-border bg-surface-subtle/50"
+            )}
+          >
+            <div class="flex min-w-0 items-start gap-2">
+              <Compass
+                class={cn(
+                  "mt-0.5 size-4 shrink-0",
+                  isTrip
+                    ? activeTrip
+                      ? "text-primary-signal"
+                      : "text-destructive-muted"
+                    : "text-muted-foreground"
+                )}
+                aria-hidden="true"
+              />
+              <div class="min-w-0">
+                <div class="font-body text-sm font-medium text-foreground">记入旅行</div>
+                <p
+                  class={cn(
+                    "font-body text-xs",
+                    isTrip && !activeTrip && !tripsLoading
+                      ? "text-destructive-muted"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {#if isTrip}
+                    {#if activeTrip}
+                      将记入当前进行中的旅行「{activeTrip.name}」
+                    {:else if tripsLoading}
+                      正在检查进行中的旅行…
+                    {:else}
+                      当前没有激活中的旅行，提交将会失败，请先新建旅行
+                    {/if}
+                  {:else if activeTrip}
+                    默认关闭（记入主账本）· 当前进行中：{activeTrip.name}
+                  {:else}
+                    默认关闭（记入主账本）· 当前无进行中的旅行
+                  {/if}
+                </p>
+              </div>
+            </div>
+
+            <Switch
+              checked={isTrip}
+              onCheckedChange={handleTripToggle}
+              aria-label="记入旅行"
+            />
+          </div>
+        {/if}
+
         <!-- Amount & DateTime -->
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <label for="tx-amount" class="block font-body text-sm font-medium text-foreground">
-              金额（CNY）
+              {isTripMode ? "消费全额（CNY）" : "金额（CNY）"}
             </label>
             <div class="relative">
               <span
@@ -311,7 +457,7 @@
 
           <div class="space-y-1.5">
             <label for="tx-time" class="block font-body text-sm font-medium text-foreground">
-              交易时间
+              {isTripMode ? "消费时间" : "交易时间"}
             </label>
             <Input
               id="tx-time"
@@ -325,7 +471,9 @@
 
         <!-- Category Picker Grid -->
         <div class="space-y-1.5">
-          <span class="block font-body text-sm font-medium text-foreground">分类</span>
+          <span class="block font-body text-sm font-medium text-foreground">
+            {isTripMode ? "支出分类" : "分类"}
+          </span>
           <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
             {#each availableCategories as cat (cat.id)}
               <button
@@ -350,7 +498,9 @@
 
         <!-- Account -->
         <div class="space-y-1.5">
-          <span class="block font-body text-sm font-medium text-foreground">账户</span>
+          <span class="block font-body text-sm font-medium text-foreground">
+            {isTripMode ? "支付账户" : "账户"}
+          </span>
           <Select
             value={accountId}
             onValueChange={handleAccountChange}
@@ -359,7 +509,7 @@
               label: `${a.name} (${a.defaultCurrency})`
             }))}
           >
-            <SelectTrigger aria-label="选择账户">
+            <SelectTrigger aria-label={isTripMode ? "选择支付账户" : "选择账户"}>
               <span>
                 {#if selectedAccount}
                   {selectedAccount.name}
@@ -399,7 +549,7 @@
           <Input
             id="tx-note"
             type="text"
-            placeholder="例如：午餐、停车费、话费…"
+            placeholder={isTripMode ? "例如：酒店住宿、JR Pass、特色晚餐…" : "例如：午餐、停车费、话费…"}
             bind:value={note}
           />
           {#if suggestions.length > 0}
@@ -450,7 +600,7 @@
                   id="tx-foreign-amount"
                   type="text"
                   inputmode="decimal"
-                  placeholder="例如：6.88"
+                  placeholder={isTripMode ? "例如：19.38" : "例如：6.88"}
                   bind:value={foreignAmount}
                   size="sm"
                   class="num font-mono"
@@ -501,7 +651,7 @@
           {#if submitting}
             <Spinner class="size-4" />
           {/if}
-          <span>{editing ? "保存修改" : "确认记账"}</span>
+          <span>{editing ? "保存修改" : isTripMode ? "记入旅行" : "确认记账"}</span>
         </Button>
       </DialogFooter>
     </form>

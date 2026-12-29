@@ -54,8 +54,8 @@ flowchart LR
 
     WEB --> TX
     WEB --> TR
-    SC -->|"Bearer Token + 容错清洗"| TX
-    SC -->|"自动归入进行中旅行"| TR
+    SC -->|"Bearer Token + 容错清洗 (isTrip=false)"| TX
+    SC -->|"isTrip=true 归入唯一激活旅行"| TR
     MIG -->|"清洗空行/零宽字符/异常日期并建关联"| Storage
 
     TR -->|"结账事务: 净额 = 总花费 - 同行分摊\n写入主账 (source_type=trip_settlement)"| TX
@@ -101,14 +101,14 @@ flowchart LR
   - 时间范围（年/月/自定义起止日期）、收支类型、分类、账户、币种（全部/仅外币/指定币种）、备注关键词搜索。
   - 筛选区实时展示当前查询条件下的总收入、总支出、净额与笔数。
 - **记一笔 / 编辑 / 删除**
-  - 字段：`交易时间`（精确到分钟，默认当前时间）、`收支类型`（支出/收入）、`类别`（按收支联动）、`CNY 金额`（正数，最多 2 位小数）、`账户`、`备注`（支持历史高频备注联想，如 `🅿️`、`⛽️`、`话费`、`电费` 等）、`对手金额`与`对手币种`（当选外币偏好账户时快捷展开预设币种，选填）。
+  - 字段：`交易时间`（精确到分钟，默认当前时间）、`收支类型`（支出/收入）、`记入旅行`（默认关闭，开启后锁定支出并自动记入当前唯一激活中的旅行，无激活旅行则记账失败）、`类别`（按收支联动）、`CNY 金额`（正数，最多 2 位小数）、`账户`、`备注`（支持历史高频备注联想，如 `🅿️`、`⛽️`、`话费`、`电费` 等）、`对手金额`与`对手币种`（当选外币偏好账户时快捷展开预设币种，选填）。
   - 「旅行结账」生成的流水禁止直接在流水页随意删除或改金额，提示前往对应旅行页执行「重新结账」或「撤销结账」。
 
 ### 3.4 专项旅行账本（含同行分摊与结账流）
 核心设计原则：**旅行期间的细项消费完全隔离在旅行子账本中，不污染主账本日常餐饮/交通统计；旅行结束后将扣除同行分摊后的个人净花费以单条汇总流水归入主账本。**
 
 - **旅行列表（`旅行汇总`）**
-  - 状态排序：`进行中` 置顶，其次按最近消费日期倒序。
+  - 状态约束与排序：**同时仅允许一个 `进行中`（激活中）的旅行**（新建旅行或撤销结账前需先结账当前进行中的旅行）；`进行中` 置顶，其次按最近消费日期倒序。
   - 展示指标：旅行名称、状态（`进行中` / `已结束`）、首笔消费时间、最近消费时间、消费笔数、**CNY 总花费**、**各外币消费合计**（动态汇总 `USD`、`HKD` 等）、**同行分摊返还**、**实际入主账净额**。
   - 支持新建旅行、修改旅行名/备注、删除旅行（已结账需先撤销结账或二次确认）。
 - **旅行详情与明细（`旅行明细`）**
@@ -131,7 +131,7 @@ flowchart LR
 专门针对 iOS 快捷指令（Apple Shortcuts）「获取 URL 内容（POST JSON）」场景优化，高容错、免维护：
 
 - **认证**：请求头 `Authorization: Bearer <TOKEN>`，支持在「设置」页生成的专用只写 `API Token`（也可兼容 `ADMIN_TOKEN`）。
-- **接口 1：主账本快捷记账** `POST /api/v1/ingest/transaction`
+- **统一快捷记账接口** `POST /api/v1/ingest/transaction`
   ```json
   {
     "occurredAt": "2026-12-29 12:30:00",
@@ -142,30 +142,17 @@ flowchart LR
     "note": "午餐",
     "foreignAmount": "6.88",
     "foreignCurrency": "USD",
-    "idempotencyKey": "optional-uuid"
-  }
-  ```
-- **接口 2：旅行明细快捷记账** `POST /api/v1/ingest/trip-expense`
-  ```json
-  {
-    "tripName": "",
-    "occurredAt": "",
-    "category": "餐饮",
-    "amount": "128",
-    "account": "U",
-    "note": "特色晚餐",
-    "foreignAmount": "19.38",
-    "foreignCurrency": "USD",
+    "isTrip": false,
     "idempotencyKey": "optional-uuid"
   }
   ```
 - **容错与智能化规则**
   1. **脏字符清洗**：自动剥离所有字符串中的零宽字符（`\u200b` / `\ufeff`）及首尾空格，空串转为 `null`。
-  2. **宽松类型解析**：`amount`、`foreignAmount` 同时接受数字和数字字符串（如 `"2.84"`）；`occurredAt` 留空则取服务端当前时间（东八区），兼容 ISO 8601、`YYYY-MM-DD HH:mm:ss`、`YYYY/M/D H:mm:ss` 及日期与时间缺空格的格式。
+  2. **宽松类型解析**：`amount`、`foreignAmount` 同时接受数字和数字字符串（如 `"2.84"`）；`isTrip` 默认为 `false`，兼容布尔值、`0/1` 及 `"是"/"否"/"旅行"/"普通"`；`occurredAt` 留空则取服务端当前时间（东八区），兼容 ISO 8601、`YYYY-MM-DD HH:mm:ss`、`YYYY/M/D H:mm:ss` 及日期与时间缺空格的格式。
   3. **智能名称解析**：`direction` 支持 `"支出"/"expense"`、`"收入"/"income"`（默认 `"支出"`）；`category` 优先精确匹配名称（含 Emoji），失败后按去除 Emoji 与空白后的名称模糊匹配（如 `"餐饮"` 匹配 `"🍽️餐饮"`）；`account` 按账户名匹配。
-  4. **自动归属进行中旅行**：`/ingest/trip-expense` 中 `tripName` 为空时，自动归入当前唯一的 `ongoing` 旅行（多个进行中旅行则取最近活跃的一个；无进行中旅行返回 400 明确提示）。
+  4. **旅行归属唯一激活行程**：当 `isTrip=true` 时自动归入当前唯一进行中（`ongoing`）的旅行（且仅支持支出）；若当前没有激活中的旅行，返回 400 明确提示记账失败。
   5. **幂等防重**：若提供 `idempotencyKey` 且已存在，直接返回原记录（200 OK），避免弱网重试产生重复账单。
-  6. **快捷通知文案**：成功响应附带 `summary` 字段（如 `"已记账：🍽️餐饮 ¥45.50（U / 6.88 USD）｜本月支出 ¥8,944.89"`），供 iOS 快捷指令直接弹出通知展示。
+  6. **快捷通知文案**：成功响应附带 `summary` 字段（如 `"已记账：🍽️餐饮 ¥45.50（U / 6.88 USD）｜本月支出 ¥8,944.89"` 或 `"已记入旅行「京都秋日行」：..."`），供 iOS 快捷指令直接弹出通知展示。
 
 ### 3.6 系统设置、迁移与导出
 - **分类管理**：维护支出与收入分类的增、改、排序、停用/启用（逻辑停用保证历史数据不丢失）。
@@ -280,6 +267,7 @@ erDiagram
 ### 核心索引约束
 - `idx_transactions_occurred_at` ON `transactions (occurred_at DESC, id DESC)`
 - `idx_transactions_dir_cat_time` ON `transactions (direction, category_id, occurred_at)`
+- `uq_trips_single_ongoing` UNIQUE ON `trips ((1)) WHERE status = 'ongoing'`（保证同时最多只有一个激活中的旅行）
 - `uq_transactions_trip_id` UNIQUE ON `transactions (trip_id) WHERE trip_id IS NOT NULL`（防止同一次旅行重复结账入主账）
 - `uq_transactions_idempotency_key` UNIQUE ON `transactions (idempotency_key) WHERE idempotency_key IS NOT NULL`
 - `idx_trip_expenses_trip_time` ON `trip_expenses (trip_id, occurred_at ASC)`
@@ -300,7 +288,7 @@ erDiagram
 | **看板统计** | `GET /api/v1/analytics/yearly?year=2026` | 年度 KPI、记账天数、收支分类汇总与占比、1–12 月趋势、可用年份 |
 | | `GET /api/v1/analytics/monthly?year=2026&month=11` | 月度 KPI、当月支出/收入分类汇总（柱状图数据源） |
 | **主账流水** | `GET /api/v1/transactions` | 多维筛选、分页、筛选条件汇总小计 |
-| | `POST /api/v1/transactions` | 新增流水 |
+| | `POST /api/v1/transactions` | 统一新增记账（默认普通流水；`isTrip=true` 时写入当前唯一进行中的旅行，无进行中旅行则失败） |
 | | `PUT/DELETE /api/v1/transactions/{id}` | 编辑/删除普通流水（旅行结账流水受保护） |
 | | `GET /api/v1/transactions/note-suggestions?q=` | 高频备注联想 |
 | **旅行账本** | `GET/POST /api/v1/trips` | 旅行列表（含动态聚合指标与外币小计）与新建 |
@@ -309,8 +297,7 @@ erDiagram
 | | `PUT/DELETE /api/v1/trips/{id}/expenses/{expenseId}` | 旅行明细编辑与删除 |
 | | `POST /api/v1/trips/{id}/settle` | 结账入主账或重算同步主账金额（含同行分摊） |
 | | `POST /api/v1/trips/{id}/unsettle` | 撤销结账（删除主账汇总流水，恢复 `ongoing`） |
-| **快捷指令** | `POST /api/v1/ingest/transaction` | iOS 快捷指令记主账（高容错 + 中文通知摘要） |
-| | `POST /api/v1/ingest/trip-expense` | iOS 快捷指令记旅行明细（支持自动归入进行中旅行） |
+| **快捷指令** | `POST /api/v1/ingest/transaction` | 统一 iOS 快捷指令记账（默认主账；`isTrip=true` 写入当前唯一进行中的旅行，含高容错 + 中文通知摘要） |
 | **基础配置** | `GET/POST/PUT/DELETE /api/v1/categories` | 分类管理 + `PUT /api/v1/categories/reorder` |
 | | `GET/POST/PUT/DELETE /api/v1/accounts` | 账户管理 + `PUT /api/v1/accounts/reorder` |
 | | `GET/PUT /api/v1/settings` | 账本名称、记账起始日、默认旅行结账分类 |

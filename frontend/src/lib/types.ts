@@ -168,7 +168,16 @@ export interface TransactionPayload {
   note: string;
   foreignAmount?: string;
   foreignCurrency?: string;
+  isTrip?: boolean;
 }
+
+export interface CreateTripExpenseRecordResult {
+  isTrip: true;
+  trip: TripSummary;
+  expense: TripExpense;
+}
+
+export type CreateTransactionResponse = Transaction | CreateTripExpenseRecordResult;
 
 export interface TripSummary {
   id: number;

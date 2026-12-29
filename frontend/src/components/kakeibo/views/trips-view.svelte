@@ -146,11 +146,17 @@
           {/if}
         </div>
         <p class="font-body text-sm text-muted-foreground">
-          专项记录旅行明细与多币种消费，结账时扣除同行分摊后汇总归入主账本
+          专项记录旅行明细与多币种消费，同时仅支持一个进行中的旅行，结账后归入主账本即可新建下一行程
         </p>
       </div>
 
-      <Button type="button" size="sm" onclick={openCreateTrip}>
+      <Button
+        type="button"
+        size="sm"
+        disabled={ongoingCount > 0}
+        title={ongoingCount > 0 ? "当前已有进行中的旅行，请先结账后再新建" : undefined}
+        onclick={openCreateTrip}
+      >
         <Plus class="size-3.5" aria-hidden="true" />
         <span>新建旅行</span>
       </Button>
