@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
 
 type Direction string
 
@@ -242,6 +246,85 @@ type APIToken struct {
 type CreatedAPIToken struct {
 	Token string   `json:"token"`
 	Item  APIToken `json:"item"`
+}
+
+type VerifiedAPIToken struct {
+	ID          int64
+	Name        string
+	TokenPrefix string
+}
+
+type OperationSource string
+
+const (
+	OperationSourceWeb      OperationSource = "web"
+	OperationSourceShortcut OperationSource = "shortcut"
+	OperationSourceImport   OperationSource = "import"
+)
+
+type OperationActor struct {
+	Source         OperationSource
+	APITokenID     *int64
+	APITokenName   string
+	APITokenPrefix string
+	RemoteAddr     string
+}
+
+func (a OperationActor) CallerID() int64 {
+	if a.APITokenID != nil && *a.APITokenID > 0 {
+		return *a.APITokenID
+	}
+	return 0
+}
+
+type operationActorContextKey struct{}
+
+func WithOperationActor(ctx context.Context, actor OperationActor) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, operationActorContextKey{}, actor)
+}
+
+func OperationActorFromContext(ctx context.Context) (OperationActor, bool) {
+	if ctx == nil {
+		return OperationActor{}, false
+	}
+	actor, ok := ctx.Value(operationActorContextKey{}).(OperationActor)
+	return actor, ok
+}
+
+type OperationLog struct {
+	ID             int64           `json:"id"`
+	OccurredAt     time.Time       `json:"occurredAt"`
+	Source         OperationSource `json:"source"`
+	Action         string          `json:"action"`
+	ResourceType   string          `json:"resourceType"`
+	ResourceID     *int64          `json:"resourceId,omitempty"`
+	APITokenID     *int64          `json:"apiTokenId,omitempty"`
+	APITokenName   string          `json:"apiTokenName,omitempty"`
+	APITokenPrefix string          `json:"apiTokenPrefix,omitempty"`
+	Summary        string          `json:"summary"`
+	Detail         json.RawMessage `json:"detail,omitempty"`
+	RemoteAddr     string          `json:"remoteAddr,omitempty"`
+}
+
+type OperationLogFilter struct {
+	Source       string
+	ResourceType string
+	Action       string
+	StartTime    *time.Time
+	EndTime      *time.Time
+	Query        string
+	Page         int
+	PageSize     int
+}
+
+type OperationLogListResult struct {
+	Items    []OperationLog `json:"items"`
+	Total    int            `json:"total"`
+	Page     int            `json:"page"`
+	PageSize int            `json:"pageSize"`
 }
 
 type VersionInfo struct {

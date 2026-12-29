@@ -1,15 +1,23 @@
 package api
 
 import (
-	"context"
 	"crypto/subtle"
 	"log"
 	"net/http"
 	"strings"
+
+	"kakeibo/backend/internal/domain"
 )
 
-// API token IDs are positive. The administrator has a separate scope (zero).
-type apiTokenIDKey struct{}
+func (s *Server) sourceForPath(path string) domain.OperationSource {
+	if isIngestAPIPath(path) {
+		return domain.OperationSourceShortcut
+	}
+	if path == "/api/v1/import/bundle" {
+		return domain.OperationSourceImport
+	}
+	return domain.OperationSourceWeb
+}
 
 func (s *Server) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -26,8 +34,28 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+
+		remote := requestRemoteAddr(r, s.trustForwardedHeaders)
 		if s.adminToken == "" {
-			next.ServeHTTP(w, r)
+			actor := domain.OperationActor{
+				Source:     s.sourceForPath(path),
+				RemoteAddr: remote,
+			}
+			if isIngestAPIPath(path) && s.verifyAPIToken != nil {
+				if token, ok := bearerToken(r); ok {
+					verified, err := s.verifyAPIToken(r.Context(), token)
+					if err != nil {
+						log.Printf("api token verification failed: %v", err)
+					} else if verified.ID > 0 {
+						id := verified.ID
+						actor.APITokenID = &id
+						actor.APITokenName = verified.Name
+						actor.APITokenPrefix = verified.TokenPrefix
+					}
+				}
+			}
+			ctx := domain.WithOperationActor(r.Context(), actor)
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
 
@@ -37,15 +65,28 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			return
 		}
 		if s.matchesAdminToken(token) {
-			next.ServeHTTP(w, r)
+			actor := domain.OperationActor{
+				Source:     s.sourceForPath(path),
+				RemoteAddr: remote,
+			}
+			ctx := domain.WithOperationActor(r.Context(), actor)
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
 		if isIngestAPIPath(path) && s.verifyAPIToken != nil {
-			id, err := s.verifyAPIToken(r.Context(), token)
+			verified, err := s.verifyAPIToken(r.Context(), token)
 			if err != nil {
 				log.Printf("api token verification failed: %v", err)
-			} else if id > 0 {
-				ctx := context.WithValue(r.Context(), apiTokenIDKey{}, id)
+			} else if verified.ID > 0 {
+				id := verified.ID
+				actor := domain.OperationActor{
+					Source:         domain.OperationSourceShortcut,
+					APITokenID:     &id,
+					APITokenName:   verified.Name,
+					APITokenPrefix: verified.TokenPrefix,
+					RemoteAddr:     remote,
+				}
+				ctx := domain.WithOperationActor(r.Context(), actor)
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
@@ -90,18 +131,26 @@ func (s *Server) withIngestOnlyAuth(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		id, err := s.verifyAPIToken(r.Context(), token)
+		verified, err := s.verifyAPIToken(r.Context(), token)
 		if err != nil {
 			log.Printf("ingest api token verification failed: %v", err)
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		if id <= 0 {
+		if verified.ID <= 0 {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), apiTokenIDKey{}, id)
+		id := verified.ID
+		actor := domain.OperationActor{
+			Source:         domain.OperationSourceShortcut,
+			APITokenID:     &id,
+			APITokenName:   verified.Name,
+			APITokenPrefix: verified.TokenPrefix,
+			RemoteAddr:     requestRemoteAddr(r, s.trustForwardedHeaders),
+		}
+		ctx := domain.WithOperationActor(r.Context(), actor)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

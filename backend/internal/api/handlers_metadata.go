@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"kakeibo/backend/internal/app"
+	"kakeibo/backend/internal/domain"
 )
 
 // --- Settings ---
@@ -253,7 +254,57 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTokenByID(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodDelete {
+	if s.service == nil {
+		writeError(w, http.StatusServiceUnavailable, "service unavailable")
+		return
+	}
+	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/tokens/")
+	parts := strings.Split(strings.Trim(rest, "/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		writeError(w, http.StatusNotFound, "route not found")
+		return
+	}
+	id, ok := parsePositiveID(parts[0])
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid token id")
+		return
+	}
+
+	switch len(parts) {
+	case 1:
+		if r.Method != http.MethodDelete {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if err := s.service.DeleteAPIToken(r.Context(), id); err != nil {
+			writeAppError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+	case 2:
+		if parts[1] != "revoke" {
+			writeError(w, http.StatusNotFound, "route not found")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		revoked, err := s.service.RevokeAPIToken(r.Context(), id)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, revoked)
+	default:
+		writeError(w, http.StatusNotFound, "route not found")
+	}
+}
+
+// --- Operation Logs ---
+
+func (s *Server) handleOperationLogs(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
@@ -261,20 +312,35 @@ func (s *Server) handleTokenByID(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "service unavailable")
 		return
 	}
-	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/tokens/")
-	if strings.Contains(rest, "/") {
-		writeError(w, http.StatusNotFound, "route not found")
+	q := r.URL.Query()
+	page, err := parseOptionalIntQuery(q.Get("page"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid page")
 		return
 	}
-	id, ok := parsePositiveID(rest)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid token id")
+	pageSize, err := parseOptionalIntQuery(q.Get("pageSize"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid pageSize")
 		return
 	}
-	revoked, err := s.service.RevokeAPIToken(r.Context(), id)
+	startTime, endTime, err := s.service.ParseDateRange(q.Get("startDate"), q.Get("endDate"))
 	if err != nil {
 		writeAppError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, revoked)
+	res, err := s.service.ListOperationLogs(r.Context(), domain.OperationLogFilter{
+		Source:       q.Get("source"),
+		ResourceType: q.Get("resourceType"),
+		Action:       q.Get("action"),
+		StartTime:    startTime,
+		EndTime:      endTime,
+		Query:        q.Get("q"),
+		Page:         page,
+		PageSize:     pageSize,
+	})
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

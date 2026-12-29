@@ -648,13 +648,43 @@ func TestShortcutsIngestTokensAndIdempotency(t *testing.T) {
 	}
 
 	// Revoke token -> subsequent ingest returns 401
-	_ = decodeResponse[domain.APIToken](
+	revokedTok := decodeResponse[domain.APIToken](
 		t,
-		h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/tokens/%d", tokResp.Item.ID), testAdminToken, nil),
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/tokens/%d/revoke", tokResp.Item.ID), testAdminToken, nil),
 		http.StatusOK,
 	)
+	if revokedTok.IsActive {
+		t.Fatalf("expected token to be inactive after revoke, got %+v", revokedTok)
+	}
 	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, ingestReq); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 after revoking api token, got %d", rec.Code)
+	}
+
+	// Delete revoked token -> removed from token list
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/tokens/%d", tokResp.Item.ID), testAdminToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 deleting revoked token, got %d: %s", rec.Code, rec.Body.String())
+	}
+	listAfterDelete := decodeResponse[struct {
+		Items []domain.APIToken `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/tokens", testAdminToken, nil), http.StatusOK)
+	if len(listAfterDelete.Items) != 0 {
+		t.Fatalf("expected 0 tokens after delete, got %+v", listAfterDelete.Items)
+	}
+
+	// Directly delete an active token without revoking first -> immediately invalidates and removes it
+	activeTok := decodeResponse[domain.CreatedAPIToken](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/tokens", testAdminToken, map[string]any{"name": "临时设备"}),
+		http.StatusCreated,
+	)
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/tokens/%d", activeTok.Item.ID), testAdminToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 directly deleting active token, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", activeTok.Token, ingestReq); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after directly deleting active token, got %d", rec.Code)
+	}
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/tokens/%d", activeTok.Item.ID), testAdminToken, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 deleting already-deleted token, got %d", rec.Code)
 	}
 }
 
@@ -1140,12 +1170,224 @@ func TestDedicatedIngestListenerIsolation(t *testing.T) {
 	// Revoking the token immediately blocks the dedicated ingest listener.
 	_ = decodeResponse[domain.APIToken](
 		t,
-		h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/tokens/%d", tokResp.Item.ID), testAdminToken, nil),
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/tokens/%d/revoke", tokResp.Item.ID), testAdminToken, nil),
 		http.StatusOK,
 	)
 	if rec := h.doIngestJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
 		"action": "status",
 	}); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 after revoking token on dedicated ingest listener, got %d", rec.Code)
+	}
+}
+
+func TestOperationLogsAndShortcutKeyRemarkPersistence(t *testing.T) {
+	h := newTestHarness(t)
+
+	expCats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=expense", testAdminToken, nil), http.StatusOK).Items
+	accounts := decodeResponse[struct {
+		Items []domain.Account `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/accounts", testAdminToken, nil), http.StatusOK).Items
+	foodID := expCats[0].ID
+	wechatID := accounts[0].ID
+
+	// 1. Create a shortcut API key with remark "主力 iPhone"
+	iphoneTok := decodeResponse[domain.CreatedAPIToken](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/tokens", testAdminToken, map[string]any{"name": "主力 iPhone"}),
+		http.StatusCreated,
+	)
+
+	// Write-only shortcut token cannot read operation logs.
+	if rec := h.doJSON(http.MethodGet, "/api/v1/operation-logs", iphoneTok.Token, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for shortcut token reading operation logs, got %d", rec.Code)
+	}
+	if rec := h.doIngestJSON(http.MethodGet, "/api/v1/operation-logs", iphoneTok.Token, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for operation logs on dedicated ingest listener, got %d", rec.Code)
+	}
+
+	// 2. Web transaction create -> update -> delete
+	webTx := decodeResponse[domain.Transaction](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+			"occurredAt": "2026-12-29 12:00:00",
+			"direction":  "expense",
+			"categoryId": foodID,
+			"amountCny":  "38.00",
+			"accountId":  wechatID,
+			"note":       "网页记账午饭",
+		}),
+		http.StatusCreated,
+	)
+	_ = decodeResponse[domain.Transaction](
+		t,
+		h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/transactions/%d", webTx.ID), testAdminToken, map[string]any{
+			"occurredAt": "2026-12-29 12:00:00",
+			"direction":  "expense",
+			"categoryId": foodID,
+			"amountCny":  "42.00",
+			"accountId":  wechatID,
+			"note":       "网页记账午饭加蛋",
+		}),
+		http.StatusOK,
+	)
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/transactions/%d", webTx.ID), testAdminToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete web tx failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Shortcut ingest transaction (main ledger) + idempotent retry (must NOT duplicate log)
+	scTxReq := map[string]any{
+		"category":       "餐饮",
+		"amount":         "55.5",
+		"account":        "微信",
+		"note":           "快捷指令咖啡",
+		"idempotencyKey": "audit-sc-1",
+	}
+	_ = decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doIngestJSON(http.MethodPost, "/api/v1/ingest/transaction", iphoneTok.Token, scTxReq),
+		http.StatusCreated,
+	)
+	_ = decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doIngestJSON(http.MethodPost, "/api/v1/ingest/transaction", iphoneTok.Token, scTxReq),
+		http.StatusOK,
+	)
+
+	// 4. Shortcut trip lifecycle: start (logged) -> status (NOT logged) -> trip expense (logged) -> settle (logged)
+	_ = decodeResponse[app.IngestTripResult](
+		t,
+		h.doIngestJSON(http.MethodPost, "/api/v1/ingest/trip", iphoneTok.Token, map[string]any{
+			"action": "start",
+			"name":   "札幌雪祭",
+		}),
+		http.StatusCreated,
+	)
+	_ = decodeResponse[app.IngestTripResult](
+		t,
+		h.doIngestJSON(http.MethodPost, "/api/v1/ingest/trip", iphoneTok.Token, map[string]any{
+			"action": "status",
+		}),
+		http.StatusOK,
+	)
+	_ = decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", iphoneTok.Token, map[string]any{
+			"category": "餐饮",
+			"amount":   "160",
+			"account":  "微信",
+			"note":     "汤咖喱",
+			"isTrip":   "auto",
+		}),
+		http.StatusCreated,
+	)
+	_ = decodeResponse[app.IngestTripResult](
+		t,
+		h.doIngestJSON(http.MethodPost, "/api/v1/ingest/trip", iphoneTok.Token, map[string]any{
+			"action": "settle",
+		}),
+		http.StatusOK,
+	)
+
+	// 5. Shortcut ingest using ADMIN_TOKEN (source=shortcut, empty apiTokenName)
+	_ = decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", testAdminToken, map[string]any{
+			"category": "交通",
+			"amount":   "6",
+			"account":  "微信",
+			"note":     "管理员测试快捷记账",
+		}),
+		http.StatusCreated,
+	)
+
+	// 6. Directly delete the active shortcut key -> logs must retain its remark!
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/tokens/%d", iphoneTok.Item.ID), testAdminToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("direct delete api token failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Verify shortcut logs filtered by source=shortcut & keyword matching deleted key's remark
+	shortcutByKey := decodeResponse[domain.OperationLogListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/operation-logs?source=shortcut&q=主力+iPhone", testAdminToken, nil),
+		http.StatusOK,
+	)
+	// Expected exactly 4 logs for "主力 iPhone":
+	// 1. transaction.create (咖啡, retry NOT duplicated)
+	// 2. trip.create (札幌雪祭)
+	// 3. trip_expense.create (汤咖喱)
+	// 4. trip.settle (札幌雪祭)
+	// (status is read-only and not logged)
+	if shortcutByKey.Total != 4 || len(shortcutByKey.Items) != 4 {
+		t.Fatalf("expected 4 shortcut logs for deleted key remark '主力 iPhone', got total=%d items=%+v", shortcutByKey.Total, shortcutByKey.Items)
+	}
+	wantActions := []string{"trip.settle", "trip_expense.create", "trip.create", "transaction.create"}
+	for idx, wantAction := range wantActions {
+		item := shortcutByKey.Items[idx]
+		if item.Action != wantAction {
+			t.Fatalf("log[%d]: expected action %q, got %q (summary=%q)", idx, wantAction, item.Action, item.Summary)
+		}
+		if item.Source != domain.OperationSourceShortcut {
+			t.Fatalf("log[%d]: expected source shortcut, got %q", idx, item.Source)
+		}
+		if item.APITokenName != "主力 iPhone" {
+			t.Fatalf("log[%d]: expected preserved key remark '主力 iPhone', got %q", idx, item.APITokenName)
+		}
+		if item.APITokenPrefix != iphoneTok.Item.TokenPrefix {
+			t.Fatalf("log[%d]: expected preserved key prefix %q, got %q", idx, iphoneTok.Item.TokenPrefix, item.APITokenPrefix)
+		}
+	}
+
+	// Verify all shortcut logs include the ADMIN_TOKEN ingest entry (empty apiTokenName)
+	allShortcut := decodeResponse[domain.OperationLogListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/operation-logs?source=shortcut", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if allShortcut.Total != 5 {
+		t.Fatalf("expected 5 total shortcut logs (4 key + 1 admin), got %d", allShortcut.Total)
+	}
+	if allShortcut.Items[0].APITokenName != "" || allShortcut.Items[0].APITokenID != nil {
+		t.Fatalf("expected admin shortcut log to have empty token name and nil token id, got %+v", allShortcut.Items[0])
+	}
+
+	// Verify token lifecycle logs exist (token.delete & token.create)
+	tokenLogs := decodeResponse[domain.OperationLogListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/operation-logs?resourceType=api_token", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if tokenLogs.Total != 2 || tokenLogs.Items[0].Action != "token.delete" || tokenLogs.Items[1].Action != "token.create" {
+		t.Fatalf("unexpected api_token logs: %+v", tokenLogs)
+	}
+	if !strings.Contains(tokenLogs.Items[0].Summary, "主力 iPhone") {
+		t.Fatalf("expected token.delete summary to include key remark, got %q", tokenLogs.Items[0].Summary)
+	}
+
+	// Verify web transaction logs exist (delete, update, create)
+	webTxLogs := decodeResponse[domain.OperationLogListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/operation-logs?source=web&resourceType=transaction", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if webTxLogs.Total != 3 ||
+		webTxLogs.Items[0].Action != "transaction.delete" ||
+		webTxLogs.Items[1].Action != "transaction.update" ||
+		webTxLogs.Items[2].Action != "transaction.create" {
+		t.Fatalf("unexpected web transaction logs: %+v", webTxLogs)
+	}
+
+	// Verify pagination and invalid filter rejection
+	paged := decodeResponse[domain.OperationLogListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/operation-logs?page=1&pageSize=2", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if len(paged.Items) != 2 || paged.Total != 10 {
+		t.Fatalf("expected 10 total logs with pageSize=2, got len=%d total=%d", len(paged.Items), paged.Total)
+	}
+	if rec := h.doJSON(http.MethodGet, "/api/v1/operation-logs?source=invalid", testAdminToken, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid source filter, got %d", rec.Code)
 	}
 }

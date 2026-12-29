@@ -7,6 +7,7 @@ import (
 
 	"kakeibo/backend/internal/app"
 	"kakeibo/backend/internal/config"
+	"kakeibo/backend/internal/domain"
 )
 
 type Server struct {
@@ -17,7 +18,7 @@ type Server struct {
 	allowedOrigins        []string
 	trustForwardedHeaders bool
 	adminToken            string
-	verifyAPIToken        func(ctx context.Context, rawToken string) (int64, error)
+	verifyAPIToken        func(ctx context.Context, rawToken string) (domain.VerifiedAPIToken, error)
 }
 
 func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
@@ -71,6 +72,7 @@ func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
 	s.mux.HandleFunc("/api/v1/settings", s.handleSettings)
 	s.mux.HandleFunc("/api/v1/tokens", s.handleTokens)
 	s.mux.HandleFunc("/api/v1/tokens/", s.handleTokenByID)
+	s.mux.HandleFunc("/api/v1/operation-logs", s.handleOperationLogs)
 
 	// Bulk Import & Export
 	s.mux.HandleFunc("/api/v1/import/bundle", s.handleImportBundle)

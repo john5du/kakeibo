@@ -106,7 +106,7 @@ func (s *Service) CreateTransaction(ctx context.Context, req CreateTransactionRe
 		idempPtr = &cleaned
 	}
 
-	return s.store.CreateTransaction(ctx, store.CreateTransactionInput{
+	created, duplicate, err := s.store.CreateTransaction(ctx, store.CreateTransactionInput{
 		OccurredAt:      occurredAt,
 		Direction:       dir,
 		CategoryID:      cat.ID,
@@ -117,6 +117,20 @@ func (s *Service) CreateTransaction(ctx context.Context, req CreateTransactionRe
 		ForeignCurrency: foreignCur,
 		IdempotencyKey:  idempPtr,
 	})
+	if err != nil {
+		return domain.Transaction{}, false, err
+	}
+	if !duplicate {
+		s.recordOperationLog(
+			ctx,
+			"transaction.create",
+			"transaction",
+			&created.ID,
+			formatTxAuditSummary("新增", created),
+			txAuditSnapshot(created, s.Location()),
+		)
+	}
+	return created, duplicate, nil
 }
 
 // CreateActiveTripExpense records a travel expense into the sole active ongoing trip.
@@ -238,7 +252,11 @@ func (s *Service) UpdateTransaction(ctx context.Context, id int64, req UpdateTra
 		return domain.Transaction{}, err
 	}
 
-	return s.store.UpdateTransaction(ctx, id, store.UpdateTransactionInput{
+	before, err := s.store.GetTransactionByID(ctx, id)
+	if err != nil {
+		return domain.Transaction{}, err
+	}
+	updated, err := s.store.UpdateTransaction(ctx, id, store.UpdateTransactionInput{
 		OccurredAt:      occurredAt,
 		Direction:       dir,
 		CategoryID:      cat.ID,
@@ -248,13 +266,44 @@ func (s *Service) UpdateTransaction(ctx context.Context, id int64, req UpdateTra
 		ForeignAmount:   foreignAmt,
 		ForeignCurrency: foreignCur,
 	})
+	if err != nil {
+		return domain.Transaction{}, err
+	}
+	loc := s.Location()
+	s.recordOperationLog(
+		ctx,
+		"transaction.update",
+		"transaction",
+		&updated.ID,
+		formatTxAuditSummary("编辑", updated),
+		map[string]any{
+			"before": txAuditSnapshot(before, loc),
+			"after":  txAuditSnapshot(updated, loc),
+		},
+	)
+	return updated, nil
 }
 
 func (s *Service) DeleteTransaction(ctx context.Context, id int64) error {
 	if err := s.requireStore(); err != nil {
 		return err
 	}
-	return s.store.DeleteTransaction(ctx, id)
+	before, err := s.store.GetTransactionByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.store.DeleteTransaction(ctx, id); err != nil {
+		return err
+	}
+	s.recordOperationLog(
+		ctx,
+		"transaction.delete",
+		"transaction",
+		&id,
+		formatTxAuditSummary("删除", before),
+		txAuditSnapshot(before, s.Location()),
+	)
+	return nil
 }
 
 func (s *Service) NoteSuggestions(ctx context.Context, query string, direction string, categoryID int64, limit int) ([]domain.NoteSuggestion, error) {
@@ -310,7 +359,37 @@ func (s *Service) ImportBundle(ctx context.Context, req domain.ImportBundleReque
 	if err := s.requireStore(); err != nil {
 		return domain.ImportBundleResult{}, err
 	}
-	return s.store.ImportBundle(ctx, req, s.Location(), s.Now())
+	res, err := s.store.ImportBundle(ctx, req, s.Location(), s.Now())
+	if err != nil {
+		return domain.ImportBundleResult{}, err
+	}
+	importCtx := ensureActorSource(ctx, domain.OperationSourceImport)
+	s.recordOperationLog(
+		importCtx,
+		"import.bundle",
+		"import",
+		nil,
+		fmt.Sprintf(
+			"批量导入：主账 +%d（跳过 %d）、旅行 +%d、旅行明细 +%d（跳过 %d）、结账 +%d",
+			res.TransactionsInserted,
+			res.TransactionsSkipped,
+			res.TripsCreated,
+			res.TripExpensesInserted,
+			res.TripExpensesSkipped,
+			res.TripsSettled,
+		),
+		map[string]any{
+			"categoriesCreated":    res.CategoriesCreated,
+			"accountsCreated":      res.AccountsCreated,
+			"transactionsInserted": res.TransactionsInserted,
+			"transactionsSkipped":  res.TransactionsSkipped,
+			"tripsCreated":         res.TripsCreated,
+			"tripExpensesInserted": res.TripExpensesInserted,
+			"tripExpensesSkipped":  res.TripExpensesSkipped,
+			"tripsSettled":         res.TripsSettled,
+		},
+	)
+	return res, nil
 }
 
 func (s *Service) ExportTransactionsCSV(ctx context.Context, filter domain.TransactionFilter) ([]byte, string, error) {

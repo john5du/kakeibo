@@ -109,23 +109,37 @@ func TestAPITokenVerificationAndConstraints(t *testing.T) {
 		t.Fatalf("insert api token: %v", err)
 	}
 
-	id, err := st.VerifyAndTouchAPITokenHash(t.Context(), hash)
-	if err != nil || id <= 0 {
-		t.Fatalf("expected active token to verify, id=%v err=%v", id, err)
+	verified, err := st.VerifyAndTouchAPITokenHash(t.Context(), hash)
+	if err != nil || verified.ID <= 0 || verified.Name != "iOS Shortcut" || verified.TokenPrefix != "kb_test_" {
+		t.Fatalf("expected active token to verify with metadata, verified=%+v err=%v", verified, err)
 	}
 
-	id, err = st.VerifyAndTouchAPITokenHash(t.Context(), "0000")
-	if err != nil || id != 0 {
-		t.Fatalf("expected unknown token to fail, id=%v err=%v", id, err)
+	verified, err = st.VerifyAndTouchAPITokenHash(t.Context(), "0000")
+	if err != nil || verified.ID != 0 {
+		t.Fatalf("expected unknown token to fail, verified=%+v err=%v", verified, err)
 	}
 
 	// Revoke token and confirm it no longer verifies.
 	if _, err := st.execContext(t.Context(), `UPDATE api_tokens SET is_active = FALSE WHERE token_hash = ?`, hash); err != nil {
 		t.Fatalf("revoke token: %v", err)
 	}
-	id, err = st.VerifyAndTouchAPITokenHash(t.Context(), hash)
-	if err != nil || id != 0 {
-		t.Fatalf("expected revoked token to fail, id=%v err=%v", id, err)
+	verified, err = st.VerifyAndTouchAPITokenHash(t.Context(), hash)
+	if err != nil || verified.ID != 0 {
+		t.Fatalf("expected revoked token to fail, verified=%+v err=%v", verified, err)
+	}
+
+	// Delete token directly and confirm it is removed.
+	tok2, err := st.CreateAPIToken(t.Context(), "iPad 快捷指令", "kb_ipad_", "hash_ipad_123")
+	if err != nil {
+		t.Fatalf("create second api token: %v", err)
+	}
+	deleted, err := st.DeleteAPIToken(t.Context(), tok2.ID)
+	if err != nil || deleted.ID != tok2.ID || deleted.Name != "iPad 快捷指令" || !deleted.IsActive {
+		t.Fatalf("expected active token to delete cleanly, deleted=%+v err=%v", deleted, err)
+	}
+	verified, err = st.VerifyAndTouchAPITokenHash(t.Context(), "hash_ipad_123")
+	if err != nil || verified.ID != 0 {
+		t.Fatalf("expected deleted token to fail verification, verified=%+v err=%v", verified, err)
 	}
 
 	// Verify unique trip_id partial index on transactions.

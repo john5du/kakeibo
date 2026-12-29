@@ -5,6 +5,7 @@ import {
   calculateTrackedDays,
   formatCentsToDecimal,
   formatCNY,
+  formatDateTimeWithSeconds,
   formatForeign,
   formatFullDateTime,
   formatImpliedRate,
@@ -83,6 +84,7 @@ describe("ledger timezone", () => {
     expect(getMonthGroupKey(original)).toBe("2026-01");
     expect(formatShortDateTime(original)).toBe("01-01 00:30");
     expect(formatFullDateTime(original)).toBe("2026-01-01 00:30");
+    expect(formatDateTimeWithSeconds(original)).toBe("2026-01-01 00:30:42");
     const value = toDateTimeLocalValue(original);
     expect(value).toBe("2026-01-01T00:30");
     expect(fromDateTimeLocalValue(value, original)).toBe(original);

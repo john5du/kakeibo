@@ -98,13 +98,13 @@ func (s *Service) requireStore() error {
 
 // VerifyAPIToken hashes a raw shortcut API token with SHA-256 and checks it
 // against active rows in api_tokens.
-func (s *Service) VerifyAPIToken(ctx context.Context, rawToken string) (int64, error) {
+func (s *Service) VerifyAPIToken(ctx context.Context, rawToken string) (domain.VerifiedAPIToken, error) {
 	if s == nil || s.store == nil {
-		return 0, nil
+		return domain.VerifiedAPIToken{}, nil
 	}
 	trimmed := strings.TrimSpace(rawToken)
 	if trimmed == "" {
-		return 0, nil
+		return domain.VerifiedAPIToken{}, nil
 	}
 	sum := sha256.Sum256([]byte(trimmed))
 	hash := hex.EncodeToString(sum[:])
@@ -157,11 +157,34 @@ func (s *Service) UpdateSettings(ctx context.Context, req UpdateSettingsRequest)
 		}
 	}
 
-	return s.store.UpdateSettings(ctx, store.UpdateSettingsInput{
+	updated, err := s.store.UpdateSettings(ctx, store.UpdateSettingsInput{
 		BookName:              bookName,
 		BaseCurrency:          baseCurrency,
 		DefaultTripCategoryID: tripCatID,
 	}, loc)
+	if err != nil {
+		return domain.LedgerSettings{}, err
+	}
+	s.recordOperationLog(
+		ctx,
+		"settings.update",
+		"settings",
+		int64Ptr(1),
+		fmt.Sprintf("更新账本配置「%s」", updated.BookName),
+		map[string]any{
+			"before": map[string]any{
+				"bookName":              current.BookName,
+				"baseCurrency":          current.BaseCurrency,
+				"defaultTripCategoryId": current.DefaultTripCategoryID,
+			},
+			"after": map[string]any{
+				"bookName":              updated.BookName,
+				"baseCurrency":          updated.BaseCurrency,
+				"defaultTripCategoryId": updated.DefaultTripCategoryID,
+			},
+		},
+	)
+	return updated, nil
 }
 
 // --- Categories ---
@@ -206,7 +229,7 @@ func (s *Service) CreateCategory(ctx context.Context, req CreateCategoryRequest)
 	if color == "" {
 		color = "#7E8594"
 	}
-	return s.store.CreateCategory(ctx, store.CreateCategoryInput{
+	created, err := s.store.CreateCategory(ctx, store.CreateCategoryInput{
 		Direction: dir,
 		Name:      name,
 		Emoji:     domain.CleanText(req.Emoji),
@@ -214,6 +237,24 @@ func (s *Service) CreateCategory(ctx context.Context, req CreateCategoryRequest)
 		SortOrder: req.SortOrder,
 		IsActive:  isActive,
 	})
+	if err != nil {
+		return domain.Category{}, err
+	}
+	s.recordOperationLog(
+		ctx,
+		"category.create",
+		"category",
+		&created.ID,
+		fmt.Sprintf("新增%s分类「%s」", directionLabelCN(created.Direction), strings.TrimSpace(created.Emoji+created.Name)),
+		map[string]any{
+			"direction": string(created.Direction),
+			"name":      created.Name,
+			"emoji":     created.Emoji,
+			"color":     created.Color,
+			"isActive":  created.IsActive,
+		},
+	)
+	return created, nil
 }
 
 type UpdateCategoryRequest struct {
@@ -255,20 +296,73 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, req UpdateCatego
 	if req.IsActive != nil {
 		isActive = *req.IsActive
 	}
-	return s.store.UpdateCategory(ctx, id, store.UpdateCategoryInput{
+	updated, err := s.store.UpdateCategory(ctx, id, store.UpdateCategoryInput{
 		Name:      name,
 		Emoji:     emoji,
 		Color:     color,
 		SortOrder: sortOrder,
 		IsActive:  isActive,
 	})
+	if err != nil {
+		return domain.Category{}, err
+	}
+	statusNote := ""
+	if existing.IsActive != updated.IsActive {
+		if updated.IsActive {
+			statusNote = "（已启用）"
+		} else {
+			statusNote = "（已停用）"
+		}
+	}
+	s.recordOperationLog(
+		ctx,
+		"category.update",
+		"category",
+		&updated.ID,
+		fmt.Sprintf("更新%s分类「%s」%s", directionLabelCN(updated.Direction), strings.TrimSpace(updated.Emoji+updated.Name), statusNote),
+		map[string]any{
+			"direction": string(updated.Direction),
+			"before": map[string]any{
+				"name":     existing.Name,
+				"emoji":    existing.Emoji,
+				"color":    existing.Color,
+				"isActive": existing.IsActive,
+			},
+			"after": map[string]any{
+				"name":     updated.Name,
+				"emoji":    updated.Emoji,
+				"color":    updated.Color,
+				"isActive": updated.IsActive,
+			},
+		},
+	)
+	return updated, nil
 }
 
 func (s *Service) DeleteCategory(ctx context.Context, id int64) error {
 	if err := s.requireStore(); err != nil {
 		return err
 	}
-	return s.store.DeleteCategory(ctx, id)
+	existing, err := s.store.GetCategoryByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.store.DeleteCategory(ctx, id); err != nil {
+		return err
+	}
+	s.recordOperationLog(
+		ctx,
+		"category.delete",
+		"category",
+		&id,
+		fmt.Sprintf("删除%s分类「%s」", directionLabelCN(existing.Direction), strings.TrimSpace(existing.Emoji+existing.Name)),
+		map[string]any{
+			"direction": string(existing.Direction),
+			"name":      existing.Name,
+			"emoji":     existing.Emoji,
+		},
+	)
+	return nil
 }
 
 type ReorderCategoriesRequest struct {
@@ -287,7 +381,21 @@ func (s *Service) ReorderCategories(ctx context.Context, req ReorderCategoriesRe
 	if len(req.IDs) == 0 {
 		return fmt.Errorf("%w: ids 不能为空", domain.ErrBadRequest)
 	}
-	return s.store.ReorderCategories(ctx, dir, req.IDs)
+	if err := s.store.ReorderCategories(ctx, dir, req.IDs); err != nil {
+		return err
+	}
+	s.recordOperationLog(
+		ctx,
+		"category.reorder",
+		"category",
+		nil,
+		fmt.Sprintf("调整%s分类排序（共 %d 项）", directionLabelCN(dir), len(req.IDs)),
+		map[string]any{
+			"direction": string(dir),
+			"ids":       req.IDs,
+		},
+	)
+	return nil
 }
 
 // --- Accounts ---
@@ -322,12 +430,28 @@ func (s *Service) CreateAccount(ctx context.Context, req CreateAccountRequest) (
 	if req.IsActive != nil {
 		isActive = *req.IsActive
 	}
-	return s.store.CreateAccount(ctx, store.CreateAccountInput{
+	created, err := s.store.CreateAccount(ctx, store.CreateAccountInput{
 		Name:            name,
 		DefaultCurrency: cur,
 		SortOrder:       req.SortOrder,
 		IsActive:        isActive,
 	})
+	if err != nil {
+		return domain.Account{}, err
+	}
+	s.recordOperationLog(
+		ctx,
+		"account.create",
+		"account",
+		&created.ID,
+		fmt.Sprintf("新增账户「%s」（%s）", created.Name, created.DefaultCurrency),
+		map[string]any{
+			"name":            created.Name,
+			"defaultCurrency": created.DefaultCurrency,
+			"isActive":        created.IsActive,
+		},
+	)
+	return created, nil
 }
 
 type UpdateAccountRequest struct {
@@ -367,19 +491,68 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccount
 	if req.IsActive != nil {
 		isActive = *req.IsActive
 	}
-	return s.store.UpdateAccount(ctx, id, store.UpdateAccountInput{
+	updated, err := s.store.UpdateAccount(ctx, id, store.UpdateAccountInput{
 		Name:            name,
 		DefaultCurrency: cur,
 		SortOrder:       sortOrder,
 		IsActive:        isActive,
 	})
+	if err != nil {
+		return domain.Account{}, err
+	}
+	statusNote := ""
+	if existing.IsActive != updated.IsActive {
+		if updated.IsActive {
+			statusNote = "（已启用）"
+		} else {
+			statusNote = "（已停用）"
+		}
+	}
+	s.recordOperationLog(
+		ctx,
+		"account.update",
+		"account",
+		&updated.ID,
+		fmt.Sprintf("更新账户「%s」（%s）%s", updated.Name, updated.DefaultCurrency, statusNote),
+		map[string]any{
+			"before": map[string]any{
+				"name":            existing.Name,
+				"defaultCurrency": existing.DefaultCurrency,
+				"isActive":        existing.IsActive,
+			},
+			"after": map[string]any{
+				"name":            updated.Name,
+				"defaultCurrency": updated.DefaultCurrency,
+				"isActive":        updated.IsActive,
+			},
+		},
+	)
+	return updated, nil
 }
 
 func (s *Service) DeleteAccount(ctx context.Context, id int64) error {
 	if err := s.requireStore(); err != nil {
 		return err
 	}
-	return s.store.DeleteAccount(ctx, id)
+	existing, err := s.store.GetAccountByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.store.DeleteAccount(ctx, id); err != nil {
+		return err
+	}
+	s.recordOperationLog(
+		ctx,
+		"account.delete",
+		"account",
+		&id,
+		fmt.Sprintf("删除账户「%s」（%s）", existing.Name, existing.DefaultCurrency),
+		map[string]any{
+			"name":            existing.Name,
+			"defaultCurrency": existing.DefaultCurrency,
+		},
+	)
+	return nil
 }
 
 type ReorderAccountsRequest struct {
@@ -393,7 +566,18 @@ func (s *Service) ReorderAccounts(ctx context.Context, req ReorderAccountsReques
 	if len(req.IDs) == 0 {
 		return fmt.Errorf("%w: ids 不能为空", domain.ErrBadRequest)
 	}
-	return s.store.ReorderAccounts(ctx, req.IDs)
+	if err := s.store.ReorderAccounts(ctx, req.IDs); err != nil {
+		return err
+	}
+	s.recordOperationLog(
+		ctx,
+		"account.reorder",
+		"account",
+		nil,
+		fmt.Sprintf("调整账户排序（共 %d 项）", len(req.IDs)),
+		map[string]any{"ids": req.IDs},
+	)
+	return nil
 }
 
 // --- API Tokens (Shortcuts write-only tokens) ---
@@ -431,6 +615,17 @@ func (s *Service) CreateAPIToken(ctx context.Context, req CreateAPITokenRequest)
 	if err != nil {
 		return domain.CreatedAPIToken{}, err
 	}
+	s.recordOperationLog(
+		ctx,
+		"token.create",
+		"api_token",
+		&item.ID,
+		fmt.Sprintf("生成快捷指令 Key「%s」(%s…)", item.Name, item.TokenPrefix),
+		map[string]any{
+			"name":        item.Name,
+			"tokenPrefix": item.TokenPrefix,
+		},
+	)
 	return domain.CreatedAPIToken{
 		Token: plaintext,
 		Item:  item,
@@ -441,7 +636,45 @@ func (s *Service) RevokeAPIToken(ctx context.Context, id int64) (domain.APIToken
 	if err := s.requireStore(); err != nil {
 		return domain.APIToken{}, err
 	}
-	return s.store.RevokeAPIToken(ctx, id)
+	revoked, err := s.store.RevokeAPIToken(ctx, id)
+	if err != nil {
+		return domain.APIToken{}, err
+	}
+	s.recordOperationLog(
+		ctx,
+		"token.revoke",
+		"api_token",
+		&revoked.ID,
+		fmt.Sprintf("吊销快捷指令 Key「%s」(%s…)", revoked.Name, revoked.TokenPrefix),
+		map[string]any{
+			"name":        revoked.Name,
+			"tokenPrefix": revoked.TokenPrefix,
+		},
+	)
+	return revoked, nil
+}
+
+func (s *Service) DeleteAPIToken(ctx context.Context, id int64) error {
+	if err := s.requireStore(); err != nil {
+		return err
+	}
+	deleted, err := s.store.DeleteAPIToken(ctx, id)
+	if err != nil {
+		return err
+	}
+	s.recordOperationLog(
+		ctx,
+		"token.delete",
+		"api_token",
+		&deleted.ID,
+		fmt.Sprintf("删除快捷指令 Key「%s」(%s…)", deleted.Name, deleted.TokenPrefix),
+		map[string]any{
+			"name":        deleted.Name,
+			"tokenPrefix": deleted.TokenPrefix,
+			"wasActive":   deleted.IsActive,
+		},
+	)
+	return nil
 }
 
 // --- Shared helpers ---

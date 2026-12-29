@@ -9,6 +9,7 @@
     Download,
     FileJson,
     FileSpreadsheet,
+    History,
     KeyRound,
     Layers,
     Pencil,
@@ -20,6 +21,7 @@
     Wallet
   } from "@lucide/svelte";
 
+  import OperationLogsPanel from "@/components/kakeibo/views/operation-logs-panel.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button, buttonVariants } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
@@ -41,6 +43,7 @@
     createAPIToken,
     createCategory,
     deleteAccount,
+    deleteAPIToken,
     deleteCategory,
     downloadFullBackupJSON,
     downloadTransactionsCSV,
@@ -61,11 +64,10 @@
     Category,
     CreatedAPIToken,
     Direction,
-    LedgerSettings
+    LedgerSettings,
+    SettingsTab
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
-
-  type SettingsTab = "general" | "categories" | "accounts" | "shortcuts" | "export";
 
   // Almanac printed sea-chart swatch tokens declared in tokens.css (zero literal hexes, zero Tailwind defaults)
   const COLOR_SWATCHES: string[] = [
@@ -98,6 +100,7 @@
     categories,
     accounts,
     availableYears = [],
+    refreshSignal = 0,
     onBootstrapChanged
   }: {
     activeTab?: SettingsTab;
@@ -105,6 +108,7 @@
     categories: Category[];
     accounts: Account[];
     availableYears?: number[];
+    refreshSignal?: number;
     onBootstrapChanged: () => Promise<void> | void;
   } = $props();
 
@@ -165,6 +169,9 @@
   let revokingToken = $state<APIToken | null>(null);
   let revokeConfirmOpen = $state(false);
   let revokeBusy = $state(false);
+  let deletingToken = $state<APIToken | null>(null);
+  let deleteTokenConfirmOpen = $state(false);
+  let deleteTokenBusy = $state(false);
   let copiedKey = $state<string | null>(null);
 
   // --- Export State ---
@@ -521,9 +528,13 @@
 
   async function confirmRevokeToken() {
     if (!revokingToken) return;
+    const targetId = revokingToken.id;
     revokeBusy = true;
     try {
-      await revokeAPIToken(revokingToken.id);
+      await revokeAPIToken(targetId);
+      if (justCreatedToken?.item.id === targetId) {
+        justCreatedToken = null;
+      }
       revokeConfirmOpen = false;
       revokingToken = null;
       await loadTokens();
@@ -535,6 +546,29 @@
       });
     } finally {
       revokeBusy = false;
+    }
+  }
+
+  async function confirmDeleteToken() {
+    if (!deletingToken) return;
+    const targetId = deletingToken.id;
+    deleteTokenBusy = true;
+    try {
+      await deleteAPIToken(targetId);
+      if (justCreatedToken?.item.id === targetId) {
+        justCreatedToken = null;
+      }
+      deleteTokenConfirmOpen = false;
+      deletingToken = null;
+      await loadTokens();
+      emitToast({ level: "success", message: "API Token 已删除" });
+    } catch (err) {
+      emitToast({
+        level: "error",
+        message: err instanceof Error ? err.message : "删除 Token 失败"
+      });
+    } finally {
+      deleteTokenBusy = false;
     }
   }
 
@@ -575,6 +609,7 @@
     { id: "categories", label: "分类管理" },
     { id: "accounts", label: "账户管理" },
     { id: "shortcuts", label: "快捷指令" },
+    { id: "logs", label: "操作日志" },
     { id: "export", label: "数据导出" }
   ];
 
@@ -589,7 +624,7 @@
   <div class="space-y-1">
     <h1 class="min-w-0 break-words font-display text-2xl font-semibold text-foreground">系统设置</h1>
     <p class="font-body text-sm text-muted-foreground">
-      维护账本基础信息、收支分类、支付账户、iOS 快捷指令只写 Token 及数据备份
+      维护账本基础信息、收支分类、支付账户、iOS 快捷指令只写 Token、操作日志及数据备份
     </p>
   </div>
 
@@ -620,6 +655,8 @@
           <Wallet class="size-3.5 shrink-0" aria-hidden="true" />
         {:else if tab.id === "shortcuts"}
           <Smartphone class="size-3.5 shrink-0" aria-hidden="true" />
+        {:else if tab.id === "logs"}
+          <History class="size-3.5 shrink-0" aria-hidden="true" />
         {:else}
           <Download class="size-3.5 shrink-0" aria-hidden="true" />
         {/if}
@@ -972,7 +1009,7 @@
             <KeyRound class="size-4 text-muted-foreground" aria-hidden="true" />
             <h2 class="font-display text-base font-semibold text-foreground">API Token</h2>
           </div>
-          <p class="font-body text-sm text-muted-foreground">仅限快捷指令写入，可随时吊销。</p>
+          <p class="font-body text-sm text-muted-foreground">仅限快捷指令写入，可随时吊销或删除。</p>
         </div>
 
         <form onsubmit={handleCreateToken} class="flex flex-col gap-2 border-b border-border bg-surface-subtle/40 px-5 py-3.5 sm:flex-row sm:items-center sm:px-6">
@@ -1065,20 +1102,35 @@
                   </span>
                 </div>
 
-                {#if tok.isActive}
+                <div class="flex shrink-0 items-center gap-1.5 self-start sm:self-center">
+                  {#if tok.isActive}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      class="text-warning-muted hover:text-warning-muted"
+                      onclick={() => {
+                        revokingToken = tok;
+                        revokeConfirmOpen = true;
+                      }}
+                    >
+                      吊销
+                    </Button>
+                  {/if}
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="ghost"
                     size="sm"
-                    class="self-start text-destructive-muted hover:text-destructive-muted sm:self-center"
+                    class="text-muted-foreground hover:text-destructive-muted"
                     onclick={() => {
-                      revokingToken = tok;
-                      revokeConfirmOpen = true;
+                      deletingToken = tok;
+                      deleteTokenConfirmOpen = true;
                     }}
                   >
-                    吊销
+                    <Trash2 class="size-3.5" aria-hidden="true" />
+                    <span>删除</span>
                   </Button>
-                {/if}
+                </div>
               </div>
             {/each}
           </div>
@@ -1118,7 +1170,11 @@
       </details>
     </div>
 
-  <!-- Tab 5: Export -->
+  <!-- Tab 5: Operation Logs -->
+  {:else if activeTab === "logs"}
+    <OperationLogsPanel {refreshSignal} />
+
+  <!-- Tab 6: Export -->
   {:else if activeTab === "export"}
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div class="almanac-sheet flex flex-col justify-between">
@@ -1328,4 +1384,17 @@
   confirmLabel="确认吊销"
   busy={revokeBusy}
   onConfirm={confirmRevokeToken}
+/>
+
+<ConfirmDialog
+  bind:open={deleteTokenConfirmOpen}
+  title="删除快捷指令 Token"
+  description={deletingToken
+    ? deletingToken.isActive
+      ? `确定要直接删除生效中的「${deletingToken.name}」(${deletingToken.tokenPrefix}…) 吗？删除后该 Token 将立即永久失效并从列表移除（历史操作日志中仍保留该 Key 备注）。`
+      : `确定要永久删除已吊销的「${deletingToken.name}」(${deletingToken.tokenPrefix}…) 吗？历史操作日志中仍保留该 Key 备注。`
+    : "确定删除该 Token 吗？"}
+  confirmLabel="确认删除"
+  busy={deleteTokenBusy}
+  onConfirm={confirmDeleteToken}
 />

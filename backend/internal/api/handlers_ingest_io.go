@@ -38,8 +38,8 @@ func (s *Server) handleIngestTransaction(w http.ResponseWriter, r *http.Request)
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	callerID, _ := r.Context().Value(apiTokenIDKey{}).(int64)
-	res, err := s.service.IngestTransaction(r.Context(), callerID, req)
+	actor, _ := domain.OperationActorFromContext(r.Context())
+	res, err := s.service.IngestTransaction(r.Context(), actor.CallerID(), req)
 	if err != nil {
 		writeAppError(w, err)
 		return

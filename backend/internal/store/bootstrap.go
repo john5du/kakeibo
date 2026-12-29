@@ -509,22 +509,47 @@ RETURNING id, name, token_prefix, last_used_at, is_active, created_at`,
 	return tok, nil
 }
 
-// VerifyAndTouchAPITokenHash returns the active token ID, or zero for no match.
-func (s *Store) VerifyAndTouchAPITokenHash(ctx context.Context, tokenHash string) (int64, error) {
-	var id int64
+func (s *Store) DeleteAPIToken(ctx context.Context, id int64) (domain.APIToken, error) {
+	var (
+		tok      domain.APIToken
+		lastUsed sql.NullTime
+	)
+	err := s.queryRowContext(
+		ctx,
+		`DELETE FROM api_tokens
+WHERE id = ?
+RETURNING id, name, token_prefix, last_used_at, is_active, created_at`,
+		id,
+	).Scan(&tok.ID, &tok.Name, &tok.TokenPrefix, &lastUsed, &tok.IsActive, &tok.CreatedAt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.APIToken{}, fmt.Errorf("%w: token %d not found", domain.ErrNotFound, id)
+		}
+		return domain.APIToken{}, err
+	}
+	if lastUsed.Valid {
+		t := lastUsed.Time
+		tok.LastUsedAt = &t
+	}
+	return tok, nil
+}
+
+// VerifyAndTouchAPITokenHash returns the active token metadata, or a zero ID for no match.
+func (s *Store) VerifyAndTouchAPITokenHash(ctx context.Context, tokenHash string) (domain.VerifiedAPIToken, error) {
+	var tok domain.VerifiedAPIToken
 	err := s.queryRowContext(
 		ctx,
 		`UPDATE api_tokens
 SET last_used_at = NOW()
 WHERE token_hash = ? AND is_active = TRUE
-RETURNING id`,
+RETURNING id, name, token_prefix`,
 		tokenHash,
-	).Scan(&id)
+	).Scan(&tok.ID, &tok.Name, &tok.TokenPrefix)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return 0, nil
+			return domain.VerifiedAPIToken{}, nil
 		}
-		return 0, err
+		return domain.VerifiedAPIToken{}, err
 	}
-	return id, nil
+	return tok, nil
 }

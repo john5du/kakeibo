@@ -1,0 +1,409 @@
+<script lang="ts">
+  import {
+    ChevronDown,
+    ChevronUp,
+    History,
+    KeyRound,
+    RefreshCw,
+    RotateCcw,
+    Search,
+    Smartphone
+  } from "@lucide/svelte";
+
+  import ErrorPanel from "@/components/error-panel.svelte";
+  import { Badge } from "@/components/ui/badge";
+  import { Button } from "@/components/ui/button";
+  import { Input } from "@/components/ui/input";
+  import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+  import Spinner from "@/components/ui/spinner.svelte";
+  import { fetchOperationLogs } from "@/lib/api";
+  import { formatDateTimeWithSeconds } from "@/lib/format";
+  import type {
+    OperationLog,
+    OperationLogFilterParams,
+    OperationLogListResult,
+    OperationResourceType,
+    OperationSource
+  } from "@/lib/types";
+  import { cn } from "@/lib/utils";
+
+  const PAGE_SIZE = 50;
+
+  type BadgeVariant = "default" | "secondary" | "destructive" | "outline" | "success" | "warning" | "info";
+
+  const SOURCE_OPTIONS: { value: string; label: string }[] = [
+    { value: "all", label: "全部来源" },
+    { value: "web", label: "网页端" },
+    { value: "shortcut", label: "快捷指令" },
+    { value: "import", label: "批量导入" }
+  ];
+
+  const RESOURCE_OPTIONS: { value: string; label: string }[] = [
+    { value: "all", label: "全部模块" },
+    { value: "transaction", label: "主账流水" },
+    { value: "trip", label: "旅行账本" },
+    { value: "trip_expense", label: "旅行明细" },
+    { value: "category", label: "分类" },
+    { value: "account", label: "账户" },
+    { value: "settings", label: "账本配置" },
+    { value: "api_token", label: "快捷指令 Key" },
+    { value: "import", label: "批量导入" }
+  ];
+
+  const ACTION_META: Record<string, { label: string; variant: BadgeVariant }> = {
+    "transaction.create": { label: "新增流水", variant: "success" },
+    "transaction.update": { label: "编辑流水", variant: "info" },
+    "transaction.delete": { label: "删除流水", variant: "destructive" },
+    "trip.create": { label: "新建旅行", variant: "success" },
+    "trip.update": { label: "编辑旅行", variant: "info" },
+    "trip.delete": { label: "删除旅行", variant: "destructive" },
+    "trip.settle": { label: "旅行结账", variant: "info" },
+    "trip.unsettle": { label: "撤销结账", variant: "warning" },
+    "trip_expense.create": { label: "新增旅行明细", variant: "success" },
+    "trip_expense.update": { label: "编辑旅行明细", variant: "info" },
+    "trip_expense.delete": { label: "删除旅行明细", variant: "destructive" },
+    "category.create": { label: "新增分类", variant: "success" },
+    "category.update": { label: "更新分类", variant: "info" },
+    "category.delete": { label: "删除分类", variant: "destructive" },
+    "category.reorder": { label: "分类排序", variant: "secondary" },
+    "account.create": { label: "新增账户", variant: "success" },
+    "account.update": { label: "更新账户", variant: "info" },
+    "account.delete": { label: "删除账户", variant: "destructive" },
+    "account.reorder": { label: "账户排序", variant: "secondary" },
+    "settings.update": { label: "更新配置", variant: "info" },
+    "token.create": { label: "生成 Key", variant: "success" },
+    "token.revoke": { label: "吊销 Key", variant: "warning" },
+    "token.delete": { label: "删除 Key", variant: "destructive" },
+    "import.bundle": { label: "批量导入", variant: "success" }
+  };
+
+  let {
+    refreshSignal = 0
+  }: {
+    refreshSignal?: number;
+  } = $props();
+
+  let filterSource = $state<string>("all");
+  let filterResource = $state<string>("all");
+  let searchInput = $state<string>("");
+  let appliedQuery = $state<string>("");
+  let page = $state<number>(1);
+
+  let loading = $state<boolean>(true);
+  let refreshing = $state<boolean>(false);
+  let error = $state<string | null>(null);
+  let result = $state<OperationLogListResult | null>(null);
+  let expanded = $state<Record<number, boolean>>({});
+  let requestSeq = 0;
+
+  $effect(() => {
+    const trimmed = searchInput.trim();
+    const timer = window.setTimeout(() => {
+      if (appliedQuery !== trimmed) {
+        appliedQuery = trimmed;
+        page = 1;
+      }
+    }, 260);
+    return () => window.clearTimeout(timer);
+  });
+
+  const filterParams = $derived.by<OperationLogFilterParams>(() => {
+    const params: OperationLogFilterParams = {
+      page,
+      pageSize: PAGE_SIZE
+    };
+    if (filterSource === "web" || filterSource === "shortcut" || filterSource === "import") {
+      params.source = filterSource as OperationSource;
+    }
+    if (filterResource !== "all") {
+      params.resourceType = filterResource as OperationResourceType;
+    }
+    if (appliedQuery) {
+      params.q = appliedQuery;
+    }
+    return params;
+  });
+
+  const hasActiveFilters = $derived(
+    filterSource !== "all" || filterResource !== "all" || appliedQuery !== ""
+  );
+
+  const selectedSourceLabel = $derived(
+    SOURCE_OPTIONS.find((item) => item.value === filterSource)?.label ?? "全部来源"
+  );
+  const selectedResourceLabel = $derived(
+    RESOURCE_OPTIONS.find((item) => item.value === filterResource)?.label ?? "全部模块"
+  );
+
+  const totalPages = $derived(
+    result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1
+  );
+
+  const displayItems = $derived(
+    (result?.items ?? []).map((item) => ({
+      item,
+      meta: actionBadge(item.action)
+    }))
+  );
+
+  async function loadLogs(params: OperationLogFilterParams, isManualRefresh = false) {
+    const seq = ++requestSeq;
+    error = null;
+    if (result === null) {
+      loading = true;
+    } else if (isManualRefresh) {
+      refreshing = true;
+    }
+    try {
+      const next = await fetchOperationLogs(params);
+      if (seq !== requestSeq) return;
+      result = next;
+    } catch (err) {
+      if (seq !== requestSeq) return;
+      error = err instanceof Error ? err.message : "加载操作日志失败";
+    } finally {
+      if (seq === requestSeq) {
+        loading = false;
+        refreshing = false;
+      }
+    }
+  }
+
+  $effect(() => {
+    const params = filterParams;
+    const _signal = refreshSignal;
+    void _signal;
+    void loadLogs(params);
+  });
+
+  function resetFilters() {
+    filterSource = "all";
+    filterResource = "all";
+    searchInput = "";
+    appliedQuery = "";
+    page = 1;
+  }
+
+  function actionBadge(action: string): { label: string; variant: BadgeVariant } {
+    return ACTION_META[action] ?? { label: action, variant: "outline" };
+  }
+
+  function hasDetail(log: OperationLog): boolean {
+    return Boolean(log.detail && Object.keys(log.detail).length > 0);
+  }
+
+  function toggleDetail(id: number) {
+    expanded[id] = !expanded[id];
+  }
+</script>
+
+<div class="almanac-sheet overflow-hidden">
+  <!-- Header -->
+  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+    <div class="space-y-0.5">
+      <div class="flex items-center gap-2">
+        <History class="size-4 text-muted-foreground" aria-hidden="true" />
+        <h2 class="font-display text-base font-semibold text-foreground">操作日志</h2>
+        {#if result}
+          <span class="num font-mono text-xs text-muted-foreground">{result.total}</span>
+        {/if}
+      </div>
+      <p class="font-body text-sm text-muted-foreground">
+        记录网页端、快捷指令及批量导入的账本与 Key 变更；快捷指令操作自动保留对应 Key 备注。
+      </p>
+    </div>
+
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={loading || refreshing}
+      onclick={() => loadLogs(filterParams, true)}
+    >
+      <RefreshCw class={cn("size-3.5", refreshing && "animate-spin")} aria-hidden="true" />
+      <span>刷新</span>
+    </Button>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="flex flex-wrap items-center gap-2 border-b border-border bg-surface-subtle/40 px-5 py-3 sm:px-6">
+    <div class="w-32">
+      <Select
+        value={filterSource}
+        onValueChange={(v) => {
+          filterSource = v;
+          page = 1;
+        }}
+      >
+        <SelectTrigger size="sm" aria-label="按来源筛选">
+          <span>{selectedSourceLabel}</span>
+        </SelectTrigger>
+        <SelectContent>
+          {#each SOURCE_OPTIONS as opt (opt.value)}
+            <SelectItem value={opt.value} label={opt.label}>{opt.label}</SelectItem>
+          {/each}
+        </SelectContent>
+      </Select>
+    </div>
+
+    <div class="w-36">
+      <Select
+        value={filterResource}
+        onValueChange={(v) => {
+          filterResource = v;
+          page = 1;
+        }}
+      >
+        <SelectTrigger size="sm" aria-label="按模块筛选">
+          <span>{selectedResourceLabel}</span>
+        </SelectTrigger>
+        <SelectContent>
+          {#each RESOURCE_OPTIONS as opt (opt.value)}
+            <SelectItem value={opt.value} label={opt.label}>{opt.label}</SelectItem>
+          {/each}
+        </SelectContent>
+      </Select>
+    </div>
+
+    <div class="relative min-w-[200px] flex-1 sm:max-w-xs">
+      <Search
+        class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <Input
+        type="search"
+        size="sm"
+        bind:value={searchInput}
+        placeholder="搜索摘要、Key 备注或 IP…"
+        aria-label="搜索操作日志"
+        class="pl-8"
+      />
+    </div>
+
+    {#if hasActiveFilters}
+      <Button type="button" variant="ghost" size="sm" onclick={resetFilters}>
+        <RotateCcw class="size-3.5" aria-hidden="true" />
+        <span>重置</span>
+      </Button>
+    {/if}
+  </div>
+
+  <!-- Body -->
+  {#if loading}
+    <div class="flex items-center justify-center gap-2 py-12 font-body text-sm text-muted-foreground">
+      <Spinner class="size-4" />
+      <span>正在加载操作日志…</span>
+    </div>
+  {:else if error}
+    <div class="p-5 sm:p-6">
+      <ErrorPanel {error} title="加载操作日志失败" reset={() => loadLogs(filterParams, true)} />
+    </div>
+  {:else if !result || result.items.length === 0}
+    <div class="py-12 text-center font-body text-sm text-muted-foreground">
+      {hasActiveFilters ? "没有匹配当前筛选条件的操作日志。" : "暂无操作日志，账本变更与快捷指令写入后将记录于此。"}
+    </div>
+  {:else}
+    <div class="divide-y divide-border">
+      {#each displayItems as { item, meta } (item.id)}
+        <div class="surface-transition space-y-2 px-5 py-3.5 hover:bg-surface-subtle/40 sm:px-6">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="num mr-1 font-mono text-xs text-muted-foreground">
+                  {formatDateTimeWithSeconds(item.occurredAt)}
+                </span>
+
+                <Badge variant={meta.variant}>{meta.label}</Badge>
+
+                {#if item.source === "shortcut"}
+                  <Badge variant="info" class="gap-1">
+                    <Smartphone class="size-3 shrink-0" aria-hidden="true" />
+                    <span>快捷指令</span>
+                  </Badge>
+                  {#if item.apiTokenName}
+                    <Badge
+                      variant="default"
+                      class="gap-1"
+                      title={item.apiTokenPrefix ? `Key 前缀：${item.apiTokenPrefix}…` : undefined}
+                    >
+                      <KeyRound class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span>{item.apiTokenName}</span>
+                    </Badge>
+                  {:else}
+                    <Badge variant="outline">管理员密钥</Badge>
+                  {/if}
+                {:else if item.source === "import"}
+                  <Badge variant="outline">批量导入</Badge>
+                {:else}
+                  <Badge variant="secondary">网页端</Badge>
+                {/if}
+              </div>
+
+              <p class="break-words font-body text-sm text-foreground">
+                {item.summary}
+              </p>
+            </div>
+
+            <div class="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+              {#if item.remoteAddr}
+                <span class="num font-mono text-xs text-muted-foreground" title="请求来源 IP">
+                  {item.remoteAddr}
+                </span>
+              {/if}
+
+              {#if hasDetail(item)}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                  aria-expanded={Boolean(expanded[item.id])}
+                  onclick={() => toggleDetail(item.id)}
+                >
+                  <span>详情</span>
+                  {#if expanded[item.id]}
+                    <ChevronUp class="size-3.5" aria-hidden="true" />
+                  {:else}
+                    <ChevronDown class="size-3.5" aria-hidden="true" />
+                  {/if}
+                </Button>
+              {/if}
+            </div>
+          </div>
+
+          {#if expanded[item.id] && item.detail}
+            <pre class="overflow-x-auto border border-border bg-surface-subtle/60 p-3 font-mono text-xs leading-relaxed text-foreground">{JSON.stringify(item.detail, null, 2)}</pre>
+          {/if}
+        </div>
+      {/each}
+    </div>
+
+    {#if totalPages > 1}
+      <div class="flex items-center justify-between gap-3 border-t border-border bg-surface-subtle/40 px-5 py-3 sm:px-6">
+        <span class="font-body text-sm text-muted-foreground">
+          第 <span class="num font-mono text-foreground">{result.page}</span> / <span class="num font-mono">{totalPages}</span> 页，共 <span class="num font-mono text-foreground">{result.total}</span> 条
+        </span>
+        <div class="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={page <= 1}
+            onclick={() => (page = Math.max(1, page - 1))}
+          >
+            上一页
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={page >= totalPages}
+            onclick={() => (page = Math.min(totalPages, page + 1))}
+          >
+            下一页
+          </Button>
+        </div>
+      </div>
+    {/if}
+  {/if}
+</div>

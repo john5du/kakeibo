@@ -182,6 +182,7 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 		return IngestTransactionResult{}, err
 	}
 
+	ctx = ensureActorSource(ctx, domain.OperationSourceShortcut)
 	receipt, err := s.store.CreateIngest(ctx, key, tripMode, store.CreateTransactionInput{
 		OccurredAt:      occurredAt,
 		Direction:       dir,
@@ -195,7 +196,41 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
-	return s.ingestResult(ctx, receipt)
+	res, err := s.ingestResult(ctx, receipt)
+	if err != nil {
+		return IngestTransactionResult{}, err
+	}
+	if !res.Duplicate {
+		loc := s.Location()
+		if res.IsTrip && res.Expense != nil {
+			tripName := ""
+			if res.Trip != nil {
+				tripName = res.Trip.Name
+			}
+			snap := tripExpenseAuditSnapshot(tripName, *res.Expense, loc)
+			snap["tripMode"] = string(tripMode)
+			s.recordOperationLog(
+				ctx,
+				"trip_expense.create",
+				"trip_expense",
+				&res.Expense.ID,
+				formatTripExpenseAuditSummary("新增", tripName, *res.Expense),
+				snap,
+			)
+		} else if res.Transaction != nil {
+			snap := txAuditSnapshot(*res.Transaction, loc)
+			snap["tripMode"] = string(tripMode)
+			s.recordOperationLog(
+				ctx,
+				"transaction.create",
+				"transaction",
+				&res.Transaction.ID,
+				formatTxAuditSummary("新增", *res.Transaction),
+				snap,
+			)
+		}
+	}
+	return res, nil
 }
 
 func (s *Service) ingestResult(ctx context.Context, receipt store.IngestReceipt) (IngestTransactionResult, error) {
@@ -376,6 +411,7 @@ func (s *Service) IngestTripControl(ctx context.Context, req IngestTripRequest) 
 	if err := s.requireStore(); err != nil {
 		return IngestTripResult{}, err
 	}
+	ctx = ensureActorSource(ctx, domain.OperationSourceShortcut)
 
 	rawAction := strings.ToLower(domain.CleanText(req.Action))
 	switch rawAction {

@@ -160,7 +160,8 @@ flowchart LR
   - 预置默认收入分类（5 类）：`💵工资`、`💻兼职副业`、`📊投资理财`、`🧧红包`、`📩其他收入`。
 - **账户管理**：维护账户名称、默认外币偏好（如 CNY / USD / HKD）、排序、停用/启用。
 - **账本配置**：账本名称、旅行默认结账入主账分类（默认 `⛰️风景`）；记账起始日期由最早一笔账单（含主账与旅行明细）自动推导。
-- **快捷指令 Token 管理**：创建（仅创建时明文展示一次，支持一键复制）、查看最近使用时间、随时吊销；页面附带快捷指令配置参数模板与 `curl` 测试命令。
+- **快捷指令 Token 管理**：创建（仅创建时明文展示一次，支持一键复制）、查看最近使用时间、随时吊销或直接删除；页面附带快捷指令配置参数模板与 `curl` 测试命令。
+- **操作日志**：自动记录网页端、快捷指令及批量导入的账本变更与 Key 生命周期操作；若来源为快捷指令，自动记录对应 Key 的备注（即使 Key 后续被删除，历史日志仍保留备注快照），支持按来源、模块、关键词筛选与分页查阅。
 - **历史 `.numbers` 迁移脚本（一次性 CLI）**：提供 `scripts/import_numbers.py`（通过 `uv run --with numbers-parser` 运行），命令行传入本地 `.numbers` 文件路径，自动清洗空行、`\u200b`、文本数字、缺空格日期，识别旅行汇总与同行分摊差额，调用后端 `POST /api/v1/import/bundle` 完成幂等全量导入，并输出逐月与逐旅行核对报告。
 - **数据导出**：支持按年份或当前筛选条件导出 CSV（UTF-8 BOM）及全量 JSON 备份。
 
@@ -314,7 +315,8 @@ erDiagram
 | **基础配置** | `GET/POST/PUT/DELETE /api/v1/categories` | 分类管理 + `PUT /api/v1/categories/reorder` |
 | | `GET/POST/PUT/DELETE /api/v1/accounts` | 账户管理 + `PUT /api/v1/accounts/reorder` |
 | | `GET/PUT /api/v1/settings` | 账本名称、默认旅行结账分类（GET 同时返回动态推导的记账起始日） |
-| | `GET/POST/DELETE /api/v1/tokens` | 快捷指令只写 API Token 管理 |
+| | `GET/POST /api/v1/tokens`、`POST /api/v1/tokens/{id}/revoke`、`DELETE /api/v1/tokens/{id}` | 快捷指令只写 API Token 管理（支持吊销与直接删除） |
+| | `GET /api/v1/operation-logs` | 查询操作日志（支持来源、模块、关键词、日期与分页筛选；快捷指令来源记录 Key 备注） |
 | **导入导出** | `POST /api/v1/import/bundle` | 供 `scripts/import_numbers.py` 一次性幂等导入历史数据 |
 | | `GET /api/v1/export/csv?year=2026` | 导出年度/筛选流水 CSV（UTF-8 BOM） |
 | | `GET /api/v1/export/json` | 导出完整 JSON 数据备份 |

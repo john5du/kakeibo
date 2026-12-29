@@ -30,15 +30,14 @@
     AuthVerifyResponse,
     BootstrapData,
     NavSection,
+    SettingsTab,
     TransactionDrilldown
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
-  type SettingsTab = "general" | "categories" | "accounts" | "shortcuts" | "export";
-
   const THEME_CYCLE: ThemePreference[] = ["system", "light", "dark"];
   const VALID_SECTIONS: NavSection[] = ["yearly", "monthly", "transactions", "trips", "settings"];
-  const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "shortcuts", "export"];
+  const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "shortcuts", "logs", "export"];
 
   interface NavItem {
     id: NavSection;
@@ -489,6 +488,7 @@
           categories={bootstrap.categories}
           accounts={bootstrap.accounts}
           {availableYears}
+          {refreshSignal}
           onBootstrapChanged={refreshBootstrapQuietly}
         />
       {/if}

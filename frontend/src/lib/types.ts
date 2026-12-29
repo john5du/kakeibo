@@ -6,6 +6,20 @@ export type TransactionSourceType = "normal" | "trip_settlement";
 
 export type NavSection = "yearly" | "monthly" | "transactions" | "trips" | "settings";
 
+export type SettingsTab = "general" | "categories" | "accounts" | "shortcuts" | "logs" | "export";
+
+export type OperationSource = "web" | "shortcut" | "import";
+
+export type OperationResourceType =
+  | "transaction"
+  | "trip"
+  | "trip_expense"
+  | "category"
+  | "account"
+  | "settings"
+  | "api_token"
+  | "import";
+
 export interface LedgerSettings {
   id: number;
   bookName: string;
@@ -274,6 +288,39 @@ export interface APIToken {
 export interface CreatedAPIToken {
   token: string;
   item: APIToken;
+}
+
+export interface OperationLog {
+  id: number;
+  occurredAt: string;
+  source: OperationSource;
+  action: string;
+  resourceType: OperationResourceType | string;
+  resourceId?: number | null;
+  apiTokenId?: number | null;
+  apiTokenName?: string;
+  apiTokenPrefix?: string;
+  summary: string;
+  detail?: Record<string, unknown> | null;
+  remoteAddr?: string;
+}
+
+export interface OperationLogFilterParams {
+  source?: OperationSource | "";
+  resourceType?: OperationResourceType | "";
+  action?: string;
+  startDate?: string;
+  endDate?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface OperationLogListResult {
+  items: OperationLog[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface UpdateSettingsPayload {

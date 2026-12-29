@@ -13,6 +13,8 @@ import type {
   LedgerSettings,
   MonthlyAnalytics,
   NoteSuggestion,
+  OperationLogFilterParams,
+  OperationLogListResult,
   SettleTripPayload,
   Transaction,
   TransactionFilterParams,
@@ -378,9 +380,32 @@ export function createAPIToken(name: string): Promise<CreatedAPIToken> {
 }
 
 export function revokeAPIToken(id: number): Promise<APIToken> {
-  return apiRequest<APIToken>(`/api/v1/tokens/${id}`, {
+  return apiRequest<APIToken>(`/api/v1/tokens/${id}/revoke`, {
+    method: "POST"
+  });
+}
+
+export function deleteAPIToken(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/tokens/${id}`, {
     method: "DELETE"
   });
+}
+
+// --- Operation Logs ---
+
+export function fetchOperationLogs(params: OperationLogFilterParams = {}): Promise<OperationLogListResult> {
+  return apiRequest<OperationLogListResult>(
+    `/api/v1/operation-logs${buildQuery({
+      source: params.source,
+      resourceType: params.resourceType,
+      action: params.action,
+      startDate: params.startDate,
+      endDate: params.endDate,
+      q: params.q,
+      page: params.page,
+      pageSize: params.pageSize
+    })}`
+  );
 }
 
 // --- Exports ---

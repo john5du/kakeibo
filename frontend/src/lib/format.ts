@@ -134,11 +134,20 @@ function ledgerFormatter(timeZone = "Asia/Shanghai"): Intl.DateTimeFormat {
   });
 }
 
+function ledgerSecondsFormatter(timeZone = "Asia/Shanghai"): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+  });
+}
+
 // One authenticated ledger per SPA. Configure it before initializing any view or filter.
 let formatter = ledgerFormatter();
+let secondsFormatter = ledgerSecondsFormatter();
 
 export function setLedgerTimezone(timeZone?: string): void {
   formatter = ledgerFormatter(timeZone);
+  secondsFormatter = ledgerSecondsFormatter(timeZone);
 }
 
 export function ledgerTimezoneLabel(): string {
@@ -179,6 +188,14 @@ export function formatShortDateTime(iso: Timestamp): string {
 
 export function formatFullDateTime(iso: Timestamp): string {
   return ledgerMinute(iso)?.replace("T", " ") ?? "—";
+}
+
+export function formatDateTimeWithSeconds(iso: Timestamp): string {
+  if (!iso) return "—";
+  const date = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const parts = Object.fromEntries(secondsFormatter.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
 }
 
 export function formatDateOnly(iso: Timestamp): string {
