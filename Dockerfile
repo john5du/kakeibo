@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM oven/bun:1.4.4-alpine AS frontend-builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine AS frontend-builder
 WORKDIR /workspace/frontend
 
 COPY frontend/package.json frontend/bun.lock ./
@@ -9,17 +9,17 @@ RUN bun ci
 COPY frontend/ ./
 RUN bun run build
 
-FROM golang:1.27.5-alpine AS backend-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS backend-builder
 WORKDIR /workspace
 
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+ARG TARGETOS
+ARG TARGETARCH
 
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY backend/ ./backend/
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/server ./backend/cmd/server
+RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/server ./backend/cmd/server
 
 FROM alpine:3.23
 WORKDIR /app

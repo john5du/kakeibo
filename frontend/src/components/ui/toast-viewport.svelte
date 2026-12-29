@@ -48,7 +48,7 @@
 </script>
 
 {#if toasts.length > 0}
-  <div class="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] z-[100] flex flex-col gap-2 sm:left-auto sm:w-[360px] md:top-16">
+  <div class="pointer-events-none fixed top-[calc(3.5rem+max(0.75rem,env(safe-area-inset-top)))] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] z-[500] flex flex-col gap-2 sm:left-auto sm:w-[360px] md:top-16">
     {#each toasts as toast (toast.id)}
       {const lines = $derived(toastLines(toast))}
       {const duration = $derived(Math.max(1500, toast.durationMs ?? 3600))}

@@ -1,0 +1,240 @@
+# NAS Docker 部署与运维指南
+
+Kakeibo 生产形态为单个轻量级 Alpine 容器（约 25 MB，非 root `app` 用户运行）：单一 Go 二进制在 `:9310` 端口同时托管 REST API 与静态构建的 Svelte 5 SPA（`frontend/out`），数据持久化到 PostgreSQL 19。服务启动时自动执行内置数据库迁移与默认分类/账户初始化，无需手工导入 SQL。
+
+---
+
+## 1. 环境要求
+
+- **Docker Engine**（含 BuildKit）与 **Docker Compose v2**（群晖 Container Manager、威联通、绿联 UGOS、飞牛 fnOS、TrueNAS、Unraid 或任意 Linux NAS 均适用）
+- **PostgreSQL 19**（可直连 NAS 已有实例，或使用 Compose 自带容器）
+- 宿主机可用端口（默认 `9310`，可通过 `KAKEIBO_PORT` 调整）
+
+---
+
+## 2. 环境变量说明
+
+在 NAS 上与 `docker-compose.prod.yml` 同级目录创建 `.env` 文件（切勿提交至 Git）：
+
+| 变量名 | 必填 | 默认值 | 说明 |
+| :--- | :---: | :--- | :--- |
+| `ADMIN_TOKEN` | 是 | 无 | 管理员登录与管理 API 鉴权密钥。**生产环境严格禁止默认值 `change-me`**，建议使用 `openssl rand -hex 32` 生成高强度随机串 |
+| `DATABASE_URL` | 是 | 无 | PostgreSQL 19 连接串，例如 `postgres://kakeibo:密码@主机:5432/kakeibo?sslmode=disable` |
+| `TZ` | 否 | `Asia/Shanghai` | 自然月/自然年统计边界、记账天数计算以及快捷指令省略时间时的默认时区 |
+| `KAKEIBO_PORT` | 否 | `9310` | 宿主机映射端口（容器内固定监听 `:9310`） |
+| `KAKEIBO_IMAGE` | 否 | `kakeibo:local` | 镜像名称与标签（本地构建、离线导入或私有镜像仓库均可通过此项指定） |
+| `TRUST_FORWARDED_HEADERS` | 否 | `false` | 经 Nginx / Caddy / 群晖反向代理部署时可设为 `true`，便于访问日志记录真实客户端 IP |
+| `CORS_ALLOWED_ORIGINS` | 否 | 空 | 同源单容器部署无需配置；仅前后端分离跨域访问时以逗号分隔填写允许的 Origin |
+| `POSTGRES_USER` | 仅方案 B | `kakeibo` | 使用 `--profile with-db` 时的数据库用户名 |
+| `POSTGRES_PASSWORD` | 仅方案 B | 空 | 使用 `--profile with-db` 时的数据库密码（必填，不能为空） |
+| `POSTGRES_DB` | 仅方案 B | `kakeibo` | 使用 `--profile with-db` 时的数据库名称 |
+
+生成强随机密钥：
+
+```bash
+openssl rand -hex 32
+```
+
+---
+
+## 3. 部署方式
+
+### 方案 A（推荐）：直连 NAS 已有 PostgreSQL 19 实例
+
+1. 在 NAS 已有的 PostgreSQL 19 中为 Kakeibo 创建专用账号与数据库：
+
+```sql
+CREATE ROLE kakeibo WITH LOGIN PASSWORD '替换为强密码';
+CREATE DATABASE kakeibo OWNER kakeibo ENCODING 'UTF8';
+```
+
+2. 在项目根目录创建 `.env`：
+
+```dotenv
+ADMIN_TOKEN=替换为_openssl_rand_生成的管理员密钥
+DATABASE_URL=postgres://kakeibo:替换为强密码@192.168.1.10:5432/kakeibo?sslmode=disable
+KAKEIBO_PORT=9310
+TZ=Asia/Shanghai
+TRUST_FORWARDED_HEADERS=false
+```
+
+> 若 PostgreSQL 与 Kakeibo 同在 NAS Docker 中运行，建议加入同一用户自定义 Docker 网络，并将 `DATABASE_URL` 中的主机名设为 Postgres 容器名（例如 `@postgres:5432`）。
+
+3. 构建并启动容器：
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+### 方案 B：同时拉起内置 PostgreSQL 19 容器
+
+如果 NAS 上尚未运行 PostgreSQL 19，可通过 Compose Profile 一并启动：
+
+1. 在项目根目录创建 `.env`：
+
+```dotenv
+ADMIN_TOKEN=替换为_openssl_rand_生成的管理员密钥
+POSTGRES_USER=kakeibo
+POSTGRES_PASSWORD=替换为强数据库密码
+POSTGRES_DB=kakeibo
+DATABASE_URL=postgres://kakeibo:替换为强数据库密码@postgres:5432/kakeibo?sslmode=disable
+KAKEIBO_PORT=9310
+TZ=Asia/Shanghai
+TRUST_FORWARDED_HEADERS=false
+```
+
+2. 使用 `--profile with-db` 启动：
+
+```bash
+docker compose -f docker-compose.prod.yml --profile with-db up -d --build
+```
+
+> **说明**：
+> - PostgreSQL 18/19 官方 Docker 镜像的数据卷挂载路径为 `/var/lib/postgresql`（`docker-compose.prod.yml` 已按新规范配置为 `kakeibo-pg19-prod:/var/lib/postgresql`）。
+> - 首次冷启动时若 `kakeibo` 早于 `postgres` 初始化完成，应用容器会退出并由 `restart: unless-stopped` 自动重试，数秒内即可连接成功并进入 `healthy` 状态。
+
+### 方案 C：在 macOS（Apple Silicon）跨架构构建后导入 NAS
+
+`Dockerfile` 已采用 `FROM --platform=$BUILDPLATFORM` 与标准 `TARGETOS` / `TARGETARCH` 参数，可在 Apple Silicon Mac 上以原生速度快速交叉编译 `linux/amd64`（x86_64 NAS）或 `linux/arm64`（ARM NAS）镜像，无需在 NAS 上执行前端和 Go 编译：
+
+```bash
+# 1. 在开发机为 x86_64 NAS 交叉构建镜像（ARM64 NAS 请将平台改为 linux/arm64）
+docker buildx build --platform linux/amd64 -t kakeibo:local --load .
+
+# 2. 导出镜像包并传输到 NAS
+docker save kakeibo:local | gzip > kakeibo-amd64.tar.gz
+scp kakeibo-amd64.tar.gz docker-compose.prod.yml user@nas-ip:/path/to/kakeibo/
+
+# 3. 在 NAS 上加载镜像并启动（无需 --build）
+ssh user@nas-ip
+cd /path/to/kakeibo
+gunzip -c kakeibo-amd64.tar.gz | docker load
+# 准备 .env 后启动（方案 B 请追加 --profile with-db）
+docker compose -f docker-compose.prod.yml up -d --no-build
+```
+
+---
+
+## 4. 启动验收
+
+容器启动后执行以下检查：
+
+```bash
+# 1. 确认容器状态变为 healthy
+docker compose -f docker-compose.prod.yml ps
+
+# 2. 检查启动日志（确认时区、版本与数据库脱敏日志正常）
+docker logs --tail 50 kakeibo
+
+# 3. 探活接口（公开免鉴权，返回 200 且 db=ok）
+curl -fsS http://127.0.0.1:9310/api/health
+
+# 4. 鉴权接口（携带 ADMIN_TOKEN 返回版本与时区信息）
+curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:9310/api/v1/auth/verify
+```
+
+随后在浏览器打开 `http://<NAS-IP>:9310`，输入 `ADMIN_TOKEN` 即可进入年度记账本。
+
+---
+
+## 5. 反向代理与 HTTPS（推荐）
+
+如果需要在外网使用浏览器访问或配置 iOS 快捷指令，推荐采用以下任一方式：
+
+1. **内网组网（最安全、免暴露公网端口）**：在 NAS 与 iPhone 上安装 Tailscale / WireGuard，直接使用内网地址访问（如 `http://nas.tailnet.ts.net:9310` 或配合 Tailscale Serve 自动启用 HTTPS）。
+2. **公网域名 + 反向代理 HTTPS**：使用 Caddy、Nginx、Lucky 或群晖内置反向代理将 HTTPS 流量转发到 `http://127.0.0.1:9310`，并在 `.env` 中设置 `TRUST_FORWARDED_HEADERS=true`。
+
+**Caddy 示例**：
+
+```caddyfile
+kakeibo.example.com {
+    reverse_proxy 127.0.0.1:9310
+}
+```
+
+**Nginx 示例**：
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name kakeibo.example.com;
+
+    # ssl_certificate / ssl_certificate_key 按实际证书路径配置
+
+    location / {
+        proxy_pass http://127.0.0.1:9310;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 25m;
+    }
+}
+```
+
+> `client_max_body_size 25m` 可确保通过 `/api/v1/import/bundle` 导入多年历史 `.numbers` 数据时不会触发反代请求体大小限制。
+
+---
+
+## 6. 历史 Apple Numbers 数据一次性迁移
+
+上线后可在本地电脑运行 `scripts/import_numbers.py` 将历史 `.numbers` 账本（支持传入单个或多个年度工作簿）幂等导入至 NAS：
+
+```bash
+# 1. 先干跑核对解析结果、逐月汇总与旅行分摊差额（不写入数据库）
+uv run --with numbers-parser scripts/import_numbers.py \
+  /path/to/2025.numbers /path/to/2026.numbers \
+  --dry-run
+
+# 2. 核对无误后执行幂等导入（重复执行不会产生重复流水）
+uv run --with numbers-parser scripts/import_numbers.py \
+  /path/to/2025.numbers /path/to/2026.numbers \
+  --api-base https://kakeibo.example.com \
+  --token "$ADMIN_TOKEN"
+```
+
+> **隐私安全提醒**：切勿将个人 `.numbers` 文件、导出 CSV 或全量 JSON 备份放入 Git 仓库目录内提交。
+
+---
+
+## 7. 备份、恢复与升级
+
+### 数据备份
+
+- **应用内导出**：登录 Web →「设置」→「数据导出」，可按年或全部历史导出 UTF-8 BOM CSV（兼容 Apple Numbers / Excel），或下载包含设置、分类、账户、旅行与全部流水的全量 JSON 备份。
+- **PostgreSQL 定时备份（推荐）**：
+
+```bash
+# 方案 B（容器内 Postgres）示例
+docker exec kakeibo-postgres pg_dump -U kakeibo -Fc kakeibo \
+  > "kakeibo-$(date +%Y%m%d).dump"
+
+# 恢复示例（恢复到空库）
+docker exec -i kakeibo-postgres pg_restore -U kakeibo -d kakeibo --clean --if-exists \
+  < kakeibo-20261229.dump
+```
+
+### 版本升级
+
+Kakeibo 的 SQL 迁移内置在 Go 二进制中，升级只需替换镜像并重启容器，启动时会自动执行新增迁移：
+
+```bash
+# 直接在 NAS 构建升级
+git pull
+docker compose -f docker-compose.prod.yml up -d --build
+
+# 或加载新镜像后升级
+docker compose -f docker-compose.prod.yml up -d --no-build
+```
+
+---
+
+## 8. 常见问题排查
+
+| 现象 | 可能原因与处理 |
+| :--- | :--- |
+| 启动报错 `ADMIN_TOKEN must be set to a strong secret in production` | `.env` 中未设置 `ADMIN_TOKEN` 或仍为 `change-me`；请改为随机高强度密钥 |
+| `GET /api/health` 返回 `503` | PostgreSQL 未就绪、主机/端口不通或密码错误；查看 `docker logs kakeibo` 定位连接错误 |
+| 容器启动立即报 `exec format error` | 镜像架构与 NAS CPU 架构不一致；确认 NAS 架构（`uname -m`）并使用对应 `--platform linux/amd64` 或 `linux/arm64` 重新构建 |
+| 月末跨零点账单归属月份偏差 | 检查容器 `TZ` 是否为 `Asia/Shanghai`（可通过已鉴权的 `GET /api/health` 查看返回中的 `timezone` 字段） |
+| 快捷指令报 `401 Unauthorized` | 检查请求头是否为 `Authorization: Bearer <token>`、Token 是否被吊销，或专用只写 Token 是否误请求了非 `/api/v1/ingest/*` 路径 |

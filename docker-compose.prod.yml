@@ -18,6 +18,7 @@
 
 services:
   kakeibo:
+    image: "${KAKEIBO_IMAGE:-kakeibo:local}"
     build:
       context: .
       dockerfile: Dockerfile
