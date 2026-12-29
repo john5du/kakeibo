@@ -10,6 +10,7 @@
   import { deleteTrip, fetchTrips } from "@/lib/api";
   import { decimalToNumber, formatCNY, formatDateOnly, formatForeign } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
+  import { getCachedTrips, setCachedTrips } from "@/lib/view-cache";
   import type { Account, Category, TripSummary } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -29,9 +30,12 @@
     onDataChanged: () => void;
   } = $props();
 
-  let loading = $state(true);
+  const initialTrips = getCachedTrips();
+
+  let loading = $state(initialTrips === null);
   let error = $state<string | null>(null);
-  let trips = $state<TripSummary[]>([]);
+  let trips = $state<TripSummary[]>(initialTrips ?? []);
+  let requestSeq = 0;
 
   let tripDialogOpen = $state(false);
   let editingTrip = $state<TripSummary | null>(null);
@@ -44,14 +48,27 @@
   const settledCount = $derived(trips.filter((t) => t.status === "settled").length);
 
   async function loadTrips() {
-    loading = true;
+    const seq = ++requestSeq;
+    const cached = getCachedTrips();
+    if (cached !== null) {
+      trips = cached;
+      loading = false;
+    } else {
+      loading = true;
+    }
     error = null;
     try {
-      trips = await fetchTrips();
+      const next = await fetchTrips();
+      if (seq !== requestSeq) return;
+      setCachedTrips(next);
+      trips = next;
     } catch (err) {
+      if (seq !== requestSeq) return;
       error = err instanceof Error ? err.message : "加载旅行列表失败";
     } finally {
-      loading = false;
+      if (seq === requestSeq) {
+        loading = false;
+      }
     }
   }
 

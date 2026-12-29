@@ -52,6 +52,7 @@
   } from "@/lib/api";
   import { formatFullDateTime } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
+  import { getCachedAPITokens, setCachedAPITokens } from "@/lib/view-cache";
   import type {
     Account,
     APIToken,
@@ -154,8 +155,10 @@
   const sortedAccounts = $derived([...accounts].sort((a, b) => a.sortOrder - b.sortOrder));
 
   // --- API Tokens State ---
-  let tokens = $state<APIToken[]>([]);
+  const initialTokens = getCachedAPITokens();
+  let tokens = $state<APIToken[]>(initialTokens ?? []);
   let tokensLoading = $state(false);
+  let tokensRequestSeq = 0;
   let newTokenName = $state("");
   let creatingToken = $state(false);
   let justCreatedToken = $state<CreatedAPIToken | null>(null);
@@ -207,16 +210,29 @@
   );
 
   async function loadTokens() {
-    tokensLoading = true;
+    const seq = ++tokensRequestSeq;
+    const cached = getCachedAPITokens();
+    if (cached !== null) {
+      tokens = cached;
+      tokensLoading = false;
+    } else {
+      tokensLoading = true;
+    }
     try {
-      tokens = await fetchAPITokens();
+      const next = await fetchAPITokens();
+      if (seq !== tokensRequestSeq) return;
+      setCachedAPITokens(next);
+      tokens = next;
     } catch (err) {
+      if (seq !== tokensRequestSeq) return;
       emitToast({
         level: "error",
         message: err instanceof Error ? err.message : "加载 API Token 列表失败"
       });
     } finally {
-      tokensLoading = false;
+      if (seq === tokensRequestSeq) {
+        tokensLoading = false;
+      }
     }
   }
 

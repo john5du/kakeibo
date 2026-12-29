@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { CalendarDays, ChevronLeft, ChevronRight } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
@@ -9,6 +10,7 @@
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import { fetchYearlyAnalytics } from "@/lib/api";
   import { decimalToNumber, formatCNY, isNegativeDecimal } from "@/lib/format";
+  import { getCachedYearly, setCachedYearly } from "@/lib/view-cache";
   import type {
     CategoryAggregate,
     Direction,
@@ -29,11 +31,14 @@
     onSelectMonth: (year: number, month: number) => void;
   } = $props();
 
-  let loading = $state(true);
+  const initialData = untrack(() => getCachedYearly(selectedYear));
+
+  let loading = $state(!initialData);
   let error = $state<string | null>(null);
-  let data = $state<YearlyAnalytics | null>(null);
+  let data = $state<YearlyAnalytics | null>(initialData);
   let hoveredExpenseCatId = $state<number | null>(null);
   let hoveredIncomeCatId = $state<number | null>(null);
+  let requestSeq = 0;
 
   const yearOptions = $derived.by(() => {
     const set = new Set<number>([selectedYear, new Date().getFullYear()]);
@@ -53,14 +58,27 @@
   );
 
   async function loadData(year: number) {
-    loading = true;
+    const seq = ++requestSeq;
+    const cached = getCachedYearly(year);
+    if (cached) {
+      data = cached;
+      loading = false;
+    } else {
+      loading = true;
+    }
     error = null;
     try {
-      data = await fetchYearlyAnalytics(year);
+      const next = await fetchYearlyAnalytics(year);
+      if (seq !== requestSeq) return;
+      setCachedYearly(year, next);
+      data = next;
     } catch (err) {
+      if (seq !== requestSeq) return;
       error = err instanceof Error ? err.message : "加载年度看板失败";
     } finally {
-      loading = false;
+      if (seq === requestSeq) {
+        loading = false;
+      }
     }
   }
 
@@ -104,6 +122,12 @@
               <dd class="num font-mono text-foreground">{data.transactionCount} 笔</dd>
             </div>
           </dl>
+        {:else}
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-1" aria-hidden="true">
+            <div class="almanac-skeleton h-5 w-32"></div>
+            <div class="almanac-skeleton h-5 w-24"></div>
+            <div class="almanac-skeleton h-5 w-24"></div>
+          </div>
         {/if}
       </div>
 
@@ -160,10 +184,10 @@
     {#if loading && !data}
       <div role="status" aria-label="正在汇总年度账单" class="grid grid-cols-1 divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {#each [1, 2, 3] as col (col)}
-          <div class="space-y-2.5 p-5 sm:px-6">
-            <div class="almanac-skeleton h-4 w-20"></div>
-            <div class="almanac-skeleton h-8 w-36"></div>
-            <div class="almanac-skeleton h-4 w-24"></div>
+          <div class="p-5 sm:px-6">
+            <div class="almanac-skeleton h-5 w-20"></div>
+            <div class="almanac-skeleton mt-2 h-8 w-36"></div>
+            <div class="almanac-skeleton mt-1.5 h-5 w-28"></div>
           </div>
         {/each}
       </div>

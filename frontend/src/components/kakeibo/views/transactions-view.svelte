@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     Compass,
     Download,
@@ -35,6 +35,7 @@
     parseDecimalToCents
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
+  import { getCachedTransactions, setCachedTransactions } from "@/lib/view-cache";
   import type {
     Account,
     Category,
@@ -115,7 +116,72 @@
     };
   }
 
+  function buildFilterParams(input: {
+    page: number;
+    timeMode: TimeMode;
+    filterYear: string;
+    filterMonth: string;
+    startDate: string;
+    endDate: string;
+    filterDirection: string;
+    filterCategoryId: string;
+    filterAccountId: string;
+    filterCurrency: string;
+    appliedQuery: string;
+  }): TransactionFilterParams {
+    const params: TransactionFilterParams = {
+      page: input.page,
+      pageSize: PAGE_SIZE
+    };
+    if (input.timeMode === "ym") {
+      if (input.filterYear !== "all") {
+        params.year = Number(input.filterYear);
+        if (input.filterMonth !== "all") {
+          params.month = Number(input.filterMonth);
+        }
+      }
+    } else if (input.timeMode === "range") {
+      if (input.startDate) params.startDate = input.startDate;
+      if (input.endDate) params.endDate = input.endDate;
+    }
+    if (input.filterDirection === "expense" || input.filterDirection === "income") {
+      params.direction = input.filterDirection;
+    }
+    if (input.filterCategoryId !== "all") {
+      params.categoryId = Number(input.filterCategoryId);
+    }
+    if (input.filterAccountId !== "all") {
+      params.accountId = Number(input.filterAccountId);
+    }
+    if (input.filterCurrency !== "all") {
+      params.currency = input.filterCurrency;
+    }
+    if (input.appliedQuery) {
+      params.q = input.appliedQuery;
+    }
+    return params;
+  }
+
   const initialFilters = readFiltersFromUrl();
+  const initialResult = untrack(() =>
+    drilldown
+      ? null
+      : getCachedTransactions(
+          buildFilterParams({
+            page: initialFilters.page,
+            timeMode: initialFilters.timeMode,
+            filterYear: initialFilters.filterYear,
+            filterMonth: initialFilters.filterMonth,
+            startDate: initialFilters.startDate,
+            endDate: initialFilters.endDate,
+            filterDirection: initialFilters.filterDirection,
+            filterCategoryId: initialFilters.filterCategoryId,
+            filterAccountId: initialFilters.filterAccountId,
+            filterCurrency: initialFilters.filterCurrency,
+            appliedQuery: initialFilters.q
+          })
+        )
+  );
 
   let timeMode = $state<TimeMode>(initialFilters.timeMode);
   let filterYear = $state<string>(initialFilters.filterYear);
@@ -130,10 +196,11 @@
   let appliedQuery = $state<string>(initialFilters.q);
   let page = $state<number>(initialFilters.page);
 
-  let loading = $state(true);
+  let loading = $state(!initialResult);
   let error = $state<string | null>(null);
-  let result = $state<TransactionListResult | null>(null);
+  let result = $state<TransactionListResult | null>(initialResult);
   let exporting = $state(false);
+  let requestSeq = 0;
 
   // Dialog states
   let dialogOpen = $state(false);
@@ -259,39 +326,21 @@
     return [...set];
   });
 
-  const currentFilterParams = $derived.by<TransactionFilterParams>(() => {
-    const params: TransactionFilterParams = {
+  const currentFilterParams = $derived.by<TransactionFilterParams>(() =>
+    buildFilterParams({
       page,
-      pageSize: PAGE_SIZE
-    };
-    if (timeMode === "ym") {
-      if (filterYear !== "all") {
-        params.year = Number(filterYear);
-        if (filterMonth !== "all") {
-          params.month = Number(filterMonth);
-        }
-      }
-    } else if (timeMode === "range") {
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
-    }
-    if (filterDirection === "expense" || filterDirection === "income") {
-      params.direction = filterDirection;
-    }
-    if (filterCategoryId !== "all") {
-      params.categoryId = Number(filterCategoryId);
-    }
-    if (filterAccountId !== "all") {
-      params.accountId = Number(filterAccountId);
-    }
-    if (filterCurrency !== "all") {
-      params.currency = filterCurrency;
-    }
-    if (appliedQuery) {
-      params.q = appliedQuery;
-    }
-    return params;
-  });
+      timeMode,
+      filterYear,
+      filterMonth,
+      startDate,
+      endDate,
+      filterDirection,
+      filterCategoryId,
+      filterAccountId,
+      filterCurrency,
+      appliedQuery
+    })
+  );
 
   const hasActiveFilters = $derived(
     filterDirection !== "all" ||
@@ -352,14 +401,27 @@
   );
 
   async function loadTransactions(params: TransactionFilterParams) {
-    loading = true;
+    const seq = ++requestSeq;
+    const cached = getCachedTransactions(params);
+    if (cached) {
+      result = cached;
+      loading = false;
+    } else {
+      loading = true;
+    }
     error = null;
     try {
-      result = await fetchTransactions(params);
+      const next = await fetchTransactions(params);
+      if (seq !== requestSeq) return;
+      setCachedTransactions(params, next);
+      result = next;
     } catch (err) {
+      if (seq !== requestSeq) return;
       error = err instanceof Error ? err.message : "加载交易流水失败";
     } finally {
-      loading = false;
+      if (seq === requestSeq) {
+        loading = false;
+      }
     }
   }
 
@@ -782,6 +844,18 @@
             {result.summary.count} 笔
           </div>
         </div>
+      </div>
+    {:else}
+      <div
+        aria-hidden="true"
+        class="grid grid-cols-2 divide-x divide-y divide-border border-t border-border bg-sheet/60 sm:grid-cols-4 sm:divide-y-0"
+      >
+        {#each [1, 2, 3, 4] as col (col)}
+          <div class="px-4 py-3 sm:px-5">
+            <div class="almanac-skeleton h-5 w-20"></div>
+            <div class="almanac-skeleton mt-0.5 h-6 w-24"></div>
+          </div>
+        {/each}
       </div>
     {/if}
   </div>

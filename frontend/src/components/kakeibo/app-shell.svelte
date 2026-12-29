@@ -24,6 +24,7 @@
   import { fetchBootstrapData, fetchYearlyAnalytics } from "@/lib/api";
   import { APP_VERSION } from "@/lib/app-version";
   import { useTheme, type ThemePreference } from "@/lib/theme";
+  import { setCachedYearly } from "@/lib/view-cache";
   import type {
     AuthVerifyResponse,
     BootstrapData,
@@ -210,8 +211,11 @@
         fetchYearlyAnalytics(now.getFullYear()).catch(() => null)
       ]);
       bootstrap = data;
-      if (yearlyProbe?.availableYears?.length) {
-        availableYears = yearlyProbe.availableYears;
+      if (yearlyProbe) {
+        setCachedYearly(now.getFullYear(), yearlyProbe);
+        if (yearlyProbe.availableYears?.length) {
+          availableYears = yearlyProbe.availableYears;
+        }
       }
     } catch (error) {
       loadError = error instanceof Error ? error.message : "加载基础配置失败";
@@ -237,6 +241,7 @@
     refreshSignal += 1;
     void fetchYearlyAnalytics(yearlyYear)
       .then((res) => {
+        setCachedYearly(yearlyYear, res);
         if (res.availableYears?.length) {
           availableYears = res.availableYears;
         }
@@ -271,11 +276,13 @@
       if (selectedTripId !== null) {
         pendingHistoryPush = true;
         selectedTripId = null;
+        window.scrollTo({ top: 0, behavior: "instant" });
       }
       return;
     }
     if (section !== activeSection) {
       pendingHistoryPush = true;
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
     activeSection = section;
   }
@@ -310,6 +317,7 @@
         {#each NAV_ITEMS as item (item.id)}
           <button
             type="button"
+            data-nav-tab
             onclick={() => navigateSection(item.id)}
             aria-current={activeSection === item.id ? "page" : undefined}
             class={cn(
@@ -486,6 +494,7 @@
       {#each NAV_ITEMS as item (item.id)}
         <button
           type="button"
+          data-nav-tab
           onclick={() => navigateSection(item.id)}
           aria-current={activeSection === item.id ? "page" : undefined}
           class={cn(

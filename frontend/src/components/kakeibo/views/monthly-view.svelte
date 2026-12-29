@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { ChevronLeft, ChevronRight, RotateCcw } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
@@ -8,6 +9,7 @@
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import { fetchMonthlyAnalytics } from "@/lib/api";
   import { decimalToNumber, formatCNY, isNegativeDecimal } from "@/lib/format";
+  import { getCachedMonthly, setCachedMonthly } from "@/lib/view-cache";
   import type {
     CategoryAggregate,
     Direction,
@@ -35,9 +37,12 @@
     onDrilldownTransactions: (filter: TransactionDrilldown) => void;
   } = $props();
 
-  let loading = $state(true);
+  const initialData = untrack(() => getCachedMonthly(selectedYear, selectedMonth));
+
+  let loading = $state(!initialData);
   let error = $state<string | null>(null);
-  let data = $state<MonthlyAnalytics | null>(null);
+  let data = $state<MonthlyAnalytics | null>(initialData);
+  let requestSeq = 0;
 
   const yearOptions = $derived.by(() => {
     const set = new Set<number>([selectedYear, CURRENT_YEAR, ...availableYears]);
@@ -57,14 +62,27 @@
   const formattedMonth = $derived(String(selectedMonth).padStart(2, "0"));
 
   async function loadData(year: number, month: number) {
-    loading = true;
+    const seq = ++requestSeq;
+    const cached = getCachedMonthly(year, month);
+    if (cached) {
+      data = cached;
+      loading = false;
+    } else {
+      loading = true;
+    }
     error = null;
     try {
-      data = await fetchMonthlyAnalytics(year, month);
+      const next = await fetchMonthlyAnalytics(year, month);
+      if (seq !== requestSeq) return;
+      setCachedMonthly(year, month, next);
+      data = next;
     } catch (err) {
+      if (seq !== requestSeq) return;
       error = err instanceof Error ? err.message : "加载月度看板失败";
     } finally {
-      loading = false;
+      if (seq === requestSeq) {
+        loading = false;
+      }
     }
   }
 
@@ -200,10 +218,10 @@
     {#if loading && !data}
       <div role="status" aria-label="正在汇总月度账单" class="grid grid-cols-1 divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {#each [1, 2, 3] as col (col)}
-          <div class="space-y-2.5 p-5 sm:px-6">
-            <div class="almanac-skeleton h-4 w-20"></div>
-            <div class="almanac-skeleton h-8 w-36"></div>
-            <div class="almanac-skeleton h-4 w-24"></div>
+          <div class="p-5 sm:px-6">
+            <div class="almanac-skeleton h-5 w-20"></div>
+            <div class="almanac-skeleton mt-2 h-8 w-36"></div>
+            <div class="almanac-skeleton mt-1.5 h-5 w-28"></div>
           </div>
         {/each}
       </div>

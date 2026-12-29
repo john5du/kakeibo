@@ -6,6 +6,7 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import { clearAdminToken, getAdminToken, setAdminToken } from "@/lib/admin-token";
   import { probeAPIAuth, validateAdminToken } from "@/lib/api";
+  import { clearViewCache } from "@/lib/view-cache";
   import type { AuthVerifyResponse } from "@/lib/types";
 
   type GateState =
@@ -51,6 +52,7 @@
 
     if (stored) {
       clearAdminToken();
+      clearViewCache();
       state = { status: "login", error: "已保存的管理密钥无效或已更改，请重新登录" };
       return;
     }
@@ -73,6 +75,7 @@
 
   function handleSignOut() {
     clearAdminToken();
+    clearViewCache();
     state = { status: "login" };
   }
 </script>
