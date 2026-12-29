@@ -27,19 +27,22 @@
     formatCentsToDecimal,
     formatCNY,
     formatForeign,
+    formatForeignUnitsToDecimal,
     formatImpliedRate,
     formatMonthGroupLabel,
     formatShortDateTime,
     getMonthGroupKey,
     isNegativeDecimal,
     ledgerToday,
-    parseDecimalToCents
+    parseDecimalToCents,
+    parseDecimalToForeignUnits
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import { getCachedTransactions, setCachedTransactions } from "@/lib/view-cache";
   import type {
     Account,
     Category,
+    CurrencySummary,
     Transaction,
     TransactionDrilldown,
     TransactionFilterParams,
@@ -50,6 +53,7 @@
   type TimeMode = "ym" | "range" | "all";
   const MONTHS = Array.from({ length: 12 }, (_, idx) => idx + 1);
   const PAGE_SIZE = 50;
+  const PRESET_CURRENCIES = ["USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
 
   let {
     categories,
@@ -98,7 +102,13 @@
     const filterDirection = rawDir === "expense" || rawDir === "income" ? rawDir : "all";
     const filterCategoryId = p.get("cat") || "all";
     const filterAccountId = p.get("acc") || "all";
-    const filterCurrency = p.get("cur") || "all";
+    const rawCur = (p.get("cur") || "all").trim();
+    const filterCurrency =
+      rawCur === "" || rawCur.toLowerCase() === "all"
+        ? "all"
+        : rawCur.toLowerCase() === "foreign"
+          ? "foreign"
+          : rawCur.toUpperCase();
     const q = p.get("q") || "";
     const parsedPage = Number(p.get("page"));
     const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1;
@@ -200,6 +210,12 @@
   let loading = $state(!initialResult);
   let error = $state<string | null>(null);
   let result = $state<TransactionListResult | null>(initialResult);
+  let resultCurrency = $state<string>(initialResult ? initialFilters.filterCurrency : "all");
+  let seenForeignCurrencies = $state<string[]>(
+    (initialResult?.summary.foreignSummaries ?? [])
+      .map((fs) => fs.currency.trim().toUpperCase())
+      .filter((c) => c && c !== "CNY")
+  );
   let exporting = $state(false);
   let requestSeq = 0;
 
@@ -318,13 +334,47 @@
   });
 
   const currencyFilterOptions = $derived.by(() => {
-    const set = new Set<string>(["USD", "HKD", "JPY", "EUR", "GBP"]);
+    const set = new Set<string>(PRESET_CURRENCIES);
     for (const acc of accounts) {
-      if (acc.defaultCurrency && acc.defaultCurrency !== "CNY") {
+      if (acc.defaultCurrency && acc.defaultCurrency.toUpperCase() !== "CNY") {
         set.add(acc.defaultCurrency.toUpperCase());
       }
     }
+    for (const cur of seenForeignCurrencies) {
+      if (cur && cur !== "CNY") {
+        set.add(cur);
+      }
+    }
+    if (
+      filterCurrency !== "all" &&
+      filterCurrency !== "foreign" &&
+      filterCurrency.toUpperCase() !== "CNY"
+    ) {
+      set.add(filterCurrency.toUpperCase());
+    }
     return [...set];
+  });
+
+  const isForeignCurrencyResult = $derived(
+    resultCurrency !== "all" && resultCurrency.toUpperCase() !== "CNY"
+  );
+
+  const activeForeignSummaries = $derived.by<CurrencySummary[]>(() => {
+    if (!result || !isForeignCurrencyResult) return [];
+    const list = result.summary.foreignSummaries ?? [];
+    if (list.length > 0) return list;
+    if (resultCurrency !== "foreign") {
+      return [
+        {
+          currency: resultCurrency.toUpperCase(),
+          income: "0.00",
+          expense: "0.00",
+          net: "0.00",
+          count: 0
+        }
+      ];
+    }
+    return [];
   });
 
   const currentFilterParams = $derived.by<TransactionFilterParams>(() =>
@@ -361,18 +411,27 @@
     incomeCny: string;
     expenseCny: string;
     balanceCny: string;
+    foreignSummaries: CurrencySummary[];
   }
 
   const groupedItems = $derived.by<MonthGroup[]>(() => {
     const items = result?.items ?? [];
     const groups: MonthGroup[] = [];
-    const map = new Map<string, { items: Transaction[]; incomeCents: number; expenseCents: number }>();
+    const map = new Map<
+      string,
+      {
+        items: Transaction[];
+        incomeCents: number;
+        expenseCents: number;
+        foreignMap: Map<string, { incomeUnits: number; expenseUnits: number; count: number }>;
+      }
+    >();
 
     for (const item of items) {
       const key = getMonthGroupKey(item.occurredAt);
       let entry = map.get(key);
       if (!entry) {
-        entry = { items: [], incomeCents: 0, expenseCents: 0 };
+        entry = { items: [], incomeCents: 0, expenseCents: 0, foreignMap: new Map() };
         map.set(key, entry);
       }
       entry.items.push(item);
@@ -382,16 +441,43 @@
       } else {
         entry.expenseCents += cents;
       }
+      if (item.foreignAmount && item.foreignCurrency) {
+        const cur = item.foreignCurrency.trim().toUpperCase();
+        if (cur) {
+          let fEntry = entry.foreignMap.get(cur);
+          if (!fEntry) {
+            fEntry = { incomeUnits: 0, expenseUnits: 0, count: 0 };
+            entry.foreignMap.set(cur, fEntry);
+          }
+          const units = parseDecimalToForeignUnits(item.foreignAmount) ?? 0;
+          fEntry.count += 1;
+          if (item.direction === "income") {
+            fEntry.incomeUnits += units;
+          } else {
+            fEntry.expenseUnits += units;
+          }
+        }
+      }
     }
 
     for (const [key, entry] of map.entries()) {
+      const foreignSummaries: CurrencySummary[] = [...entry.foreignMap.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([currency, f]) => ({
+          currency,
+          income: formatForeignUnitsToDecimal(f.incomeUnits),
+          expense: formatForeignUnitsToDecimal(f.expenseUnits),
+          net: formatForeignUnitsToDecimal(f.incomeUnits - f.expenseUnits),
+          count: f.count
+        }));
       groups.push({
         key,
         label: formatMonthGroupLabel(key),
         items: entry.items,
         incomeCny: formatCentsToDecimal(entry.incomeCents),
         expenseCny: formatCentsToDecimal(entry.expenseCents),
-        balanceCny: formatCentsToDecimal(entry.incomeCents - entry.expenseCents)
+        balanceCny: formatCentsToDecimal(entry.incomeCents - entry.expenseCents),
+        foreignSummaries
       });
     }
     return groups;
@@ -401,11 +487,26 @@
     result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1
   );
 
+  function recordSeenCurrencies(next: TransactionListResult) {
+    const incoming = (next.summary.foreignSummaries ?? [])
+      .map((fs) => fs.currency.trim().toUpperCase())
+      .filter((c) => c && c !== "CNY");
+    if (incoming.length === 0) return;
+    const current = untrack(() => seenForeignCurrencies);
+    const missing = incoming.filter((c) => !current.includes(c));
+    if (missing.length > 0) {
+      seenForeignCurrencies = [...current, ...missing];
+    }
+  }
+
   async function loadTransactions(params: TransactionFilterParams) {
     const seq = ++requestSeq;
+    const paramsCurrency = params.currency ?? "all";
     const cached = getCachedTransactions(params);
     if (cached) {
       result = cached;
+      resultCurrency = paramsCurrency;
+      recordSeenCurrencies(cached);
       loading = false;
     } else {
       loading = true;
@@ -416,6 +517,8 @@
       if (seq !== requestSeq) return;
       setCachedTransactions(params, next);
       result = next;
+      resultCurrency = paramsCurrency;
+      recordSeenCurrencies(next);
     } catch (err) {
       if (seq !== requestSeq) return;
       error = err instanceof Error ? err.message : "加载交易流水失败";
@@ -816,19 +919,47 @@
     <!-- Live Hairline-Ruled Summary Strip integrated inside the well -->
     {#if result}
       <div class="grid grid-cols-2 divide-x divide-y divide-border border-t border-border bg-sheet/60 sm:grid-cols-4 sm:divide-y-0">
-        <div class="px-4 py-3 sm:px-5">
+        <div class="min-w-0 px-4 py-3 sm:px-5">
           <div class="font-body text-sm text-muted-foreground">筛选总收入</div>
           <div class="num mt-0.5 font-mono text-base font-medium text-success-muted">
             {formatCNY(result.summary.incomeCny)}
           </div>
+          {#if activeForeignSummaries.length > 0}
+            <div class="mt-1 space-y-0.5">
+              {#each activeForeignSummaries as fs (fs.currency)}
+                <div
+                  class="num font-mono text-xs text-info-muted"
+                  title={activeForeignSummaries.length === 1
+                    ? (formatImpliedRate(result.summary.incomeCny, fs.income, fs.currency) ?? undefined)
+                    : undefined}
+                >
+                  {formatForeign(fs.income, fs.currency)}
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
-        <div class="px-4 py-3 sm:px-5">
+        <div class="min-w-0 px-4 py-3 sm:px-5">
           <div class="font-body text-sm text-muted-foreground">筛选总支出</div>
           <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
             {formatCNY(result.summary.expenseCny)}
           </div>
+          {#if activeForeignSummaries.length > 0}
+            <div class="mt-1 space-y-0.5">
+              {#each activeForeignSummaries as fs (fs.currency)}
+                <div
+                  class="num font-mono text-xs text-info-muted"
+                  title={activeForeignSummaries.length === 1
+                    ? (formatImpliedRate(result.summary.expenseCny, fs.expense, fs.currency) ?? undefined)
+                    : undefined}
+                >
+                  {formatForeign(fs.expense, fs.currency)}
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
-        <div class="px-4 py-3 sm:px-5">
+        <div class="min-w-0 px-4 py-3 sm:px-5">
           <div class="font-body text-sm text-muted-foreground">筛选净额</div>
           <div
             class={cn(
@@ -838,12 +969,30 @@
           >
             {formatCNY(result.summary.netCny)}
           </div>
+          {#if activeForeignSummaries.length > 0}
+            <div class="mt-1 space-y-0.5">
+              {#each activeForeignSummaries as fs (fs.currency)}
+                <div class="num font-mono text-xs text-info-muted">
+                  {formatForeign(fs.net, fs.currency)}
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
-        <div class="px-4 py-3 sm:px-5">
+        <div class="min-w-0 px-4 py-3 sm:px-5">
           <div class="font-body text-sm text-muted-foreground">匹配笔数</div>
           <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
             {result.summary.count} 笔
           </div>
+          {#if activeForeignSummaries.length > 0}
+            <div class="mt-1 space-y-0.5">
+              {#each activeForeignSummaries as fs (fs.currency)}
+                <div class="num font-mono text-xs text-muted-foreground">
+                  {fs.currency} · {fs.count} 笔
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
       </div>
     {:else}
@@ -897,30 +1046,57 @@
       {#each groupedItems as group (group.key)}
         <div class="almanac-sheet overflow-hidden">
           <!-- Month Group Header -->
-          <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 bg-surface-subtle/60 px-4 py-3 sm:px-6">
-            <div class="flex items-baseline gap-2.5">
-              <h2 class="font-display text-base font-semibold text-foreground">{group.label}</h2>
-              <span class="num font-mono text-xs text-muted-foreground">{group.items.length} 笔</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-4 text-sm">
-              <span class="font-body text-muted-foreground">
-                收 <span class="num font-mono font-medium text-success-muted">{formatCNY(group.incomeCny)}</span>
-              </span>
-              <span class="font-body text-muted-foreground">
-                支 <span class="num font-mono font-medium text-foreground">{formatCNY(group.expenseCny)}</span>
-              </span>
-              <span class="hidden font-body text-muted-foreground sm:inline">
-                余
-                <span
-                  class={cn(
-                    "num font-mono font-medium",
-                    isNegativeDecimal(group.balanceCny) ? "text-destructive-muted" : "text-foreground"
-                  )}
-                >
-                  {formatCNY(group.balanceCny)}
+          <div class="almanac-rule-firm bg-surface-subtle/60 px-4 py-3 sm:px-6">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div class="flex items-baseline gap-2.5">
+                <h2 class="font-display text-base font-semibold text-foreground">{group.label}</h2>
+                <span class="num font-mono text-xs text-muted-foreground">{group.items.length} 笔</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-4 text-sm">
+                <span class="font-body text-muted-foreground">
+                  收 <span class="num font-mono font-medium text-success-muted">{formatCNY(group.incomeCny)}</span>
                 </span>
-              </span>
+                <span class="font-body text-muted-foreground">
+                  支 <span class="num font-mono font-medium text-foreground">{formatCNY(group.expenseCny)}</span>
+                </span>
+                <span class="hidden font-body text-muted-foreground sm:inline">
+                  余
+                  <span
+                    class={cn(
+                      "num font-mono font-medium",
+                      isNegativeDecimal(group.balanceCny) ? "text-destructive-muted" : "text-foreground"
+                    )}
+                  >
+                    {formatCNY(group.balanceCny)}
+                  </span>
+                </span>
+              </div>
             </div>
+            {#if isForeignCurrencyResult && group.foreignSummaries.length > 0}
+              <div class="mt-2 space-y-1 border-t border-border/60 pt-2">
+                {#each group.foreignSummaries as fs (fs.currency)}
+                  <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                    <span class="num font-mono font-medium text-info-muted">
+                      {fs.currency}
+                      {#if group.foreignSummaries.length > 1}
+                        <span class="font-normal text-muted-foreground"> · {fs.count} 笔</span>
+                      {/if}
+                    </span>
+                    <div class="flex flex-wrap items-center gap-4">
+                      <span class="font-body text-muted-foreground">
+                        收 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.income, fs.currency)}</span>
+                      </span>
+                      <span class="font-body text-muted-foreground">
+                        支 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.expense, fs.currency)}</span>
+                      </span>
+                      <span class="hidden font-body text-muted-foreground sm:inline">
+                        余 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.net, fs.currency)}</span>
+                      </span>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
 
           <!-- Transaction Rows -->

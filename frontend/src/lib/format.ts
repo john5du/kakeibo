@@ -74,6 +74,40 @@ export function formatCentsToDecimal(cents: number): string {
 }
 
 /**
+ * Parse a decimal string (up to 4 decimal places) into exact integer ten-thousandths.
+ * Returns null if invalid.
+ */
+export function parseDecimalToForeignUnits(raw: string): number | null {
+  const cleaned = normalizeDecimal(raw);
+  if (!cleaned) return null;
+  const match = cleaned.match(/^([+-])?(\d+)(?:\.(\d{0,4}))?$/);
+  if (!match) return null;
+  const sign = match[1] === "-" ? -1 : 1;
+  const whole = Number(match[2]);
+  const frac = Number((match[3] ?? "").padEnd(4, "0"));
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) return null;
+  const total = whole * 10000 + frac;
+  if (!Number.isSafeInteger(total)) return null;
+  return sign * total;
+}
+
+/**
+ * Format integer ten-thousandths back to an exact decimal string (keeping 2..4 decimals).
+ */
+export function formatForeignUnitsToDecimal(units: number): string {
+  const rounded = Math.round(units);
+  if (rounded === 0) return "0.00";
+  const sign = rounded < 0 ? "-" : "";
+  const abs = Math.abs(rounded);
+  const whole = Math.floor(abs / 10000);
+  let frac = String(abs % 10000).padStart(4, "0").replace(/0+$/, "");
+  if (frac.length < 2) {
+    frac = frac.padEnd(2, "0");
+  }
+  return `${sign}${whole}.${frac}`;
+}
+
+/**
  * Calculate equal-split reimbursement in exact cents:
  * totalCents * (totalPeople - myShares) / totalPeople, rounded half-up.
  */

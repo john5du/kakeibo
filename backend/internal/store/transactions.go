@@ -207,6 +207,58 @@ WHERE ` + whereSQL
 		return domain.TransactionListResult{}, err
 	}
 
+	foreignSummaries := make([]domain.CurrencySummary, 0)
+	curFilter := strings.ToUpper(strings.TrimSpace(filter.Currency))
+	if total > 0 && curFilter != "CNY" {
+		foreignSummarySQL := `SELECT
+  UPPER(t.foreign_currency) AS cur,
+  COUNT(1),
+  COALESCE(SUM(CASE WHEN t.direction = 'income' THEN t.foreign_amount ELSE 0 END), 0)::numeric(16, 4)::text,
+  COALESCE(SUM(CASE WHEN t.direction = 'expense' THEN t.foreign_amount ELSE 0 END), 0)::numeric(16, 4)::text
+FROM transactions t
+JOIN categories c ON c.id = t.category_id
+LEFT JOIN trips tr ON tr.id = t.trip_id
+WHERE ` + whereSQL + ` AND t.foreign_currency IS NOT NULL AND t.foreign_amount IS NOT NULL
+GROUP BY UPPER(t.foreign_currency)
+ORDER BY cur ASC`
+
+		fRows, err := s.queryContext(ctx, foreignSummarySQL, whereArgs...)
+		if err != nil {
+			return domain.TransactionListResult{}, err
+		}
+		defer fRows.Close()
+
+		for fRows.Next() {
+			var (
+				cur         string
+				count       int
+				fIncomeText string
+				fExpText    string
+			)
+			if err := fRows.Scan(&cur, &count, &fIncomeText, &fExpText); err != nil {
+				return domain.TransactionListResult{}, err
+			}
+			fIncomeUnits, err := domain.ParseForeignTotalUnits(fIncomeText)
+			if err != nil {
+				return domain.TransactionListResult{}, err
+			}
+			fExpUnits, err := domain.ParseForeignTotalUnits(fExpText)
+			if err != nil {
+				return domain.TransactionListResult{}, err
+			}
+			foreignSummaries = append(foreignSummaries, domain.CurrencySummary{
+				Currency: cur,
+				Income:   domain.FormatForeignUnits(fIncomeUnits),
+				Expense:  domain.FormatForeignUnits(fExpUnits),
+				Net:      domain.FormatForeignUnits(fIncomeUnits - fExpUnits),
+				Count:    count,
+			})
+		}
+		if err := fRows.Err(); err != nil {
+			return domain.TransactionListResult{}, err
+		}
+	}
+
 	listArgs := append(append([]any{}, whereArgs...), pageSize, (page-1)*pageSize)
 	listSQL := transactionSelectColumns + `
 WHERE ` + whereSQL + `
@@ -237,10 +289,11 @@ LIMIT ? OFFSET ?`
 		Page:     page,
 		PageSize: pageSize,
 		Summary: domain.TransactionSummary{
-			IncomeCNY:  domain.FormatCNYCents(incomeCents),
-			ExpenseCNY: domain.FormatCNYCents(expenseCents),
-			NetCNY:     domain.FormatCNYCents(incomeCents - expenseCents),
-			Count:      total,
+			IncomeCNY:        domain.FormatCNYCents(incomeCents),
+			ExpenseCNY:       domain.FormatCNYCents(expenseCents),
+			NetCNY:           domain.FormatCNYCents(incomeCents - expenseCents),
+			Count:            total,
+			ForeignSummaries: foreignSummaries,
 		},
 	}, nil
 }

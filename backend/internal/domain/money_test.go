@@ -67,6 +67,14 @@ func TestParseAndFormatForeign(t *testing.T) {
 	if _, err := ParseForeignUnits("1.12345"); err == nil {
 		t.Fatalf("expected 5dp foreign amount to fail")
 	}
+	// Aggregated foreign totals may exceed single-row MaxForeignUnits (e.g. VND/KRW/JPY sums).
+	big, err := ParseForeignTotalUnits("250000000.1250")
+	if err != nil || big != 2_500_000_001_250 || FormatForeignUnits(big) != "250000000.125" {
+		t.Fatalf("unexpected foreign total parse: u=%d fmt=%q err=%v", big, FormatForeignUnits(big), err)
+	}
+	if got := FormatForeignUnits(-68800); got != "-6.88" {
+		t.Fatalf("expected -6.88, got %q", got)
+	}
 }
 
 func TestFlexibleDecimalUnmarshal(t *testing.T) {

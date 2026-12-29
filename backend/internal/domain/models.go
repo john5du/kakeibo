@@ -140,11 +140,20 @@ type TransactionFilter struct {
 	PageSize   int
 }
 
+type CurrencySummary struct {
+	Currency string `json:"currency"`
+	Income   string `json:"income"`
+	Expense  string `json:"expense"`
+	Net      string `json:"net"`
+	Count    int    `json:"count"`
+}
+
 type TransactionSummary struct {
-	IncomeCNY  string `json:"incomeCny"`
-	ExpenseCNY string `json:"expenseCny"`
-	NetCNY     string `json:"netCny"`
-	Count      int    `json:"count"`
+	IncomeCNY        string            `json:"incomeCny"`
+	ExpenseCNY       string            `json:"expenseCny"`
+	NetCNY           string            `json:"netCny"`
+	Count            int               `json:"count"`
+	ForeignSummaries []CurrencySummary `json:"foreignSummaries"`
 }
 
 type TransactionListResult struct {

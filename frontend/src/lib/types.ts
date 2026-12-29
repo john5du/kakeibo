@@ -138,11 +138,20 @@ export interface Transaction {
   updatedAt: string;
 }
 
+export interface CurrencySummary {
+  currency: string;
+  income: string;
+  expense: string;
+  net: string;
+  count: number;
+}
+
 export interface TransactionSummary {
   incomeCny: string;
   expenseCny: string;
   netCny: string;
   count: number;
+  foreignSummaries: CurrencySummary[];
 }
 
 export interface TransactionListResult {

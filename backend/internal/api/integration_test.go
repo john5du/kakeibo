@@ -307,6 +307,143 @@ func TestTransactionsFilteringAnalyticsAndTimezoneBoundaries(t *testing.T) {
 	}
 }
 
+func TestTransactionsForeignCurrencySummaries(t *testing.T) {
+	h := newTestHarness(t)
+
+	expCats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=expense", testAdminToken, nil), http.StatusOK).Items
+	incCats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=income", testAdminToken, nil), http.StatusOK).Items
+	accounts := decodeResponse[struct {
+		Items []domain.Account `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/accounts", testAdminToken, nil), http.StatusOK).Items
+
+	foodID := expCats[0].ID
+	salaryID := incCats[0].ID
+	accID := accounts[0].ID
+
+	// Pure CNY expense
+	_ = decodeResponse[domain.Transaction](t, h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt": "2026-06-01 12:00:00",
+		"direction":  "expense",
+		"categoryId": foodID,
+		"amountCny":  "50.00",
+		"accountId":  accID,
+		"note":       "人民币午饭",
+	}), http.StatusCreated)
+
+	// USD expense #1 (with 4-decimal precision)
+	_ = decodeResponse[domain.Transaction](t, h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt":      "2026-06-02 12:00:00",
+		"direction":       "expense",
+		"categoryId":      foodID,
+		"amountCny":       "100.00",
+		"accountId":       accID,
+		"note":            "美金消费1",
+		"foreignAmount":   "13.505",
+		"foreignCurrency": "usd",
+	}), http.StatusCreated)
+
+	// USD expense #2
+	_ = decodeResponse[domain.Transaction](t, h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt":      "2026-06-03 12:00:00",
+		"direction":       "expense",
+		"categoryId":      foodID,
+		"amountCny":       "200.00",
+		"accountId":       accID,
+		"note":            "美金消费2",
+		"foreignAmount":   "26.495",
+		"foreignCurrency": "USD",
+	}), http.StatusCreated)
+
+	// USD income
+	_ = decodeResponse[domain.Transaction](t, h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt":      "2026-06-04 09:00:00",
+		"direction":       "income",
+		"categoryId":      salaryID,
+		"amountCny":       "720.00",
+		"accountId":       accID,
+		"note":            "美金收入",
+		"foreignAmount":   "100.00",
+		"foreignCurrency": "USD",
+	}), http.StatusCreated)
+
+	// HKD expense
+	_ = decodeResponse[domain.Transaction](t, h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt":      "2026-06-05 18:00:00",
+		"direction":       "expense",
+		"categoryId":      foodID,
+		"amountCny":       "180.00",
+		"accountId":       accID,
+		"note":            "港币消费",
+		"foreignAmount":   "195.25",
+		"foreignCurrency": "HKD",
+	}), http.StatusCreated)
+
+	// 1. Specific currency filter (USD) with pagination pageSize=1 must aggregate ALL 3 USD rows
+	usdRes := decodeResponse[domain.TransactionListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/transactions?year=2026&currency=USD&page=1&pageSize=1", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if usdRes.Total != 3 || len(usdRes.Items) != 1 {
+		t.Fatalf("expected 3 total USD transactions (1 on page), got total=%d len=%d", usdRes.Total, len(usdRes.Items))
+	}
+	if usdRes.Summary.IncomeCNY != "720.00" || usdRes.Summary.ExpenseCNY != "300.00" || usdRes.Summary.NetCNY != "420.00" {
+		t.Fatalf("unexpected USD CNY summary: %+v", usdRes.Summary)
+	}
+	if len(usdRes.Summary.ForeignSummaries) != 1 {
+		t.Fatalf("expected 1 foreign summary for USD, got %+v", usdRes.Summary.ForeignSummaries)
+	}
+	usdSum := usdRes.Summary.ForeignSummaries[0]
+	if usdSum.Currency != "USD" || usdSum.Income != "100.00" || usdSum.Expense != "40.00" || usdSum.Net != "60.00" || usdSum.Count != 3 {
+		t.Fatalf("unexpected USD foreign summary: %+v", usdSum)
+	}
+
+	// 2. Foreign filter ("foreign") returns sorted multi-currency breakdown (HKD, USD)
+	foreignRes := decodeResponse[domain.TransactionListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/transactions?year=2026&currency=foreign", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if foreignRes.Total != 4 || foreignRes.Summary.IncomeCNY != "720.00" || foreignRes.Summary.ExpenseCNY != "480.00" || foreignRes.Summary.NetCNY != "240.00" {
+		t.Fatalf("unexpected foreign CNY summary: %+v", foreignRes.Summary)
+	}
+	if len(foreignRes.Summary.ForeignSummaries) != 2 {
+		t.Fatalf("expected 2 foreign summaries (HKD, USD), got %+v", foreignRes.Summary.ForeignSummaries)
+	}
+	hkdSum := foreignRes.Summary.ForeignSummaries[0]
+	if hkdSum.Currency != "HKD" || hkdSum.Income != "0.00" || hkdSum.Expense != "195.25" || hkdSum.Net != "-195.25" || hkdSum.Count != 1 {
+		t.Fatalf("unexpected HKD foreign summary: %+v", hkdSum)
+	}
+	usdSum2 := foreignRes.Summary.ForeignSummaries[1]
+	if usdSum2.Currency != "USD" || usdSum2.Income != "100.00" || usdSum2.Expense != "40.00" || usdSum2.Net != "60.00" || usdSum2.Count != 3 {
+		t.Fatalf("unexpected USD foreign summary in multi-currency query: %+v", usdSum2)
+	}
+
+	// 3. Unmatched specific currency returns empty slice (never null)
+	eurRec := h.doJSON(http.MethodGet, "/api/v1/transactions?year=2026&currency=EUR", testAdminToken, nil)
+	eurRes := decodeResponse[domain.TransactionListResult](t, eurRec, http.StatusOK)
+	if eurRes.Total != 0 || eurRes.Summary.ForeignSummaries == nil || len(eurRes.Summary.ForeignSummaries) != 0 {
+		t.Fatalf("expected empty non-nil foreignSummaries for EUR, got %+v", eurRes.Summary)
+	}
+	if !strings.Contains(eurRec.Body.String(), `"foreignSummaries":[]`) {
+		t.Fatalf("expected JSON empty array for foreignSummaries, got body=%s", eurRec.Body.String())
+	}
+
+	// 4. CNY-only filter returns empty foreignSummaries
+	cnyRes := decodeResponse[domain.TransactionListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/transactions?year=2026&currency=CNY", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if cnyRes.Total != 1 || cnyRes.Summary.ExpenseCNY != "50.00" || len(cnyRes.Summary.ForeignSummaries) != 0 {
+		t.Fatalf("expected 1 CNY row and empty foreignSummaries, got %+v", cnyRes.Summary)
+	}
+}
+
 func TestTripLifecycleSplitSettlementAndProtection(t *testing.T) {
 	h := newTestHarness(t)
 

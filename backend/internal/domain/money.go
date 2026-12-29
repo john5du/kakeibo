@@ -15,6 +15,8 @@ const (
 	MaxCNYCents int64 = 999_999_999_999
 	// MaxForeignUnits fits within NUMERIC(12, 4) -> max 99,999,999.9999.
 	MaxForeignUnits int64 = 999_999_999_999
+	// MaxForeignTotalUnits fits within NUMERIC(16, 4) -> max 999,999,999,999.9999.
+	MaxForeignTotalUnits int64 = 9_999_999_999_999_999
 )
 
 // FlexibleDecimal accepts either a JSON number (e.g. 45.5) or a JSON string
@@ -352,6 +354,11 @@ func FormatCNYDisplay(cents int64) string {
 // ParseForeignUnits parses a foreign amount string (up to 4 decimal places).
 func ParseForeignUnits(raw string) (int64, error) {
 	return ParseScaledDecimal(raw, 4, MaxForeignUnits)
+}
+
+// ParseForeignTotalUnits parses an aggregated foreign total string (up to 4 decimal places).
+func ParseForeignTotalUnits(raw string) (int64, error) {
+	return ParseScaledDecimal(raw, 4, MaxForeignTotalUnits)
 }
 
 // FormatForeignUnits formats 4-decimal scaled units cleanly (keeping 2..4 decimals).

@@ -7,6 +7,7 @@ import {
   formatCNY,
   formatDateTimeWithSeconds,
   formatForeign,
+  formatForeignUnitsToDecimal,
   formatFullDateTime,
   formatImpliedRate,
   formatShortDateTime,
@@ -15,6 +16,7 @@ import {
   ledgerToday,
   normalizeDecimal,
   parseDecimalToCents,
+  parseDecimalToForeignUnits,
   setLedgerTimezone,
   toDateTimeLocalValue
 } from "@/lib/format";
@@ -44,6 +46,24 @@ describe("formatForeign & exact decimal cents", () => {
     expect(parseDecimalToCents("12.345")).toBeNull();
     expect(formatCentsToDecimal(12345)).toBe("123.45");
     expect(formatCentsToDecimal(-505)).toBe("-5.05");
+  });
+
+  it("parses and formats exact foreign 4-decimal units without floating drift", () => {
+    expect(parseDecimalToForeignUnits("6.88")).toBe(68800);
+    expect(parseDecimalToForeignUnits("0.1234")).toBe(1234);
+    expect(parseDecimalToForeignUnits("1,234.5678")).toBe(12345678);
+    expect(parseDecimalToForeignUnits("-5.05")).toBe(-50500);
+    expect(parseDecimalToForeignUnits("0")).toBe(0);
+    expect(parseDecimalToForeignUnits("1.12345")).toBeNull();
+    expect(parseDecimalToForeignUnits("12,50")).toBeNull();
+
+    // 13.505 + 26.495 === 40.00 exactly
+    const sum = (parseDecimalToForeignUnits("13.505") ?? 0) + (parseDecimalToForeignUnits("26.495") ?? 0);
+    expect(formatForeignUnitsToDecimal(sum)).toBe("40.00");
+    expect(formatForeignUnitsToDecimal(1234)).toBe("0.1234");
+    expect(formatForeignUnitsToDecimal(123450)).toBe("12.345");
+    expect(formatForeignUnitsToDecimal(-50500)).toBe("-5.05");
+    expect(formatForeignUnitsToDecimal(-0)).toBe("0.00");
   });
 
   it("only accepts commas in complete thousands groups", () => {
