@@ -11,6 +11,6 @@
   }: DialogDescriptionProps & { class?: string; children?: Snippet } = $props();
 </script>
 
-<DialogPrimitive.Description {...rest} class={cn("mt-1 text-xs text-muted-foreground", className)}>
+<DialogPrimitive.Description {...rest} class={cn("mt-1 text-xs text-muted-foreground short-screen:line-clamp-1", className)}>
   {@render children?.()}
 </DialogPrimitive.Description>

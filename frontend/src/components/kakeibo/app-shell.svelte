@@ -80,15 +80,15 @@
     const rawView = params.get("view") as NavSection | null;
     const section: NavSection = rawView && VALID_SECTIONS.includes(rawView) ? rawView : "yearly";
     const parsedYear = Number(params.get("year"));
-    const year = Number.isFinite(parsedYear) && parsedYear >= 1970 && parsedYear <= 2100
+    const year = Number.isInteger(parsedYear) && parsedYear >= 1970 && parsedYear <= 2100
       ? parsedYear
       : now.year;
     const parsedMonth = Number(params.get("month"));
-    const month = Number.isFinite(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+    const month = Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
       ? parsedMonth
       : now.month;
     const parsedTrip = Number(params.get("trip"));
-    const tripId = Number.isFinite(parsedTrip) && parsedTrip > 0 ? parsedTrip : null;
+    const tripId = Number.isInteger(parsedTrip) && parsedTrip > 0 ? parsedTrip : null;
     const rawTab = params.get("tab") as SettingsTab | null;
     const settingsTab: SettingsTab = rawTab && VALID_SETTINGS_TABS.includes(rawTab) ? rawTab : "general";
     return { section, year, month, tripId, settingsTab };
@@ -190,6 +190,8 @@
     const onPopState = () => {
       applyingPopState = true;
       const next = readUrlState();
+      // The history entry contains the user’s latest filters, including searches after a drilldown.
+      txDrilldown = null;
       activeSection = next.section;
       if (next.section === "yearly") yearlyYear = next.year;
       if (next.section === "monthly") {
@@ -244,9 +246,10 @@
 
   function handleDataChanged() {
     refreshSignal += 1;
-    void fetchYearlyAnalytics(yearlyYear)
+    const year = yearlyYear;
+    void fetchYearlyAnalytics(year)
       .then((res) => {
-        setCachedYearly(yearlyYear, res);
+        setCachedYearly(year, res);
         if (res.availableYears?.length) {
           availableYears = res.availableYears;
         }
@@ -298,6 +301,7 @@
       return;
     }
     if (section !== activeSection) {
+      txDrilldown = null;
       pendingHistoryPush = true;
       window.scrollTo({ top: 0, behavior: "instant" });
     }
@@ -309,20 +313,21 @@
   <a class="skip-link" href="#main-workspace">跳至正文</a>
 
   <!-- Almanac sticky masthead: crisp sheet bar with firm 2px bottom ink rule -->
-  <header class="sticky top-0 z-[300] border-b-2 border-rule-strong bg-sheet">
-    <div class="mx-auto flex h-14 max-w-[1320px] items-center gap-4 px-4 sm:px-6 lg:px-8">
+  <header class="sticky top-0 z-[300] border-b-2 border-rule-strong bg-sheet pt-[env(safe-area-inset-top)]">
+    <div class="mx-auto flex h-14 max-w-[1320px] items-center gap-2 page-gutter sm:gap-4">
       <button
         type="button"
         onclick={() => navigateSection("yearly")}
         aria-label="返回年度记账本首页"
-        class="focus-ring flex min-w-0 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-pill py-1 text-left"
+        title={bootstrap?.settings.bookName}
+        class="focus-ring-inset flex h-11 min-w-0 items-center gap-2 whitespace-nowrap rounded-pill text-left"
       >
         <img
           src="/icon.svg"
           alt=""
           width={26}
           height={26}
-          class="size-[26px] shrink-0"
+          class="size-6 shrink-0 sm:size-[26px]"
         />
         <span class="truncate font-display text-base font-semibold tracking-tight text-foreground">
           {bootstrap?.settings.bookName ?? "我的账本"}
@@ -330,7 +335,7 @@
       </button>
 
       <!-- Desktop primary navigation: typographic Almanac underline tabs -->
-      <nav aria-label="主导航" class="ml-4 hidden h-full items-stretch gap-1 md:flex">
+      <nav aria-label="主导航" class="hidden h-full shrink-0 items-stretch gap-1 md:flex lg:ml-4">
         {#each NAV_ITEMS as item (item.id)}
           <button
             type="button"
@@ -338,9 +343,9 @@
             onclick={() => navigateSection(item.id)}
             aria-current={activeSection === item.id ? "page" : undefined}
             class={cn(
-              "ui-control surface-transition focus-ring-inset relative flex h-full items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 font-display text-sm font-medium",
+              "ui-control surface-transition focus-ring-inset relative flex h-full items-center gap-1.5 whitespace-nowrap border-b-2 px-2 lg:px-3.5 font-display text-sm font-medium",
               activeSection === item.id
-                ? "border-primary-signal text-foreground"
+                ? "border-primary-signal text-primary-signal"
                 : "border-transparent text-muted-foreground hover:bg-surface-subtle/60 hover:text-foreground"
             )}
           >
@@ -360,15 +365,14 @@
         {/each}
       </nav>
 
-      <!-- Right utility bar: aligned 36px heights across all breakpoints -->
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex shrink-0 items-center sm:gap-1.5">
         {#if bootstrap}
           <Button
             type="button"
             variant={mastheadQuickAddVariant}
             size="sm"
             onclick={() => (quickAddOpen = true)}
-            class="h-9 px-3.5 text-sm"
+            class="gap-1 px-2.5 text-sm sm:gap-2 sm:px-3.5 lg:h-10"
           >
             <Plus class="size-3.5 shrink-0" aria-hidden="true" />
             <span>记一笔</span>
@@ -413,7 +417,8 @@
   <!-- Main workspace on cool slate stock -->
   <div
     id="main-workspace"
-    class="mx-auto w-full max-w-[1320px] flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-10 lg:px-8"
+    tabindex="-1"
+    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] outline-none sm:pt-6 md:pb-10"
   >
     {#if loading}
       <div role="status" aria-label="正在读取账本配置" class="space-y-6">
@@ -497,8 +502,8 @@
 
   <!-- Quiet Almanac Colophon (desktop) -->
   <footer class="hidden border-t border-border bg-paper-2 md:block">
-    <div class="mx-auto flex max-w-[1320px] items-center justify-between px-4 py-3 text-sm text-muted-foreground sm:px-6 lg:px-8">
-      <span class="font-body">{bootstrap?.settings.bookName ?? "家计簿"}，个人单账本</span>
+    <div class="mx-auto flex max-w-[1320px] items-center justify-between page-gutter py-3 text-sm text-muted-foreground">
+      <span class="mr-4 truncate font-body">{bootstrap?.settings.bookName ?? "家计簿"}，个人单账本</span>
       <span class="num font-mono text-xs">{`v${meta.version ?? APP_VERSION}`}</span>
     </div>
   </footer>
@@ -508,7 +513,7 @@
     aria-label="移动端主导航"
     class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-rule-strong bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
   >
-    <div class="grid grid-cols-5">
+    <div class="grid grid-cols-5 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       {#each NAV_ITEMS as item (item.id)}
         <button
           type="button"
@@ -516,22 +521,22 @@
           onclick={() => navigateSection(item.id)}
           aria-current={activeSection === item.id ? "page" : undefined}
           class={cn(
-            "surface-transition focus-ring-inset relative flex min-h-12 flex-col items-center justify-center gap-0.5 whitespace-nowrap border-t-2 py-1.5 font-display text-xs font-medium",
+            "surface-transition focus-ring-inset relative flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap border-t-2 py-1.5 font-display text-xs font-medium",
             activeSection === item.id
-              ? "border-primary-signal text-foreground"
+              ? "border-primary-signal text-primary-signal"
               : "border-transparent text-muted-foreground"
           )}
         >
           {#if item.id === "yearly"}
-            <CalendarRange class="size-4 shrink-0" aria-hidden="true" />
+            <CalendarRange class="size-[18px] shrink-0" aria-hidden="true" />
           {:else if item.id === "monthly"}
-            <CalendarDays class="size-4 shrink-0" aria-hidden="true" />
+            <CalendarDays class="size-[18px] shrink-0" aria-hidden="true" />
           {:else if item.id === "transactions"}
-            <ReceiptText class="size-4 shrink-0" aria-hidden="true" />
+            <ReceiptText class="size-[18px] shrink-0" aria-hidden="true" />
           {:else if item.id === "trips"}
-            <Compass class="size-4 shrink-0" aria-hidden="true" />
+            <Compass class="size-[18px] shrink-0" aria-hidden="true" />
           {:else}
-            <Settings class="size-4 shrink-0" aria-hidden="true" />
+            <Settings class="size-[18px] shrink-0" aria-hidden="true" />
           {/if}
           <span>{item.label}</span>
         </button>

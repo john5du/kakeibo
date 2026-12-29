@@ -1,0 +1,118 @@
+<script lang="ts">
+  import { CalendarDays } from "@lucide/svelte";
+  import { formatCNY, isNegativeDecimal } from "@/lib/format";
+  import type { MonthAggregate, YearlyAnalytics } from "@/lib/types";
+  import { cn } from "@/lib/utils";
+
+  let { data, onSelect }: { data: YearlyAnalytics; onSelect: (month: number) => void } = $props();
+</script>
+
+{#snippet amounts(row: MonthAggregate | YearlyAnalytics)}
+  <td class="num text-success-muted">{formatCNY(row.incomeCny)}</td>
+  <td class="num">{formatCNY(row.expenseCny)}</td>
+  <td class={cn("num font-medium", isNegativeDecimal(row.balanceCny) && "text-destructive-muted")}>
+    {formatCNY(row.balanceCny)}
+  </td>
+  <td class="num text-xs text-muted-foreground">{"count" in row ? row.count : row.transactionCount}</td>
+{/snippet}
+
+<section class="almanac-sheet">
+  <div class="almanac-rule-firm flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
+    <h2 class="text-base">月度账单汇总</h2>
+    <span class="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <CalendarDays class="size-4" aria-hidden="true" />选择月份查看明细
+    </span>
+  </div>
+  <table class="w-full border-collapse text-right text-sm" aria-label="月度账单汇总">
+    <thead class="border-b border-rule-2 bg-surface-subtle/50 text-muted-foreground">
+      <tr>
+        <th scope="col">月份</th>
+        <th scope="col">收入</th>
+        <th scope="col">支出</th>
+        <th scope="col">结余</th>
+        <th scope="col">笔数</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-border">
+      {#each data.months as row (row.month)}
+        <tr class="surface-transition relative hover:bg-surface-subtle/60">
+          <th scope="row">
+            <button type="button" onclick={() => onSelect(row.month)} class="row-link whitespace-nowrap font-display font-medium">
+              {row.month} 月
+            </button>
+          </th>
+          {@render amounts(row)}
+        </tr>
+      {/each}
+    </tbody>
+    <tfoot class="border-t-2 border-rule-strong bg-surface-subtle/70 font-semibold">
+      <tr>
+        <th scope="row">全年合计</th>
+        {@render amounts(data)}
+      </tr>
+    </tfoot>
+  </table>
+</section>
+
+<style>
+  th:first-child { text-align: left; }
+  @media (width >= 48rem) {
+    :is(th, td) {
+      padding: var(--space-sm) clamp(var(--space-xs), 1.5vw, var(--space-lg));
+      white-space: nowrap;
+    }
+    th:first-child { padding-left: var(--space-lg); }
+    :is(th, td):last-child { padding-right: var(--space-lg); }
+  }
+  @media (width < 48rem) {
+    table, tbody, tfoot {
+      display: block;
+    }
+    thead {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-2xs) var(--space-xs);
+      padding: var(--space-sm) var(--space-md);
+    }
+    td {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: flex-end;
+      column-gap: var(--space-2xs);
+      font-size: var(--text-xs);
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    td::before {
+      color: var(--color-muted);
+      font-family: var(--font-body);
+      font-weight: 400;
+    }
+    th:first-child { grid-area: 1 / 1; }
+    td:nth-child(2) { justify-content: flex-start; }
+    td:nth-child(2)::before { content: "收入"; }
+    td:nth-child(3)::before { content: "支出"; }
+    td:nth-child(4) {
+      grid-area: 1 / 2;
+      font-size: var(--text-sm);
+    }
+    td:nth-child(4)::before { content: "结余"; }
+    td:last-child {
+      grid-area: 1 / 1;
+      justify-self: start;
+      margin-left: 4.25rem;
+      pointer-events: none;
+    }
+    td:last-child::after { content: "笔"; }
+  }
+  @media (width < 24rem) {
+    tr { padding-inline: var(--space-sm); }
+    td:nth-child(4) { font-size: var(--text-xs); }
+  }
+</style>

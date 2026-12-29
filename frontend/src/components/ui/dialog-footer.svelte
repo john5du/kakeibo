@@ -3,14 +3,19 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { cn } from "@/lib/utils";
 
-  let { class: className, children, ...rest }: HTMLAttributes<HTMLDivElement> & { children?: Snippet } =
+  let { class: className, children, error, errorId, ...rest }: HTMLAttributes<HTMLDivElement> & { children?: Snippet; error?: string | null; errorId?: string } =
     $props();
 </script>
 
+{#if error}
+  <p id={errorId} role="alert" class="surface-status-destructive max-h-[20dvh] shrink-0 overflow-y-auto border-t px-4 py-2 text-sm [overflow-wrap:anywhere] sm:px-6">
+    {error}
+  </p>
+{/if}
 <div
   {...rest}
   class={cn(
-    "shrink-0 flex flex-col-reverse gap-2 border-t border-border bg-surface-subtle/60 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-end sm:px-6 sm:pb-3.5",
+    "shrink-0 grid grid-cols-[1fr_1.8fr] gap-2 border-t border-border bg-surface-subtle/60 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex sm:items-center sm:justify-end sm:px-6 sm:py-3.5 short-screen:pt-2 short-screen:pb-[max(0.5rem,env(safe-area-inset-bottom))]",
     className
   )}
 >

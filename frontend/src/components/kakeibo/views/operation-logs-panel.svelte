@@ -46,7 +46,7 @@
     { value: "category", label: "分类" },
     { value: "account", label: "账户" },
     { value: "settings", label: "账本配置" },
-    { value: "api_token", label: "快捷指令 Key" },
+    { value: "api_token", label: "指令 Token" },
     { value: "import", label: "批量导入" }
   ];
 
@@ -71,9 +71,9 @@
     "account.delete": { label: "删除账户", variant: "destructive" },
     "account.reorder": { label: "账户排序", variant: "secondary" },
     "settings.update": { label: "更新配置", variant: "info" },
-    "token.create": { label: "生成 Key", variant: "success" },
-    "token.revoke": { label: "吊销 Key", variant: "warning" },
-    "token.delete": { label: "删除 Key", variant: "destructive" },
+    "token.create": { label: "生成 Token", variant: "success" },
+    "token.revoke": { label: "吊销 Token", variant: "warning" },
+    "token.delete": { label: "删除 Token", variant: "destructive" },
     "import.bundle": { label: "批量导入", variant: "success" }
   };
 
@@ -88,6 +88,7 @@
   let searchInput = $state<string>("");
   let appliedQuery = $state<string>("");
   let page = $state<number>(1);
+  let panel: HTMLDivElement;
 
   let loading = $state<boolean>(true);
   let refreshing = $state<boolean>(false);
@@ -176,6 +177,11 @@
     void loadLogs(params);
   });
 
+  function changePage(next: number) {
+    page = Math.max(1, Math.min(totalPages, next));
+    panel.scrollIntoView({ block: "start" });
+  }
+
   function resetFilters() {
     filterSource = "all";
     filterResource = "all";
@@ -197,20 +203,15 @@
   }
 </script>
 
-<div class="almanac-sheet overflow-hidden">
+<div bind:this={panel} class="almanac-sheet overflow-hidden">
   <!-- Header -->
-  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
-    <div class="space-y-0.5">
-      <div class="flex items-center gap-2">
-        <History class="size-4 text-muted-foreground" aria-hidden="true" />
-        <h2 class="font-display text-base font-semibold text-foreground">操作日志</h2>
-        {#if result}
-          <span class="num font-mono text-xs text-muted-foreground">{result.total}</span>
-        {/if}
-      </div>
-      <p class="font-body text-sm text-muted-foreground">
-        记录网页端、快捷指令及批量导入的账本与 Key 变更；快捷指令操作自动保留对应 Key 备注。
-      </p>
+  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+    <div class="flex items-center gap-2">
+      <History class="size-4 text-muted-foreground" aria-hidden="true" />
+      <h2 class="text-base">操作日志</h2>
+      {#if result}
+        <span class="num text-xs text-muted-foreground" aria-live="polite">{result.total} 条</span>
+      {/if}
     </div>
 
     <Button
@@ -226,8 +227,8 @@
   </div>
 
   <!-- Filter Bar -->
-  <div class="flex flex-wrap items-center gap-2 border-b border-border bg-surface-subtle/40 px-5 py-3 sm:px-6">
-    <div class="w-32">
+  <div class="grid grid-cols-2 items-center gap-2 border-b border-border bg-surface-subtle/40 px-4 py-3 sm:flex sm:px-6">
+    <div class="min-w-0 sm:w-32">
       <Select
         value={filterSource}
         onValueChange={(v) => {
@@ -246,7 +247,7 @@
       </Select>
     </div>
 
-    <div class="w-36">
+    <div class="min-w-0 sm:w-36">
       <Select
         value={filterResource}
         onValueChange={(v) => {
@@ -265,27 +266,29 @@
       </Select>
     </div>
 
-    <div class="relative min-w-[200px] flex-1 sm:max-w-xs">
-      <Search
-        class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <Input
-        type="search"
-        size="sm"
-        bind:value={searchInput}
-        placeholder="搜索摘要、Key 备注或 IP…"
-        aria-label="搜索操作日志"
-        class="pl-8"
-      />
-    </div>
+    <div class="col-span-2 flex min-w-0 flex-1 items-center gap-2">
+      <div class="relative min-w-0 flex-1 sm:max-w-sm">
+        <Search
+          class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          type="search"
+          size="sm"
+          bind:value={searchInput}
+          placeholder="搜索摘要、备注或 IP"
+          aria-label="搜索操作日志"
+          class="pl-8"
+        />
+      </div>
 
-    {#if hasActiveFilters}
-      <Button type="button" variant="ghost" size="sm" onclick={resetFilters}>
-        <RotateCcw class="size-3.5" aria-hidden="true" />
-        <span>重置</span>
-      </Button>
-    {/if}
+      {#if hasActiveFilters}
+        <Button type="button" variant="ghost" size="sm" onclick={resetFilters}>
+          <RotateCcw class="size-3.5" aria-hidden="true" />
+          <span>重置</span>
+        </Button>
+      {/if}
+    </div>
   </div>
 
   <!-- Body -->
@@ -295,17 +298,15 @@
       <span>正在加载操作日志…</span>
     </div>
   {:else if error}
-    <div class="p-5 sm:p-6">
-      <ErrorPanel {error} title="加载操作日志失败" reset={() => loadLogs(filterParams, true)} />
-    </div>
+    <ErrorPanel embedded {error} title="加载操作日志失败" reset={() => loadLogs(filterParams, true)} />
   {:else if !result || result.items.length === 0}
-    <div class="py-12 text-center font-body text-sm text-muted-foreground">
-      {hasActiveFilters ? "没有匹配当前筛选条件的操作日志。" : "暂无操作日志，账本变更与快捷指令写入后将记录于此。"}
+    <div class="px-4 py-12 text-center font-body text-sm text-muted-foreground">
+      {hasActiveFilters ? "没有匹配当前筛选条件的操作日志。" : "暂无操作日志。修改账本或使用快捷指令后，记录会显示在这里。"}
     </div>
   {:else}
     <div class="divide-y divide-border">
       {#each displayItems as { item, meta } (item.id)}
-        <div class="surface-transition space-y-2 px-5 py-3.5 hover:bg-surface-subtle/40 sm:px-6">
+        <div class="surface-transition space-y-2 px-4 py-3.5 hover:bg-surface-subtle/40 sm:px-6">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <div class="min-w-0 flex-1 space-y-1.5">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -324,7 +325,7 @@
                     <Badge
                       variant="default"
                       class="gap-1"
-                      title={item.apiTokenPrefix ? `Key 前缀：${item.apiTokenPrefix}…` : undefined}
+                      title={item.apiTokenPrefix ? `Token 前缀：${item.apiTokenPrefix}…` : undefined}
                     >
                       <KeyRound class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
                       <span>{item.apiTokenName}</span>
@@ -339,14 +340,14 @@
                 {/if}
               </div>
 
-              <p class="break-words font-body text-sm text-foreground">
+              <p class="[overflow-wrap:anywhere] font-body text-sm text-foreground">
                 {item.summary}
               </p>
             </div>
 
-            <div class="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+            <div class="flex min-w-0 items-center justify-between gap-2 sm:max-w-[45%] sm:justify-end">
               {#if item.remoteAddr}
-                <span class="num font-mono text-xs text-muted-foreground" title="请求来源 IP">
+                <span class="num text-xs text-muted-foreground [overflow-wrap:anywhere]" title="请求来源 IP">
                   {item.remoteAddr}
                 </span>
               {/if}
@@ -356,7 +357,7 @@
                   type="button"
                   variant="ghost"
                   size="sm"
-                  class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                  class="shrink-0 px-2 text-sm text-muted-foreground hover:text-foreground"
                   aria-expanded={Boolean(expanded[item.id])}
                   onclick={() => toggleDetail(item.id)}
                 >
@@ -372,14 +373,14 @@
           </div>
 
           {#if expanded[item.id] && item.detail}
-            <pre class="overflow-x-auto border border-border bg-surface-subtle/60 p-3 font-mono text-xs leading-relaxed text-foreground">{JSON.stringify(item.detail, null, 2)}</pre>
+            <pre class="whitespace-pre-wrap [overflow-wrap:anywhere] border border-border bg-surface-subtle/60 p-3 font-mono text-xs leading-relaxed text-foreground">{JSON.stringify(item.detail, null, 2)}</pre>
           {/if}
         </div>
       {/each}
     </div>
 
     {#if totalPages > 1}
-      <div class="flex items-center justify-between gap-3 border-t border-border bg-surface-subtle/40 px-5 py-3 sm:px-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-subtle/40 px-4 py-3 sm:px-6">
         <span class="font-body text-sm text-muted-foreground">
           第 <span class="num font-mono text-foreground">{result.page}</span> / <span class="num font-mono">{totalPages}</span> 页，共 <span class="num font-mono text-foreground">{result.total}</span> 条
         </span>
@@ -389,7 +390,7 @@
             variant="secondary"
             size="sm"
             disabled={page <= 1}
-            onclick={() => (page = Math.max(1, page - 1))}
+            onclick={() => changePage(page - 1)}
           >
             上一页
           </Button>
@@ -398,7 +399,7 @@
             variant="secondary"
             size="sm"
             disabled={page >= totalPages}
-            onclick={() => (page = Math.min(totalPages, page + 1))}
+            onclick={() => changePage(page + 1)}
           >
             下一页
           </Button>

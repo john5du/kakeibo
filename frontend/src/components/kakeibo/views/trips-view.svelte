@@ -44,7 +44,7 @@
   let deleteConfirmOpen = $state(false);
   let deleteBusy = $state(false);
 
-  const ongoingCount = $derived(trips.filter((t) => t.status === "ongoing").length);
+  const ongoing = $derived(trips.find((t) => t.status === "ongoing"));
   const settledCount = $derived(trips.filter((t) => t.status === "settled").length);
 
   async function loadTrips() {
@@ -79,6 +79,11 @@
       void loadTrips();
     }
   });
+
+  function selectTrip(id: number | null) {
+    selectedTripId = id;
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 
   function openCreateTrip() {
     editingTrip = null;
@@ -126,40 +131,32 @@
     {accounts}
     {defaultTripCategoryId}
     {refreshSignal}
-    onBack={() => (selectedTripId = null)}
+    onBack={() => selectTrip(null)}
     {onDataChanged}
   />
 {:else}
-  <section class="space-y-6">
-    <!-- Folio Header -->
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div class="min-w-0 space-y-1.5">
-        <div class="flex flex-wrap items-baseline gap-3">
-          <h1 class="min-w-0 break-words font-display text-2xl font-semibold text-foreground">旅行账本</h1>
-          {#if trips.length > 0}
-            <span class="font-body text-sm text-muted-foreground">
-              进行中 <span class="num font-mono text-foreground">{ongoingCount}</span>
-            </span>
-            <span class="font-body text-sm text-muted-foreground">
-              已结束 <span class="num font-mono text-foreground">{settledCount}</span>
-            </span>
-          {/if}
-        </div>
-        <p class="font-body text-sm text-muted-foreground">
-          专项记录旅行明细与多币种消费，同时仅支持一个进行中的旅行，结账后归入主账本即可新建下一行程
-        </p>
+  <section class="space-y-4 sm:space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 class="text-xl sm:text-2xl">旅行账本</h1>
+        {#if trips.length}
+          <span class="text-sm text-muted-foreground">
+            已结束 <span class="num text-foreground">{settledCount}</span> 次
+          </span>
+        {/if}
       </div>
 
-      <Button
-        type="button"
-        size="sm"
-        disabled={ongoingCount > 0}
-        title={ongoingCount > 0 ? "当前已有进行中的旅行，请先结账后再新建" : undefined}
-        onclick={openCreateTrip}
-      >
-        <Plus class="size-3.5" aria-hidden="true" />
-        <span>新建旅行</span>
-      </Button>
+      {#if ongoing}
+        <Button type="button" size="sm" class="gap-1 px-2 sm:gap-2 sm:px-3.5" onclick={() => selectTrip(ongoing?.id ?? null)}>
+          <Compass class="size-4" aria-hidden="true" />
+          <span>当前旅行</span>
+        </Button>
+      {:else if trips.length}
+        <Button type="button" size="sm" onclick={openCreateTrip}>
+          <Plus class="size-4" aria-hidden="true" />
+          <span>新建旅行</span>
+        </Button>
+      {/if}
     </div>
 
     {#if loading && trips.length === 0}
@@ -181,11 +178,11 @@
         <Compass class="size-7 text-muted-foreground" aria-hidden="true" />
         <p class="font-display text-base font-semibold text-foreground">暂无旅行账本</p>
         <p class="max-w-md font-body text-sm leading-relaxed text-muted-foreground">
-          出行前创建一个进行中的旅行，旅途中的餐饮、交通与外币消费可独立记账，回家后一键扣除 AA 分摊并入主账。
+          旅行消费单独记录。结束后扣除同行分摊，将自己的花费一次计入主账。
         </p>
         <Button type="button" size="sm" onclick={openCreateTrip}>
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>创建第一个旅行</span>
+          <span>新建旅行</span>
         </Button>
       </div>
     {:else}
@@ -193,11 +190,11 @@
       <div class="almanac-sheet overflow-hidden">
         <div class="almanac-rule-firm hidden grid-cols-[minmax(0,1fr)_auto] items-center gap-6 bg-surface-subtle/50 px-6 py-2.5 font-body text-sm font-medium text-muted-foreground lg:grid">
           <span>行程与周期</span>
-          <div class="grid grid-cols-[7.5rem_7.5rem_7.5rem_6.5rem] items-center gap-4 text-right">
+          <div class="grid grid-cols-[9.25rem_9.25rem_9.25rem_8.75rem] items-center gap-4 text-right">
             <span>总花费</span>
             <span>同行分摊</span>
             <span>净花费</span>
-            <span class="sr-only">操作</span>
+            <span class="text-right">操作</span>
           </div>
         </div>
 
@@ -205,24 +202,18 @@
           {#each trips as trip (trip.id)}
             <div
               class={cn(
-                "surface-transition px-4 py-4 hover:bg-surface-subtle/55 sm:px-6",
-                trip.status === "ongoing" && "border-l-2 border-l-primary-signal"
+                "surface-transition relative px-4 py-3 hover:bg-surface-subtle/55 sm:px-6 sm:py-4",
+                trip.status === "ongoing" && "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary-signal"
               )}
             >
-              <div class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-6">
+              <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-6">
                 <!-- Left Info -->
                 <div class="min-w-0 space-y-1.5">
                   <div class="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onclick={() => (selectedTripId = trip.id)}
-                      onkeydown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          selectedTripId = trip.id;
-                        }
-                      }}
-                      class="focus-ring min-w-0 break-words text-left font-display text-base font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                      onclick={() => selectTrip(trip.id)}
+                      class="focus-ring min-w-0 [overflow-wrap:anywhere] text-left font-display text-base font-semibold text-foreground hover:underline hover:decoration-primary-signal"
                     >
                       {trip.name}
                     </button>
@@ -237,14 +228,19 @@
                   </div>
 
                   {#if trip.note}
-                    <p class="truncate font-body text-sm text-muted-foreground">{trip.note}</p>
+                    <p class="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{trip.note}</p>
                   {/if}
 
                   <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-body text-sm text-muted-foreground">
                     <span class="inline-flex items-center gap-1.5">
                       <CalendarRange class="size-3.5 shrink-0" aria-hidden="true" />
                       {#if trip.firstExpenseAt && trip.lastExpenseAt}
-                        <span class="num font-mono text-xs">{formatDateOnly(trip.firstExpenseAt)} 至 {formatDateOnly(trip.lastExpenseAt)}</span>
+                        <span class="num text-xs">
+                          {formatDateOnly(trip.firstExpenseAt)}
+                          {#if formatDateOnly(trip.firstExpenseAt) !== formatDateOnly(trip.lastExpenseAt)}
+                            至 {formatDateOnly(trip.lastExpenseAt)}
+                          {/if}
+                        </span>
                       {:else}
                         <span>暂无消费记录</span>
                       {/if}
@@ -264,25 +260,25 @@
                 </div>
 
                 <!-- Right Figures & Independent Action Cluster -->
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:grid lg:grid-cols-[7.5rem_7.5rem_7.5rem_6.5rem] lg:items-center lg:gap-4">
-                  <div class="grid grid-cols-3 gap-4 sm:gap-6 lg:contents">
-                    <div class="lg:text-right">
-                      <div class="font-body text-xs text-muted-foreground lg:hidden">总花费</div>
+                <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between lg:grid lg:grid-cols-[9.25rem_9.25rem_9.25rem_8.75rem] lg:items-center lg:gap-4">
+                  <div class="grid min-w-0 gap-1.5 [overflow-wrap:anywhere] min-[520px]:grid-cols-3 md:gap-3 lg:contents">
+                    <div class="flex min-w-0 items-center justify-between gap-2 min-[520px]:block lg:text-right">
+                      <div class="shrink-0 text-xs text-muted-foreground lg:hidden">总花费</div>
                       <div class="num mt-0.5 font-mono text-sm font-medium text-foreground lg:mt-0">
                         {formatCNY(trip.totalCny)}
                       </div>
                     </div>
-                    <div class="lg:text-right">
-                      <div class="font-body text-xs text-muted-foreground lg:hidden">同行分摊</div>
+                    <div class="flex min-w-0 items-center justify-between gap-2 min-[520px]:block lg:text-right">
+                      <div class="shrink-0 text-xs text-muted-foreground lg:hidden">同行分摊</div>
                       <div class="num mt-0.5 font-mono text-sm font-medium text-success-muted lg:mt-0">
                         {decimalToNumber(trip.splitReimbursementCny) > 0 ? formatCNY(trip.splitReimbursementCny) : "¥0.00"}
                       </div>
                     </div>
-                    <div class="lg:text-right">
-                      <div class="font-body text-xs text-muted-foreground lg:hidden">
+                    <div class="flex min-w-0 items-center justify-between gap-2 min-[520px]:block lg:text-right">
+                      <div class="shrink-0 text-xs text-muted-foreground lg:hidden">
                         {trip.status === "settled" ? "入主账净额" : "预计净额"}
                       </div>
-                      <div class="num mt-0.5 font-mono text-sm font-medium text-destructive-muted lg:mt-0">
+                      <div class="num mt-0.5 font-mono text-sm font-semibold text-foreground lg:mt-0">
                         {formatCNY(
                           trip.status === "settled" && trip.settlementAmountCny
                             ? trip.settlementAmountCny
@@ -292,7 +288,7 @@
                     </div>
                   </div>
 
-                  <div class="flex items-center justify-end gap-1 border-t border-border pt-2 sm:border-t-0 sm:pt-0">
+                  <div class="flex items-center justify-end gap-1 border-t border-border pt-1 md:border-t-0 md:pt-0">
                     <Button
                       type="button"
                       variant="ghost"
@@ -321,9 +317,10 @@
                       size="icon-sm"
                       aria-label={`进入旅行详情 ${trip.name}`}
                       title="查看详情"
-                      class="h-8 w-8 text-muted-foreground hover:text-foreground"
-                      onclick={() => (selectedTripId = trip.id)}
+                      class="ml-auto w-auto gap-1 px-1 text-primary-signal md:ml-0 md:w-9 md:px-0"
+                      onclick={() => selectTrip(trip.id)}
                     >
+                      <span class="md:hidden">查看明细</span>
                       <ChevronRight class="size-4" aria-hidden="true" />
                     </Button>
                   </div>
@@ -332,6 +329,11 @@
             </div>
           {/each}
         </div>
+        {#if ongoing}
+          <p class="border-t border-border bg-surface-subtle/50 px-4 py-3 text-sm text-muted-foreground sm:px-6">
+            当前旅行结账后，即可新建下一次旅行。
+          </p>
+        {/if}
       </div>
     {/if}
   </section>
@@ -341,7 +343,7 @@
     editing={editingTrip}
     onSaved={(saved) => {
       if (!editingTrip) {
-        selectedTripId = saved.id;
+        selectTrip(saved.id);
       } else {
         void loadTrips();
       }

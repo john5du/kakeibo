@@ -7,6 +7,6 @@
     $props();
 </script>
 
-<div {...rest} class={cn("almanac-rule-firm shrink-0 px-5 py-4 pr-12 sm:px-6", className)}>
+<div {...rest} class={cn("almanac-rule-firm shrink-0 py-3.5 pr-14 pl-4 [overflow-wrap:anywhere] sm:py-4 sm:pr-16 sm:pl-6 short-screen:py-2.5", className)}>
   {@render children?.()}
 </div>

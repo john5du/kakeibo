@@ -18,6 +18,11 @@ export function formatCNY(value: string | number, options: { symbol?: boolean; s
   return `${sign}${prefix}${grouped}.${fracRaw}`;
 }
 
+/** Give adjacent monospace totals a common size, including signs and separators. */
+export function maxCNYLength(first: string, ...rest: string[]): number {
+  return Math.max(...[first, ...rest].map((value) => formatCNY(value).length));
+}
+
 /**
  * Format foreign currency decimal strings (up to 4 decimals), preserving
  * meaningful precision while ensuring at least 2 decimal places.
@@ -89,6 +94,17 @@ export function parseDecimalToForeignUnits(raw: string): number | null {
   const total = whole * 10000 + frac;
   if (!Number.isSafeInteger(total)) return null;
   return sign * total;
+}
+
+/** Validate the two monetary fields shared by the main ledger and travel entries. */
+export function entryAmountError(cny: string, foreign = "") {
+  if ((parseDecimalToCents(cny) ?? 0) <= 0) {
+    return { field: "cny", message: "人民币金额须大于 0，最多保留两位小数。" };
+  }
+  if (foreign.trim() && (parseDecimalToForeignUnits(foreign) ?? 0) <= 0) {
+    return { field: "foreign", message: "原币金额须大于 0，最多保留四位小数。" };
+  }
+  return null;
 }
 
 /**
@@ -269,13 +285,7 @@ export function formatMonthGroupLabel(key: string): string {
 export function formatCompactCNYAxis(value: number): string {
   const abs = Math.abs(value);
   const sign = value < 0 ? "-" : "";
-  if (abs >= 10000) {
-    const wan = abs / 10000;
-    return `${sign}¥${wan >= 10 ? wan.toFixed(0) : wan.toFixed(1).replace(/\.0$/, "")}万`;
-  }
-  if (abs >= 1000) {
-    const k = abs / 1000;
-    return `${sign}¥${k.toFixed(1).replace(/\.0$/, "")}k`;
-  }
-  return `${sign}¥${Math.round(abs)}`;
+  const [unit, suffix] = abs >= 1e8 ? [1e8, "亿"] : abs >= 1e4 ? [1e4, "万"] : [1, ""];
+  const amount = Number((abs / unit).toFixed(2));
+  return `${sign}¥${amount}${suffix}`;
 }

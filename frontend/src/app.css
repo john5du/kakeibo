@@ -11,6 +11,8 @@
 @import "./base.css" layer(base);
 @custom-variant dark (&:where(.dark, .dark *, [data-mode="dark"], [data-mode="dark"] *));
 
+@custom-variant short-screen (@media (height < 30rem));
+
 @layer base {
   * {
     @apply border-border;
@@ -186,11 +188,27 @@
     border-left: var(--rule-hair) solid var(--band-ink-rule);
   }
 
+  /* At ~0.6em per monospace glyph, reserve room for every digit in the
+     longest total, including separators. On phones the label shares the row. */
+  .ledger-total {
+    font-weight: 500;
+    line-height: 1.25;
+    font-size: clamp(var(--text-sm), min(6.6cqi, (100cqi - 6rem) * 1.56 / var(--amount-chars)), var(--text-xl));
+    overflow-wrap: anywhere;
+  }
+
+  @media (width >= 40rem) {
+    .ledger-total {
+      font-size: clamp(var(--text-sm), min(12cqi, 156cqi / var(--amount-chars)), var(--text-display));
+    }
+  }
+
   .almanac-rule-firm {
     border-bottom: var(--rule-bar) solid var(--color-rule-2);
   }
 
   .almanac-skeleton {
+    max-width: 100%;
     background: var(--color-paper-3);
     animation: skeleton-pulse 1.6s var(--ease-in-out) infinite;
   }
@@ -241,6 +259,42 @@
     outline-offset: -3px;
   }
 
+  /* Anchor the hit area to the positioned row, including on press. A
+     transform on the button would move the containing block to the text. */
+  .row-link {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .row-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .row-link:focus-visible {
+    outline: none;
+  }
+
+  .row-link:focus-visible::after {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -3px;
+  }
+
+  .page-gutter {
+    --page-padding: var(--space-sm);
+    padding-left: max(var(--page-padding), env(safe-area-inset-left));
+    padding-right: max(var(--page-padding), env(safe-area-inset-right));
+  }
+
+  @media (width >= 40rem) {
+    .page-gutter { --page-padding: var(--space-lg); }
+  }
+
+  @media (width >= 64rem) {
+    .page-gutter { --page-padding: 2rem; }
+  }
+
   .skip-link {
     position: absolute;
     left: var(--space-md);
@@ -261,8 +315,7 @@
   }
 }
 
-button:not(:disabled):not([role="tab"]):not([data-nav-tab]):active,
-.ui-control:not(:disabled):not([role="tab"]):not([data-nav-tab]):active {
+:is(button, .ui-control):not(:disabled, [role="tab"], [data-nav-tab], .row-link):active {
   transform: translateY(1px);
 }
 

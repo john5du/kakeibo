@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Globe } from "@lucide/svelte";
 
+  import CategoryPicker from "./category-picker.svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -16,16 +17,14 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import { createTripExpense, updateTripExpense } from "@/lib/api";
   import {
+    entryAmountError,
     formatImpliedRate,
     fromDateTimeLocalValue,
     ledgerTimezoneLabel,
-    normalizeDecimal,
-    parseDecimalToCents,
     toDateTimeLocalValue
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import type { Account, Category, TripExpense } from "@/lib/types";
-  import { cn } from "@/lib/utils";
 
   const PRESET_CURRENCIES = ["USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
 
@@ -57,6 +56,8 @@
   let foreignCurrency = $state<string>("USD");
   let submitting = $state(false);
   let formError = $state<string | null>(null);
+  let validateAmounts = $state(false);
+  const amountError = $derived(validateAmounts ? entryAmountError(amountCny, showForeign ? foreignAmount : "") : null);
 
   const expenseCategories = $derived(
     categories
@@ -88,12 +89,15 @@
   });
 
   const impliedRate = $derived(
-    showForeign ? formatImpliedRate(amountCny, foreignAmount, foreignCurrency) : null
+    showForeign && !entryAmountError(amountCny, foreignAmount)
+      ? formatImpliedRate(amountCny, foreignAmount, foreignCurrency)
+      : null
   );
 
   $effect(() => {
     if (!open) return;
     formError = null;
+    validateAmounts = false;
     submitting = false;
 
     if (editing) {
@@ -138,9 +142,9 @@
     event.preventDefault();
     formError = null;
 
-    const cents = parseDecimalToCents(amountCny);
-    if (cents === null || cents <= 0) {
-      formError = "请输入大于 0 的人民币全额，最多 2 位小数。请用小数点分隔小数，例如 12.50。";
+    validateAmounts = true;
+    if (amountError) {
+      document.getElementById(amountError.field === "cny" ? "trip-exp-amount" : "trip-exp-foreign")?.focus();
       return;
     }
     const catNum = Number(categoryId);
@@ -155,16 +159,9 @@
     }
 
     const trimmedForeign = foreignAmount.trim();
-    if (showForeign && trimmedForeign) {
-      const fNum = Number(normalizeDecimal(trimmedForeign));
-      if (!Number.isFinite(fNum) || fNum <= 0) {
-        formError = "请输入大于 0 的原币金额。用小数点分隔小数，逗号仅用于千分位。";
-        return;
-      }
-      if (!foreignCurrency.trim()) {
-        formError = "请选择外币币种。";
-        return;
-      }
+    if (showForeign && trimmedForeign && !foreignCurrency.trim()) {
+      formError = "请选择外币币种。";
+      return;
     }
 
     const payload = {
@@ -201,11 +198,11 @@
     <DialogHeader>
       <DialogTitle>{editing ? "编辑旅行明细" : "记一笔旅行消费"}</DialogTitle>
       <DialogDescription>
-        所属旅行：{tripName}（明细记录全额，结账时统一扣除同行分摊）
+        <span class="block truncate" title={tripName}>{tripName}</span>
       </DialogDescription>
     </DialogHeader>
 
-    <form onsubmit={handleSubmit} class="flex min-h-0 flex-1 flex-col">
+    <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
@@ -221,6 +218,8 @@
               </span>
               <Input
                 id="trip-exp-amount"
+                aria-invalid={amountError?.field === "cny"}
+                aria-describedby={amountError?.field === "cny" ? "trip-exp-error" : undefined}
                 type="text"
                 inputmode="decimal"
                 placeholder="0.00"
@@ -245,30 +244,11 @@
           </div>
         </div>
 
-        <div class="space-y-1.5">
-          <span class="block font-body text-sm font-medium text-foreground">支出分类</span>
-          <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-            {#each expenseCategories as cat (cat.id)}
-              <button
-                type="button"
-                onclick={() => (categoryId = String(cat.id))}
-                class={cn(
-                  "surface-transition focus-ring flex items-center justify-center gap-1 whitespace-nowrap rounded-pill border px-2 py-2 font-body text-sm font-medium",
-                  categoryId === String(cat.id)
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-sheet text-foreground hover:border-rule-2 hover:bg-surface-subtle"
-                )}
-              >
-                <span aria-hidden="true">{cat.emoji}</span>
-                <span class="truncate">{cat.name}</span>
-              </button>
-            {/each}
-          </div>
-        </div>
+        <CategoryPicker label="支出分类" categories={expenseCategories} bind:categoryId />
 
         <div class="space-y-1.5">
           <span class="block font-body text-sm font-medium text-foreground">支付账户</span>
-          <Select value={accountId} onValueChange={handleAccountChange}>
+          <Select value={accountId} disabled={!availableAccounts.length} onValueChange={handleAccountChange}>
             <SelectTrigger aria-label="选择支付账户">
               <span>
                 {#if selectedAccount}
@@ -277,7 +257,7 @@
                     {selectedAccount.defaultCurrency}
                   </span>
                 {:else}
-                  请选择账户
+                  {availableAccounts.length ? "请选择账户" : "暂无可用账户"}
                 {/if}
               </span>
             </SelectTrigger>
@@ -285,13 +265,16 @@
               {#each availableAccounts as acc (acc.id)}
                 <SelectItem value={String(acc.id)} label={acc.name}>
                   <span class="flex w-full items-center justify-between gap-2">
-                    <span>{acc.name}</span>
+                    <span>{acc.name}{acc.isActive ? "" : "（已停用）"}</span>
                     <span class="font-mono text-xs text-muted-foreground">{acc.defaultCurrency}</span>
                   </span>
                 </SelectItem>
               {/each}
             </SelectContent>
           </Select>
+          {#if !availableAccounts.length}
+            <p class="text-sm text-muted-foreground">请先在设置中启用或新增账户。</p>
+          {/if}
         </div>
 
         <div class="space-y-1.5">
@@ -310,10 +293,11 @@
           <div class="flex items-center justify-between gap-2">
             <span class="inline-flex items-center gap-1.5 font-body text-sm font-medium text-foreground">
               <Globe class="size-3.5 text-muted-foreground" aria-hidden="true" />
-              外币原币记录（选填）
+              外币金额（选填）
             </span>
             <button
               type="button"
+              aria-expanded={showForeign}
               onclick={() => {
                 showForeign = !showForeign;
                 if (!showForeign) foreignAmount = "";
@@ -328,10 +312,12 @@
             <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div class="space-y-1">
                 <label for="trip-exp-foreign" class="block font-body text-sm text-muted-foreground">
-                  原币金额
+                  原币金额（最多 4 位小数）
                 </label>
                 <Input
                   id="trip-exp-foreign"
+                  aria-invalid={amountError?.field === "foreign"}
+                  aria-describedby={amountError?.field === "foreign" ? "trip-exp-error" : undefined}
                   type="text"
                   inputmode="decimal"
                   placeholder="例如：19.38"
@@ -363,19 +349,13 @@
             {/if}
           {/if}
         </div>
-
-        {#if formError}
-          <p role="alert" class="surface-status-destructive border px-3 py-2 font-body text-sm">
-            {formError}
-          </p>
-        {/if}
       </DialogBody>
 
-      <DialogFooter>
+      <DialogFooter errorId="trip-exp-error" error={amountError?.message ?? formError}>
         <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
           取消
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || !expenseCategories.length || !availableAccounts.length}>
           {#if submitting}
             <Spinner class="size-4" />
           {/if}

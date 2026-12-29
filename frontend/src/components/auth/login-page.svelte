@@ -52,8 +52,8 @@
 </script>
 
 <div class="flex min-h-dvh flex-col overflow-y-auto bg-background text-foreground">
-  <header class="border-b-2 border-rule-strong bg-sheet">
-    <div class="mx-auto flex h-14 w-full max-w-[1320px] items-center justify-between px-4 sm:px-6 lg:px-8">
+  <header class="border-b-2 border-rule-strong bg-sheet pt-[env(safe-area-inset-top)]">
+    <div class="mx-auto flex h-14 w-full max-w-[1320px] items-center justify-between page-gutter">
       <div class="flex items-center gap-2.5">
         <img
           src="/icon.svg"
@@ -86,8 +86,8 @@
     </div>
   </header>
 
-  <div class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-    <div class="grid w-full max-w-md grid-cols-1 items-start gap-8 md:max-w-4xl md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-center md:gap-14">
+  <div class="flex flex-1 items-center justify-center page-gutter py-6 sm:py-10">
+    <div class="grid w-full max-w-md grid-cols-1 items-start gap-6 md:max-w-4xl md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-center md:gap-14">
       <!-- Almanac Folio Title Column -->
       <div class="space-y-4">
         <div class="border-t-2 border-rule-strong pt-4">
@@ -95,14 +95,14 @@
             家计簿
           </h1>
           <p class="mt-2 font-body text-base text-muted-foreground">
-            个人自用年度与月度账本，支持多币种旅行结账与快捷指令记账。
+            记录日常收支，按月和年度回顾账目。旅行消费可单独记账，结账后计入主账。
           </p>
         </div>
 
         <dl class="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3 text-sm">
           <div>
-            <dt class="font-body font-medium text-muted-foreground">账本形态</dt>
-            <dd class="mt-0.5 font-body text-foreground">单账本自托管</dd>
+            <dt class="font-body font-medium text-muted-foreground">部署方式</dt>
+            <dd class="mt-0.5 font-body text-foreground">自托管</dd>
           </div>
           <div>
             <dt class="font-body font-medium text-muted-foreground">当前版本</dt>
@@ -112,11 +112,11 @@
       </div>
 
       <!-- Almanac Printed Sheet Sign-in Form -->
-      <form class="almanac-sheet w-full p-6 sm:p-7" onsubmit={handleSubmit}>
+      <form class="almanac-sheet w-full p-5 sm:p-7" onsubmit={handleSubmit}>
         <div class="almanac-rule-firm pb-3">
-          <h2 class="font-display text-base font-semibold text-foreground">身份验证</h2>
+          <h2 class="font-display text-base font-semibold text-foreground">登录账本</h2>
           <p class="mt-1 font-body text-sm text-muted-foreground">
-            输入服务端配置的管理密钥以进入账本工作台。
+            使用服务端配置的管理密钥（ADMIN_TOKEN）。
           </p>
         </div>
 
@@ -139,7 +139,7 @@
               aria-label="管理密钥"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "login-error" : undefined}
-              placeholder="输入 ADMIN_TOKEN"
+              placeholder="输入管理密钥"
               class="h-10 bg-sheet pl-9 pr-11 font-mono text-sm placeholder:font-body"
               oninput={() => {
                 if (error) {
@@ -163,7 +163,7 @@
             </button>
           </div>
 
-          <div class="min-h-[1lh]">
+          <div class="empty:hidden">
             {#if error}
               <div
                 id="login-error"
@@ -177,7 +177,7 @@
           </div>
         </div>
 
-        <Button type="submit" disabled={submitting} class="mt-4 h-10 w-full">
+        <Button type="submit" disabled={submitting} class="mt-5 h-10 w-full">
           {#if submitting}
             <Spinner class="h-4 w-4" />
             <span>验证中…</span>

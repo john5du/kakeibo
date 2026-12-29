@@ -81,12 +81,14 @@
 </script>
 
 {#if state.status === "loading"}
-  <div role="status" class="flex min-h-full items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
+  <div role="status" class="flex min-h-dvh items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
     <Spinner class="h-4 w-4" />
     <span>正在连接家计簿服务…</span>
   </div>
 {:else if state.status === "error"}
-  <ErrorPanel error={state.message} title="无法连接后端服务" reset={bootstrap} />
+  <div class="grid min-h-dvh place-items-center p-4">
+    <ErrorPanel error={state.message} title="无法连接后端服务" reset={bootstrap} />
+  </div>
 {:else if state.status === "login"}
   <LoginPage onSubmitToken={handleSubmitToken} initialError={state.error ?? ""} />
 {:else}

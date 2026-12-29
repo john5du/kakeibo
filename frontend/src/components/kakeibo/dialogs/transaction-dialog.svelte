@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { Compass, Globe, Sparkles } from "@lucide/svelte";
 
+  import CategoryPicker from "./category-picker.svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -23,11 +24,10 @@
     updateTransaction
   } from "@/lib/api";
   import {
+    entryAmountError,
     formatImpliedRate,
     fromDateTimeLocalValue,
     ledgerTimezoneLabel,
-    normalizeDecimal,
-    parseDecimalToCents,
     toDateTimeLocalValue
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
@@ -78,6 +78,8 @@
   let suggestions = $state<NoteSuggestion[]>([]);
   let submitting = $state(false);
   let formError = $state<string | null>(null);
+  let validateAmounts = $state(false);
+  const amountError = $derived(validateAmounts ? entryAmountError(amountCny, showForeign ? foreignAmount : "") : null);
 
   const isTripMode = $derived(!editing && isTrip);
   const activeTrip = $derived(trips.find((t) => t.status === "ongoing") ?? null);
@@ -112,7 +114,9 @@
   });
 
   const impliedRate = $derived(
-    showForeign ? formatImpliedRate(amountCny, foreignAmount, foreignCurrency) : null
+    showForeign && !entryAmountError(amountCny, foreignAmount)
+      ? formatImpliedRate(amountCny, foreignAmount, foreignCurrency)
+      : null
   );
 
   $effect(() => {
@@ -122,8 +126,10 @@
 
     untrack(() => {
       formError = null;
+      validateAmounts = false;
       submitting = false;
       isTrip = false;
+      suggestions = [];
 
       if (editTarget) {
         direction = editTarget.direction;
@@ -258,9 +264,9 @@
     event.preventDefault();
     formError = null;
 
-    const cents = parseDecimalToCents(amountCny);
-    if (cents === null || cents <= 0) {
-      formError = "请输入大于 0 的人民币金额，最多 2 位小数。请用小数点分隔小数，例如 12.50。";
+    validateAmounts = true;
+    if (amountError) {
+      document.getElementById(amountError.field === "cny" ? "tx-amount" : "tx-foreign-amount")?.focus();
       return;
     }
     const catNum = Number(categoryId);
@@ -275,16 +281,9 @@
     }
 
     const trimmedForeign = foreignAmount.trim();
-    if (showForeign && trimmedForeign) {
-      const fNum = Number(normalizeDecimal(trimmedForeign));
-      if (!Number.isFinite(fNum) || fNum <= 0) {
-        formError = "请输入大于 0 的原币金额。用小数点分隔小数，逗号仅用于千分位。";
-        return;
-      }
-      if (!foreignCurrency.trim()) {
-        formError = "请选择或填写外币币种。";
-        return;
-      }
+    if (showForeign && trimmedForeign && !foreignCurrency.trim()) {
+      formError = "请选择外币币种。";
+      return;
     }
 
     const payload = {
@@ -328,23 +327,24 @@
   <DialogContent size="md">
     <DialogHeader>
       <DialogTitle>{editing ? "编辑交易流水" : "记一笔"}</DialogTitle>
-      <DialogDescription>
+      <DialogDescription class="sr-only">
         {#if editing}
           修改主账本流水记录
         {:else if isTripMode}
-          将作为旅行消费明细记入当前激活中的旅行（结账时统一扣除同行分摊）
+          旅行消费将在结账后计入主账。
         {:else}
-          录入一笔主账本收入或支出，开启「记入旅行」可记入当前激活中的旅行
+          记入主账本
         {/if}
       </DialogDescription>
     </DialogHeader>
 
-    <form id="tx-form" onsubmit={handleSubmit} class="flex min-h-0 flex-1 flex-col">
-      <DialogBody class="space-y-4">
+    <form id="tx-form" onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
+      <DialogBody class="space-y-3">
         <!-- Direction Segmented Control -->
         <div class="grid grid-cols-2 border border-input bg-surface-subtle">
           <button
             type="button"
+            aria-pressed={direction === "expense"}
             onclick={() => switchDirection("expense")}
             class={cn(
               "surface-transition focus-ring-inset whitespace-nowrap py-2 font-display text-sm font-medium",
@@ -359,6 +359,7 @@
             type="button"
             disabled={isTripMode}
             title={isTripMode ? "旅行记账仅支持支出" : undefined}
+            aria-pressed={direction === "income"}
             onclick={() => switchDirection("income")}
             class={cn(
               "surface-transition focus-ring-inset whitespace-nowrap border-l border-input py-2 font-display text-sm font-medium disabled:cursor-not-allowed disabled:opacity-45",
@@ -375,7 +376,7 @@
           <!-- Travel Ledger Option (default OFF) -->
           <div
             class={cn(
-              "surface-transition flex items-center justify-between gap-3 border px-3 py-2.5",
+              "surface-transition flex items-center justify-between gap-2 border px-3 py-1.5",
               isTrip
                 ? activeTrip
                   ? "border-primary bg-selection/40"
@@ -399,7 +400,7 @@
                 <div class="font-body text-sm font-medium text-foreground">记入旅行</div>
                 <p
                   class={cn(
-                    "font-body text-xs",
+                    "font-body text-xs [overflow-wrap:anywhere]",
                     isTrip && !activeTrip && !tripsLoading
                       ? "text-destructive-muted"
                       : "text-muted-foreground"
@@ -407,16 +408,16 @@
                 >
                   {#if isTrip}
                     {#if activeTrip}
-                      将记入当前进行中的旅行「{activeTrip.name}」
+                      本笔支出将记入「{activeTrip.name}」
                     {:else if tripsLoading}
                       正在检查进行中的旅行…
                     {:else}
-                      当前没有激活中的旅行，提交将会失败，请先新建旅行
+                      暂无进行中的旅行，请先新建旅行或关闭此选项。
                     {/if}
                   {:else if activeTrip}
-                    默认关闭（记入主账本）· 当前进行中：{activeTrip.name}
+                    开启后记入「{activeTrip.name}」
                   {:else}
-                    默认关闭（记入主账本）· 当前无进行中的旅行
+                    暂无进行中的旅行
                   {/if}
                 </p>
               </div>
@@ -445,6 +446,8 @@
               </span>
               <Input
                 id="tx-amount"
+                aria-invalid={amountError?.field === "cny"}
+                aria-describedby={amountError?.field === "cny" ? "tx-error" : undefined}
                 type="text"
                 inputmode="decimal"
                 placeholder="0.00"
@@ -470,39 +473,19 @@
         </div>
 
         <!-- Category Picker Grid -->
-        <div class="space-y-1.5">
-          <span class="block font-body text-sm font-medium text-foreground">
-            {isTripMode ? "支出分类" : "分类"}
-          </span>
-          <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-            {#each availableCategories as cat (cat.id)}
-              <button
-                type="button"
-                onclick={() => (categoryId = String(cat.id))}
-                class={cn(
-                  "surface-transition focus-ring flex items-center justify-center gap-1 whitespace-nowrap rounded-pill border px-2 py-2 font-body text-sm font-medium",
-                  categoryId === String(cat.id)
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-sheet text-foreground hover:border-rule-2 hover:bg-surface-subtle"
-                )}
-              >
-                <span aria-hidden="true">{cat.emoji}</span>
-                <span class="truncate">{cat.name}</span>
-                {#if !cat.isActive}
-                  <span class="text-xs opacity-75">停用</span>
-                {/if}
-              </button>
-            {/each}
-          </div>
-        </div>
+        <CategoryPicker
+          label={isTripMode ? "支出分类" : "分类"}
+          categories={availableCategories}
+          bind:categoryId
+        />
 
-        <!-- Account -->
         <div class="space-y-1.5">
           <span class="block font-body text-sm font-medium text-foreground">
             {isTripMode ? "支付账户" : "账户"}
           </span>
           <Select
             value={accountId}
+            disabled={!availableAccounts.length}
             onValueChange={handleAccountChange}
             items={availableAccounts.map((a) => ({
               value: String(a.id),
@@ -517,7 +500,7 @@
                     {selectedAccount.defaultCurrency}
                   </span>
                 {:else}
-                  请选择账户
+                  {availableAccounts.length ? "请选择账户" : "暂无可用账户"}
                 {/if}
               </span>
             </SelectTrigger>
@@ -539,6 +522,9 @@
               {/each}
             </SelectContent>
           </Select>
+          {#if !availableAccounts.length}
+            <p class="text-sm text-muted-foreground">请先在设置中启用或新增账户。</p>
+          {/if}
         </div>
 
         <!-- Note & Frequent Suggestions -->
@@ -562,7 +548,8 @@
                 <button
                   type="button"
                   onclick={() => (note = item.note)}
-                  class="surface-transition focus-ring whitespace-nowrap rounded-pill border border-border bg-surface-subtle px-2 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover"
+                  title={item.note}
+                  class="surface-transition focus-ring max-w-full truncate rounded-pill border border-border bg-surface-subtle px-2 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover"
                 >
                   {item.note}
                 </button>
@@ -576,10 +563,11 @@
           <div class="flex items-center justify-between gap-2">
             <span class="inline-flex items-center gap-1.5 font-body text-sm font-medium text-foreground">
               <Globe class="size-3.5 text-muted-foreground" aria-hidden="true" />
-              外币原币记录（选填）
+              外币金额（选填）
             </span>
             <button
               type="button"
+              aria-expanded={showForeign}
               onclick={() => {
                 showForeign = !showForeign;
                 if (!showForeign) foreignAmount = "";
@@ -598,6 +586,8 @@
                 </label>
                 <Input
                   id="tx-foreign-amount"
+                  aria-invalid={amountError?.field === "foreign"}
+                  aria-describedby={amountError?.field === "foreign" ? "tx-error" : undefined}
                   type="text"
                   inputmode="decimal"
                   placeholder={isTripMode ? "例如：19.38" : "例如：6.88"}
@@ -635,19 +625,13 @@
             {/if}
           {/if}
         </div>
-
-        {#if formError}
-          <p role="alert" class="surface-status-destructive border px-3 py-2 font-body text-sm">
-            {formError}
-          </p>
-        {/if}
       </DialogBody>
 
-      <DialogFooter>
+      <DialogFooter errorId="tx-error" error={amountError?.message ?? formError}>
         <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
           取消
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || !availableCategories.length || !availableAccounts.length || (isTripMode && !activeTrip)}>
           {#if submitting}
             <Spinner class="size-4" />
           {/if}

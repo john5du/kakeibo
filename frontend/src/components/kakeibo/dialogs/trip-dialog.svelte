@@ -72,11 +72,11 @@
     <DialogHeader>
       <DialogTitle>{editing ? "编辑旅行" : "新建旅行"}</DialogTitle>
       <DialogDescription>
-        旅行期间的细项消费记录在专项账本内，结账后再汇总归入主账本。
+        旅行消费单独记录，结账时汇总计入主账。
       </DialogDescription>
     </DialogHeader>
 
-    <form onsubmit={handleSubmit} class="flex min-h-0 flex-1 flex-col">
+    <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
         <div class="space-y-1.5">
           <label for="trip-name" class="block font-body text-sm font-medium text-foreground">
@@ -102,15 +102,9 @@
             bind:value={note}
           />
         </div>
-
-        {#if formError}
-          <p role="alert" class="surface-status-destructive border px-3 py-2 font-body text-sm">
-            {formError}
-          </p>
-        {/if}
       </DialogBody>
 
-      <DialogFooter>
+      <DialogFooter error={formError}>
         <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
           取消
         </Button>

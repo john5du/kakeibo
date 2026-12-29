@@ -3,8 +3,10 @@ import { buildApiURL, resolveApiBase } from "@/lib/api";
 import {
   calculateSplitReimbursementCents,
   calculateTrackedDays,
+  entryAmountError,
   formatCentsToDecimal,
   formatCNY,
+  formatCompactCNYAxis,
   formatDateTimeWithSeconds,
   formatForeign,
   formatForeignUnitsToDecimal,
@@ -14,6 +16,7 @@ import {
   fromDateTimeLocalValue,
   getMonthGroupKey,
   ledgerToday,
+  maxCNYLength,
   normalizeDecimal,
   parseDecimalToCents,
   parseDecimalToForeignUnits,
@@ -29,6 +32,32 @@ describe("formatCNY", () => {
     expect(formatCNY("-8944.89")).toBe("-¥8,944.89");
     expect(formatCNY("320.1", { signed: true })).toBe("+¥320.10");
     expect(formatCNY("99.95", { symbol: false })).toBe("99.95");
+  });
+
+  it("includes signs, separators and cents when sizing a group of totals", () => {
+    expect(maxCNYLength("2", "-9999999999.99", "10.00")).toBe("-¥9,999,999,999.99".length);
+    expect(maxCNYLength("0", "0.1")).toBe("¥0.00".length);
+  });
+});
+
+describe("entryAmountError", () => {
+  it("rejects invalid precision and non-positive values in the correct field", () => {
+    expect(entryAmountError("0")?.field).toBe("cny");
+    expect(entryAmountError("12.123")?.field).toBe("cny");
+    expect(entryAmountError("12.34", "-1")?.field).toBe("foreign");
+    expect(entryAmountError("12.34", "1.12345")?.field).toBe("foreign");
+    expect(entryAmountError("12.34", "")).toBeNull();
+    expect(entryAmountError("1,234.50", "0.0001")).toBeNull();
+  });
+});
+
+describe("formatCompactCNYAxis", () => {
+  it("keeps small ticks distinct and uses Chinese units for large scales", () => {
+    expect(formatCompactCNYAxis(0)).toBe("¥0");
+    expect(formatCompactCNYAxis(0.25)).toBe("¥0.25");
+    expect(formatCompactCNYAxis(5000)).toBe("¥5000");
+    expect(formatCompactCNYAxis(12500)).toBe("¥1.25万");
+    expect(formatCompactCNYAxis(250000000)).toBe("¥2.5亿");
   });
 });
 

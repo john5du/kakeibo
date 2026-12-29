@@ -1,18 +1,16 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
-    Compass,
     Download,
-    Pencil,
     Plus,
     RotateCcw,
     Search,
-    Trash2
+    SlidersHorizontal
   } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
-  import { Badge } from "@/components/ui/badge";
+  import LedgerEntry from "@/components/kakeibo/ledger-entry.svelte";
   import { Button } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
   import { Input } from "@/components/ui/input";
@@ -34,6 +32,7 @@
     getMonthGroupKey,
     isNegativeDecimal,
     ledgerToday,
+    maxCNYLength,
     parseDecimalToCents,
     parseDecimalToForeignUnits
   } from "@/lib/format";
@@ -217,6 +216,7 @@
       .filter((c) => c && c !== "CNY")
   );
   let exporting = $state(false);
+  let filtersOpen = $state(false);
   let requestSeq = 0;
 
   // Dialog states
@@ -259,7 +259,7 @@
     params.set("view", "transactions");
     if (timeMode !== "ym") params.set("mode", timeMode);
     if (timeMode === "ym") {
-      if (filterYear !== "all") params.set("year", filterYear);
+      params.set("year", filterYear);
       if (filterMonth !== "all") params.set("month", filterMonth);
     } else if (timeMode === "range") {
       if (startDate) params.set("start", startDate);
@@ -393,13 +393,17 @@
     })
   );
 
+  const invalidRange = $derived(
+    timeMode === "range" && Boolean(startDate && endDate && startDate > endDate)
+  );
+
   const hasActiveFilters = $derived(
     filterDirection !== "all" ||
       filterCategoryId !== "all" ||
       filterAccountId !== "all" ||
       filterCurrency !== "all" ||
       Boolean(appliedQuery) ||
-      timeMode === "range" ||
+      timeMode !== "ym" ||
       filterMonth !== "all" ||
       filterYear !== String(ledgerToday().year)
   );
@@ -509,6 +513,7 @@
       recordSeenCurrencies(cached);
       loading = false;
     } else {
+      result = null;
       loading = true;
     }
     error = null;
@@ -533,6 +538,14 @@
     const params = currentFilterParams;
     const _sig = refreshSignal;
     void _sig;
+    if (invalidRange) {
+      // Invalidate an earlier request so stale amounts cannot replace the date warning.
+      requestSeq++;
+      result = null;
+      error = null;
+      loading = false;
+      return;
+    }
     void loadTransactions(params);
   });
 
@@ -634,20 +647,29 @@
         ? "仅外币"
         : filterCurrency
   );
+
+  const filterDescription = $derived([
+    timeMode === "range"
+      ? `${startDate || "不限起始"} 至 ${endDate || "不限结束"}`
+      : timeMode === "all" || filterYear === "all" ? "全部时间"
+        : `${filterYear} 年${filterMonth === "all" ? " 全年" : ` ${filterMonth} 月`}`,
+    filterDirection === "all" ? "" : filterDirection === "income" ? "收入" : "支出",
+    filterCategoryId === "all" ? "" : selectedCategoryLabel,
+    filterAccountId === "all" ? "" : selectedAccountLabel,
+    filterCurrency === "all" ? "" : selectedCurrencyLabel
+  ].filter(Boolean).join(" / "));
+
+  function changePage(next: number) {
+    page = next;
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 </script>
 
-<section class="space-y-6">
-  <!-- Header -->
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-    <div class="min-w-0 space-y-1">
-      <h1 class="min-w-0 break-words font-display text-2xl font-semibold text-foreground">交易流水</h1>
-      <p class="font-body text-sm text-muted-foreground">
-        按自然月归档主账本收支明细，支持多维度筛选与 CSV 导出
-      </p>
-    </div>
-
+<section class="space-y-4 sm:space-y-6">
+  <div class="flex items-center justify-between gap-3">
+    <h1 class="text-xl sm:text-2xl">交易流水</h1>
     <div class="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" size="sm" disabled={exporting} onclick={handleExportCSV}>
+      <Button type="button" variant="outline" size="sm" disabled={exporting || invalidRange} onclick={handleExportCSV}>
         {#if exporting}
           <Spinner class="size-3.5" />
         {:else}
@@ -660,25 +682,50 @@
 
   <!-- Stepped-down Almanac Workbench Well (Filter + Live Summary Strip) -->
   <div class="almanac-well">
-    <div class="space-y-3 p-4 sm:px-5">
-      <!-- Row 1: Search & Dimension Filters -->
-      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
-        <div class="relative lg:col-span-4">
-          <Search
-            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            size="sm"
-            placeholder="搜索备注关键词…"
-            aria-label="搜索备注关键词"
-            bind:value={searchInput}
-            class="pl-9"
-          />
-        </div>
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 sm:p-4 lg:grid-cols-12 lg:gap-3 lg:px-5">
+      <div class="relative min-w-0 lg:col-span-4">
+        <Search
+          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          type="search"
+          size="sm"
+          placeholder="搜索备注"
+          aria-label="搜索备注关键词"
+          bind:value={searchInput}
+          class="pl-9"
+        />
+      </div>
 
-        <div class="lg:col-span-2">
+      <Button
+        type="button"
+        size="sm"
+        variant={filtersOpen ? "secondary" : "outline"}
+        aria-expanded={filtersOpen}
+        aria-controls="transaction-filters"
+        onclick={() => (filtersOpen = !filtersOpen)}
+        class="gap-1.5 px-3 lg:hidden"
+      >
+        <SlidersHorizontal class="size-4" aria-hidden="true" />
+        {filtersOpen ? "收起" : "筛选"}
+      </Button>
+      {#if !filtersOpen}
+        <div class="col-span-2 flex items-center justify-between gap-2 text-sm lg:hidden">
+          <span class="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{filterDescription}</span>
+          {#if hasActiveFilters}
+            <Button type="button" variant="ghost" size="sm" onclick={resetFilters} class="gap-1 px-1">
+              <RotateCcw class="size-3.5" aria-hidden="true" />重置
+            </Button>
+          {/if}
+        </div>
+      {/if}
+
+      <div id="transaction-filters" class={cn(
+        "col-span-2 grid-cols-2 gap-2 sm:grid-cols-4 lg:contents",
+        filtersOpen ? "grid" : "hidden"
+      )}>
+        <div class="min-w-0 lg:col-span-2">
           <Select
             value={filterDirection}
             onValueChange={(v) => {
@@ -713,7 +760,7 @@
           </Select>
         </div>
 
-        <div class="lg:col-span-2">
+        <div class="min-w-0 lg:col-span-2">
           <Select
             value={filterCategoryId}
             onValueChange={(v) => {
@@ -738,7 +785,7 @@
           </Select>
         </div>
 
-        <div class="lg:col-span-2">
+        <div class="min-w-0 lg:col-span-2">
           <Select
             value={filterAccountId}
             onValueChange={(v) => {
@@ -760,7 +807,7 @@
           </Select>
         </div>
 
-        <div class="lg:col-span-2">
+        <div class="min-w-0 lg:col-span-2">
           <Select
             value={filterCurrency}
             onValueChange={(v) => {
@@ -782,144 +829,172 @@
             </SelectContent>
           </Select>
         </div>
-      </div>
 
-      <!-- Row 2: Time Range & Reset (all controls aligned at 36px desktop, expands cleanly to 44px on coarse pointers) -->
-      <div class="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <div class="inline-flex min-h-9 items-stretch border border-input bg-card text-sm">
-          <button
-            type="button"
-            onclick={() => {
-              timeMode = "ym";
-              page = 1;
-            }}
-            class={cn(
-              "surface-transition focus-ring-inset inline-flex items-center whitespace-nowrap px-3 font-display text-sm font-medium",
-              timeMode === "ym"
-                ? "bg-foreground text-sheet"
-                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-            )}
-          >
-            按年月
-          </button>
-          <button
-            type="button"
-            onclick={() => {
-              timeMode = "range";
-              page = 1;
-            }}
-            class={cn(
-              "surface-transition focus-ring-inset inline-flex items-center whitespace-nowrap border-l border-input px-3 font-display text-sm font-medium",
-              timeMode === "range"
-                ? "bg-foreground text-sheet"
-                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-            )}
-          >
-            自定义日期
-          </button>
-          <button
-            type="button"
-            onclick={() => {
-              timeMode = "all";
-              page = 1;
-            }}
-            class={cn(
-              "surface-transition focus-ring-inset inline-flex items-center whitespace-nowrap border-l border-input px-3 font-display text-sm font-medium",
-              timeMode === "all"
-                ? "bg-foreground text-sheet"
-                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-            )}
-          >
-            全部时间
-          </button>
-        </div>
-
-        {#if timeMode === "ym"}
-          <div class="w-28">
-            <Select
-              value={filterYear}
-              onValueChange={(v) => {
-                filterYear = v;
-                if (v === "all") filterMonth = "all";
+        <div class="col-span-full flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          <div class="inline-flex min-h-9 w-full items-stretch border border-input bg-card text-sm sm:w-auto">
+            <button
+              type="button"
+              aria-pressed={timeMode === "ym"}
+              onclick={() => {
+                timeMode = "ym";
                 page = 1;
               }}
+              class={cn(
+                "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap px-1 font-display sm:px-3 text-sm font-medium",
+                timeMode === "ym"
+                  ? "bg-foreground text-sheet"
+                  : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+              )}
             >
-              <SelectTrigger size="sm" aria-label="筛选年份">
-                <span class="num font-mono">{filterYear === "all" ? "全部年份" : `${filterYear} 年`}</span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all" label="全部年份">全部年份</SelectItem>
-                {#each yearOptions as y (y)}
-                  <SelectItem value={String(y)} label={`${y} 年`}>
-                    <span class="num font-mono">{y} 年</span>
-                  </SelectItem>
-                {/each}
-              </SelectContent>
-            </Select>
+              按年月
+            </button>
+            <button
+              type="button"
+              aria-pressed={timeMode === "range"}
+              onclick={() => {
+                timeMode = "range";
+                page = 1;
+              }}
+              class={cn(
+                "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap border-l border-input px-1 font-display sm:px-3 text-sm font-medium",
+                timeMode === "range"
+                  ? "bg-foreground text-sheet"
+                  : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+              )}
+            >
+              自定义日期
+            </button>
+            <button
+              type="button"
+              aria-pressed={timeMode === "all"}
+              onclick={() => {
+                timeMode = "all";
+                page = 1;
+              }}
+              class={cn(
+                "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap border-l border-input px-1 font-display sm:px-3 text-sm font-medium",
+                timeMode === "all"
+                  ? "bg-foreground text-sheet"
+                  : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+              )}
+            >
+              全部时间
+            </button>
           </div>
 
-          {#if filterYear !== "all"}
-            <div class="w-24">
+          {#if timeMode === "ym"}
+            <div class="w-28 max-sm:flex-1">
               <Select
-                value={filterMonth}
+                value={filterYear}
                 onValueChange={(v) => {
-                  filterMonth = v;
+                  filterYear = v;
+                  if (v === "all") filterMonth = "all";
                   page = 1;
                 }}
               >
-                <SelectTrigger size="sm" aria-label="筛选月份">
-                  <span class="num font-mono">{filterMonth === "all" ? "全年" : `${filterMonth} 月`}</span>
+                <SelectTrigger size="sm" aria-label="筛选年份">
+                  <span class="num font-mono">{filterYear === "all" ? "全部年份" : `${filterYear} 年`}</span>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all" label="全年">全年</SelectItem>
-                  {#each MONTHS as m (m)}
-                    <SelectItem value={String(m)} label={`${m} 月`}>
-                      <span class="num font-mono">{m} 月</span>
+                  <SelectItem value="all" label="全部年份">全部年份</SelectItem>
+                  {#each yearOptions as y (y)}
+                    <SelectItem value={String(y)} label={`${y} 年`}>
+                      <span class="num font-mono">{y} 年</span>
                     </SelectItem>
                   {/each}
                 </SelectContent>
               </Select>
             </div>
-          {/if}
-        {:else if timeMode === "range"}
-          <div class="flex flex-wrap items-center gap-2">
-            <Input
-              type="date"
-              size="sm"
-              aria-label="开始日期"
-              bind:value={startDate}
-              onchange={() => {
-                page = 1;
-              }}
-              class="w-36 font-mono"
-            />
-            <span class="font-body text-sm text-muted-foreground">至</span>
-            <Input
-              type="date"
-              size="sm"
-              aria-label="结束日期"
-              bind:value={endDate}
-              onchange={() => {
-                page = 1;
-              }}
-              class="w-36 font-mono"
-            />
-          </div>
-        {/if}
 
-        {#if hasActiveFilters}
-          <Button type="button" variant="ghost" size="sm" onclick={resetFilters} class="ml-auto text-muted-foreground">
-            <RotateCcw class="size-3.5" aria-hidden="true" />
-            <span>重置筛选</span>
-          </Button>
-        {/if}
+            {#if filterYear !== "all"}
+              <div class="w-24 max-sm:flex-1">
+                <Select
+                  value={filterMonth}
+                  onValueChange={(v) => {
+                    filterMonth = v;
+                    page = 1;
+                  }}
+                >
+                  <SelectTrigger size="sm" aria-label="筛选月份">
+                    <span class="num font-mono">{filterMonth === "all" ? "全年" : `${filterMonth} 月`}</span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all" label="全年">全年</SelectItem>
+                    {#each MONTHS as m (m)}
+                      <SelectItem value={String(m)} label={`${m} 月`}>
+                        <span class="num font-mono">{m} 月</span>
+                      </SelectItem>
+                    {/each}
+                  </SelectContent>
+                </Select>
+              </div>
+            {/if}
+          {:else if timeMode === "range"}
+            <div class="grid w-full gap-2 min-[400px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[400px]:items-center sm:w-auto">
+              <label class="flex min-w-0 items-center gap-2">
+                <span class="shrink-0 text-sm min-[400px]:sr-only">开始</span>
+                <Input
+                  type="date"
+                  size="sm"
+                  aria-label="开始日期"
+                  aria-invalid={invalidRange}
+                  aria-describedby={invalidRange ? "range-error" : undefined}
+                  bind:value={startDate}
+                  onchange={() => {
+                    page = 1;
+                  }}
+                  class="font-mono max-sm:px-2 sm:w-40"
+                />
+              </label>
+              <span class="hidden text-sm text-muted-foreground min-[400px]:inline">至</span>
+              <label class="flex min-w-0 items-center gap-2">
+                <span class="shrink-0 text-sm min-[400px]:sr-only">结束</span>
+                <Input
+                  type="date"
+                  size="sm"
+                  aria-label="结束日期"
+                  aria-invalid={invalidRange}
+                  aria-describedby={invalidRange ? "range-error" : undefined}
+                  bind:value={endDate}
+                  onchange={() => {
+                    page = 1;
+                  }}
+                  class="font-mono max-sm:px-2 sm:w-40"
+                />
+              </label>
+            </div>
+          {/if}
+
+          {#if hasActiveFilters}
+            <Button type="button" variant="ghost" size="sm" onclick={resetFilters} class="ml-auto text-muted-foreground">
+              <RotateCcw class="size-3.5" aria-hidden="true" />
+              <span>重置筛选</span>
+            </Button>
+          {/if}
+        </div>
       </div>
     </div>
 
     <!-- Live Hairline-Ruled Summary Strip integrated inside the well -->
-    {#if result}
-      <div class="grid grid-cols-2 divide-x divide-y divide-border border-t border-border bg-sheet/60 sm:grid-cols-4 sm:divide-y-0">
-        <div class="min-w-0 px-4 py-3 sm:px-5">
+    {#if invalidRange}
+      <div id="range-error" role="alert" class="surface-status-destructive flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-sm sm:px-5">
+        <span>结束日期不能早于开始日期。</span>
+        <Button
+          type="button" size="sm" variant="outline" class="ml-auto"
+          onclick={() => {
+            [startDate, endDate] = [endDate, startDate];
+            page = 1;
+          }}
+        >
+          交换日期
+        </Button>
+      </div>
+    {:else if result}
+      <div
+        class="summary-grid grid grid-cols-2 border-t border-border bg-sheet/60 md:grid-cols-4"
+        style:--amount-chars={maxCNYLength(result.summary.incomeCny, result.summary.expenseCny, result.summary.netCny)}
+      >
+        <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
           <div class="font-body text-sm text-muted-foreground">筛选总收入</div>
           <div class="num mt-0.5 font-mono text-base font-medium text-success-muted">
             {formatCNY(result.summary.incomeCny)}
@@ -939,7 +1014,7 @@
             </div>
           {/if}
         </div>
-        <div class="min-w-0 px-4 py-3 sm:px-5">
+        <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
           <div class="font-body text-sm text-muted-foreground">筛选总支出</div>
           <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
             {formatCNY(result.summary.expenseCny)}
@@ -959,7 +1034,7 @@
             </div>
           {/if}
         </div>
-        <div class="min-w-0 px-4 py-3 sm:px-5">
+        <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
           <div class="font-body text-sm text-muted-foreground">筛选净额</div>
           <div
             class={cn(
@@ -979,7 +1054,7 @@
             </div>
           {/if}
         </div>
-        <div class="min-w-0 px-4 py-3 sm:px-5">
+        <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
           <div class="font-body text-sm text-muted-foreground">匹配笔数</div>
           <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
             {result.summary.count} 笔
@@ -995,10 +1070,10 @@
           {/if}
         </div>
       </div>
-    {:else}
+    {:else if loading}
       <div
         aria-hidden="true"
-        class="grid grid-cols-2 divide-x divide-y divide-border border-t border-border bg-sheet/60 sm:grid-cols-4 sm:divide-y-0"
+        class="summary-grid grid grid-cols-2 border-t border-border bg-sheet/60 md:grid-cols-4"
       >
         {#each [1, 2, 3, 4] as col (col)}
           <div class="px-4 py-3 sm:px-5">
@@ -1025,10 +1100,14 @@
     </div>
   {:else if error}
     <ErrorPanel {error} title="加载交易流水失败" reset={() => loadTransactions(currentFilterParams)} />
-  {:else if groupedItems.length === 0}
+  {:else if result && groupedItems.length === 0}
     <div class="almanac-sheet flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-      <p class="font-display text-base font-semibold text-foreground">当前筛选条件下暂无流水记录</p>
-      <p class="font-body text-sm text-muted-foreground">调整筛选条件查看历史账单，或直接记录一笔新交易。</p>
+      <p class="font-display text-base font-semibold text-foreground">
+        {hasActiveFilters ? "没有符合筛选条件的流水" : "今年还没有流水"}
+      </p>
+      <p class="text-sm text-muted-foreground">
+        {hasActiveFilters ? "试试其他关键词，或重置筛选条件。" : "可以切换年份查看历史账单，或记下第一笔收支。"}
+      </p>
       <div class="flex items-center gap-2 pt-1">
         {#if hasActiveFilters}
           <Button type="button" variant="secondary" size="sm" onclick={resetFilters}>
@@ -1041,7 +1120,7 @@
         </Button>
       </div>
     </div>
-  {:else}
+  {:else if result}
     <div class="space-y-5">
       {#each groupedItems as group (group.key)}
         <div class="almanac-sheet overflow-hidden">
@@ -1050,16 +1129,16 @@
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <div class="flex items-baseline gap-2.5">
                 <h2 class="font-display text-base font-semibold text-foreground">{group.label}</h2>
-                <span class="num font-mono text-xs text-muted-foreground">{group.items.length} 笔</span>
+                <span class="num font-mono text-xs text-muted-foreground">{totalPages > 1 ? "本页 " : ""}{group.items.length} 笔</span>
               </div>
-              <div class="flex flex-wrap items-center gap-4 text-sm">
+              <div class="month-totals flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:gap-x-4 sm:text-sm">
                 <span class="font-body text-muted-foreground">
                   收 <span class="num font-mono font-medium text-success-muted">{formatCNY(group.incomeCny)}</span>
                 </span>
                 <span class="font-body text-muted-foreground">
                   支 <span class="num font-mono font-medium text-foreground">{formatCNY(group.expenseCny)}</span>
                 </span>
-                <span class="hidden font-body text-muted-foreground sm:inline">
+                <span class="font-body text-muted-foreground">
                   余
                   <span
                     class={cn(
@@ -1089,7 +1168,7 @@
                       <span class="font-body text-muted-foreground">
                         支 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.expense, fs.currency)}</span>
                       </span>
-                      <span class="hidden font-body text-muted-foreground sm:inline">
+                      <span class="font-body text-muted-foreground">
                         余 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.net, fs.currency)}</span>
                       </span>
                     </div>
@@ -1102,108 +1181,12 @@
           <!-- Transaction Rows -->
           <div class="divide-y divide-border">
             {#each group.items as tx (tx.id)}
-              <div class="surface-transition flex flex-col gap-2 px-4 py-3 hover:bg-surface-subtle/45 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
-                <!-- Left: Time, Category, Note, Badges -->
-                <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-                  <span class="num shrink-0 pt-0.5 font-mono text-xs text-muted-foreground sm:w-28 sm:pt-0">
-                    {formatShortDateTime(tx.occurredAt)}
-                  </span>
-
-                  <div class="min-w-0 flex-1 space-y-0.5">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="inline-flex items-center gap-1 font-body text-sm font-medium text-foreground">
-                        <span aria-hidden="true">{tx.categoryEmoji ?? ""}</span>
-                        <span>{tx.categoryName ?? "未分类"}</span>
-                      </span>
-
-                      {#if tx.accountName}
-                        <Badge variant="secondary" class="px-1.5 py-0 text-xs">
-                          {tx.accountName}
-                        </Badge>
-                      {/if}
-
-                      {#if tx.sourceType === "trip_settlement"}
-                        <button
-                          type="button"
-                          onclick={() => tx.tripId && onOpenTrip(tx.tripId)}
-                          class="focus-ring inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-info-border bg-info-soft px-2 py-0.5 font-body text-xs font-medium text-info-muted hover:opacity-85"
-                          title="点击前往对应旅行账本查看明细与分摊"
-                        >
-                          <Compass class="size-3 shrink-0" aria-hidden="true" />
-                          <span>旅行结账</span>
-                        </button>
-                      {/if}
-                    </div>
-
-                    {#if tx.note}
-                      <p class="truncate font-body text-sm text-muted-foreground" title={tx.note}>
-                        {tx.note}
-                      </p>
-                    {/if}
-                  </div>
-                </div>
-
-                <!-- Right: Amount & Actions -->
-                <div class="flex items-center justify-between gap-3 sm:justify-end">
-                  <div class="text-left sm:text-right">
-                    <div
-                      class={cn(
-                        "num font-mono text-sm font-medium",
-                        tx.direction === "income" ? "text-success-muted" : "text-foreground"
-                      )}
-                    >
-                      {tx.direction === "income"
-                        ? formatCNY(tx.amountCny, { signed: true })
-                        : `-${formatCNY(tx.amountCny)}`}
-                    </div>
-                    {#if tx.foreignAmount && tx.foreignCurrency}
-                      <div
-                        class="num font-mono text-xs text-info-muted"
-                        title={formatImpliedRate(tx.amountCny, tx.foreignAmount, tx.foreignCurrency) ?? undefined}
-                      >
-                        {formatForeign(tx.foreignAmount, tx.foreignCurrency)}
-                      </div>
-                    {/if}
-                  </div>
-
-                  <div class="flex shrink-0 items-center gap-1">
-                    {#if tx.sourceType === "trip_settlement"}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        class="h-8 px-2.5 text-xs text-info-muted"
-                        onclick={() => tx.tripId && onOpenTrip(tx.tripId)}
-                      >
-                        查看旅行
-                      </Button>
-                    {:else}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="编辑流水"
-                        title="编辑"
-                        class="h-8 w-8 text-muted-foreground hover:text-foreground"
-                        onclick={() => openEditDialog(tx)}
-                      >
-                        <Pencil class="size-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="删除流水"
-                        title="删除"
-                        class="h-8 w-8 text-muted-foreground hover:text-destructive-muted"
-                        onclick={() => requestDelete(tx)}
-                      >
-                        <Trash2 class="size-3.5" aria-hidden="true" />
-                      </Button>
-                    {/if}
-                  </div>
-                </div>
-              </div>
+              <LedgerEntry
+                entry={tx}
+                onEdit={() => openEditDialog(tx)}
+                onDelete={() => requestDelete(tx)}
+                {onOpenTrip}
+              />
             {/each}
           </div>
         </div>
@@ -1211,7 +1194,7 @@
 
       <!-- Pagination -->
       {#if result && totalPages > 1}
-        <div class="flex items-center justify-between gap-3 border-t border-border pt-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <span class="font-body text-sm text-muted-foreground">
             第 <span class="num font-mono text-foreground">{result.page}</span> / <span class="num font-mono">{totalPages}</span> 页，共 <span class="num font-mono text-foreground">{result.total}</span> 条
           </span>
@@ -1221,7 +1204,7 @@
               variant="secondary"
               size="sm"
               disabled={page <= 1}
-              onclick={() => (page = Math.max(1, page - 1))}
+              onclick={() => changePage(page - 1)}
             >
               上一页
             </Button>
@@ -1230,7 +1213,7 @@
               variant="secondary"
               size="sm"
               disabled={page >= totalPages}
-              onclick={() => (page = Math.min(totalPages, page + 1))}
+              onclick={() => changePage(page + 1)}
             >
               下一页
             </Button>
@@ -1260,3 +1243,28 @@
   busy={deletingBusy}
   onConfirm={confirmDelete}
 />
+
+<style>
+  .summary-grid > div {
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+  }
+  .summary-grid > div > .num {
+    font-size: clamp(var(--text-xs), min(13cqi, 156cqi / var(--amount-chars)), var(--text-md));
+  }
+  .summary-grid > div + div {
+    border-left: 1px solid var(--border);
+  }
+  @media (width < 24rem) {
+    .month-totals {
+      width: 100%;
+      gap: var(--space-2xs);
+      justify-content: space-between;
+    }
+    .month-totals .num { display: block; }
+  }
+  @media (width < 48rem) {
+    .summary-grid > div:nth-child(3) { border-left: 0; }
+    .summary-grid > div:nth-child(n+3) { border-top: 1px solid var(--border); }
+  }
+</style>

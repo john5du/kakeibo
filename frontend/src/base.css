@@ -3,7 +3,7 @@ html, body { overflow-x: clip; min-height: 100%; }
 html {
   scrollbar-color: var(--color-muted) var(--color-paper);
   scrollbar-gutter: stable;
-  scroll-padding-top: var(--space-2xl);
+  scroll-padding-top: calc(var(--space-2xl) + env(safe-area-inset-top));
 }
 body {
   margin: 0;
@@ -72,6 +72,14 @@ svg {
 }
 button, input, select, textarea {
   font: inherit;
+}
+button:enabled, [role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+@media (width < 48rem) {
+  html {
+    scroll-padding-bottom: calc(var(--space-2xl) + env(safe-area-inset-bottom));
+  }
 }
 .num, .figure, td.num {
   font-family: var(--font-outlier);

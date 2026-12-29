@@ -5,7 +5,7 @@
   import { cn } from "@/lib/utils";
 
   const badgeVariants = cva(
-    "surface-transition inline-flex items-center whitespace-nowrap rounded-pill border px-2 py-0.5 font-body text-xs font-medium leading-tight",
+    "surface-transition inline-flex max-w-full items-center [overflow-wrap:anywhere] rounded-pill border px-2 py-0.5 font-body text-xs font-medium leading-tight",
     {
       variants: {
         variant: {
