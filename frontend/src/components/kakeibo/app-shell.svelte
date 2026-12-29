@@ -37,7 +37,7 @@
 
   const THEME_CYCLE: ThemePreference[] = ["system", "light", "dark"];
   const VALID_SECTIONS: NavSection[] = ["yearly", "monthly", "transactions", "trips", "settings"];
-  const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "shortcuts", "logs", "export"];
+  const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "recurring", "shortcuts", "logs", "export"];
 
   interface NavItem {
     id: NavSection;

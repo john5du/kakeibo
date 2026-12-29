@@ -42,8 +42,7 @@ func (s *Service) GetTransaction(ctx context.Context, id int64) (domain.Transact
 	return s.store.GetTransactionByID(ctx, id)
 }
 
-type CreateTransactionRequest struct {
-	OccurredAt      string                 `json:"occurredAt"`
+type TransactionFields struct {
 	Direction       string                 `json:"direction"`
 	CategoryID      int64                  `json:"categoryId"`
 	AmountCNY       domain.FlexibleDecimal `json:"amountCny"`
@@ -51,8 +50,13 @@ type CreateTransactionRequest struct {
 	Note            string                 `json:"note"`
 	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
 	ForeignCurrency string                 `json:"foreignCurrency"`
-	IdempotencyKey  string                 `json:"idempotencyKey"`
-	IsTrip          domain.FlexibleBool    `json:"isTrip"`
+}
+
+type CreateTransactionRequest struct {
+	TransactionFields
+	OccurredAt     string              `json:"occurredAt"`
+	IdempotencyKey string              `json:"idempotencyKey"`
+	IsTrip         domain.FlexibleBool `json:"isTrip"`
 }
 
 type CreateTripExpenseRecordResult struct {
@@ -61,61 +65,68 @@ type CreateTripExpenseRecordResult struct {
 	Expense domain.TripExpense `json:"expense"`
 }
 
-func (s *Service) CreateTransaction(ctx context.Context, req CreateTransactionRequest) (domain.Transaction, bool, error) {
-	if err := s.requireStore(); err != nil {
-		return domain.Transaction{}, false, err
-	}
+// Keep manual entries and recurring templates on the same exact-decimal,
+// category, account and optional foreign currency validation path.
+func (s *Service) transactionFields(ctx context.Context, req TransactionFields) (store.UpdateTransactionInput, error) {
+	var in store.UpdateTransactionInput
 	dir, err := parseDirection(req.Direction, false)
 	if err != nil {
+		return in, err
+	}
+	cents, err := domain.ParseCNYCents(req.AmountCNY.String())
+	if err != nil || cents <= 0 {
+		return in, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
+	}
+	if req.CategoryID <= 0 {
+		return in, fmt.Errorf("%w: 请选择分类", domain.ErrBadRequest)
+	}
+	cat, err := s.store.GetCategoryByID(ctx, req.CategoryID)
+	if err != nil {
+		return in, fmt.Errorf("%w: 分类不存在", domain.ErrBadRequest)
+	}
+	if cat.Direction != dir {
+		return in, fmt.Errorf("%w: 所选分类与收支类型不匹配", domain.ErrBadRequest)
+	}
+	if req.AccountID == nil || *req.AccountID <= 0 {
+		return in, fmt.Errorf("%w: 请选择账户", domain.ErrBadRequest)
+	}
+	acc, err := s.store.GetAccountByID(ctx, *req.AccountID)
+	if err != nil {
+		return in, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
+	}
+	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	if err != nil {
+		return in, err
+	}
+	return store.UpdateTransactionInput{
+		Direction: dir, CategoryID: cat.ID, AccountID: &acc.ID,
+		AmountCNY: domain.FormatCNYCents(cents), Note: domain.CleanText(req.Note),
+		ForeignAmount: foreignAmt, ForeignCurrency: foreignCur,
+	}, nil
+}
+
+func (s *Service) CreateTransaction(ctx context.Context, req CreateTransactionRequest) (domain.Transaction, bool, error) {
+	if err := s.requireStore(); err != nil {
 		return domain.Transaction{}, false, err
 	}
 	occurredAt, err := domain.ParseOccurredAt(req.OccurredAt, s.Location(), s.Now())
 	if err != nil {
 		return domain.Transaction{}, false, err
 	}
-	cents, err := domain.ParseCNYCents(req.AmountCNY.String())
-	if err != nil || cents <= 0 {
-		return domain.Transaction{}, false, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
-	}
-	if req.CategoryID <= 0 {
-		return domain.Transaction{}, false, fmt.Errorf("%w: 请选择分类", domain.ErrBadRequest)
-	}
-	cat, err := s.store.GetCategoryByID(ctx, req.CategoryID)
-	if err != nil {
-		return domain.Transaction{}, false, fmt.Errorf("%w: 分类不存在", domain.ErrBadRequest)
-	}
-	if cat.Direction != dir {
-		return domain.Transaction{}, false, fmt.Errorf("%w: 所选分类与收支类型不匹配", domain.ErrBadRequest)
-	}
-
-	if req.AccountID == nil || *req.AccountID <= 0 {
-		return domain.Transaction{}, false, fmt.Errorf("%w: 请选择账户", domain.ErrBadRequest)
-	}
-	acc, err := s.store.GetAccountByID(ctx, *req.AccountID)
-	if err != nil {
-		return domain.Transaction{}, false, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
-	}
-
-	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	fields, err := s.transactionFields(ctx, req.TransactionFields)
 	if err != nil {
 		return domain.Transaction{}, false, err
 	}
-
 	var idempPtr *string
 	if cleaned := domain.CleanText(req.IdempotencyKey); cleaned != "" {
 		idempPtr = &cleaned
 	}
 
 	created, duplicate, err := s.store.CreateTransaction(ctx, store.CreateTransactionInput{
-		OccurredAt:      occurredAt,
-		Direction:       dir,
-		CategoryID:      cat.ID,
-		AmountCNY:       domain.FormatCNYCents(cents),
-		AccountID:       &acc.ID,
-		Note:            domain.CleanText(req.Note),
-		ForeignAmount:   foreignAmt,
-		ForeignCurrency: foreignCur,
-		IdempotencyKey:  idempPtr,
+		OccurredAt: occurredAt, Direction: fields.Direction, CategoryID: fields.CategoryID,
+		AmountCNY: fields.AmountCNY, AccountID: fields.AccountID, Note: fields.Note,
+		ForeignAmount: fields.ForeignAmount, ForeignCurrency: fields.ForeignCurrency,
+		IdempotencyKey: idempPtr,
 	})
 	if err != nil {
 		return domain.Transaction{}, false, err
@@ -207,47 +218,19 @@ func (s *Service) CreateActiveTripExpense(ctx context.Context, req CreateTransac
 }
 
 type UpdateTransactionRequest struct {
-	OccurredAt      string                 `json:"occurredAt"`
-	Direction       string                 `json:"direction"`
-	CategoryID      int64                  `json:"categoryId"`
-	AmountCNY       domain.FlexibleDecimal `json:"amountCny"`
-	AccountID       *int64                 `json:"accountId"`
-	Note            string                 `json:"note"`
-	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
-	ForeignCurrency string                 `json:"foreignCurrency"`
+	TransactionFields
+	OccurredAt string `json:"occurredAt"`
 }
 
 func (s *Service) UpdateTransaction(ctx context.Context, id int64, req UpdateTransactionRequest) (domain.Transaction, error) {
 	if err := s.requireStore(); err != nil {
 		return domain.Transaction{}, err
 	}
-	dir, err := parseDirection(req.Direction, false)
+	in, err := s.transactionFields(ctx, req.TransactionFields)
 	if err != nil {
 		return domain.Transaction{}, err
 	}
-	occurredAt, err := domain.ParseOccurredAt(req.OccurredAt, s.Location(), s.Now())
-	if err != nil {
-		return domain.Transaction{}, err
-	}
-	cents, err := domain.ParseCNYCents(req.AmountCNY.String())
-	if err != nil || cents <= 0 {
-		return domain.Transaction{}, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
-	}
-	cat, err := s.store.GetCategoryByID(ctx, req.CategoryID)
-	if err != nil {
-		return domain.Transaction{}, fmt.Errorf("%w: 分类不存在", domain.ErrBadRequest)
-	}
-	if cat.Direction != dir {
-		return domain.Transaction{}, fmt.Errorf("%w: 所选分类与收支类型不匹配", domain.ErrBadRequest)
-	}
-	if req.AccountID == nil || *req.AccountID <= 0 {
-		return domain.Transaction{}, fmt.Errorf("%w: 请选择账户", domain.ErrBadRequest)
-	}
-	acc, err := s.store.GetAccountByID(ctx, *req.AccountID)
-	if err != nil {
-		return domain.Transaction{}, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
-	}
-	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	in.OccurredAt, err = domain.ParseOccurredAt(req.OccurredAt, s.Location(), s.Now())
 	if err != nil {
 		return domain.Transaction{}, err
 	}
@@ -256,16 +239,7 @@ func (s *Service) UpdateTransaction(ctx context.Context, id int64, req UpdateTra
 	if err != nil {
 		return domain.Transaction{}, err
 	}
-	updated, err := s.store.UpdateTransaction(ctx, id, store.UpdateTransactionInput{
-		OccurredAt:      occurredAt,
-		Direction:       dir,
-		CategoryID:      cat.ID,
-		AmountCNY:       domain.FormatCNYCents(cents),
-		AccountID:       &acc.ID,
-		Note:            domain.CleanText(req.Note),
-		ForeignAmount:   foreignAmt,
-		ForeignCurrency: foreignCur,
-	})
+	updated, err := s.store.UpdateTransaction(ctx, id, in)
 	if err != nil {
 		return domain.Transaction{}, err
 	}
@@ -428,6 +402,8 @@ func (s *Service) ExportTransactionsCSV(ctx context.Context, filter domain.Trans
 		srcLabel := "普通流水"
 		if item.SourceType == domain.SourceTripSettlement {
 			srcLabel = "旅行结账"
+		} else if item.SourceType == domain.SourceRecurring {
+			srcLabel = "自动记账"
 		}
 		foreignAmt := ""
 		if item.ForeignAmount != nil {

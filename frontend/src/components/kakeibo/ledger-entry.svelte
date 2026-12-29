@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, Compass, Pencil, Trash2 } from "@lucide/svelte";
+  import { CalendarClock, ChevronRight, Compass, Pencil, Trash2 } from "@lucide/svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import { formatCNY, formatForeign, formatImpliedRate, formatShortDateTime } from "@/lib/format";
@@ -34,6 +34,11 @@
         <Badge variant="info" class="gap-1 px-1.5">
           <Compass class="size-3" aria-hidden="true" />
           旅行结账
+        </Badge>
+      {:else if "sourceType" in entry && entry.sourceType === "recurring"}
+        <Badge variant="outline" class="gap-1 px-1.5">
+          <CalendarClock class="size-3" aria-hidden="true" />
+          自动记账
         </Badge>
       {/if}
     </div>

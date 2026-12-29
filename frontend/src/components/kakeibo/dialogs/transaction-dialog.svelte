@@ -21,12 +21,14 @@
     createTransaction,
     fetchNoteSuggestions,
     fetchTrips,
+    saveRecurringRule,
     updateTransaction
   } from "@/lib/api";
   import {
     entryAmountError,
     formatImpliedRate,
     fromDateTimeLocalValue,
+    getMonthGroupKey,
     ledgerTimezoneLabel,
     toDateTimeLocalValue
   } from "@/lib/format";
@@ -37,6 +39,7 @@
     Category,
     Direction,
     NoteSuggestion,
+    RecurringRule,
     Transaction,
     TripSummary
   } from "@/lib/types";
@@ -47,6 +50,7 @@
   let {
     open = $bindable(false),
     editing = null,
+    recurring = null,
     categories,
     accounts,
     defaultDirection = "expense",
@@ -54,6 +58,7 @@
   }: {
     open?: boolean;
     editing?: Transaction | null;
+    recurring?: { rule: RecurringRule | null } | null;
     categories: Category[];
     accounts: Account[];
     defaultDirection?: Direction;
@@ -65,6 +70,9 @@
   let categoryId = $state<string>("");
   let accountId = $state<string>("");
   let occurredAt = $state<string>(toDateTimeLocalValue());
+  let dayOfMonth = $state(1);
+  let timeOfDay = $state("09:00");
+  let isActive = $state(true);
   let amountCny = $state<string>("");
   let note = $state<string>("");
   let showForeign = $state<boolean>(false);
@@ -81,18 +89,19 @@
   let validateAmounts = $state(false);
   const amountError = $derived(validateAmounts ? entryAmountError(amountCny, showForeign ? foreignAmount : "") : null);
 
-  const isTripMode = $derived(!editing && isTrip);
+  const isTripMode = $derived(!recurring && !editing && isTrip);
+  const editTarget = $derived(recurring?.rule ?? editing);
   const activeTrip = $derived(trips.find((t) => t.status === "ongoing") ?? null);
 
   const availableCategories = $derived(
     categories
-      .filter((c) => c.direction === direction && (c.isActive || (editing && editing.categoryId === c.id)))
+      .filter((c) => c.direction === direction && (c.isActive || editTarget?.categoryId === c.id))
       .sort((a, b) => a.sortOrder - b.sortOrder)
   );
 
   const availableAccounts = $derived(
     accounts
-      .filter((a) => a.isActive || (editing && editing.accountId === a.id))
+      .filter((a) => a.isActive || editTarget?.accountId === a.id)
       .sort((a, b) => a.sortOrder - b.sortOrder)
   );
 
@@ -121,7 +130,7 @@
 
   $effect(() => {
     if (!open) return;
-    const editTarget = editing;
+    const target = editTarget;
     const defDir = defaultDirection;
 
     untrack(() => {
@@ -130,18 +139,21 @@
       submitting = false;
       isTrip = false;
       suggestions = [];
+      dayOfMonth = recurring?.rule?.dayOfMonth ?? 1;
+      timeOfDay = recurring?.rule?.timeOfDay ?? "09:00";
+      isActive = recurring?.rule?.isActive ?? true;
 
-      if (editTarget) {
-        direction = editTarget.direction;
-        categoryId = String(editTarget.categoryId);
-        accountId = editTarget.accountId ? String(editTarget.accountId) : "";
-        occurredAt = toDateTimeLocalValue(editTarget.occurredAt);
-        amountCny = editTarget.amountCny;
-        note = editTarget.note ?? "";
-        const hasForeign = Boolean(editTarget.foreignAmount && editTarget.foreignCurrency);
+      if (target) {
+        direction = target.direction;
+        categoryId = String(target.categoryId);
+        accountId = target.accountId ? String(target.accountId) : "";
+        if (editing) occurredAt = toDateTimeLocalValue(editing.occurredAt);
+        amountCny = target.amountCny;
+        note = target.note ?? "";
+        const hasForeign = Boolean(target.foreignAmount && target.foreignCurrency);
         showForeign = hasForeign;
-        foreignAmount = editTarget.foreignAmount ?? "";
-        foreignCurrency = editTarget.foreignCurrency ?? "USD";
+        foreignAmount = target.foreignAmount ?? "";
+        foreignCurrency = target.foreignCurrency ?? "USD";
       } else {
         direction = defDir;
         const firstCat = categories
@@ -172,7 +184,7 @@
 
   // Quietly refresh trips so active ongoing trip hint is always accurate when creating a record.
   $effect(() => {
-    if (!open || editing) return;
+    if (!open || editing || recurring) return;
     const seq = ++tripsRequestSeq;
     const hasCached = untrack(() => trips.length > 0);
     if (!hasCached) {
@@ -262,6 +274,7 @@
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    if (submitting) return;
     formError = null;
 
     validateAmounts = true;
@@ -279,6 +292,10 @@
       formError = "请选择账户。";
       return;
     }
+    if (recurring && (!selectedAccount?.isActive || !availableCategories.some((c) => c.id === catNum && c.isActive))) {
+      formError = "请选择已启用的分类和账户。";
+      return;
+    }
 
     const trimmedForeign = foreignAmount.trim();
     if (showForeign && trimmedForeign && !foreignCurrency.trim()) {
@@ -286,8 +303,7 @@
       return;
     }
 
-    const payload = {
-      occurredAt: fromDateTimeLocalValue(occurredAt, editing?.occurredAt),
+    const fields = {
       direction: isTripMode ? ("expense" as const) : direction,
       categoryId: catNum,
       amountCny: amountCny.trim(),
@@ -299,12 +315,16 @@
 
     submitting = true;
     try {
-      if (editing) {
-        await updateTransaction(editing.id, payload);
+      if (recurring) {
+        await saveRecurringRule({ ...fields, dayOfMonth: Number(dayOfMonth), timeOfDay, isActive }, recurring.rule?.id);
+        emitToast({ level: "success", message: recurring.rule ? "自动记账已更新" : "已添加自动记账" });
+      } else if (editing) {
+        await updateTransaction(editing.id, { ...fields, occurredAt: fromDateTimeLocalValue(occurredAt, editing.occurredAt) });
         emitToast({ level: "success", message: "流水已更新" });
       } else {
         const res = await createTransaction({
-          ...payload,
+          ...fields,
+          occurredAt: fromDateTimeLocalValue(occurredAt),
           isTrip: isTripMode
         });
         if ("isTrip" in res && res.isTrip) {
@@ -326,9 +346,17 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>{editing ? "编辑交易流水" : "记一笔"}</DialogTitle>
+      <DialogTitle>
+        {#if recurring}
+          {recurring.rule ? "编辑自动记账" : "添加自动记账"}
+        {:else}
+          {editing ? "编辑交易流水" : "记一笔"}
+        {/if}
+      </DialogTitle>
       <DialogDescription class="sr-only">
-        {#if editing}
+        {#if recurring}
+          设置每月自动写入主账本的时间与收支内容
+        {:else if editing}
           修改主账本流水记录
         {:else if isTripMode}
           旅行消费将在结账后计入主账。
@@ -372,7 +400,7 @@
           </button>
         </div>
 
-        {#if !editing}
+        {#if !editing && !recurring}
           <!-- Travel Ledger Option (default OFF) -->
           <div
             class={cn(
@@ -432,8 +460,8 @@
         {/if}
 
         <!-- Amount & DateTime -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div class="space-y-1.5">
+        <div class={cn("grid gap-3", recurring ? "grid-cols-2 sm:grid-cols-[1.4fr_1fr_1fr]" : "grid-cols-1 sm:grid-cols-2")}>
+          <div class={cn("min-w-0 space-y-1.5", recurring && "max-sm:col-span-2")}>
             <label for="tx-amount" class="block font-body text-sm font-medium text-foreground">
               {isTripMode ? "消费全额（CNY）" : "金额（CNY）"}
             </label>
@@ -458,19 +486,46 @@
             </div>
           </div>
 
-          <div class="space-y-1.5">
-            <label for="tx-time" class="block font-body text-sm font-medium text-foreground">
-              {isTripMode ? "消费时间" : "交易时间"}{ledgerTimezoneLabel()}
-            </label>
-            <Input
-              id="tx-time"
-              type="datetime-local"
-              bind:value={occurredAt}
-              required
-              class="num font-mono"
-            />
-          </div>
+          {#if recurring}
+            <div class="min-w-0 space-y-1.5">
+              <label for="tx-day" class="block text-sm font-medium">每月记账日（1–31）</label>
+              <Input id="tx-day" type="number" inputmode="numeric" min={1} max={31} step={1}
+                required bind:value={dayOfMonth} class="num font-mono" />
+            </div>
+            <div class="min-w-0 space-y-1.5">
+              <label for="tx-time" class="block text-sm font-medium">记账时间</label>
+              <Input id="tx-time" type="time" step={60} required bind:value={timeOfDay} class="num font-mono" />
+            </div>
+          {:else}
+            <div class="space-y-1.5">
+              <label for="tx-time" class="block font-body text-sm font-medium text-foreground">
+                {isTripMode ? "消费时间" : "交易时间"}{ledgerTimezoneLabel()}
+              </label>
+              <Input id="tx-time" type="datetime-local" bind:value={occurredAt} required class="num font-mono" />
+            </div>
+          {/if}
         </div>
+
+        {#if recurring}
+          <div class="flex items-center justify-between gap-3 border border-border bg-surface-subtle/50 px-3 py-2">
+            <div class="space-y-0.5">
+              <label for="tx-active" class="block text-sm font-medium">启用自动记账</label>
+              <p class="text-xs text-muted-foreground">
+                {#if !isActive}
+                  恢复后不会补记暂停期间的账目。
+                {:else if recurring.rule?.lastRunMonth === getMonthGroupKey(new Date().toISOString())}
+                  本月已记账，修改从下月生效。
+                {:else}
+                  按账本时区{ledgerTimezoneLabel()}执行。若本月记账时间已过，从下月开始。
+                {/if}
+                {#if dayOfMonth > 28}当月没有这一天时，改在月末记账。{/if}
+              </p>
+            </div>
+            <Switch id="tx-active" checked={isActive} onCheckedChange={(value) => (isActive = value)} />
+          </div>
+        {:else if editing?.sourceType === "recurring"}
+          <p class="text-sm text-muted-foreground">仅修改这笔流水，后续自动记账仍按原规则执行。</p>
+        {/if}
 
         <!-- Category Picker Grid -->
         <CategoryPicker
@@ -535,7 +590,7 @@
           <Input
             id="tx-note"
             type="text"
-            placeholder={isTripMode ? "例如：酒店住宿、JR Pass、特色晚餐…" : "例如：午餐、停车费、话费…"}
+            placeholder={recurring ? "例如：房租、工资、会员订阅" : isTripMode ? "例如：酒店住宿、JR Pass、特色晚餐…" : "例如：午餐、停车费、话费…"}
             bind:value={note}
           />
           {#if suggestions.length > 0}
@@ -635,7 +690,7 @@
           {#if submitting}
             <Spinner class="size-4" />
           {/if}
-          <span>{editing ? "保存修改" : isTripMode ? "记入旅行" : "确认记账"}</span>
+          <span>{editTarget ? "保存修改" : recurring ? "添加自动记账" : isTripMode ? "记入旅行" : "确认记账"}</span>
         </Button>
       </DialogFooter>
     </form>

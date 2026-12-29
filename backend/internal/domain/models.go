@@ -24,6 +24,7 @@ type TransactionSourceType string
 
 const (
 	SourceNormal         TransactionSourceType = "normal"
+	SourceRecurring      TransactionSourceType = "recurring"
 	SourceTripSettlement TransactionSourceType = "trip_settlement"
 )
 
@@ -37,23 +38,25 @@ type LedgerSettings struct {
 }
 
 type Category struct {
-	ID        int64     `json:"id"`
-	Direction Direction `json:"direction"`
-	Name      string    `json:"name"`
-	Emoji     string    `json:"emoji"`
-	Color     string    `json:"color"`
-	SortOrder int       `json:"sortOrder"`
-	IsActive  bool      `json:"isActive"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID                   int64     `json:"id"`
+	Direction            Direction `json:"direction"`
+	Name                 string    `json:"name"`
+	Emoji                string    `json:"emoji"`
+	Color                string    `json:"color"`
+	SortOrder            int       `json:"sortOrder"`
+	IsActive             bool      `json:"isActive"`
+	CreatedAt            time.Time `json:"createdAt"`
+	PausedRecurringRules int64     `json:"pausedRecurringRules,omitempty"` // Only returned when disabling this item.
 }
 
 type Account struct {
-	ID              int64     `json:"id"`
-	Name            string    `json:"name"`
-	DefaultCurrency string    `json:"defaultCurrency"`
-	SortOrder       int       `json:"sortOrder"`
-	IsActive        bool      `json:"isActive"`
-	CreatedAt       time.Time `json:"createdAt"`
+	ID                   int64     `json:"id"`
+	Name                 string    `json:"name"`
+	DefaultCurrency      string    `json:"defaultCurrency"`
+	SortOrder            int       `json:"sortOrder"`
+	IsActive             bool      `json:"isActive"`
+	CreatedAt            time.Time `json:"createdAt"`
+	PausedRecurringRules int64     `json:"pausedRecurringRules,omitempty"` // Only returned when disabling this item.
 }
 
 type CurrencyTotal struct {
@@ -115,6 +118,8 @@ type Transaction struct {
 	AccountID       *int64                `json:"accountId,omitempty"`
 	AccountName     string                `json:"accountName,omitempty"`
 	SourceType      TransactionSourceType `json:"sourceType"`
+	RecurringRuleID *int64                `json:"recurringRuleId,omitempty"`
+	RecurringMonth  string                `json:"recurringMonth,omitempty"`
 	TripID          *int64                `json:"tripId,omitempty"`
 	TripName        string                `json:"tripName,omitempty"`
 	Note            string                `json:"note"`
@@ -266,9 +271,10 @@ type VerifiedAPIToken struct {
 type OperationSource string
 
 const (
-	OperationSourceWeb      OperationSource = "web"
-	OperationSourceShortcut OperationSource = "shortcut"
-	OperationSourceImport   OperationSource = "import"
+	OperationSourceWeb       OperationSource = "web"
+	OperationSourceRecurring OperationSource = "recurring"
+	OperationSourceShortcut  OperationSource = "shortcut"
+	OperationSourceImport    OperationSource = "import"
 )
 
 type OperationActor struct {
@@ -444,13 +450,14 @@ type ImportBundleResult struct {
 }
 
 type FullBackupExport struct {
-	ExportedAt   time.Time      `json:"exportedAt"`
-	Version      string         `json:"version"`
-	Timezone     string         `json:"timezone"`
-	Settings     LedgerSettings `json:"settings"`
-	Categories   []Category     `json:"categories"`
-	Accounts     []Account      `json:"accounts"`
-	Trips        []Trip         `json:"trips"`
-	TripExpenses []TripExpense  `json:"tripExpenses"`
-	Transactions []Transaction  `json:"transactions"`
+	ExportedAt     time.Time       `json:"exportedAt"`
+	Version        string          `json:"version"`
+	Timezone       string          `json:"timezone"`
+	Settings       LedgerSettings  `json:"settings"`
+	Categories     []Category      `json:"categories"`
+	Accounts       []Account       `json:"accounts"`
+	Trips          []Trip          `json:"trips"`
+	TripExpenses   []TripExpense   `json:"tripExpenses"`
+	Transactions   []Transaction   `json:"transactions"`
+	RecurringRules []RecurringRule `json:"recurringRules"`
 }

@@ -18,7 +18,7 @@ func (s *Service) ListOperationLogs(ctx context.Context, filter domain.Operation
 	}
 	if src := strings.ToLower(strings.TrimSpace(filter.Source)); src != "" {
 		switch domain.OperationSource(src) {
-		case domain.OperationSourceWeb, domain.OperationSourceShortcut, domain.OperationSourceImport:
+		case domain.OperationSourceWeb, domain.OperationSourceShortcut, domain.OperationSourceImport, domain.OperationSourceRecurring:
 			filter.Source = src
 		default:
 			return domain.OperationLogListResult{}, fmt.Errorf("%w: 无效的操作来源 %q", domain.ErrBadRequest, filter.Source)
@@ -26,7 +26,7 @@ func (s *Service) ListOperationLogs(ctx context.Context, filter domain.Operation
 	}
 	if rt := strings.ToLower(strings.TrimSpace(filter.ResourceType)); rt != "" {
 		switch rt {
-		case "transaction", "trip", "trip_expense", "category", "account", "settings", "api_token", "import":
+		case "transaction", "recurring_rule", "trip", "trip_expense", "category", "account", "settings", "api_token", "import":
 			filter.ResourceType = rt
 		default:
 			return domain.OperationLogListResult{}, fmt.Errorf("%w: 无效的资源类型 %q", domain.ErrBadRequest, filter.ResourceType)
@@ -135,6 +135,10 @@ func txAuditSnapshot(tx domain.Transaction, loc *time.Location) map[string]any {
 	}
 	if tx.Note != "" {
 		snap["note"] = tx.Note
+	}
+	if tx.SourceType == domain.SourceRecurring {
+		snap["recurringRuleId"] = tx.RecurringRuleID
+		snap["recurringMonth"] = tx.RecurringMonth
 	}
 	if tx.ForeignAmount != nil && tx.ForeignCurrency != nil {
 		snap["foreignAmount"] = *tx.ForeignAmount

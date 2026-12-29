@@ -47,6 +47,8 @@ func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
 	s.mux.HandleFunc("/api/v1/transactions", s.handleTransactions)
 	s.mux.HandleFunc("/api/v1/transactions/note-suggestions", s.handleTransactionNoteSuggestions)
 	s.mux.HandleFunc("/api/v1/transactions/", s.handleTransactionByID)
+	s.mux.HandleFunc("/api/v1/recurring-rules", s.handleRecurringRules)
+	s.mux.HandleFunc("/api/v1/recurring-rules/{id}", s.handleRecurringRules)
 
 	// Trips & trip expenses & settlement
 	s.mux.HandleFunc("/api/v1/trips", s.handleTrips)

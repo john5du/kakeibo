@@ -34,6 +34,7 @@
 flowchart LR
     subgraph Input["数据入口"]
         WEB["Web / 移动端浏览器录入"]
+        AUTO["每月自动记账"]
         SC["iOS 快捷指令 Webhook"]
         MIG["一次性 .numbers 迁移脚本"]
     end
@@ -53,6 +54,7 @@ flowchart LR
     end
 
     WEB --> TX
+    AUTO -->|"按规则和自然月防重"| TX
     WEB --> TR
     SC -->|"Bearer Token + 容错清洗 (isTrip=false)"| TX
     SC -->|"isTrip=true 归入唯一激活旅行"| TR
@@ -161,9 +163,17 @@ flowchart LR
 - **账户管理**：维护账户名称、默认外币偏好（如 CNY / USD / HKD）、排序、停用/启用。
 - **账本配置**：账本名称、旅行默认结账入主账分类（默认 `⛰️风景`）；记账起始日期由最早一笔账单（含主账与旅行明细）自动推导。
 - **快捷指令 Token 管理**：创建（仅创建时明文展示一次，支持一键复制）、查看最近使用时间、随时吊销或直接删除；页面附带快捷指令配置参数模板与 `curl` 测试命令。
-- **操作日志**：自动记录网页端、快捷指令及批量导入的账本变更与 Key 生命周期操作；若来源为快捷指令，自动记录对应 Key 的备注（即使 Key 后续被删除，历史日志仍保留备注快照），支持按来源、模块、关键词筛选与分页查阅。
+- **操作日志**：自动记录网页端、自动记账、快捷指令及批量导入的账本变更与 Key 生命周期操作；若来源为快捷指令，自动记录对应 Key 的备注（即使 Key 后续被删除，历史日志仍保留备注快照），支持按来源、模块、关键词筛选与分页查阅。
 - **历史 `.numbers` 迁移脚本（一次性 CLI）**：提供 `scripts/import_numbers.py`（通过 `uv run --with numbers-parser` 运行），命令行传入本地 `.numbers` 文件路径，自动清洗空行、`\u200b`、文本数字、缺空格日期，识别旅行汇总与同行分摊差额，调用后端 `POST /api/v1/import/bundle` 完成幂等全量导入，并输出逐月与逐旅行核对报告。
 - **数据导出**：支持按年份或当前筛选条件导出 CSV（UTF-8 BOM）及全量 JSON 备份。
+
+### 3.7 每月自动记账
+
+- 在「设置 → 自动记账」分别为每笔固定收入或支出创建规则。每条规则包含每月记账日（1–31）、时间（24 小时制，精确到分钟）、收支类型、分类、人民币金额、账户，以及可选的备注和外币金额与币种。规则只写入主账本。
+- 服务启动时及每分钟按账本时区检查规则，无需打开网页。若当月没有指定日期，改在该月最后一天入账。选择 31 日即可实现每月月末记账。
+- 新建、修改或恢复规则从当前分钟起生效。设为当前分钟会立即触发检查，若本月时间已过或本月已入账，则下月开始。每条规则每个自然月最多生成一笔，多条规则可以同时入账。
+- 服务停机错过的月份按原计划时间逐月补记。手动暂停期间不补记。停用分类或账户会同时暂停关联规则，重新启用分类或账户后需手动恢复规则。
+- 列表显示下次记账时间。编辑或删除规则保留已生成的流水。单独修改或删除一笔流水不会改动规则或触发当月重记。流水可按「自动记账」来源筛选或导出，操作日志可按该来源核对执行情况。
 
 ---
 
@@ -215,6 +225,21 @@ erDiagram
         timestamptz created_at
     }
 
+    RECURRING_RULES {
+        bigint id PK
+        smallint day_of_month
+        text time_of_day "HH:mm"
+        text direction
+        bigint category_id FK
+        numeric amount_cny "NUMERIC(12,2)"
+        bigint account_id FK
+        text note
+        numeric foreign_amount "NUMERIC(12,4)"
+        text foreign_currency
+        date next_month "下次执行月份的首日，暂停时为空"
+        date last_month "最近已入账月份的首日"
+    }
+
     TRANSACTIONS {
         bigint id PK
         timestamptz occurred_at
@@ -222,7 +247,9 @@ erDiagram
         bigint category_id FK
         numeric amount_cny "NUMERIC(12,2)"
         bigint account_id FK "旅行结账可空"
-        text source_type "normal | trip_settlement"
+        text source_type "normal | recurring | trip_settlement"
+        bigint recurring_rule_id FK "删除规则后置空"
+        date recurring_month "自动记账原计划月份"
         bigint trip_id FK "可空, 部分唯一索引"
         text note
         numeric foreign_amount "NUMERIC(12,4)"
@@ -266,6 +293,9 @@ erDiagram
     }
 
     CATEGORIES ||--o{ TRANSACTIONS : "category_id"
+    CATEGORIES ||--o{ RECURRING_RULES : "category_id"
+    ACCOUNTS ||--o{ RECURRING_RULES : "account_id"
+    RECURRING_RULES |o--o{ TRANSACTIONS : "recurring_rule_id"
     CATEGORIES ||--o{ TRIP_EXPENSES : "category_id"
     ACCOUNTS ||--o{ TRANSACTIONS : "account_id"
     ACCOUNTS ||--o{ TRIP_EXPENSES : "account_id"
@@ -280,6 +310,7 @@ erDiagram
 - `idx_transactions_dir_cat_time` ON `transactions (direction, category_id, occurred_at)`
 - `uq_trips_single_ongoing` UNIQUE ON `trips ((1)) WHERE status = 'ongoing'`（保证同时最多只有一个激活中的旅行）
 - `uq_transactions_trip_id` UNIQUE ON `transactions (trip_id) WHERE trip_id IS NOT NULL`（防止同一次旅行重复结账入主账）
+- `uq_transactions_recurring_month` UNIQUE ON `transactions (recurring_rule_id, recurring_month) WHERE recurring_rule_id IS NOT NULL`。同一事务内按规则、月份及排期条件更新执行月份并写入流水，写入失败时一起回滚，下一轮重试。
 - `uq_transactions_idempotency_key` UNIQUE ON `transactions (idempotency_key) WHERE idempotency_key IS NOT NULL`
 - `idx_trip_expenses_trip_time` ON `trip_expenses (trip_id, occurred_at ASC)`
 - `uq_trip_expenses_idempotency_key` UNIQUE ON `trip_expenses (idempotency_key) WHERE idempotency_key IS NOT NULL`
@@ -299,10 +330,14 @@ erDiagram
 | | `GET /api/v1/auth/verify` | 验证前端 `ADMIN_TOKEN` |
 | **看板统计** | `GET /api/v1/analytics/yearly?year=2026` | 年度 KPI、记账天数、收支分类汇总与占比、1–12 月趋势、可用年份 |
 | | `GET /api/v1/analytics/monthly?year=2026&month=11` | 月度 KPI、当月支出/收入分类汇总（柱状图数据源） |
-| **主账流水** | `GET /api/v1/transactions` | 多维筛选、分页、筛选条件汇总小计 |
+| **主账流水** | `GET /api/v1/transactions` | 多维筛选、分页、筛选条件汇总小计。可用 `sourceType=recurring` 筛选自动记账 |
 | | `POST /api/v1/transactions` | 统一新增记账（默认普通流水；`isTrip=true` 时写入当前唯一进行中的旅行，无进行中旅行则失败） |
-| | `PUT/DELETE /api/v1/transactions/{id}` | 编辑/删除普通流水（旅行结账流水受保护） |
+| | `PUT/DELETE /api/v1/transactions/{id}` | 编辑/删除普通或自动记账流水（旅行结账流水受保护） |
 | | `GET /api/v1/transactions/note-suggestions?q=` | 高频备注联想 |
+| **每月自动记账** | `GET /api/v1/recurring-rules` | 返回 `items`。规则包含启用状态、下次计划时间 `nextRunAt`（暂停时省略）和最近已入账月份 `lastRunMonth`（如有） |
+| | `POST /api/v1/recurring-rules` | 新建规则，默认启用，成功返回 201 |
+| | `PUT /api/v1/recurring-rules/{id}` | 完整更新规则，`isActive` 控制暂停或恢复 |
+| | `DELETE /api/v1/recurring-rules/{id}` | 删除规则，保留历史流水与来源 |
 | **旅行账本** | `GET/POST /api/v1/trips` | 旅行列表（含动态聚合指标与外币小计）与新建 |
 | | `GET/PUT/DELETE /api/v1/trips/{id}` | 旅行详情（含分类分布、各账户垫付小计、金额变动检测） |
 | | `GET/POST /api/v1/trips/{id}/expenses` | 旅行明细列表与新增 |
@@ -320,6 +355,21 @@ erDiagram
 | **导入导出** | `POST /api/v1/import/bundle` | 供 `scripts/import_numbers.py` 一次性幂等导入历史数据 |
 | | `GET /api/v1/export/csv?year=2026` | 导出年度/筛选流水 CSV（UTF-8 BOM） |
 | | `GET /api/v1/export/json` | 导出完整 JSON 数据备份 |
+
+自动记账规则的创建和更新使用同一请求格式。分类须与收支类型匹配，分类与账户均须启用。下例每月最后一天 09:00 记入房租，实际使用时请替换分类与账户 ID。
+
+```json
+{
+  "dayOfMonth": 31,
+  "timeOfDay": "09:00",
+  "direction": "expense",
+  "categoryId": 3,
+  "amountCny": "2500.00",
+  "accountId": 1,
+  "note": "房租",
+  "isActive": true
+}
+```
 
 ---
 

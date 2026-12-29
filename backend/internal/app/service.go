@@ -17,9 +17,10 @@ import (
 )
 
 type Service struct {
-	cfg   config.Config
-	store *store.Store
-	nowFn func() time.Time
+	cfg           config.Config
+	store         *store.Store
+	nowFn         func() time.Time
+	recurringWake chan struct{}
 }
 
 func NewService(cfg config.Config) (*Service, error) {
@@ -32,9 +33,10 @@ func NewService(cfg config.Config) (*Service, error) {
 
 func NewServiceWithStore(cfg config.Config, st *store.Store) *Service {
 	return &Service{
-		cfg:   cfg,
-		store: st,
-		nowFn: time.Now,
+		cfg:           cfg,
+		store:         st,
+		nowFn:         time.Now,
+		recurringWake: make(chan struct{}, 1),
 	}
 }
 
@@ -314,6 +316,9 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, req UpdateCatego
 			statusNote = "（已停用）"
 		}
 	}
+	if updated.PausedRecurringRules > 0 {
+		statusNote += fmt.Sprintf("，已暂停 %d 条自动记账规则", updated.PausedRecurringRules)
+	}
 	s.recordOperationLog(
 		ctx,
 		"category.update",
@@ -507,6 +512,9 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccount
 		} else {
 			statusNote = "（已停用）"
 		}
+	}
+	if updated.PausedRecurringRules > 0 {
+		statusNote += fmt.Sprintf("，已暂停 %d 条自动记账规则", updated.PausedRecurringRules)
 	}
 	s.recordOperationLog(
 		ctx,

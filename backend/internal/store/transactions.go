@@ -24,6 +24,8 @@ SELECT
   t.account_id,
   COALESCE(a.name, ''),
   t.source_type,
+  t.recurring_rule_id,
+  COALESCE(to_char(t.recurring_month, 'YYYY-MM'), ''),
   t.trip_id,
   COALESCE(tr.name, ''),
   t.note,
@@ -59,6 +61,8 @@ func scanTransaction(scanner interface{ Scan(dest ...any) error }) (domain.Trans
 		&accountID,
 		&tx.AccountName,
 		&tx.SourceType,
+		&tx.RecurringRuleID,
+		&tx.RecurringMonth,
 		&tripID,
 		&tx.TripName,
 		&tx.Note,
@@ -439,7 +443,7 @@ SET occurred_at = ?,
     foreign_amount = ?::numeric(12, 4),
     foreign_currency = ?,
     updated_at = NOW()
-WHERE id = ? AND source_type = 'normal'`,
+WHERE id = ? AND source_type IN ('normal', 'recurring')`,
 		in.OccurredAt,
 		string(in.Direction),
 		in.CategoryID,
@@ -468,7 +472,7 @@ func (s *Store) DeleteTransaction(ctx context.Context, id int64) error {
 		return fmt.Errorf("%w: 请前往对应旅行详情页执行撤销结账", domain.ErrProtectedTransaction)
 	}
 
-	res, err := s.execContext(ctx, `DELETE FROM transactions WHERE id = ? AND source_type = 'normal'`, id)
+	res, err := s.execContext(ctx, `DELETE FROM transactions WHERE id = ? AND source_type IN ('normal', 'recurring')`, id)
 	if err != nil {
 		return err
 	}
@@ -486,7 +490,7 @@ func (s *Store) NoteSuggestions(ctx context.Context, query string, direction str
 	if limit <= 0 || limit > 50 {
 		limit = 15
 	}
-	clauses := []string{"trim(note) != ''", "source_type = 'normal'"}
+	clauses := []string{"trim(note) != ''", "source_type IN ('normal', 'recurring')"}
 	args := make([]any, 0, 4)
 	if q := domain.CleanText(query); q != "" {
 		clauses = append(clauses, "note ILIKE ?")

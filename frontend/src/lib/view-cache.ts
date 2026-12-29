@@ -31,6 +31,7 @@ export function transactionsCacheKey(params: TransactionFilterParams): string {
     params.categoryId ?? null,
     params.accountId ?? null,
     params.currency ?? "",
+    params.sourceType ?? "",
     params.q ?? ""
   ]);
 }

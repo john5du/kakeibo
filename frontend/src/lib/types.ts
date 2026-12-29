@@ -2,16 +2,17 @@ export type Direction = "expense" | "income";
 
 export type TripStatus = "ongoing" | "settled";
 
-export type TransactionSourceType = "normal" | "trip_settlement";
+export type TransactionSourceType = "normal" | "trip_settlement" | "recurring";
 
 export type NavSection = "yearly" | "monthly" | "transactions" | "trips" | "settings";
 
-export type SettingsTab = "general" | "categories" | "accounts" | "shortcuts" | "logs" | "export";
+export type SettingsTab = "general" | "categories" | "accounts" | "recurring" | "shortcuts" | "logs" | "export";
 
-export type OperationSource = "web" | "shortcut" | "import";
+export type OperationSource = "web" | "shortcut" | "import" | "recurring";
 
 export type OperationResourceType =
   | "transaction"
+  | "recurring_rule"
   | "trip"
   | "trip_expense"
   | "category"
@@ -38,6 +39,7 @@ export interface Category {
   sortOrder: number;
   isActive: boolean;
   createdAt: string;
+  pausedRecurringRules?: number;
 }
 
 export interface Account {
@@ -47,6 +49,7 @@ export interface Account {
   sortOrder: number;
   isActive: boolean;
   createdAt: string;
+  pausedRecurringRules?: number;
 }
 
 export interface AuthVerifyResponse {
@@ -128,6 +131,8 @@ export interface Transaction {
   accountId?: number | null;
   accountName?: string;
   sourceType: TransactionSourceType;
+  recurringRuleId?: number;
+  recurringMonth?: string;
   tripId?: number | null;
   tripName?: string;
   note: string;
@@ -192,6 +197,18 @@ export interface TransactionPayload {
   foreignAmount?: string;
   foreignCurrency?: string;
   isTrip?: boolean;
+}
+
+export interface RecurringRulePayload extends Omit<TransactionPayload, "occurredAt" | "isTrip"> {
+  dayOfMonth: number;
+  timeOfDay: string;
+  isActive: boolean;
+}
+
+export interface RecurringRule extends RecurringRulePayload {
+  id: number;
+  nextRunAt?: string;
+  lastRunMonth?: string;
 }
 
 export interface CreateTripExpenseRecordResult {

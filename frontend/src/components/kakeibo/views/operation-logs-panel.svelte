@@ -34,6 +34,7 @@
   const SOURCE_OPTIONS: { value: string; label: string }[] = [
     { value: "all", label: "全部来源" },
     { value: "web", label: "网页端" },
+    { value: "recurring", label: "自动记账" },
     { value: "shortcut", label: "快捷指令" },
     { value: "import", label: "批量导入" }
   ];
@@ -41,6 +42,7 @@
   const RESOURCE_OPTIONS: { value: string; label: string }[] = [
     { value: "all", label: "全部模块" },
     { value: "transaction", label: "主账流水" },
+    { value: "recurring_rule", label: "自动记账规则" },
     { value: "trip", label: "旅行账本" },
     { value: "trip_expense", label: "旅行明细" },
     { value: "category", label: "分类" },
@@ -54,6 +56,9 @@
     "transaction.create": { label: "新增流水", variant: "success" },
     "transaction.update": { label: "编辑流水", variant: "info" },
     "transaction.delete": { label: "删除流水", variant: "destructive" },
+    "recurring_rule.create": { label: "新增自动记账", variant: "success" },
+    "recurring_rule.update": { label: "更新自动记账", variant: "info" },
+    "recurring_rule.delete": { label: "删除自动记账", variant: "destructive" },
     "trip.create": { label: "新建旅行", variant: "success" },
     "trip.update": { label: "编辑旅行", variant: "info" },
     "trip.delete": { label: "删除旅行", variant: "destructive" },
@@ -113,7 +118,7 @@
       page,
       pageSize: PAGE_SIZE
     };
-    if (filterSource === "web" || filterSource === "shortcut" || filterSource === "import") {
+    if (filterSource !== "all") {
       params.source = filterSource as OperationSource;
     }
     if (filterResource !== "all") {
@@ -335,6 +340,8 @@
                   {/if}
                 {:else if item.source === "import"}
                   <Badge variant="outline">批量导入</Badge>
+                {:else if item.source === "recurring"}
+                  <Badge variant="outline">自动记账</Badge>
                 {:else}
                   <Badge variant="secondary">网页端</Badge>
                 {/if}

@@ -20,7 +20,7 @@ Kakeibo 生产形态为单个轻量级 Alpine 容器（约 25 MB，非 root `app
 | :--- | :---: | :--- | :--- |
 | `ADMIN_TOKEN` | 是 | 无 | 管理员登录与管理 API 鉴权密钥。**生产环境严格禁止默认值 `change-me`**，建议使用 `openssl rand -hex 32` 生成高强度随机串 |
 | `DATABASE_URL` | 是 | 无 | PostgreSQL 19 连接串，例如 `postgres://kakeibo:密码@主机:5432/kakeibo?sslmode=disable` |
-| `TZ` | 否 | `Asia/Shanghai` | 自然月/自然年统计边界、记账天数计算以及快捷指令省略时间时的默认时区 |
+| `TZ` | 否 | `Asia/Shanghai` | 决定每月自动记账时间、自然月和自然年统计边界、记账天数，以及快捷指令省略时间时的默认时区 |
 | `KAKEIBO_PORT` | 否 | `9310` | 主服务宿主机端口（UI + 管理 API，建议仅限内网或 VPN 访问） |
 | `KAKEIBO_INGEST_PORT` | 否 | `9311` | 独立快捷指令专用宿主机端口（仅开放 `/api/v1/ingest/*`，适合公网反代转发） |
 | `INGEST_ADDR` | 否 | `:9311`（Compose 默认） | 容器内独立快捷指令监听地址；留空则关闭双端口仅使用主端口 |
@@ -214,7 +214,7 @@ uv run --with numbers-parser scripts/import_numbers.py \
 
 ### 数据备份
 
-- **应用内导出**：登录 Web →「设置」→「数据导出」，可按年或全部历史导出 UTF-8 BOM CSV（兼容 Apple Numbers / Excel），或下载包含设置、分类、账户、旅行与全部流水的全量 JSON 备份。
+- **应用内导出**：登录 Web →「设置」→「数据导出」，可按年或全部历史导出 UTF-8 BOM CSV（兼容 Apple Numbers / Excel），或下载包含设置、分类、账户、自动记账规则、旅行与全部流水的全量 JSON 备份。
 - **PostgreSQL 定时备份（推荐）**：
 
 ```bash
@@ -228,6 +228,8 @@ docker exec -i kakeibo-postgres pg_restore -U kakeibo -d kakeibo --clean --if-ex
 ```
 
 ### 版本升级
+
+数据库迁移 v7 增加每月自动记账。升级后默认没有规则，已有流水保持原样。进入「设置 → 自动记账」添加规则即可，调度器随 Go 服务启动，无需额外配置 cron。服务离线时错过的账目会在下次启动时按原计划时间逐月补记。若希望某个时段不记账，请提前暂停对应规则。
 
 数据库迁移 v4 新增快捷记账防重表，保留已有流水。升级前的幂等键没有记录所属 Token，重试命中这类旧键会返回 HTTP 409。请先核对原账目，避免更换键后重复入账。需要保留 Token 和防重信息时，请使用 PostgreSQL 备份。
 

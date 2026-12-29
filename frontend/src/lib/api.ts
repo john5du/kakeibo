@@ -15,6 +15,8 @@ import type {
   NoteSuggestion,
   OperationLogFilterParams,
   OperationLogListResult,
+  RecurringRule,
+  RecurringRulePayload,
   SettleTripPayload,
   Transaction,
   TransactionFilterParams,
@@ -234,6 +236,24 @@ export async function fetchNoteSuggestions(params: {
     `/api/v1/transactions/note-suggestions${buildQuery(params)}`
   );
   return res.items ?? [];
+}
+
+// --- Monthly recurring transactions ---
+
+export async function fetchRecurringRules(): Promise<RecurringRule[]> {
+  const result = await apiRequest<{ items: RecurringRule[] }>("/api/v1/recurring-rules");
+  return result.items;
+}
+
+export function saveRecurringRule(payload: RecurringRulePayload, id?: number): Promise<RecurringRule> {
+  return apiRequest<RecurringRule>(id ? `/api/v1/recurring-rules/${id}` : "/api/v1/recurring-rules", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteRecurringRule(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/recurring-rules/${id}`, { method: "DELETE" });
 }
 
 // --- Trips ---

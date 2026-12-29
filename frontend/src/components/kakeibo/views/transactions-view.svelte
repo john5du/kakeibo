@@ -45,11 +45,24 @@
     Transaction,
     TransactionDrilldown,
     TransactionFilterParams,
-    TransactionListResult
+    TransactionListResult,
+    TransactionSourceType
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   type TimeMode = "ym" | "range" | "all";
+  type SourceFilter = TransactionSourceType | "all";
+  const sources: Record<SourceFilter, string> = {
+    all: "全部来源",
+    recurring: "自动记账",
+    normal: "普通流水",
+    trip_settlement: "旅行结账"
+  };
+
+  function sourceFilter(value: string | null): SourceFilter {
+    return value && Object.hasOwn(sources, value) ? value as SourceFilter : "all";
+  }
+
   const MONTHS = Array.from({ length: 12 }, (_, idx) => idx + 1);
   const PAGE_SIZE = 50;
   const PRESET_CURRENCIES = ["USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
@@ -85,6 +98,7 @@
         filterCategoryId: "all",
         filterAccountId: "all",
         filterCurrency: "all",
+        filterSource: "all" as SourceFilter,
         q: "",
         page: 1
       };
@@ -121,6 +135,7 @@
       filterCategoryId,
       filterAccountId,
       filterCurrency,
+      filterSource: sourceFilter(p.get("sourceType")),
       q,
       page
     };
@@ -137,6 +152,7 @@
     filterCategoryId: string;
     filterAccountId: string;
     filterCurrency: string;
+    filterSource: SourceFilter;
     appliedQuery: string;
   }): TransactionFilterParams {
     const params: TransactionFilterParams = {
@@ -166,6 +182,7 @@
     if (input.filterCurrency !== "all") {
       params.currency = input.filterCurrency;
     }
+    if (input.filterSource !== "all") params.sourceType = input.filterSource;
     if (input.appliedQuery) {
       params.q = input.appliedQuery;
     }
@@ -188,6 +205,7 @@
             filterCategoryId: initialFilters.filterCategoryId,
             filterAccountId: initialFilters.filterAccountId,
             filterCurrency: initialFilters.filterCurrency,
+            filterSource: initialFilters.filterSource,
             appliedQuery: initialFilters.q
           })
         )
@@ -202,6 +220,7 @@
   let filterCategoryId = $state<string>(initialFilters.filterCategoryId);
   let filterAccountId = $state<string>(initialFilters.filterAccountId);
   let filterCurrency = $state<string>(initialFilters.filterCurrency);
+  let filterSource = $state<SourceFilter>(initialFilters.filterSource);
   let searchInput = $state<string>(initialFilters.q);
   let appliedQuery = $state<string>(initialFilters.q);
   let page = $state<number>(initialFilters.page);
@@ -246,6 +265,7 @@
       filterCategoryId = drilldown.categoryId ? String(drilldown.categoryId) : "all";
       filterAccountId = drilldown.accountId ? String(drilldown.accountId) : "all";
       filterCurrency = "all";
+      filterSource = "all";
       searchInput = "";
       appliedQuery = "";
       page = 1;
@@ -269,6 +289,7 @@
     if (filterCategoryId !== "all") params.set("cat", filterCategoryId);
     if (filterAccountId !== "all") params.set("acc", filterAccountId);
     if (filterCurrency !== "all") params.set("cur", filterCurrency);
+    if (filterSource !== "all") params.set("sourceType", filterSource);
     if (appliedQuery) params.set("q", appliedQuery);
     if (page > 1) params.set("page", String(page));
 
@@ -292,6 +313,7 @@
       filterCategoryId = next.filterCategoryId;
       filterAccountId = next.filterAccountId;
       filterCurrency = next.filterCurrency;
+      filterSource = next.filterSource;
       searchInput = next.q;
       appliedQuery = next.q;
       page = next.page;
@@ -389,6 +411,7 @@
       filterCategoryId,
       filterAccountId,
       filterCurrency,
+      filterSource,
       appliedQuery
     })
   );
@@ -402,6 +425,7 @@
       filterCategoryId !== "all" ||
       filterAccountId !== "all" ||
       filterCurrency !== "all" ||
+      filterSource !== "all" ||
       Boolean(appliedQuery) ||
       timeMode !== "ym" ||
       filterMonth !== "all" ||
@@ -559,6 +583,7 @@
     filterCategoryId = "all";
     filterAccountId = "all";
     filterCurrency = "all";
+    filterSource = "all";
     searchInput = "";
     appliedQuery = "";
     page = 1;
@@ -656,7 +681,8 @@
     filterDirection === "all" ? "" : filterDirection === "income" ? "收入" : "支出",
     filterCategoryId === "all" ? "" : selectedCategoryLabel,
     filterAccountId === "all" ? "" : selectedAccountLabel,
-    filterCurrency === "all" ? "" : selectedCurrencyLabel
+    filterCurrency === "all" ? "" : selectedCurrencyLabel,
+    filterSource === "all" ? "" : sources[filterSource]
   ].filter(Boolean).join(" / "));
 
   function changePage(next: number) {
@@ -683,7 +709,7 @@
   <!-- Stepped-down Almanac Workbench Well (Filter + Live Summary Strip) -->
   <div class="almanac-well">
     <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 sm:p-4 lg:grid-cols-12 lg:gap-3 lg:px-5">
-      <div class="relative min-w-0 lg:col-span-4">
+      <div class="relative min-w-0 lg:col-span-2">
         <Search
           class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
@@ -722,7 +748,7 @@
       {/if}
 
       <div id="transaction-filters" class={cn(
-        "col-span-2 grid-cols-2 gap-2 sm:grid-cols-4 lg:contents",
+        "col-span-2 grid-cols-2 gap-2 sm:grid-cols-5 lg:contents",
         filtersOpen ? "grid" : "hidden"
       )}>
         <div class="min-w-0 lg:col-span-2">
@@ -825,6 +851,25 @@
                 <SelectItem value={cur} label={cur}>
                   <span class="font-mono">{cur}</span>
                 </SelectItem>
+              {/each}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div class="min-w-0 max-sm:col-span-2 lg:col-span-2">
+          <Select
+            value={filterSource}
+            onValueChange={(value) => {
+              filterSource = sourceFilter(value);
+              page = 1;
+            }}
+          >
+            <SelectTrigger size="sm" aria-label="筛选流水来源">
+              <span>{sources[filterSource]}</span>
+            </SelectTrigger>
+            <SelectContent>
+              {#each Object.entries(sources) as [value, label] (value)}
+                <SelectItem {value} {label}>{label}</SelectItem>
               {/each}
             </SelectContent>
           </Select>
@@ -1237,7 +1282,7 @@
   bind:open={deleteConfirmOpen}
   title="删除交易流水"
   description={deletingTx
-    ? `确定要删除 ${formatShortDateTime(deletingTx.occurredAt)} 的「${deletingTx.categoryName ?? ""} ${formatCNY(deletingTx.amountCny)}」吗？删除后将无法恢复。`
+    ? `确定要删除 ${formatShortDateTime(deletingTx.occurredAt)} 的「${deletingTx.categoryName ?? ""} ${formatCNY(deletingTx.amountCny)}」吗？${deletingTx.sourceType === "recurring" ? "删除后不会补记这笔流水，也不会影响后续自动记账。" : "删除后将无法恢复。"}`
     : "确定要删除这条流水吗？"}
   confirmLabel="确认删除"
   busy={deletingBusy}

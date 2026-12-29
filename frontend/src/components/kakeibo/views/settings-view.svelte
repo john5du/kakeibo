@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     BookOpen,
+    CalendarClock,
     Check,
     ChevronDown,
     Copy,
@@ -21,6 +22,7 @@
   import ErrorPanel from "@/components/error-panel.svelte";
   import SettingsEntry from "@/components/kakeibo/settings-entry.svelte";
   import OperationLogsPanel from "@/components/kakeibo/views/operation-logs-panel.svelte";
+  import RecurringRulesPanel from "@/components/kakeibo/views/recurring-rules-panel.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button, buttonVariants } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
@@ -343,11 +345,13 @@
 
   async function toggleCategoryActive(cat: Category, next: boolean) {
     try {
-      await updateCategory(cat.id, { isActive: next });
+      const { pausedRecurringRules } = await updateCategory(cat.id, { isActive: next });
       await onBootstrapChanged();
       emitToast({
         level: "success",
-        message: next ? `已启用「${cat.name}」` : `已停用「${cat.name}」`
+        message: next
+          ? `已启用「${cat.name}」`
+          : `已停用「${cat.name}」` + (pausedRecurringRules ? `，已暂停 ${pausedRecurringRules} 条自动记账规则` : "")
       });
     } catch (err) {
       emitToast({
@@ -449,11 +453,13 @@
 
   async function toggleAccountActive(acc: Account, next: boolean) {
     try {
-      await updateAccount(acc.id, { isActive: next });
+      const { pausedRecurringRules } = await updateAccount(acc.id, { isActive: next });
       await onBootstrapChanged();
       emitToast({
         level: "success",
-        message: next ? `已启用账户「${acc.name}」` : `已停用账户「${acc.name}」`
+        message: next
+          ? `已启用账户「${acc.name}」`
+          : `已停用账户「${acc.name}」` + (pausedRecurringRules ? `，已暂停 ${pausedRecurringRules} 条自动记账规则` : "")
       });
     } catch (err) {
       emitToast({
@@ -608,6 +614,7 @@
     { id: "general", label: "账本配置" },
     { id: "categories", label: "分类管理" },
     { id: "accounts", label: "账户管理" },
+    { id: "recurring", label: "自动记账" },
     { id: "shortcuts", label: "快捷指令" },
     { id: "logs", label: "操作日志" },
     { id: "export", label: "数据导出" }
@@ -622,7 +629,7 @@
       case "ArrowDown":
       case "ArrowUp":
         if (!twoRows) return;
-        next = index + 3;
+        next = index < 4 ? Math.min(index + 4, TABS.length - 1) : index - 4;
         break;
       case "Home": next = 0; break;
       case "End": next = TABS.length - 1; break;
@@ -645,7 +652,7 @@
   <div
     role="tablist"
     aria-label="设置分组"
-    class="grid grid-cols-3 border-b-2 border-rule-2 sm:grid-cols-6 md:flex md:gap-1"
+    class="grid grid-cols-8 border-b-2 border-rule-2 sm:grid-cols-7 lg:flex lg:gap-1"
   >
     {#each TABS as tab, index (tab.id)}
       <button
@@ -658,7 +665,8 @@
         aria-selected={activeTab === tab.id}
         onclick={() => (activeTab = tab.id)}
         class={cn(
-          "ui-control surface-transition focus-ring-inset inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1 font-display text-sm font-medium sm:-mb-[2px] md:px-4",
+          "ui-control surface-transition focus-ring-inset inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1 font-display text-sm font-medium max-sm:col-span-2 max-[24rem]:[&>svg]:hidden sm:-mb-[2px] lg:px-4",
+          index === 4 && "max-sm:col-start-2",
           activeTab === tab.id
             ? "border-primary-signal bg-sheet text-primary-signal"
             : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
@@ -670,6 +678,8 @@
           <Layers class="size-3.5 shrink-0" aria-hidden="true" />
         {:else if tab.id === "accounts"}
           <Wallet class="size-3.5 shrink-0" aria-hidden="true" />
+        {:else if tab.id === "recurring"}
+          <CalendarClock class="size-3.5 shrink-0" aria-hidden="true" />
         {:else if tab.id === "shortcuts"}
           <Smartphone class="size-3.5 shrink-0" aria-hidden="true" />
         {:else if tab.id === "logs"}
@@ -852,7 +862,10 @@
         </div>
       </div>
 
-    <!-- Tab 4: iOS Shortcuts & API Tokens -->
+    {:else if activeTab === "recurring"}
+      <RecurringRulesPanel {categories} {accounts} />
+
+    <!-- iOS Shortcuts & API Tokens -->
     {:else if activeTab === "shortcuts"}
       <div class="space-y-4 sm:space-y-6">
         <!-- Apple Shortcuts Download Sheet -->
@@ -1081,11 +1094,11 @@
         </details>
       </div>
 
-    <!-- Tab 5: Operation Logs -->
+    <!-- Operation Logs -->
     {:else if activeTab === "logs"}
       <OperationLogsPanel {refreshSignal} />
 
-    <!-- Tab 6: Export -->
+    <!-- Export -->
     {:else if activeTab === "export"}
       <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         <div class="almanac-sheet flex flex-col justify-between">

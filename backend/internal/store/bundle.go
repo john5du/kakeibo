@@ -669,17 +669,22 @@ ORDER BY id ASC`,
 	if err != nil {
 		return domain.FullBackupExport{}, err
 	}
+	rules, err := s.ListRecurringRules(ctx, loc)
+	if err != nil {
+		return domain.FullBackupExport{}, err
+	}
 
 	return domain.FullBackupExport{
-		ExportedAt:   time.Now().UTC(),
-		Version:      versionStr,
-		Timezone:     timezone,
-		Settings:     settings,
-		Categories:   categories,
-		Accounts:     accounts,
-		Trips:        trips,
-		TripExpenses: tripExpenses,
-		Transactions: transactions,
+		ExportedAt:     time.Now().UTC(),
+		Version:        versionStr,
+		Timezone:       timezone,
+		Settings:       settings,
+		Categories:     categories,
+		Accounts:       accounts,
+		Trips:          trips,
+		TripExpenses:   tripExpenses,
+		Transactions:   transactions,
+		RecurringRules: rules,
 	}, nil
 }
 

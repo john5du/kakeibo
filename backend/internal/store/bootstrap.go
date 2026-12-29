@@ -187,19 +187,30 @@ type UpdateCategoryInput struct {
 
 func (s *Store) UpdateCategory(ctx context.Context, id int64, in UpdateCategoryInput) (domain.Category, error) {
 	var c domain.Category
-	err := s.queryRowContext(
-		ctx,
-		`UPDATE categories
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(
+			ctx,
+			rebind(`UPDATE categories
 SET name = ?, emoji = ?, color = ?, sort_order = ?, is_active = ?
 WHERE id = ?
-RETURNING id, direction, name, emoji, color, sort_order, is_active, created_at`,
-		in.Name,
-		in.Emoji,
-		in.Color,
-		in.SortOrder,
-		in.IsActive,
-		id,
-	).Scan(&c.ID, &c.Direction, &c.Name, &c.Emoji, &c.Color, &c.SortOrder, &c.IsActive, &c.CreatedAt)
+RETURNING id, direction, name, emoji, color, sort_order, is_active, created_at`),
+			in.Name,
+			in.Emoji,
+			in.Color,
+			in.SortOrder,
+			in.IsActive,
+			id,
+		).Scan(&c.ID, &c.Direction, &c.Name, &c.Emoji, &c.Color, &c.SortOrder, &c.IsActive, &c.CreatedAt)
+		if err == nil && !in.IsActive {
+			result, err := tx.ExecContext(ctx, `UPDATE recurring_rules SET next_month = NULL WHERE category_id = $1 AND next_month IS NOT NULL`, id)
+			if err != nil {
+				return err
+			}
+			c.PausedRecurringRules, err = result.RowsAffected()
+			return err
+		}
+		return err
+	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Category{}, fmt.Errorf("%w: category %d not found", domain.ErrNotFound, id)
@@ -214,6 +225,7 @@ func (s *Store) DeleteCategory(ctx context.Context, id int64) error {
 	if err := s.queryRowContext(
 		ctx,
 		`SELECT (
+  (SELECT COUNT(1) FROM recurring_rules WHERE category_id = ?) +
   (SELECT COUNT(1) FROM transactions WHERE category_id = ?) +
   (SELECT COUNT(1) FROM trip_expenses WHERE category_id = ?) +
   (SELECT COUNT(1) FROM ledger_settings WHERE default_trip_category_id = ?)
@@ -221,11 +233,12 @@ func (s *Store) DeleteCategory(ctx context.Context, id int64) error {
 		id,
 		id,
 		id,
+		id,
 	).Scan(&refCount); err != nil {
 		return err
 	}
 	if refCount > 0 {
-		return fmt.Errorf("%w: 该分类已被流水或系统配置引用，请改为停用而非删除", domain.ErrConflict)
+		return fmt.Errorf("%w: 该分类已被流水、自动记账或账本配置引用，请先解除关联或停用分类", domain.ErrConflict)
 	}
 
 	res, err := s.execContext(ctx, `DELETE FROM categories WHERE id = ?`, id)
@@ -357,18 +370,29 @@ type UpdateAccountInput struct {
 
 func (s *Store) UpdateAccount(ctx context.Context, id int64, in UpdateAccountInput) (domain.Account, error) {
 	var a domain.Account
-	err := s.queryRowContext(
-		ctx,
-		`UPDATE accounts
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(
+			ctx,
+			rebind(`UPDATE accounts
 SET name = ?, default_currency = ?, sort_order = ?, is_active = ?
 WHERE id = ?
-RETURNING id, name, default_currency, sort_order, is_active, created_at`,
-		in.Name,
-		in.DefaultCurrency,
-		in.SortOrder,
-		in.IsActive,
-		id,
-	).Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt)
+RETURNING id, name, default_currency, sort_order, is_active, created_at`),
+			in.Name,
+			in.DefaultCurrency,
+			in.SortOrder,
+			in.IsActive,
+			id,
+		).Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt)
+		if err == nil && !in.IsActive {
+			result, err := tx.ExecContext(ctx, `UPDATE recurring_rules SET next_month = NULL WHERE account_id = $1 AND next_month IS NOT NULL`, id)
+			if err != nil {
+				return err
+			}
+			a.PausedRecurringRules, err = result.RowsAffected()
+			return err
+		}
+		return err
+	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Account{}, fmt.Errorf("%w: account %d not found", domain.ErrNotFound, id)
@@ -383,16 +407,18 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64) error {
 	if err := s.queryRowContext(
 		ctx,
 		`SELECT (
+  (SELECT COUNT(1) FROM recurring_rules WHERE account_id = ?) +
   (SELECT COUNT(1) FROM transactions WHERE account_id = ?) +
   (SELECT COUNT(1) FROM trip_expenses WHERE account_id = ?)
 )`,
+		id,
 		id,
 		id,
 	).Scan(&refCount); err != nil {
 		return err
 	}
 	if refCount > 0 {
-		return fmt.Errorf("%w: 该账户已被流水记录引用，请改为停用而非删除", domain.ErrConflict)
+		return fmt.Errorf("%w: 该账户已被流水或自动记账引用，请先解除关联或停用账户", domain.ErrConflict)
 	}
 
 	res, err := s.execContext(ctx, `DELETE FROM accounts WHERE id = ?`, id)

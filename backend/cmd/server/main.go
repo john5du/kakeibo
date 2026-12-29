@@ -99,6 +99,12 @@ func main() {
 		log.Printf("admin auth: enabled (token from ADMIN_TOKEN)")
 	}
 
+	schedulerDone := make(chan struct{})
+	go func() {
+		defer close(schedulerDone)
+		service.RunRecurringScheduler(rootCtx)
+	}()
+
 	serverErr := make(chan error, len(servers))
 	for _, s := range servers {
 		srv := s
@@ -124,6 +130,7 @@ func main() {
 		}
 	}
 
+	stop()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, s := range servers {
@@ -136,6 +143,7 @@ func main() {
 			firstErr = err
 		}
 	}
+	<-schedulerDone
 	if firstErr != nil {
 		log.Fatalf("server exited with error: %v", firstErr)
 	}
