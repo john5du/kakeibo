@@ -28,11 +28,13 @@ Kakeibo 原生提供统一的高容错快捷记账与旅行模式控制接口，
    - **`Kakeibo旅行模式控制.shortcut`**（`/shortcuts/kakeibo-trip-control.shortcut`）：
      - 菜单三选一：`✈️ 开始旅行`、`📊 查看当前旅行`、`🏁 结束旅行`（可选填同行分摊返还 CNY）；
      - 全部走后端数据库状态，彻底告别旧版 iCloud txt 状态文件。
-4. 在 iPhone Safari 下载列表（或 macOS 访达）打开 `.shortcut` 文件：
-   - 系统会自动弹出 **导入配置引导（Import Questions）**，依次粘贴你的服务器地址与只写 API Token，点击 **「添加快捷指令」** 即可。
-   - 在 macOS 导入后会自动通过 iCloud 同步到同一 Apple ID 下的 iPhone。
+4. 在 iPhone Safari 下载列表（或 macOS 访达）打开 `.shortcut` 文件，点击 **「添加快捷指令」** 即可导入（无需在导入阶段填表）：
+   - **首次运行任一快捷指令**时，会自动弹窗提示输入服务器地址与只写 API Token，并保存至共享配置文件 **`iCloud 云盘 / 快捷指令 / kakeibo-config.json`**（JSON 格式，含 `serverUrl` 与 `token` 字段）；
+   - **两个快捷指令共用同一份配置文件**，只需配置一次即可同时用于「自动记账」与「旅行模式控制」，并通过 iCloud 自动同步到同一 Apple ID 下的其他设备；
+   - **后续更新快捷指令**：直接下载新版 `.shortcut` 选择「替换」即可，**无需重新输入服务器地址或 Token**；
+   - **修改或重置配置**：在「文件」App 中直接编辑 `iCloud 云盘 / 快捷指令 / kakeibo-config.json`，或删除该文件后重新运行任一快捷指令即可重新录入。
 
-> **隐私与安全**：Web 托管的两个 `.shortcut` 模板不含任何个人域名或 Token，可安全随静态资源打包进 Docker 镜像。专用 Token **只能**调用 `/api/v1/ingest/options`、`/api/v1/ingest/transaction` 与 `/api/v1/ingest/trip`，无法读取历史流水、编辑删除账单或导出备份，且随时可在设置页一键吊销。若不希望公网暴露 Web UI，只需将公网反代指向独立快捷指令端口 `:9311`（`INGEST_ADDR=:9311`，仅开放上述 3 个快捷指令接口且拒绝 `ADMIN_TOKEN`），并在导入弹窗中填写该公网域名即可，详见 [deployment.md](./deployment.md)。
+> **隐私与安全**：Web 托管的两个 `.shortcut` 模板不含任何个人域名或 Token，可安全随静态资源打包进 Docker 镜像。专用 Token **只能**调用 `/api/v1/ingest/options`、`/api/v1/ingest/transaction` 与 `/api/v1/ingest/trip`，无法读取历史流水、编辑删除账单或导出备份，且随时可在设置页一键吊销。若不希望公网暴露 Web UI，只需将公网反代指向独立快捷指令端口 `:9311`（`INGEST_ADDR=:9311`，仅开放上述 3 个快捷指令接口且拒绝 `ADMIN_TOKEN`），并在首次运行配置弹窗（或 `kakeibo-config.json`）中填写该公网域名即可，详见 [deployment.md](./deployment.md)。
 
 ---
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Generate and Apple-sign Kakeibo's Apple Shortcuts (.shortcut) templates.
 
-Produces two zero-secret, import-question-guided shortcuts ready for static web
-hosting (frontend/public/shortcuts/) and one-click import on iOS / macOS:
+Produces two zero-secret shortcuts backed by a shared iCloud Drive config file
+(`iCloud Drive/Shortcuts/kakeibo-config.json`) ready for static web hosting
+(frontend/public/shortcuts/) and one-click import on iOS / macOS:
   1. kakeibo-auto-record.shortcut  — Screenshot OCR auto-accounting (isTrip="auto")
   2. kakeibo-trip-control.shortcut — Trip mode control (start / status / settle)
 
@@ -25,6 +26,9 @@ from typing import Any
 WORKFLOW_CLIENT_VERSION = "5206.0.6.501"
 WORKFLOW_MIN_CLIENT_VERSION = 1106
 WORKFLOW_MIN_CLIENT_VERSION_STR = "1106"
+
+# Shared config file relative to the default iCloud Drive "Shortcuts" folder.
+SHARED_CONFIG_PATH = "kakeibo-config.json"
 
 DEFAULT_INPUT_CLASSES = [
     "WFAppContentItem",
@@ -170,25 +174,75 @@ class ShortcutBuilder:
         )
 
     def add_server_and_token_config(self) -> None:
-        """Add Import-Question-backed server URL and API Token variables with trimming."""
-        url_uuid = self.next_uuid("server-url-text")
-        url_idx = self.add(
-            "is.workflow.actions.gettext",
-            {"UUID": url_uuid, "WFTextActionText": "https://kakeibo.example.com"},
-        )
-        self.add_import_question(
-            action_index=url_idx,
-            parameter_key="WFTextActionText",
-            prompt="请输入 Kakeibo 服务器地址（例如 https://kakeibo.example.com 或 http://192.168.1.10:9310）",
-            default_value="https://kakeibo.example.com",
+        """Load server URL and API Token from shared iCloud Drive config (prompt once on first run)."""
+        # Initialize empty variables so downstream character-count checks are always well-defined.
+        empty_init_uuid = self.next_uuid("cfg-init-empty")
+        self.add("is.workflow.actions.gettext", {"UUID": empty_init_uuid, "WFTextActionText": ""})
+        for var_name in ("服务器地址", "Token", "配置已更新"):
+            self.add(
+                "is.workflow.actions.setvariable",
+                {
+                    "WFInput": attachment(out_ref(empty_init_uuid, "文本")),
+                    "WFVariableName": var_name,
+                },
+            )
+
+        # 1. Read iCloud Drive/Shortcuts/kakeibo-config.json (silent when absent)
+        cfg_file_uuid = self.next_uuid("cfg-file-read")
+        self.add(
+            "is.workflow.actions.documentpicker.open",
+            {
+                "UUID": cfg_file_uuid,
+                "WFGetFilePath": SHARED_CONFIG_PATH,
+                "WFFileErrorIfNotFound": False,
+            },
         )
 
-        clean_url_uuid = self.next_uuid("server-url-trim")
+        cfg_file_group = self.next_uuid("if-cfg-file-missing")
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": cfg_file_group,
+                "WFControlFlowMode": 0,
+                "WFCondition": 101,  # does not have any value
+                "WFInput": {
+                    "Type": "Variable",
+                    "Variable": attachment(out_ref(cfg_file_uuid, "文件")),
+                },
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": cfg_file_group,
+                "WFControlFlowMode": 1,
+            },
+        )
+        cfg_dict_uuid = self.next_uuid("cfg-file-dict")
+        self.add(
+            "is.workflow.actions.detect.dictionary",
+            {
+                "UUID": cfg_dict_uuid,
+                "WFInput": attachment(out_ref(cfg_file_uuid, "文件")),
+            },
+        )
+
+        file_url_uuid = self.next_uuid("cfg-file-url")
+        self.add(
+            "is.workflow.actions.getvalueforkey",
+            {
+                "UUID": file_url_uuid,
+                "WFDictionaryKey": "serverUrl",
+                "WFGetDictionaryValueType": "Value",
+                "WFInput": attachment(out_ref(cfg_dict_uuid, "词典")),
+            },
+        )
+        file_url_trim_uuid = self.next_uuid("cfg-file-url-trim")
         self.add(
             "is.workflow.actions.text.replace",
             {
-                "UUID": clean_url_uuid,
-                "WFInput": token_string([out_ref(url_uuid, "文本")]),
+                "UUID": file_url_trim_uuid,
+                "WFInput": token_string([out_ref(file_url_uuid, "词典值")]),
                 "WFReplaceTextFind": r"^\s+|[/\s]+$",
                 "WFReplaceTextReplace": "",
                 "WFReplaceTextRegularExpression": True,
@@ -197,29 +251,27 @@ class ShortcutBuilder:
         self.add(
             "is.workflow.actions.setvariable",
             {
-                "WFInput": attachment(out_ref(clean_url_uuid, "更新后的文本")),
+                "WFInput": attachment(out_ref(file_url_trim_uuid, "更新后的文本")),
                 "WFVariableName": "服务器地址",
             },
         )
 
-        token_uuid = self.next_uuid("api-token-text")
-        token_idx = self.add(
-            "is.workflow.actions.gettext",
-            {"UUID": token_uuid, "WFTextActionText": ""},
+        file_tok_uuid = self.next_uuid("cfg-file-token")
+        self.add(
+            "is.workflow.actions.getvalueforkey",
+            {
+                "UUID": file_tok_uuid,
+                "WFDictionaryKey": "token",
+                "WFGetDictionaryValueType": "Value",
+                "WFInput": attachment(out_ref(cfg_dict_uuid, "词典")),
+            },
         )
-        self.add_import_question(
-            action_index=token_idx,
-            parameter_key="WFTextActionText",
-            prompt="请粘贴 Kakeibo 快捷指令只写 API Token（在 Web「设置 → 快捷指令」生成，以 kb_ 开头）",
-            default_value="",
-        )
-
-        clean_token_uuid = self.next_uuid("api-token-trim")
+        file_tok_trim_uuid = self.next_uuid("cfg-file-token-trim")
         self.add(
             "is.workflow.actions.text.replace",
             {
-                "UUID": clean_token_uuid,
-                "WFInput": token_string([out_ref(token_uuid, "文本")]),
+                "UUID": file_tok_trim_uuid,
+                "WFInput": token_string([out_ref(file_tok_uuid, "词典值")]),
                 "WFReplaceTextFind": r"^\s+|\s+$",
                 "WFReplaceTextReplace": "",
                 "WFReplaceTextRegularExpression": True,
@@ -228,8 +280,331 @@ class ShortcutBuilder:
         self.add(
             "is.workflow.actions.setvariable",
             {
-                "WFInput": attachment(out_ref(clean_token_uuid, "更新后的文本")),
+                "WFInput": attachment(out_ref(file_tok_trim_uuid, "更新后的文本")),
                 "WFVariableName": "Token",
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "UUID": self.next_uuid("endif-cfg-file-missing"),
+                "GroupingIdentifier": cfg_file_group,
+                "WFControlFlowMode": 2,
+            },
+        )
+
+        # 2. Prompt for serverUrl if missing/empty
+        url_len_uuid = self.next_uuid("cfg-url-len")
+        self.add(
+            "is.workflow.actions.count",
+            {
+                "UUID": url_len_uuid,
+                "WFCountType": "Characters",
+                "Input": attachment(var_ref("服务器地址")),
+            },
+        )
+        url_present_group = self.next_uuid("if-cfg-url-present")
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": url_present_group,
+                "WFControlFlowMode": 0,
+                "WFCondition": 2,  # greater than 0
+                "WFNumberValue": "0",
+                "WFInput": {
+                    "Type": "Variable",
+                    "Variable": attachment(out_ref(url_len_uuid, "计数")),
+                },
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": url_present_group,
+                "WFControlFlowMode": 1,
+            },
+        )
+        ask_url_uuid = self.next_uuid("cfg-ask-url")
+        self.add(
+            "is.workflow.actions.ask",
+            {
+                "UUID": ask_url_uuid,
+                "WFAllowsMultilineText": False,
+                "WFInputType": "Text",
+                "WFAskActionPrompt": "首次配置：请输入 Kakeibo 服务器地址（例如 https://kakeibo.example.com）",
+            },
+        )
+        ask_url_trim_uuid = self.next_uuid("cfg-ask-url-trim")
+        self.add(
+            "is.workflow.actions.text.replace",
+            {
+                "UUID": ask_url_trim_uuid,
+                "WFInput": token_string([out_ref(ask_url_uuid, "请求输入")]),
+                "WFReplaceTextFind": r"^\s+|[/\s]+$",
+                "WFReplaceTextReplace": "",
+                "WFReplaceTextRegularExpression": True,
+            },
+        )
+        ask_url_len_uuid = self.next_uuid("cfg-ask-url-len")
+        self.add(
+            "is.workflow.actions.count",
+            {
+                "UUID": ask_url_len_uuid,
+                "WFCountType": "Characters",
+                "Input": attachment(out_ref(ask_url_trim_uuid, "更新后的文本")),
+            },
+        )
+        ask_url_ok_group = self.next_uuid("if-cfg-ask-url-ok")
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": ask_url_ok_group,
+                "WFControlFlowMode": 0,
+                "WFCondition": 2,  # greater than 0
+                "WFNumberValue": "0",
+                "WFInput": {
+                    "Type": "Variable",
+                    "Variable": attachment(out_ref(ask_url_len_uuid, "计数")),
+                },
+            },
+        )
+        self.add(
+            "is.workflow.actions.setvariable",
+            {
+                "WFInput": attachment(out_ref(ask_url_trim_uuid, "更新后的文本")),
+                "WFVariableName": "服务器地址",
+            },
+        )
+        dirty_url_uuid = self.next_uuid("cfg-dirty-url")
+        self.add("is.workflow.actions.gettext", {"UUID": dirty_url_uuid, "WFTextActionText": "1"})
+        self.add(
+            "is.workflow.actions.setvariable",
+            {
+                "WFInput": attachment(out_ref(dirty_url_uuid, "文本")),
+                "WFVariableName": "配置已更新",
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": ask_url_ok_group,
+                "WFControlFlowMode": 1,
+            },
+        )
+        self.add(
+            "is.workflow.actions.notification",
+            {
+                "UUID": self.next_uuid("cfg-notify-no-url"),
+                "WFNotificationActionTitle": "❌ 未配置服务器地址",
+                "WFNotificationActionBody": "请重新运行并输入 Kakeibo 服务器地址",
+            },
+        )
+        self.add("is.workflow.actions.exit", {})
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "UUID": self.next_uuid("endif-cfg-ask-url-ok"),
+                "GroupingIdentifier": ask_url_ok_group,
+                "WFControlFlowMode": 2,
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "UUID": self.next_uuid("endif-cfg-url-present"),
+                "GroupingIdentifier": url_present_group,
+                "WFControlFlowMode": 2,
+            },
+        )
+
+        # 3. Prompt for write-only API token if missing/empty
+        tok_len_uuid = self.next_uuid("cfg-token-len")
+        self.add(
+            "is.workflow.actions.count",
+            {
+                "UUID": tok_len_uuid,
+                "WFCountType": "Characters",
+                "Input": attachment(var_ref("Token")),
+            },
+        )
+        tok_present_group = self.next_uuid("if-cfg-token-present")
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": tok_present_group,
+                "WFControlFlowMode": 0,
+                "WFCondition": 2,  # greater than 0
+                "WFNumberValue": "0",
+                "WFInput": {
+                    "Type": "Variable",
+                    "Variable": attachment(out_ref(tok_len_uuid, "计数")),
+                },
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": tok_present_group,
+                "WFControlFlowMode": 1,
+            },
+        )
+        ask_tok_uuid = self.next_uuid("cfg-ask-token")
+        self.add(
+            "is.workflow.actions.ask",
+            {
+                "UUID": ask_tok_uuid,
+                "WFAllowsMultilineText": False,
+                "WFInputType": "Text",
+                "WFAskActionPrompt": "首次配置：请粘贴 Kakeibo 快捷指令只写 API Token（以 kb_ 开头）",
+            },
+        )
+        ask_tok_trim_uuid = self.next_uuid("cfg-ask-token-trim")
+        self.add(
+            "is.workflow.actions.text.replace",
+            {
+                "UUID": ask_tok_trim_uuid,
+                "WFInput": token_string([out_ref(ask_tok_uuid, "请求输入")]),
+                "WFReplaceTextFind": r"^\s+|\s+$",
+                "WFReplaceTextReplace": "",
+                "WFReplaceTextRegularExpression": True,
+            },
+        )
+        ask_tok_len_uuid = self.next_uuid("cfg-ask-token-len")
+        self.add(
+            "is.workflow.actions.count",
+            {
+                "UUID": ask_tok_len_uuid,
+                "WFCountType": "Characters",
+                "Input": attachment(out_ref(ask_tok_trim_uuid, "更新后的文本")),
+            },
+        )
+        ask_tok_ok_group = self.next_uuid("if-cfg-ask-token-ok")
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": ask_tok_ok_group,
+                "WFControlFlowMode": 0,
+                "WFCondition": 2,  # greater than 0
+                "WFNumberValue": "0",
+                "WFInput": {
+                    "Type": "Variable",
+                    "Variable": attachment(out_ref(ask_tok_len_uuid, "计数")),
+                },
+            },
+        )
+        self.add(
+            "is.workflow.actions.setvariable",
+            {
+                "WFInput": attachment(out_ref(ask_tok_trim_uuid, "更新后的文本")),
+                "WFVariableName": "Token",
+            },
+        )
+        dirty_tok_uuid = self.next_uuid("cfg-dirty-token")
+        self.add("is.workflow.actions.gettext", {"UUID": dirty_tok_uuid, "WFTextActionText": "1"})
+        self.add(
+            "is.workflow.actions.setvariable",
+            {
+                "WFInput": attachment(out_ref(dirty_tok_uuid, "文本")),
+                "WFVariableName": "配置已更新",
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": ask_tok_ok_group,
+                "WFControlFlowMode": 1,
+            },
+        )
+        self.add(
+            "is.workflow.actions.notification",
+            {
+                "UUID": self.next_uuid("cfg-notify-no-token"),
+                "WFNotificationActionTitle": "❌ 未配置 API Token",
+                "WFNotificationActionBody": "请在 Kakeibo「设置 → 快捷指令」生成只写 Token 后重试",
+            },
+        )
+        self.add("is.workflow.actions.exit", {})
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "UUID": self.next_uuid("endif-cfg-ask-token-ok"),
+                "GroupingIdentifier": ask_tok_ok_group,
+                "WFControlFlowMode": 2,
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "UUID": self.next_uuid("endif-cfg-token-present"),
+                "GroupingIdentifier": tok_present_group,
+                "WFControlFlowMode": 2,
+            },
+        )
+
+        # 4. Persist shared JSON config to iCloud Drive/Shortcuts/kakeibo-config.json when updated
+        dirty_len_uuid = self.next_uuid("cfg-dirty-len")
+        self.add(
+            "is.workflow.actions.count",
+            {
+                "UUID": dirty_len_uuid,
+                "WFCountType": "Characters",
+                "Input": attachment(var_ref("配置已更新")),
+            },
+        )
+        save_cfg_group = self.next_uuid("if-cfg-dirty")
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "GroupingIdentifier": save_cfg_group,
+                "WFControlFlowMode": 0,
+                "WFCondition": 2,  # greater than 0
+                "WFNumberValue": "0",
+                "WFInput": {
+                    "Type": "Variable",
+                    "Variable": attachment(out_ref(dirty_len_uuid, "计数")),
+                },
+            },
+        )
+        cfg_save_dict_uuid = self.next_uuid("cfg-save-dict")
+        self.add(
+            "is.workflow.actions.dictionary",
+            {
+                "UUID": cfg_save_dict_uuid,
+                "WFItems": wf_dict_value(
+                    [
+                        dict_text_item("serverUrl", [var_ref("服务器地址")]),
+                        dict_text_item("token", [var_ref("Token")]),
+                    ]
+                ),
+            },
+        )
+        cfg_named_uuid = self.next_uuid("cfg-set-name")
+        self.add(
+            "is.workflow.actions.setitemname",
+            {
+                "UUID": cfg_named_uuid,
+                "WFInput": attachment(out_ref(cfg_save_dict_uuid, "词典")),
+                "WFName": SHARED_CONFIG_PATH,
+                "WFDontIncludeFileExtension": True,
+            },
+        )
+        cfg_save_uuid = self.next_uuid("cfg-file-save")
+        self.add(
+            "is.workflow.actions.documentpicker.save",
+            {
+                "UUID": cfg_save_uuid,
+                "WFInput": attachment(out_ref(cfg_named_uuid, "重新命名的项目")),
+                "WFAskWhereToSave": False,
+                "WFFileDestinationPath": SHARED_CONFIG_PATH,
+                "WFSaveFileOverwrite": True,
+            },
+        )
+        self.add(
+            "is.workflow.actions.conditional",
+            {
+                "UUID": self.next_uuid("endif-cfg-dirty"),
+                "GroupingIdentifier": save_cfg_group,
+                "WFControlFlowMode": 2,
             },
         )
 
@@ -399,13 +774,10 @@ class ShortcutBuilder:
 
 
 def build_auto_record_shortcut() -> dict[str, Any]:
-    """Build Kakeibo 自动记账 shortcut (OCR + dynamic options + auto trip routing)."""
-    b = ShortcutBuilder("kakeibo-auto-record-v2", icon_color=4282601983, icon_glyph=59514)
+    """Build Kakeibo 自动记账 shortcut (OCR + shared iCloud config + dynamic options + auto trip routing)."""
+    b = ShortcutBuilder("kakeibo-auto-record-v3", icon_color=4282601983, icon_glyph=59514)
 
-    # 1. Import-question-backed server URL & write-only API token
-    b.add_server_and_token_config()
-
-    # 2. Screenshot -> OCR text (capture payment screen before any network call)
+    # 1. Screenshot -> OCR text first (capture payment screen before any file or network I/O)
     shot_uuid = b.next_uuid("screenshot")
     b.add("is.workflow.actions.takescreenshot", {"UUID": shot_uuid})
 
@@ -417,6 +789,9 @@ def build_auto_record_shortcut() -> dict[str, Any]:
             "WFImage": attachment(out_ref(shot_uuid, "截屏")),
         },
     )
+
+    # 2. Load server URL & write-only API token from shared iCloud Drive config
+    b.add_server_and_token_config()
 
     # 2.5 Fetch live active categories, accounts, and foreign currency map from backend
     opts_req_uuid = b.next_uuid("opts-http")
@@ -1049,10 +1424,10 @@ def build_auto_record_shortcut() -> dict[str, Any]:
 
 
 def build_trip_control_shortcut() -> dict[str, Any]:
-    """Build Kakeibo 旅行模式控制 shortcut (start / status / settle)."""
-    b = ShortcutBuilder("kakeibo-trip-control-v1", icon_color=4292093695, icon_glyph=59771)
+    """Build Kakeibo 旅行模式控制 shortcut (shared iCloud config + start / status / settle)."""
+    b = ShortcutBuilder("kakeibo-trip-control-v2", icon_color=4292093695, icon_glyph=59771)
 
-    # 1. Import-question-backed server URL & write-only API token
+    # 1. Load server URL & write-only API token from shared iCloud Drive config
     b.add_server_and_token_config()
 
     # 2. Trip control menu

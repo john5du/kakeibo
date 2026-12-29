@@ -43,16 +43,49 @@ def _validate_workflow(test: unittest.TestCase, workflow: dict[str, Any]) -> Non
     actions = workflow["WFWorkflowActions"]
     test.assertGreater(len(actions), 10)
 
-    # 1. Verify import questions point to valid gettext actions and contain no personal secrets.
+    # 1. Verify no import questions (credentials live in shared iCloud Drive config, never hardcoded).
     questions = workflow["WFWorkflowImportQuestions"]
-    test.assertEqual(len(questions), 2)
-    for q in questions:
-        idx = q["ActionIndex"]
-        test.assertGreaterEqual(idx, 0)
-        test.assertLess(idx, len(actions))
-        target = actions[idx]
-        test.assertEqual(target["WFWorkflowActionIdentifier"], "is.workflow.actions.gettext")
-        test.assertIn(q["ParameterKey"], target["WFWorkflowActionParameters"])
+    test.assertEqual(questions, [])
+
+    open_actions = [
+        a["WFWorkflowActionParameters"]
+        for a in actions
+        if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.documentpicker.open"
+    ]
+    test.assertEqual(len(open_actions), 1)
+    test.assertEqual(open_actions[0]["WFGetFilePath"], bs.SHARED_CONFIG_PATH)
+    test.assertIs(open_actions[0]["WFFileErrorIfNotFound"], False)
+
+    save_actions = [
+        a["WFWorkflowActionParameters"]
+        for a in actions
+        if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.documentpicker.save"
+    ]
+    test.assertEqual(len(save_actions), 1)
+    test.assertIs(save_actions[0]["WFAskWhereToSave"], False)
+    test.assertEqual(save_actions[0]["WFFileDestinationPath"], bs.SHARED_CONFIG_PATH)
+    test.assertIs(save_actions[0]["WFSaveFileOverwrite"], True)
+
+    rename_actions = [
+        a["WFWorkflowActionParameters"]
+        for a in actions
+        if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.setitemname"
+    ]
+    test.assertEqual(len(rename_actions), 1)
+    test.assertEqual(rename_actions[0]["WFName"], bs.SHARED_CONFIG_PATH)
+    test.assertIs(rename_actions[0]["WFDontIncludeFileExtension"], True)
+
+    dict_actions = [
+        a["WFWorkflowActionParameters"]
+        for a in actions
+        if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.dictionary"
+    ]
+    test.assertEqual(len(dict_actions), 1)
+    saved_keys = {
+        item["WFKey"]["Value"]["string"]
+        for item in dict_actions[0]["WFItems"]["Value"]["WFDictionaryFieldValueItems"]
+    }
+    test.assertEqual(saved_keys, {"serverUrl", "token"})
 
     # 2. Verify control-flow grouping balance (conditionals & menus).
     stack: list[tuple[str, str]] = []
@@ -159,8 +192,39 @@ class BuildShortcutsTest(unittest.TestCase):
         self.assertIn("foreignAmount", json_kv)
         self.assertIn("foreignCurrency", json_kv)
 
+        # Screenshot happens before reading iCloud config or making HTTP requests.
+        action_ids = [a["WFWorkflowActionIdentifier"] for a in actions]
+        self.assertLess(
+            action_ids.index("is.workflow.actions.takescreenshot"),
+            action_ids.index("is.workflow.actions.documentpicker.open"),
+        )
+
         # Ends with return to home screen.
         self.assertEqual(actions[-1]["WFWorkflowActionIdentifier"], "is.workflow.actions.returntohomescreen")
+
+    def test_both_shortcuts_share_same_icloud_config_path(self) -> None:
+        auto_wf = bs.build_auto_record_shortcut()
+        trip_wf = bs.build_trip_control_shortcut()
+
+        def config_paths(wf: dict[str, Any]) -> tuple[str, str]:
+            opens = [
+                a["WFWorkflowActionParameters"]["WFGetFilePath"]
+                for a in wf["WFWorkflowActions"]
+                if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.documentpicker.open"
+            ]
+            saves = [
+                a["WFWorkflowActionParameters"]["WFFileDestinationPath"]
+                for a in wf["WFWorkflowActions"]
+                if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.documentpicker.save"
+            ]
+            self.assertEqual(len(opens), 1)
+            self.assertEqual(len(saves), 1)
+            return opens[0], saves[0]
+
+        auto_paths = config_paths(auto_wf)
+        trip_paths = config_paths(trip_wf)
+        self.assertEqual(auto_paths, (bs.SHARED_CONFIG_PATH, bs.SHARED_CONFIG_PATH))
+        self.assertEqual(trip_paths, auto_paths)
 
     def test_trip_control_shortcut_structure(self) -> None:
         wf = bs.build_trip_control_shortcut()

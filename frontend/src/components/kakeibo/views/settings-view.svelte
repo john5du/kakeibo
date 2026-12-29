@@ -917,7 +917,7 @@
           <div class="space-y-0.5">
             <h2 class="font-display text-base font-semibold text-foreground">Apple 快捷指令</h2>
             <p class="font-body text-sm text-muted-foreground">
-              下载打开后，按弹窗填入服务器地址与下方 Token 即可导入。
+              导入后首次运行填入地址与 Token，自动存入 iCloud 共享配置（kakeibo-config.json），更新指令无需重填。
             </p>
           </div>
           <Button
