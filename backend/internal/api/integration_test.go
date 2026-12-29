@@ -1,0 +1,678 @@
+package api
+
+import (
+	"bytes"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"kakeibo/backend/internal/app"
+	"kakeibo/backend/internal/config"
+	"kakeibo/backend/internal/domain"
+	"kakeibo/backend/internal/store"
+	"kakeibo/backend/internal/testdb"
+)
+
+const testAdminToken = "test-admin-secret"
+
+type testHarness struct {
+	t       *testing.T
+	service *app.Service
+	handler http.Handler
+}
+
+func newTestHarness(t *testing.T) *testHarness {
+	t.Helper()
+	dsn := testdb.DSN(t)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatalf("load Asia/Shanghai: %v", err)
+	}
+	cfg := config.Config{
+		ServerAddr:  ":0",
+		UIDist:      t.TempDir(),
+		DatabaseURL: dsn,
+		AdminToken:  testAdminToken,
+		Timezone:    "Asia/Shanghai",
+		Location:    loc,
+	}
+	st, err := store.Open(dsn)
+	if err != nil {
+		t.Fatalf("open test store: %v", err)
+	}
+	svc := app.NewServiceWithStore(cfg, st)
+	svc.SetClock(func() time.Time {
+		return time.Date(2026, 12, 29, 14, 30, 0, 0, loc)
+	})
+	t.Cleanup(func() { _ = svc.Close() })
+
+	srv := NewServerWithConfig(svc, cfg)
+	return &testHarness{
+		t:       t,
+		service: svc,
+		handler: srv.Handler(),
+	}
+}
+
+func (h *testHarness) doJSON(method, path string, token string, body any) *httptest.ResponseRecorder {
+	h.t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			h.t.Fatalf("encode request body: %v", err)
+		}
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func decodeResponse[T any](t *testing.T, rec *httptest.ResponseRecorder, wantStatus int) T {
+	t.Helper()
+	if rec.Code != wantStatus {
+		t.Fatalf("expected HTTP %d, got %d; body=%s", wantStatus, rec.Code, rec.Body.String())
+	}
+	var out T
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode response JSON: %v; body=%s", err, rec.Body.String())
+	}
+	return out
+}
+
+func TestMetadataCRUDAndReorder(t *testing.T) {
+	h := newTestHarness(t)
+
+	// Create custom expense category
+	rec := h.doJSON(http.MethodPost, "/api/v1/categories", testAdminToken, map[string]any{
+		"direction": "expense",
+		"name":      "宠物",
+		"emoji":     "🐱",
+		"color":     "#AA6633",
+	})
+	cat := decodeResponse[domain.Category](t, rec, http.StatusCreated)
+	if cat.Name != "宠物" || cat.Emoji != "🐱" || !cat.IsActive {
+		t.Fatalf("unexpected created category: %+v", cat)
+	}
+
+	// Duplicate name returns 409
+	rec = h.doJSON(http.MethodPost, "/api/v1/categories", testAdminToken, map[string]any{
+		"direction": "expense",
+		"name":      "宠物",
+	})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for duplicate category, got %d", rec.Code)
+	}
+
+	// Update and deactivate category
+	rec = h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", cat.ID), testAdminToken, map[string]any{
+		"name":     "毛孩子",
+		"isActive": false,
+	})
+	updatedCat := decodeResponse[domain.Category](t, rec, http.StatusOK)
+	if updatedCat.Name != "毛孩子" || updatedCat.IsActive {
+		t.Fatalf("unexpected updated category: %+v", updatedCat)
+	}
+
+	// Delete unreferenced category succeeds
+	rec = h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/categories/%d", cat.ID), testAdminToken, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 deleting unreferenced category, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Account CRUD + reorder
+	rec = h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+		"name":            "U",
+		"defaultCurrency": "usd",
+	})
+	accU := decodeResponse[domain.Account](t, rec, http.StatusCreated)
+	if accU.DefaultCurrency != "USD" {
+		t.Fatalf("expected uppercased USD, got %q", accU.DefaultCurrency)
+	}
+
+	rec = h.doJSON(http.MethodGet, "/api/v1/accounts", testAdminToken, nil)
+	accList := decodeResponse[struct {
+		Items []domain.Account `json:"items"`
+	}](t, rec, http.StatusOK)
+	ids := make([]int64, 0, len(accList.Items))
+	for i := len(accList.Items) - 1; i >= 0; i-- {
+		ids = append(ids, accList.Items[i].ID)
+	}
+	rec = h.doJSON(http.MethodPut, "/api/v1/accounts/reorder", testAdminToken, map[string]any{"ids": ids})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 reordering accounts, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Settings update
+	rec = h.doJSON(http.MethodPut, "/api/v1/settings", testAdminToken, map[string]any{
+		"bookName":          "测试家计簿",
+		"trackingStartDate": "2025-10-15",
+		"baseCurrency":      "CNY",
+	})
+	settings := decodeResponse[domain.LedgerSettings](t, rec, http.StatusOK)
+	if settings.BookName != "测试家计簿" {
+		t.Fatalf("expected updated book name, got %q", settings.BookName)
+	}
+}
+
+func TestTransactionsFilteringAnalyticsAndTimezoneBoundaries(t *testing.T) {
+	h := newTestHarness(t)
+
+	// Fetch seeded categories & accounts
+	expCats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=expense", testAdminToken, nil), http.StatusOK).Items
+	incCats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=income", testAdminToken, nil), http.StatusOK).Items
+	accounts := decodeResponse[struct {
+		Items []domain.Account `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/accounts", testAdminToken, nil), http.StatusOK).Items
+
+	foodID := expCats[0].ID
+	salaryID := incCats[0].ID
+	wechatID := accounts[0].ID
+
+	// 1. Late Dec 31 2025 (+08:00) — must belong strictly to 2025-12, NOT 2026-01
+	rec := h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt": "2025-12-31T23:59:59+08:00",
+		"direction":  "expense",
+		"categoryId": foodID,
+		"amountCny":  "88.80",
+		"accountId":  wechatID,
+		"note":       "跨年宵夜",
+	})
+	_ = decodeResponse[domain.Transaction](t, rec, http.StatusCreated)
+
+	// 2. Jan 1 2026 00:00:00 (+08:00) — must belong strictly to 2026-01
+	rec = h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt":      "2026-01-01T00:00:00+08:00",
+		"direction":       "expense",
+		"categoryId":      foodID,
+		"amountCny":       "100.00",
+		"accountId":       wechatID,
+		"note":            "🅿️",
+		"foreignAmount":   "14.20",
+		"foreignCurrency": "USD",
+	})
+	txJan := decodeResponse[domain.Transaction](t, rec, http.StatusCreated)
+	if txJan.ForeignAmount == nil || *txJan.ForeignAmount != "14.20" || txJan.ForeignCurrency == nil || *txJan.ForeignCurrency != "USD" {
+		t.Fatalf("unexpected foreign fields: %+v", txJan)
+	}
+
+	// 3. Dec 1 2026 00:00:00 (+08:00) — verifies exact >= start boundary (fixing old Numbers '>' Dec bug)
+	rec = h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt": "2026-12-01T00:00:00+08:00",
+		"direction":  "expense",
+		"categoryId": foodID,
+		"amountCny":  "50.50",
+		"accountId":  wechatID,
+		"note":       "🅿️",
+	})
+	_ = decodeResponse[domain.Transaction](t, rec, http.StatusCreated)
+
+	// 4. Income in 2026-12
+	rec = h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+		"occurredAt": "2026-12-10 09:30:00",
+		"direction":  "income",
+		"categoryId": salaryID,
+		"amountCny":  "1000.00",
+		"accountId":  wechatID,
+		"note":       "十二月薪资",
+	})
+	_ = decodeResponse[domain.Transaction](t, rec, http.StatusCreated)
+
+	// Yearly analytics for 2026
+	yearly := decodeResponse[domain.YearlyAnalytics](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/analytics/yearly?year=2026", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if yearly.IncomeCNY != "1000.00" || yearly.ExpenseCNY != "150.50" || yearly.BalanceCNY != "849.50" {
+		t.Fatalf("unexpected 2026 yearly KPIs: %+v", yearly)
+	}
+	if yearly.Months[0].ExpenseCNY != "100.00" || yearly.Months[11].ExpenseCNY != "50.50" || yearly.Months[11].IncomeCNY != "1000.00" {
+		t.Fatalf("unexpected 2026 monthly rollup: jan=%+v dec=%+v", yearly.Months[0], yearly.Months[11])
+	}
+	if len(yearly.AvailableYears) < 2 || yearly.AvailableYears[0] != 2026 || yearly.AvailableYears[1] != 2025 {
+		t.Fatalf("expected available years [2026, 2025], got %+v", yearly.AvailableYears)
+	}
+
+	// Monthly analytics for 2025-12 must include the 23:59:59+08:00 record
+	monthly2025 := decodeResponse[domain.MonthlyAnalytics](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/analytics/monthly?year=2025&month=12", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if monthly2025.ExpenseCNY != "88.80" || monthly2025.TransactionCount != 1 {
+		t.Fatalf("unexpected 2025-12 monthly analytics: %+v", monthly2025)
+	}
+
+	// Multi-filter + pagination: filter year=2026, pageSize=1, summary must cover ALL 3 matching rows
+	listRes := decodeResponse[domain.TransactionListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/transactions?year=2026&page=1&pageSize=1", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if listRes.Total != 3 || len(listRes.Items) != 1 || listRes.Summary.ExpenseCNY != "150.50" || listRes.Summary.IncomeCNY != "1000.00" {
+		t.Fatalf("unexpected filtered transaction list: %+v", listRes)
+	}
+
+	// Currency=foreign filter
+	foreignRes := decodeResponse[domain.TransactionListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/transactions?currency=foreign", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if foreignRes.Total != 1 || foreignRes.Items[0].ID != txJan.ID {
+		t.Fatalf("expected 1 foreign transaction, got %+v", foreignRes)
+	}
+
+	// Note suggestions: 🅿️ appeared twice so should rank #1
+	sugRes := decodeResponse[struct {
+		Items []domain.NoteSuggestion `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/transactions/note-suggestions", testAdminToken, nil), http.StatusOK)
+	if len(sugRes.Items) == 0 || sugRes.Items[0].Note != "🅿️" || sugRes.Items[0].Count != 2 {
+		t.Fatalf("unexpected note suggestions: %+v", sugRes.Items)
+	}
+
+	// Deleting a referenced category returns 409
+	rec = h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/categories/%d", foodID), testAdminToken, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 deleting referenced category, got %d", rec.Code)
+	}
+}
+
+func TestTripLifecycleSplitSettlementAndProtection(t *testing.T) {
+	h := newTestHarness(t)
+
+	expCats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=expense", testAdminToken, nil), http.StatusOK).Items
+	accounts := decodeResponse[struct {
+		Items []domain.Account `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/accounts", testAdminToken, nil), http.StatusOK).Items
+
+	foodID := expCats[0].ID
+	hotelID := expCats[2].ID
+	acc1 := accounts[0].ID
+	acc2 := accounts[1].ID
+
+	// Create trip
+	trip := decodeResponse[domain.TripSummary](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken, map[string]any{
+			"name": "京都关西行",
+			"note": "两人同行",
+		}),
+		http.StatusCreated,
+	)
+
+	// Add 2 expenses across 2 accounts & 2 currencies
+	_ = decodeResponse[domain.TripExpense](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID), testAdminToken, map[string]any{
+			"occurredAt":      "2026-10-02 18:30:00",
+			"categoryId":      foodID,
+			"amountCny":       "600.00",
+			"accountId":       acc1,
+			"note":            "怀石料理",
+			"foreignAmount":   "12000",
+			"foreignCurrency": "JPY",
+		}),
+		http.StatusCreated,
+	)
+	_ = decodeResponse[domain.TripExpense](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID), testAdminToken, map[string]any{
+			"occurredAt":      "2026-10-03 10:00:00",
+			"categoryId":      hotelID,
+			"amountCny":       "1400.00",
+			"accountId":       acc2,
+			"note":            "温泉旅馆",
+			"foreignAmount":   "200.5",
+			"foreignCurrency": "USD",
+		}),
+		http.StatusCreated,
+	)
+
+	// Detail checks before settlement
+	detail := decodeResponse[domain.TripDetail](
+		t,
+		h.doJSON(http.MethodGet, fmt.Sprintf("/api/v1/trips/%d", trip.ID), testAdminToken, nil),
+		http.StatusOK,
+	)
+	if detail.Trip.TotalCNY != "2000.00" || len(detail.Trip.ForeignTotals) != 2 || len(detail.AccountBreakdown) != 2 {
+		t.Fatalf("unexpected trip detail before settlement: %+v", detail)
+	}
+
+	// Reject split > total
+	rec := h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/settle", trip.ID), testAdminToken, map[string]any{
+		"splitReimbursementCny": "2500.00",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when split > total, got %d", rec.Code)
+	}
+
+	// Settle with AA reimbursement 1000.00 -> net 1000.00 into main ledger
+	settled := decodeResponse[domain.TripDetail](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/settle", trip.ID), testAdminToken, map[string]any{
+			"splitReimbursementCny": "1000.00",
+			"splitNote":             "2人同行AA返还",
+		}),
+		http.StatusOK,
+	)
+	if settled.Trip.Status != domain.TripStatusSettled || settled.Trip.SettlementAmountCNY == nil || *settled.Trip.SettlementAmountCNY != "1000.00" {
+		t.Fatalf("unexpected settled trip: %+v", settled.Trip)
+	}
+	if settled.SettlementTransaction == nil || settled.SettlementTransaction.SourceType != domain.SourceTripSettlement || settled.SettlementTransaction.AmountCNY != "1000.00" {
+		t.Fatalf("unexpected settlement tx: %+v", settled.SettlementTransaction)
+	}
+	if settled.Trip.NeedsResync {
+		t.Fatalf("expected needsResync=false immediately after settle")
+	}
+
+	// Settlement transaction is protected against direct PUT/DELETE on /transactions/{id}
+	txID := settled.SettlementTransaction.ID
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/transactions/%d", txID), testAdminToken, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 deleting trip settlement tx directly, got %d", rec.Code)
+	}
+	if rec := h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/transactions/%d", txID), testAdminToken, map[string]any{
+		"occurredAt": "2026-10-03 10:00:00",
+		"direction":  "expense",
+		"categoryId": foodID,
+		"amountCny":  "1.00",
+		"accountId":  acc1,
+	}); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 editing trip settlement tx directly, got %d", rec.Code)
+	}
+
+	// Settled trip cannot be deleted without force=true
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/trips/%d", trip.ID), testAdminToken, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 deleting settled trip without force, got %d", rec.Code)
+	}
+
+	// Add late expense -> needsResync must turn true
+	_ = decodeResponse[domain.TripExpense](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID), testAdminToken, map[string]any{
+			"occurredAt": "2026-10-04 08:00:00",
+			"categoryId": foodID,
+			"amountCny":  "200.00",
+			"accountId":  acc1,
+			"note":       "机场拉面",
+		}),
+		http.StatusCreated,
+	)
+	drifted := decodeResponse[domain.TripDetail](
+		t,
+		h.doJSON(http.MethodGet, fmt.Sprintf("/api/v1/trips/%d", trip.ID), testAdminToken, nil),
+		http.StatusOK,
+	)
+	if !drifted.Trip.NeedsResync || drifted.Trip.NetCNY != "1200.00" {
+		t.Fatalf("expected needsResync=true and netCny=1200.00, got %+v", drifted.Trip)
+	}
+
+	// Re-settle syncs main ledger tx amount in place
+	resynced := decodeResponse[domain.TripDetail](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/settle", trip.ID), testAdminToken, nil),
+		http.StatusOK,
+	)
+	if resynced.Trip.NeedsResync || resynced.SettlementTransaction.ID != txID || resynced.SettlementTransaction.AmountCNY != "1200.00" {
+		t.Fatalf("expected resynced tx id=%d amount=1200.00, got %+v", txID, resynced)
+	}
+
+	// Unsettle removes main ledger tx and restores ongoing status
+	unsettled := decodeResponse[domain.TripDetail](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/unsettle", trip.ID), testAdminToken, nil),
+		http.StatusOK,
+	)
+	if unsettled.Trip.Status != domain.TripStatusOngoing || unsettled.SettlementTransaction != nil {
+		t.Fatalf("unexpected unsettled trip: %+v", unsettled)
+	}
+	if rec := h.doJSON(http.MethodGet, fmt.Sprintf("/api/v1/transactions/%d", txID), testAdminToken, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("expected settlement tx %d to be deleted after unsettle, got %d", txID, rec.Code)
+	}
+}
+
+func TestShortcutsIngestTokensAndIdempotency(t *testing.T) {
+	h := newTestHarness(t)
+
+	// Create foreign-currency account "U" (defaultCurrency=USD)
+	_ = decodeResponse[domain.Account](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name":            "U",
+			"defaultCurrency": "USD",
+		}),
+		http.StatusCreated,
+	)
+
+	// Create write-only API token
+	tokResp := decodeResponse[domain.CreatedAPIToken](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/tokens", testAdminToken, map[string]any{
+			"name": "iPhone 快捷指令",
+		}),
+		http.StatusCreated,
+	)
+	if !strings.HasPrefix(tokResp.Token, "kb_") || !tokResp.Item.IsActive {
+		t.Fatalf("unexpected created api token: %+v", tokResp)
+	}
+
+	// Write-only token cannot access admin endpoints
+	if rec := h.doJSON(http.MethodGet, "/api/v1/transactions", tokResp.Token, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for write-only token on admin route, got %d", rec.Code)
+	}
+
+	// Fault-tolerant ingest: zero-width chars, fused date, emoji-free category, auto USD fallback
+	ingestReq := map[string]any{
+		"occurredAt":     "\u200b2026/9/516:10:00",
+		"direction":      "支出",
+		"category":       "餐饮",
+		"amount":         "\u200b45.5",
+		"account":        "U ",
+		"note":           "\u200b午餐 ",
+		"foreignAmount":  "6.88",
+		"idempotencyKey": "sc-tx-001",
+	}
+	res1 := decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, ingestReq),
+		http.StatusCreated,
+	)
+	if res1.Duplicate || res1.Transaction.AmountCNY != "45.50" || res1.Transaction.CategoryName != "餐饮" {
+		t.Fatalf("unexpected ingest result: %+v", res1)
+	}
+	if res1.Transaction.ForeignCurrency == nil || *res1.Transaction.ForeignCurrency != "USD" {
+		t.Fatalf("expected auto USD fallback from account defaultCurrency, got %+v", res1.Transaction)
+	}
+	if !strings.Contains(res1.Summary, "🍽️餐饮 ¥45.50") || !strings.Contains(res1.Summary, "6.88 USD") || !strings.Contains(res1.Summary, "本月支出 ¥45.50") {
+		t.Fatalf("unexpected summary: %q", res1.Summary)
+	}
+
+	// Idempotent retry returns 200 OK with duplicate=true and identical ID
+	res2 := decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, ingestReq),
+		http.StatusOK,
+	)
+	if !res2.Duplicate || res2.Transaction.ID != res1.Transaction.ID {
+		t.Fatalf("expected idempotent retry to return original tx %d, got %+v", res1.Transaction.ID, res2)
+	}
+
+	// Trip expense ingest without ongoing trip fails with 400
+	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/trip-expense", tokResp.Token, map[string]any{
+		"category": "餐饮",
+		"amount":   "128",
+		"account":  "U",
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 with no ongoing trip, got %d", rec.Code)
+	}
+
+	// Create ongoing trip, then ingest with blank tripName -> auto-routes!
+	trip := decodeResponse[domain.TripSummary](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken, map[string]any{"name": "川西自驾"}),
+		http.StatusCreated,
+	)
+	tripIngest := decodeResponse[app.IngestTripExpenseResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/trip-expense", tokResp.Token, map[string]any{
+			"tripName":       "\u200b",
+			"category":       "餐饮",
+			"amount":         128,
+			"account":        "U",
+			"note":           "牦牛肉火锅",
+			"foreignAmount":  19.38,
+			"idempotencyKey": "sc-trip-001",
+		}),
+		http.StatusCreated,
+	)
+	if tripIngest.Trip.ID != trip.ID || tripIngest.Trip.TotalCNY != "128.00" || !strings.Contains(tripIngest.Summary, "川西自驾") {
+		t.Fatalf("unexpected trip ingest result: %+v", tripIngest)
+	}
+
+	// Revoke token -> subsequent ingest returns 401
+	_ = decodeResponse[domain.APIToken](
+		t,
+		h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/tokens/%d", tokResp.Item.ID), testAdminToken, nil),
+		http.StatusOK,
+	)
+	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, ingestReq); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after revoking api token, got %d", rec.Code)
+	}
+}
+
+func TestImportBundleIdempotencyAndExports(t *testing.T) {
+	h := newTestHarness(t)
+
+	bundle := map[string]any{
+		"settings": map[string]any{
+			"bookName":          "导入测试账本",
+			"trackingStartDate": "2025-10-15",
+		},
+		"accounts": []map[string]any{
+			{"name": "招行卡", "defaultCurrency": "CNY"},
+			{"name": "U", "defaultCurrency": "USD"},
+		},
+		"transactions": []map[string]any{
+			{
+				"occurredAt":     "2026/05/01 12:00:00",
+				"direction":      "支出",
+				"category":       "🍽️餐饮",
+				"amountCny":      "68.5",
+				"account":        "招行卡",
+				"note":           "午饭",
+				"idempotencyKey": "imp-tx-1",
+			},
+			{
+				"occurredAt":     "2026/05/15 09:00:00",
+				"direction":      "收入",
+				"category":       "工资",
+				"amountCny":      "12000",
+				"account":        "招行卡",
+				"note":           "五月工资",
+				"idempotencyKey": "imp-tx-2",
+			},
+		},
+		"trips": []map[string]any{
+			{
+				"name": "五一厦门行",
+				"expenses": []map[string]any{
+					{
+						"occurredAt":     "2026-05-02 13:00:00",
+						"category":       "餐饮",
+						"amountCny":      "300",
+						"account":        "招行卡",
+						"note":           "海鲜",
+						"idempotencyKey": "imp-te-1",
+					},
+					{
+						"occurredAt":     "2026-05-03 11:00:00",
+						"category":       "住宿",
+						"amountCny":      "700",
+						"account":        "U",
+						"foreignAmount":  "98.50",
+						"foreignCurrency": "USD",
+						"note":           "民宿",
+						"idempotencyKey": "imp-te-2",
+					},
+				},
+				"settlement": map[string]any{
+					"occurredAt":          "2026-05-04 20:00:00",
+					"category":            "⛰️风景",
+					"note":                "五一厦门行",
+					"settlementAmountCny": "650.00",
+					"splitNote":           "同行分摊返还",
+				},
+			},
+		},
+	}
+
+	first := decodeResponse[domain.ImportBundleResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/import/bundle", testAdminToken, bundle),
+		http.StatusOK,
+	)
+	if first.TransactionsInserted != 2 || first.TripsCreated != 1 || first.TripExpensesInserted != 2 || first.TripsSettled != 1 {
+		t.Fatalf("unexpected first import result: %+v", first)
+	}
+	if len(first.TripReconcile) != 1 || first.TripReconcile[0].SplitReimbursementCNY != "350.00" || *first.TripReconcile[0].SettlementAmountCNY != "650.00" {
+		t.Fatalf("expected auto-derived split 350.00 and settlement 650.00, got %+v", first.TripReconcile)
+	}
+	if len(first.MonthlyReconcile) != 1 || first.MonthlyReconcile[0].ExpenseCNY != "718.50" || first.MonthlyReconcile[0].IncomeCNY != "12000.00" {
+		t.Fatalf("unexpected monthly reconcile: %+v", first.MonthlyReconcile)
+	}
+
+	// Second run must be 100% idempotent
+	second := decodeResponse[domain.ImportBundleResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/import/bundle", testAdminToken, bundle),
+		http.StatusOK,
+	)
+	if second.TransactionsInserted != 0 || second.TransactionsSkipped != 2 || second.TripExpensesInserted != 0 || second.TripExpensesSkipped != 2 || second.TripsSettled != 0 {
+		t.Fatalf("expected idempotent second run, got %+v", second)
+	}
+
+	// Export CSV (UTF-8 BOM + header + 3 rows)
+	csvRec := h.doJSON(http.MethodGet, "/api/v1/export/csv?year=2026", testAdminToken, nil)
+	if csvRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on CSV export, got %d", csvRec.Code)
+	}
+	rawCSV := csvRec.Body.Bytes()
+	if !bytes.HasPrefix(rawCSV, []byte{0xEF, 0xBB, 0xBF}) {
+		t.Fatalf("expected UTF-8 BOM on CSV export")
+	}
+	records, err := csv.NewReader(bytes.NewReader(rawCSV[3:])).ReadAll()
+	if err != nil {
+		t.Fatalf("parse exported CSV: %v", err)
+	}
+	if len(records) != 4 { // header + 2 normal tx + 1 trip settlement tx
+		t.Fatalf("expected 4 CSV rows (header + 3 tx), got %d", len(records))
+	}
+
+	// Export JSON full backup
+	backup := decodeResponse[domain.FullBackupExport](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/export/json", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if backup.Settings.BookName != "导入测试账本" || len(backup.Trips) != 1 || len(backup.TripExpenses) != 2 || len(backup.Transactions) != 3 {
+		t.Fatalf("unexpected JSON backup counts: trips=%d expenses=%d tx=%d", len(backup.Trips), len(backup.TripExpenses), len(backup.Transactions))
+	}
+}

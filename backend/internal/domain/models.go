@@ -52,6 +52,11 @@ type Account struct {
 	CreatedAt       time.Time `json:"createdAt"`
 }
 
+type CurrencyTotal struct {
+	Currency string `json:"currency"`
+	Amount   string `json:"amount"`
+}
+
 type Trip struct {
 	ID                      int64      `json:"id"`
 	Name                    string     `json:"name"`
@@ -65,15 +70,49 @@ type Trip struct {
 	CreatedAt               time.Time  `json:"createdAt"`
 }
 
+type TripSummary struct {
+	Trip
+	FirstExpenseAt *time.Time      `json:"firstExpenseAt,omitempty"`
+	LastExpenseAt  *time.Time      `json:"lastExpenseAt,omitempty"`
+	ExpenseCount   int             `json:"expenseCount"`
+	TotalCNY       string          `json:"totalCny"`
+	NetCNY         string          `json:"netCny"`
+	ForeignTotals  []CurrencyTotal `json:"foreignTotals"`
+	NeedsResync    bool            `json:"needsResync"`
+}
+
+type TripCategoryBreakdown struct {
+	CategoryID    int64  `json:"categoryId"`
+	CategoryName  string `json:"categoryName"`
+	CategoryEmoji string `json:"categoryEmoji"`
+	CategoryColor string `json:"categoryColor"`
+	AmountCNY     string `json:"amountCny"`
+	Percentage    string `json:"percentage"`
+	Count         int    `json:"count"`
+}
+
+type TripAccountBreakdown struct {
+	AccountID     int64           `json:"accountId"`
+	AccountName   string          `json:"accountName"`
+	TotalCNY      string          `json:"totalCny"`
+	Count         int             `json:"count"`
+	ForeignTotals []CurrencyTotal `json:"foreignTotals"`
+}
+
 type Transaction struct {
 	ID              int64                 `json:"id"`
 	OccurredAt      time.Time             `json:"occurredAt"`
 	Direction       Direction             `json:"direction"`
 	CategoryID      int64                 `json:"categoryId"`
+	CategoryName    string                `json:"categoryName,omitempty"`
+	CategoryEmoji   string                `json:"categoryEmoji,omitempty"`
+	CategoryColor   string                `json:"categoryColor,omitempty"`
 	AmountCNY       string                `json:"amountCny"`
 	AccountID       *int64                `json:"accountId,omitempty"`
+	AccountName     string                `json:"accountName,omitempty"`
 	SourceType      TransactionSourceType `json:"sourceType"`
 	TripID          *int64                `json:"tripId,omitempty"`
+	TripName        string                `json:"tripName,omitempty"`
 	Note            string                `json:"note"`
 	ForeignAmount   *string               `json:"foreignAmount,omitempty"`
 	ForeignCurrency *string               `json:"foreignCurrency,omitempty"`
@@ -82,19 +121,113 @@ type Transaction struct {
 	UpdatedAt       time.Time             `json:"updatedAt"`
 }
 
+type TransactionFilter struct {
+	Year       int
+	Month      int
+	StartTime  *time.Time
+	EndTime    *time.Time
+	Direction  string
+	CategoryID int64
+	AccountID  int64
+	Currency   string // "", "all", "foreign", or ISO code e.g. "USD"
+	Query      string
+	SourceType string
+	Page       int
+	PageSize   int
+}
+
+type TransactionSummary struct {
+	IncomeCNY  string `json:"incomeCny"`
+	ExpenseCNY string `json:"expenseCny"`
+	NetCNY     string `json:"netCny"`
+	Count      int    `json:"count"`
+}
+
+type TransactionListResult struct {
+	Items    []Transaction      `json:"items"`
+	Total    int                `json:"total"`
+	Page     int                `json:"page"`
+	PageSize int                `json:"pageSize"`
+	Summary  TransactionSummary `json:"summary"`
+}
+
+type NoteSuggestion struct {
+	Note  string `json:"note"`
+	Count int    `json:"count"`
+}
+
 type TripExpense struct {
 	ID              int64     `json:"id"`
 	TripID          int64     `json:"tripId"`
 	OccurredAt      time.Time `json:"occurredAt"`
 	CategoryID      int64     `json:"categoryId"`
+	CategoryName    string    `json:"categoryName,omitempty"`
+	CategoryEmoji   string    `json:"categoryEmoji,omitempty"`
+	CategoryColor   string    `json:"categoryColor,omitempty"`
 	AmountCNY       string    `json:"amountCny"`
 	AccountID       int64     `json:"accountId"`
+	AccountName     string    `json:"accountName,omitempty"`
 	Note            string    `json:"note"`
 	ForeignAmount   *string   `json:"foreignAmount,omitempty"`
 	ForeignCurrency *string   `json:"foreignCurrency,omitempty"`
 	IdempotencyKey  *string   `json:"idempotencyKey,omitempty"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
+}
+
+type TripDetail struct {
+	Trip                  TripSummary             `json:"trip"`
+	CategoryBreakdown     []TripCategoryBreakdown `json:"categoryBreakdown"`
+	AccountBreakdown      []TripAccountBreakdown  `json:"accountBreakdown"`
+	Expenses              []TripExpense           `json:"expenses"`
+	SettlementTransaction *Transaction            `json:"settlementTransaction,omitempty"`
+}
+
+type CategoryAggregate struct {
+	CategoryID int64  `json:"categoryId"`
+	Name       string `json:"name"`
+	Emoji      string `json:"emoji"`
+	Color      string `json:"color"`
+	IsActive   bool   `json:"isActive"`
+	SortOrder  int    `json:"sortOrder"`
+	AmountCNY  string `json:"amountCny"`
+	Percentage string `json:"percentage"`
+	Count      int    `json:"count"`
+}
+
+type MonthAggregate struct {
+	Month      int    `json:"month"`
+	IncomeCNY  string `json:"incomeCny"`
+	ExpenseCNY string `json:"expenseCny"`
+	BalanceCNY string `json:"balanceCny"`
+	Count      int    `json:"count"`
+}
+
+type YearlyAnalytics struct {
+	Year              int                 `json:"year"`
+	BookName          string              `json:"bookName"`
+	TrackingStartDate string              `json:"trackingStartDate"`
+	TrackedDays       int                 `json:"trackedDays"`
+	AvailableYears    []int               `json:"availableYears"`
+	IncomeCNY         string              `json:"incomeCny"`
+	ExpenseCNY        string              `json:"expenseCny"`
+	BalanceCNY        string              `json:"balanceCny"`
+	SavingsRate       *string             `json:"savingsRate"`
+	TransactionCount  int                 `json:"transactionCount"`
+	ExpenseCategories []CategoryAggregate `json:"expenseCategories"`
+	IncomeCategories  []CategoryAggregate `json:"incomeCategories"`
+	Months            []MonthAggregate    `json:"months"`
+}
+
+type MonthlyAnalytics struct {
+	Year              int                 `json:"year"`
+	Month             int                 `json:"month"`
+	IncomeCNY         string              `json:"incomeCny"`
+	ExpenseCNY        string              `json:"expenseCny"`
+	BalanceCNY        string              `json:"balanceCny"`
+	TransactionCount  int                 `json:"transactionCount"`
+	ExpenseCategories []CategoryAggregate `json:"expenseCategories"`
+	IncomeCategories  []CategoryAggregate `json:"incomeCategories"`
 }
 
 type APIToken struct {
@@ -106,8 +239,127 @@ type APIToken struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 }
 
+type CreatedAPIToken struct {
+	Token string   `json:"token"`
+	Item  APIToken `json:"item"`
+}
+
 type VersionInfo struct {
 	Version      string `json:"version"`
 	Timezone     string `json:"timezone"`
 	DatabaseType string `json:"databaseType"`
+}
+
+// Import/Export models
+
+type ImportSettingsInput struct {
+	BookName                string `json:"bookName,omitempty"`
+	TrackingStartDate       string `json:"trackingStartDate,omitempty"`
+	DefaultTripCategoryName string `json:"defaultTripCategoryName,omitempty"`
+}
+
+type ImportCategoryInput struct {
+	Direction string `json:"direction"`
+	Name      string `json:"name"`
+	Emoji     string `json:"emoji,omitempty"`
+	Color     string `json:"color,omitempty"`
+	SortOrder int    `json:"sortOrder,omitempty"`
+}
+
+type ImportAccountInput struct {
+	Name            string `json:"name"`
+	DefaultCurrency string `json:"defaultCurrency,omitempty"`
+	SortOrder       int    `json:"sortOrder,omitempty"`
+}
+
+type ImportTransactionInput struct {
+	OccurredAt      string          `json:"occurredAt"`
+	Direction       string          `json:"direction"`
+	Category        string          `json:"category"`
+	AmountCNY       FlexibleDecimal `json:"amountCny"`
+	Account         string          `json:"account"`
+	Note            string          `json:"note,omitempty"`
+	ForeignAmount   FlexibleDecimal `json:"foreignAmount,omitempty"`
+	ForeignCurrency string          `json:"foreignCurrency,omitempty"`
+	IdempotencyKey  string          `json:"idempotencyKey"`
+}
+
+type ImportTripExpenseInput struct {
+	OccurredAt      string          `json:"occurredAt"`
+	Category        string          `json:"category"`
+	AmountCNY       FlexibleDecimal `json:"amountCny"`
+	Account         string          `json:"account"`
+	Note            string          `json:"note,omitempty"`
+	ForeignAmount   FlexibleDecimal `json:"foreignAmount,omitempty"`
+	ForeignCurrency string          `json:"foreignCurrency,omitempty"`
+	IdempotencyKey  string          `json:"idempotencyKey"`
+}
+
+type ImportTripSettlementInput struct {
+	OccurredAt            string          `json:"occurredAt"`
+	Category              string          `json:"category,omitempty"`
+	Note                  string          `json:"note,omitempty"`
+	SplitReimbursementCNY FlexibleDecimal `json:"splitReimbursementCny,omitempty"`
+	SplitNote             string          `json:"splitNote,omitempty"`
+	SettlementAmountCNY   FlexibleDecimal `json:"settlementAmountCny,omitempty"`
+}
+
+type ImportTripInput struct {
+	Name       string                     `json:"name"`
+	Status     string                     `json:"status,omitempty"` // ongoing | settled
+	Note       string                     `json:"note,omitempty"`
+	Expenses   []ImportTripExpenseInput   `json:"expenses"`
+	Settlement *ImportTripSettlementInput `json:"settlement,omitempty"`
+}
+
+type ImportBundleRequest struct {
+	Settings     *ImportSettingsInput     `json:"settings,omitempty"`
+	Categories   []ImportCategoryInput    `json:"categories,omitempty"`
+	Accounts     []ImportAccountInput     `json:"accounts,omitempty"`
+	Transactions []ImportTransactionInput `json:"transactions,omitempty"`
+	Trips        []ImportTripInput        `json:"trips,omitempty"`
+}
+
+type MonthlyReconcileRow struct {
+	Year       int    `json:"year"`
+	Month      int    `json:"month"`
+	IncomeCNY  string `json:"incomeCny"`
+	ExpenseCNY string `json:"expenseCny"`
+	BalanceCNY string `json:"balanceCny"`
+	Count      int    `json:"count"`
+}
+
+type TripReconcileRow struct {
+	TripID                int64   `json:"tripId"`
+	Name                  string  `json:"name"`
+	Status                string  `json:"status"`
+	ExpenseCount          int     `json:"expenseCount"`
+	TotalCNY              string  `json:"totalCny"`
+	SplitReimbursementCNY string  `json:"splitReimbursementCny"`
+	SettlementAmountCNY   *string `json:"settlementAmountCny,omitempty"`
+}
+
+type ImportBundleResult struct {
+	CategoriesCreated    int                   `json:"categoriesCreated"`
+	AccountsCreated      int                   `json:"accountsCreated"`
+	TransactionsInserted int                   `json:"transactionsInserted"`
+	TransactionsSkipped  int                   `json:"transactionsSkipped"`
+	TripsCreated         int                   `json:"tripsCreated"`
+	TripExpensesInserted int                   `json:"tripExpensesInserted"`
+	TripExpensesSkipped  int                   `json:"tripExpensesSkipped"`
+	TripsSettled         int                   `json:"tripsSettled"`
+	MonthlyReconcile     []MonthlyReconcileRow `json:"monthlyReconcile"`
+	TripReconcile        []TripReconcileRow    `json:"tripReconcile"`
+}
+
+type FullBackupExport struct {
+	ExportedAt   time.Time      `json:"exportedAt"`
+	Version      string         `json:"version"`
+	Timezone     string         `json:"timezone"`
+	Settings     LedgerSettings `json:"settings"`
+	Categories   []Category     `json:"categories"`
+	Accounts     []Account      `json:"accounts"`
+	Trips        []Trip         `json:"trips"`
+	TripExpenses []TripExpense  `json:"tripExpenses"`
+	Transactions []Transaction  `json:"transactions"`
 }

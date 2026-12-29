@@ -3,14 +3,21 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"kakeibo/backend/internal/domain"
+)
+
+const (
+	defaultMaxBodyBytes int64 = 1 << 20  // 1 MiB
+	importMaxBodyBytes  int64 = 20 << 20 // 20 MiB
 )
 
 func writeAppError(w http.ResponseWriter, err error) {
@@ -29,6 +36,69 @@ func writeAppError(w http.ResponseWriter, err error) {
 		log.Printf("api internal error: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")
 	}
+}
+
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dest any) bool {
+	return decodeJSONBodyWithLimit(w, r, dest, defaultMaxBodyBytes, false)
+}
+
+func decodeOptionalJSONBody(w http.ResponseWriter, r *http.Request, dest any) bool {
+	return decodeJSONBodyWithLimit(w, r, dest, defaultMaxBodyBytes, true)
+}
+
+func decodeJSONBodyWithLimit(w http.ResponseWriter, r *http.Request, dest any, maxBytes int64, allowEmpty bool) bool {
+	if r.Body == nil {
+		if allowEmpty {
+			return true
+		}
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return false
+	}
+	defer r.Body.Close()
+
+	limited := http.MaxBytesReader(w, r.Body, maxBytes)
+	err := json.NewDecoder(limited).Decode(dest)
+	if err == nil {
+		return true
+	}
+	if allowEmpty && errors.Is(err, io.EOF) {
+		return true
+	}
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+		return false
+	}
+	writeError(w, http.StatusBadRequest, "invalid json body")
+	return false
+}
+
+func parsePositiveID(raw string) (int64, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(trimmed, 10, 64)
+	if err != nil || v <= 0 {
+		return 0, false
+	}
+	return v, true
+}
+
+func parseOptionalIntQuery(raw string) (int, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, nil
+	}
+	return strconv.Atoi(trimmed)
+}
+
+func parseOptionalInt64Query(raw string) (int64, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, nil
+	}
+	return strconv.ParseInt(trimmed, 10, 64)
 }
 
 func requestRemoteAddr(r *http.Request, trustForwarded bool) string {

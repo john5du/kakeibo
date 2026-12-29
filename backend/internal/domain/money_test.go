@@ -1,0 +1,95 @@
+package domain
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestParseAndFormatCNY(t *testing.T) {
+	cases := []struct {
+		in      string
+		cents   int64
+		canon   string
+		display string
+	}{
+		{"0", 0, "0.00", "¥0.00"},
+		{"45.5", 4550, "45.50", "¥45.50"},
+		{"\u200b 1,234.56 ", 123456, "1234.56", "¥1,234.56"},
+		{"¥8944.89", 894489, "8944.89", "¥8,944.89"},
+		{"12.3400", 1234, "12.34", "¥12.34"},
+		{"-100.05", -10005, "-100.05", "-¥100.05"},
+	}
+
+	for _, tc := range cases {
+		got, err := ParseCNYCents(tc.in)
+		if err != nil {
+			t.Fatalf("ParseCNYCents(%q) unexpected error: %v", tc.in, err)
+		}
+		if got != tc.cents {
+			t.Fatalf("ParseCNYCents(%q) = %d, want %d", tc.in, got, tc.cents)
+		}
+		if c := FormatCNYCents(got); c != tc.canon {
+			t.Fatalf("FormatCNYCents(%d) = %q, want %q", got, c, tc.canon)
+		}
+		if d := FormatCNYDisplay(got); d != tc.display {
+			t.Fatalf("FormatCNYDisplay(%d) = %q, want %q", got, d, tc.display)
+		}
+	}
+
+	for _, invalid := range []string{"", "abc", "12.345", "1.2.3", "99999999999.99"} {
+		if _, err := ParseCNYCents(invalid); err == nil {
+			t.Fatalf("expected ParseCNYCents(%q) to fail", invalid)
+		}
+	}
+}
+
+func TestParseAndFormatForeign(t *testing.T) {
+	u, err := ParseForeignUnits("\u200b6.88")
+	if err != nil || u != 68800 || FormatForeignUnits(u) != "6.88" {
+		t.Fatalf("unexpected foreign parse: u=%d fmt=%q err=%v", u, FormatForeignUnits(u), err)
+	}
+	u2, err := ParseForeignUnits("0.1234")
+	if err != nil || u2 != 1234 || FormatForeignUnits(u2) != "0.1234" {
+		t.Fatalf("unexpected 4dp foreign parse: u=%d fmt=%q err=%v", u2, FormatForeignUnits(u2), err)
+	}
+	if _, err := ParseForeignUnits("1.12345"); err == nil {
+		t.Fatalf("expected 5dp foreign amount to fail")
+	}
+}
+
+func TestFlexibleDecimalUnmarshal(t *testing.T) {
+	type payload struct {
+		A FlexibleDecimal `json:"a"`
+		B FlexibleDecimal `json:"b"`
+		C FlexibleDecimal `json:"c"`
+		D FlexibleDecimal `json:"d"`
+	}
+	var p payload
+	if err := json.Unmarshal([]byte(`{"a":45.5,"b":"\u200b 6.88 ","c":null,"d":""}`), &p); err != nil {
+		t.Fatalf("unmarshal failed: %v", err)
+	}
+	if p.A.String() != "45.5" || p.B.String() != "6.88" || p.C.String() != "" || p.D.String() != "" {
+		t.Fatalf("unexpected unmarshal result: %+v", p)
+	}
+}
+
+func TestNormalizeCategoryKey(t *testing.T) {
+	if got := NormalizeCategoryKey("🍽️ 餐饮"); got != "餐饮" {
+		t.Fatalf("expected 餐饮, got %q", got)
+	}
+	if got := NormalizeCategoryKey("⛰️风景"); got != "风景" {
+		t.Fatalf("expected 风景, got %q", got)
+	}
+}
+
+func TestFormatPercentRatio(t *testing.T) {
+	if got := FormatPercentRatio(1, 3); got != "33.33" {
+		t.Fatalf("expected 33.33, got %q", got)
+	}
+	if got := FormatPercentRatio(2, 3); got != "66.67" {
+		t.Fatalf("expected 66.67, got %q", got)
+	}
+	if got := FormatPercentRatio(100, 0); got != "0.00" {
+		t.Fatalf("expected 0.00, got %q", got)
+	}
+}

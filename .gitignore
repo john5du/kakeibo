@@ -11,6 +11,8 @@ plan/
 *.log
 *.exe
 .DS_Store
+__pycache__/
+*.pyc
 
 # Personal financial data & backups (never commit real ledger files)
 data/
