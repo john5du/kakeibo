@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"testing"
+	"time"
 
 	"kakeibo/backend/internal/domain"
 	"kakeibo/backend/internal/testdb"
@@ -45,8 +46,13 @@ func TestMigrationsAndSeedDefaults(t *testing.T) {
 	if settings.BookName != "我的账本" {
 		t.Fatalf("expected default book name 我的账本, got %q", settings.BookName)
 	}
-	if settings.TrackingStartDate != "2025-10-15" {
-		t.Fatalf("expected tracking start date 2025-10-15, got %q", settings.TrackingStartDate)
+	parsedStart, err := time.Parse("2006-01-02", settings.TrackingStartDate)
+	if err != nil {
+		t.Fatalf("expected valid YYYY-MM-DD tracking start date, got %q: %v", settings.TrackingStartDate, err)
+	}
+	diff := time.Since(parsedStart)
+	if diff < -48*time.Hour || diff > 48*time.Hour {
+		t.Fatalf("expected default tracking start date near today, got %q", settings.TrackingStartDate)
 	}
 	if settings.BaseCurrency != "CNY" {
 		t.Fatalf("expected base currency CNY, got %q", settings.BaseCurrency)

@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS ledger_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   book_name TEXT NOT NULL DEFAULT '我的账本',
-  tracking_start_date DATE NOT NULL DEFAULT DATE '2025-10-15',
+  tracking_start_date DATE NOT NULL DEFAULT CURRENT_DATE,
   base_currency TEXT NOT NULL DEFAULT 'CNY',
   default_trip_category_id BIGINT REFERENCES categories(id) ON DELETE SET NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -323,7 +323,7 @@ ON CONFLICT (name) DO NOTHING`,
 	if _, err := tx.ExecContext(
 		ctx,
 		`INSERT INTO ledger_settings (id, book_name, tracking_start_date, base_currency, default_trip_category_id, updated_at)
-VALUES (1, '我的账本', DATE '2025-10-15', 'CNY', $1, NOW())
+VALUES (1, '我的账本', CURRENT_DATE, 'CNY', $1, NOW())
 ON CONFLICT (id) DO NOTHING`,
 		tripCatArg,
 	); err != nil {

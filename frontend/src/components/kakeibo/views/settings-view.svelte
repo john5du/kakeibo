@@ -1277,7 +1277,7 @@
       <DialogBody class="space-y-4">
         <div class="space-y-1.5">
           <label for="acc-name" class="block font-body text-sm font-medium text-foreground">账户名称</label>
-          <Input id="acc-name" bind:value={accName} placeholder="例如：微信、招商银行、U" required />
+          <Input id="acc-name" bind:value={accName} placeholder="例如：微信、银行卡、外币卡" required />
         </div>
         <div class="space-y-1.5">
           <span class="block font-body text-sm font-medium text-foreground">默认币种偏好</span>

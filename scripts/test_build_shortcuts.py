@@ -122,6 +122,8 @@ class BuildShortcutsTest(unittest.TestCase):
         ]
         self.assertIn(bs.EXPENSE_CATEGORIES, lists)
         self.assertIn(bs.INCOME_CATEGORIES, lists)
+        self.assertIn(bs.DEFAULT_ACCOUNTS, lists)
+        self.assertEqual(bs.DEFAULT_ACCOUNTS, ["微信", "支付宝", "银行卡", "外币卡"])
         self.assertIn("💻兼职副业", bs.INCOME_CATEGORIES)
         self.assertIn("🧧红包", bs.INCOME_CATEGORIES)
 

@@ -5,7 +5,7 @@
 ## 必读入口
 
 - 完整需求、数据模型、API 契约与里程碑规划：[`docs/requirements.md`](./docs/requirements.md)
-- 工程架构、代码风格、Docker 打包与 UI 设计参考仓库：`/Users/du/code/subtitle-ui`（[`DESIGN.md`](/Users/du/code/subtitle-ui/DESIGN.md)、[`AGENTS.md`](/Users/du/code/subtitle-ui/AGENTS.md)）
+- 工程架构、代码风格、Docker 打包与 UI 设计参考仓库：[subtitle-ui](https://github.com/john5du/subtitle-ui)
 
 ## 技术栈与核心约束
 

@@ -90,3 +90,8 @@ cd frontend && bun run lint && bun run typecheck && bun test && bun run build
 # 生产 Docker 镜像构建验证
 docker build -t kakeibo:local .
 ```
+
+## 开源协议与说明
+
+- 本项目面向个人/家庭自托管场景设计，默认采用单账本自用架构。
+- 采用 [MIT License](./LICENSE) 开源。

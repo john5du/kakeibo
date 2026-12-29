@@ -82,13 +82,10 @@ INCOME_CATEGORIES = [
 ]
 
 DEFAULT_ACCOUNTS = [
-    "银行卡",
-    "支付宝",
     "微信",
-    "U",
-    "汇丰",
-    "ZA",
-    "🧑🏻",
+    "支付宝",
+    "银行卡",
+    "外币卡",
 ]
 
 # Deterministic namespace UUID so regenerated plists are reproducible in Git.
@@ -715,7 +712,7 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         },
     )
 
-    # 5. Account selection + foreign currency prompt for 汇丰 / ZA / U
+    # 5. Account selection + foreign currency prompt for 外币卡
     acc_list_uuid = b.next_uuid("accounts")
     b.add("is.workflow.actions.list", {"UUID": acc_list_uuid, "WFItems": DEFAULT_ACCOUNTS})
     acc_pick_uuid = b.next_uuid("account-pick")
@@ -733,7 +730,7 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         "is.workflow.actions.text.match",
         {
             "UUID": fx_match_uuid,
-            "WFMatchTextPattern": "^(?:汇丰|ZA|U)$",
+            "WFMatchTextPattern": "^外币卡$",
             "text": token_string([var_ref("账户")]),
         },
     )
@@ -778,39 +775,19 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         "is.workflow.actions.setvariable",
         {"WFInput": attachment(out_ref(fx_num_uuid, "数字")), "WFVariableName": "对手金额"},
     )
-    cur_r1 = b.next_uuid("cur-hsbc")
+    fx_cur_ask_uuid = b.next_uuid("fx-cur-ask")
     b.add(
-        "is.workflow.actions.text.replace",
+        "is.workflow.actions.ask",
         {
-            "UUID": cur_r1,
-            "WFInput": token_string([var_ref("账户")]),
-            "WFReplaceTextFind": "汇丰",
-            "WFReplaceTextReplace": "HKD",
-        },
-    )
-    cur_r2 = b.next_uuid("cur-za")
-    b.add(
-        "is.workflow.actions.text.replace",
-        {
-            "UUID": cur_r2,
-            "WFInput": token_string([out_ref(cur_r1, "更新后的文本")]),
-            "WFReplaceTextFind": "ZA",
-            "WFReplaceTextReplace": "HKD",
-        },
-    )
-    cur_r3 = b.next_uuid("cur-u")
-    b.add(
-        "is.workflow.actions.text.replace",
-        {
-            "UUID": cur_r3,
-            "WFInput": token_string([out_ref(cur_r2, "更新后的文本")]),
-            "WFReplaceTextFind": "U",
-            "WFReplaceTextReplace": "USD",
+            "UUID": fx_cur_ask_uuid,
+            "WFAllowsMultilineText": False,
+            "WFInputType": "Text",
+            "WFAskActionPrompt": "对手币种（如 USD / HKD，留空按账户默认）",
         },
     )
     b.add(
         "is.workflow.actions.setvariable",
-        {"WFInput": attachment(out_ref(cur_r3, "更新后的文本")), "WFVariableName": "对手币种"},
+        {"WFInput": attachment(out_ref(fx_cur_ask_uuid, "请求输入")), "WFVariableName": "对手币种"},
     )
 
     b.add(
