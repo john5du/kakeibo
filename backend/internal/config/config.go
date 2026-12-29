@@ -20,6 +20,7 @@ const DefaultTimezone = "Asia/Shanghai"
 
 type Config struct {
 	ServerAddr            string
+	IngestAddr            string
 	UIDist                string
 	DatabaseURL           string
 	CORSAllowedOrigins    []string
@@ -90,6 +91,7 @@ func Load() Config {
 	}
 	cfg := Config{
 		ServerAddr:            getEnv("SERVER_ADDR", defaultAddr),
+		IngestAddr:            strings.TrimSpace(os.Getenv("INGEST_ADDR")),
 		UIDist:                getEnv("UI_DIST", "./frontend/out"),
 		DatabaseURL:           strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		CORSAllowedOrigins:    splitOrigins(os.Getenv("CORS_ALLOWED_ORIGINS")),
@@ -126,6 +128,18 @@ func (c Config) Validate() error {
 			}
 		}
 	}
+	if c.IngestAddr != "" {
+		if _, _, err := net.SplitHostPort(c.IngestAddr); err != nil {
+			return &ConfigError{
+				Message: fmt.Sprintf("invalid INGEST_ADDR %q: %v", c.IngestAddr, err),
+			}
+		}
+		if c.IngestAddr == c.ServerAddr {
+			return &ConfigError{
+				Message: fmt.Sprintf("INGEST_ADDR %q must differ from SERVER_ADDR %q", c.IngestAddr, c.ServerAddr),
+			}
+		}
+	}
 	if c.AdminTokenIsDefault {
 		if IsProduction() {
 			return errDefaultAdminTokenInProduction
@@ -137,6 +151,14 @@ func (c Config) Validate() error {
 		if err != nil || !net.ParseIP(host).IsLoopback() {
 			return &ConfigError{
 				Message: "default ADMIN_TOKEN requires a loopback SERVER_ADDR (e.g. 127.0.0.1:9310). Set a strong ADMIN_TOKEN to listen on other interfaces",
+			}
+		}
+		if c.IngestAddr != "" {
+			ingestHost, _, err := net.SplitHostPort(c.IngestAddr)
+			if err != nil || !net.ParseIP(ingestHost).IsLoopback() {
+				return &ConfigError{
+					Message: "default ADMIN_TOKEN requires a loopback INGEST_ADDR (e.g. 127.0.0.1:9311). Set a strong ADMIN_TOKEN to listen on other interfaces",
+				}
 			}
 		}
 	}

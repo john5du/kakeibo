@@ -21,9 +21,10 @@ import (
 const testAdminToken = "test-admin-secret"
 
 type testHarness struct {
-	t       *testing.T
-	service *app.Service
-	handler http.Handler
+	t             *testing.T
+	service       *app.Service
+	handler       http.Handler
+	ingestHandler http.Handler
 }
 
 func newTestHarness(t *testing.T) *testHarness {
@@ -53,13 +54,22 @@ func newTestHarness(t *testing.T) *testHarness {
 
 	srv := NewServerWithConfig(svc, cfg)
 	return &testHarness{
-		t:       t,
-		service: svc,
-		handler: srv.Handler(),
+		t:             t,
+		service:       svc,
+		handler:       srv.Handler(),
+		ingestHandler: srv.IngestHandler(),
 	}
 }
 
 func (h *testHarness) doJSON(method, path string, token string, body any) *httptest.ResponseRecorder {
+	return h.doJSONWith(h.handler, method, path, token, body)
+}
+
+func (h *testHarness) doIngestJSON(method, path string, token string, body any) *httptest.ResponseRecorder {
+	return h.doJSONWith(h.ingestHandler, method, path, token, body)
+}
+
+func (h *testHarness) doJSONWith(target http.Handler, method, path string, token string, body any) *httptest.ResponseRecorder {
 	h.t.Helper()
 	var buf bytes.Buffer
 	if body != nil {
@@ -75,7 +85,7 @@ func (h *testHarness) doJSON(method, path string, token string, body any) *httpt
 		req.Header.Set("Content-Type", "application/json")
 	}
 	rec := httptest.NewRecorder()
-	h.handler.ServeHTTP(rec, req)
+	target.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -939,5 +949,74 @@ func TestShortcutAutoTripModeAndTripControl(t *testing.T) {
 	)
 	if afterSettle.IsTrip || afterSettle.Transaction == nil || afterSettle.Transaction.AmountCNY != "18.00" {
 		t.Fatalf("expected auto mode after settle to write main ledger, got %+v", afterSettle)
+	}
+}
+
+func TestDedicatedIngestListenerIsolation(t *testing.T) {
+	h := newTestHarness(t)
+
+	tokResp := decodeResponse[domain.CreatedAPIToken](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/tokens", testAdminToken, map[string]any{
+			"name": "公网快捷指令",
+		}),
+		http.StatusCreated,
+	)
+
+	// UI, health, and admin API are completely unreachable (404) on the ingest listener.
+	for _, path := range []string{"/", "/api/health", "/api/v1/transactions", "/api/v1/trips", "/api/v1/settings"} {
+		if rec := h.doIngestJSON(http.MethodGet, path, testAdminToken, nil); rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 on ingest listener for GET %s, got %d", path, rec.Code)
+		}
+	}
+
+	// ADMIN_TOKEN is rejected with 401 on the ingest listener even for ingest paths.
+	if rec := h.doIngestJSON(http.MethodPost, "/api/v1/ingest/transaction", testAdminToken, map[string]any{
+		"category": "餐饮",
+		"amount":   "20",
+		"account":  "微信",
+	}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected ADMIN_TOKEN to be rejected (401) on dedicated ingest listener, got %d", rec.Code)
+	}
+
+	// Active revocable API token works end-to-end for trip control and auto-routed transaction ingest.
+	started := decodeResponse[app.IngestTripResult](
+		t,
+		h.doIngestJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
+			"action": "start",
+			"name":   "公网测试行程",
+		}),
+		http.StatusCreated,
+	)
+	if !started.Active || started.Trip == nil || started.Trip.Name != "公网测试行程" {
+		t.Fatalf("unexpected trip start on ingest listener: %+v", started)
+	}
+
+	recTx := decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doIngestJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, map[string]any{
+			"category":       "餐饮",
+			"amount":         "88.8",
+			"account":        "微信",
+			"note":           "拉面",
+			"isTrip":         "auto",
+			"idempotencyKey": "public-ingest-1",
+		}),
+		http.StatusCreated,
+	)
+	if !recTx.IsTrip || recTx.Trip == nil || recTx.Trip.TotalCNY != "88.80" {
+		t.Fatalf("unexpected transaction ingest on ingest listener: %+v", recTx)
+	}
+
+	// Revoking the token immediately blocks the dedicated ingest listener.
+	_ = decodeResponse[domain.APIToken](
+		t,
+		h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/tokens/%d", tokResp.Item.ID), testAdminToken, nil),
+		http.StatusOK,
+	)
+	if rec := h.doIngestJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
+		"action": "status",
+	}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after revoking token on dedicated ingest listener, got %d", rec.Code)
 	}
 }

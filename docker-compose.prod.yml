@@ -25,10 +25,14 @@ services:
     container_name: kakeibo
     restart: unless-stopped
     ports:
+      # Main UI + Admin API (keep on LAN / VPN; do not expose to the public internet)
       - "${KAKEIBO_PORT:-9310}:9310"
+      # Dedicated Shortcuts ingest-only listener (POST /api/v1/ingest/* with revocable API tokens only; UI/admin return 404)
+      - "${KAKEIBO_INGEST_PORT:-9311}:9311"
     environment:
       APP_ENV: production
       SERVER_ADDR: ":9310"
+      INGEST_ADDR: "${INGEST_ADDR:-:9311}"
       UI_DIST: "/app/frontend/out"
       TZ: "${TZ:-Asia/Shanghai}"
       ADMIN_TOKEN: "${ADMIN_TOKEN:?ADMIN_TOKEN must be set}"

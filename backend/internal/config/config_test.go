@@ -12,11 +12,15 @@ func TestLoadDefaultsAndValidate(t *testing.T) {
 	t.Setenv("ALLOW_INSECURE_DEFAULT_ADMIN_TOKEN", "")
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("SERVER_ADDR", "")
+	t.Setenv("INGEST_ADDR", "")
 	t.Setenv("TZ", "")
 
 	cfg := Load()
 	if cfg.ServerAddr != "127.0.0.1:9310" {
 		t.Fatalf("expected loopback SERVER_ADDR, got %q", cfg.ServerAddr)
+	}
+	if cfg.IngestAddr != "" {
+		t.Fatalf("expected empty default INGEST_ADDR, got %q", cfg.IngestAddr)
 	}
 	if cfg.Timezone != DefaultTimezone {
 		t.Fatalf("expected default TZ %q, got %q", DefaultTimezone, cfg.Timezone)
@@ -120,6 +124,56 @@ func TestValidateInvalidTimezone(t *testing.T) {
 	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "invalid TZ") {
 		t.Fatalf("expected invalid TZ error, got %v", err)
 	}
+}
+
+func TestValidateIngestAddr(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("ADMIN_TOKEN", "strong-secret-token")
+	t.Setenv("DATABASE_URL", "postgres://kakeibo:kakeibo@127.0.0.1:5433/kakeibo?sslmode=disable")
+	t.Setenv("TZ", "Asia/Shanghai")
+	t.Setenv("SERVER_ADDR", ":9310")
+
+	t.Run("accepts distinct valid INGEST_ADDR", func(t *testing.T) {
+		t.Setenv("INGEST_ADDR", ":9311")
+		cfg := Load()
+		if cfg.IngestAddr != ":9311" {
+			t.Fatalf("expected :9311, got %q", cfg.IngestAddr)
+		}
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("expected valid config, got %v", err)
+		}
+	})
+
+	t.Run("rejects malformed INGEST_ADDR", func(t *testing.T) {
+		t.Setenv("INGEST_ADDR", "not-a-host-port")
+		if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), "invalid INGEST_ADDR") {
+			t.Fatalf("expected invalid INGEST_ADDR error, got %v", err)
+		}
+	})
+
+	t.Run("rejects INGEST_ADDR equal to SERVER_ADDR", func(t *testing.T) {
+		t.Setenv("INGEST_ADDR", ":9310")
+		if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), "must differ from SERVER_ADDR") {
+			t.Fatalf("expected duplicate address error, got %v", err)
+		}
+	})
+
+	t.Run("restricts dev default token INGEST_ADDR to loopback", func(t *testing.T) {
+		t.Setenv("APP_ENV", "development")
+		t.Setenv("ADMIN_TOKEN", "change-me")
+		t.Setenv("ALLOW_INSECURE_DEFAULT_ADMIN_TOKEN", "true")
+		t.Setenv("SERVER_ADDR", "127.0.0.1:9310")
+
+		t.Setenv("INGEST_ADDR", "127.0.0.1:9311")
+		if err := Load().Validate(); err != nil {
+			t.Fatalf("expected loopback INGEST_ADDR to pass, got %v", err)
+		}
+
+		t.Setenv("INGEST_ADDR", ":9311")
+		if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), "loopback INGEST_ADDR") {
+			t.Fatalf("expected loopback INGEST_ADDR error, got %v", err)
+		}
+	})
 }
 
 func TestRedactDatabaseURL(t *testing.T) {

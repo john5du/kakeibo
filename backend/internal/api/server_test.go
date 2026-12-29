@@ -160,4 +160,71 @@ func TestHealthPublicAndAuthGuard(t *testing.T) {
 			t.Fatalf("unexpected Content-Disposition: %q", got)
 		}
 	})
+
+	t.Run("IngestHandler hides UI/admin/health and rejects ADMIN_TOKEN", func(t *testing.T) {
+		ih := srv.IngestHandler()
+
+		// Non-ingest paths always return 404 regardless of credentials.
+		for _, tc := range []struct {
+			method string
+			path   string
+			token  string
+		}{
+			{http.MethodGet, "/", ""},
+			{http.MethodGet, "/index.html", ""},
+			{http.MethodGet, "/shortcuts/kakeibo-auto-record.shortcut", ""},
+			{http.MethodGet, "/api/health", ""},
+			{http.MethodGet, "/api/v1/auth/verify", "secret-admin-token"},
+			{http.MethodGet, "/api/v1/transactions", "secret-admin-token"},
+			{http.MethodGet, "/api/v1/transactions", "kb_shortcut_token"},
+			{http.MethodPost, "/api/v1/trips", "secret-admin-token"},
+		} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.path, nil)
+			if tc.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			ih.ServeHTTP(rec, req)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("expected 404 for %s %s on ingest listener, got %d (%s)", tc.method, tc.path, rec.Code, rec.Body.String())
+			}
+		}
+
+		// Non-POST on ingest routes returns 405.
+		for _, path := range []string{"/api/v1/ingest/transaction", "/api/v1/ingest/trip"} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Authorization", "Bearer kb_shortcut_token")
+			ih.ServeHTTP(rec, req)
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("expected 405 for GET %s on ingest listener, got %d", path, rec.Code)
+			}
+		}
+
+		// ADMIN_TOKEN and invalid/missing tokens are rejected with 401 on ingest listener.
+		for _, tok := range []string{"", "secret-admin-token", "invalid-token"} {
+			for _, path := range []string{"/api/v1/ingest/transaction", "/api/v1/ingest/trip"} {
+				rec := httptest.NewRecorder()
+				req := httptest.NewRequest(http.MethodPost, path, nil)
+				if tok != "" {
+					req.Header.Set("Authorization", "Bearer "+tok)
+				}
+				ih.ServeHTTP(rec, req)
+				if rec.Code != http.StatusUnauthorized {
+					t.Fatalf("expected 401 for POST %s with token %q on ingest listener, got %d", path, tok, rec.Code)
+				}
+			}
+		}
+
+		// Valid API token passes auth and reaches handler (503 because nil service in unit test).
+		for _, path := range []string{"/api/v1/ingest/transaction", "/api/v1/ingest/trip"} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, path, nil)
+			req.Header.Set("Authorization", "Bearer kb_shortcut_token")
+			ih.ServeHTTP(rec, req)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("expected valid API token to reach handler (503 with nil service) for POST %s, got %d", path, rec.Code)
+			}
+		}
+	})
 }

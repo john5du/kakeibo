@@ -13,6 +13,7 @@ type Server struct {
 	service               *app.Service
 	uiDist                string
 	mux                   *http.ServeMux
+	ingestMux             *http.ServeMux
 	allowedOrigins        []string
 	trustForwardedHeaders bool
 	adminToken            string
@@ -24,6 +25,7 @@ func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
 		service:               service,
 		uiDist:                cfg.UIDist,
 		mux:                   http.NewServeMux(),
+		ingestMux:             http.NewServeMux(),
 		allowedOrigins:        normalizeAllowedOrigins(cfg.CORSAllowedOrigins),
 		trustForwardedHeaders: cfg.TrustForwardedHeaders,
 		adminToken:            strings.TrimSpace(cfg.AdminToken),
@@ -53,6 +55,10 @@ func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
 	s.mux.HandleFunc("/api/v1/ingest/transaction", s.handleIngestTransaction)
 	s.mux.HandleFunc("/api/v1/ingest/trip", s.handleIngestTrip)
 
+	// Dedicated ingest-only mux for optional INGEST_ADDR listener (no UI, no admin API, API token only)
+	s.ingestMux.HandleFunc("/api/v1/ingest/transaction", s.handleIngestTransaction)
+	s.ingestMux.HandleFunc("/api/v1/ingest/trip", s.handleIngestTrip)
+
 	// Metadata & Config
 	s.mux.HandleFunc("/api/v1/categories", s.handleCategories)
 	s.mux.HandleFunc("/api/v1/categories/reorder", s.handleCategoriesReorder)
@@ -77,4 +83,10 @@ func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
 
 func (s *Server) Handler() http.Handler {
 	return s.withCORS(withRequestLogging(s.withAuth(s.mux), s.trustForwardedHeaders))
+}
+
+// IngestHandler returns an isolated HTTP handler for INGEST_ADDR that exposes
+// ONLY the Shortcuts ingest POST endpoints authenticated by revocable api_tokens.
+func (s *Server) IngestHandler() http.Handler {
+	return withRequestLogging(s.withIngestOnlyAuth(s.ingestMux), s.trustForwardedHeaders)
 }

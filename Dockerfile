@@ -39,7 +39,7 @@ ENV APP_ENV=production \
     UI_DIST=/app/frontend/out \
     TZ=Asia/Shanghai
 
-EXPOSE 9310
+EXPOSE 9310 9311
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- http://127.0.0.1:9310/api/health >/dev/null || exit 1

@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,6 +17,12 @@ import (
 	"kakeibo/backend/internal/config"
 	"kakeibo/backend/internal/version"
 )
+
+type listenerServer struct {
+	name     string
+	listener net.Listener
+	server   *http.Server
+}
 
 func main() {
 	cfg := config.Load()
@@ -36,16 +44,51 @@ func main() {
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv := &http.Server{
-		Addr:              cfg.ServerAddr,
-		Handler:           api.NewServerWithConfig(service, cfg).Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
+	apiServer := api.NewServerWithConfig(service, cfg)
+
+	mainLn, err := net.Listen("tcp", cfg.ServerAddr)
+	if err != nil {
+		log.Fatalf("failed to listen on SERVER_ADDR %s: %v", cfg.ServerAddr, err)
+	}
+	servers := []listenerServer{
+		{
+			name:     "main",
+			listener: mainLn,
+			server: &http.Server{
+				Addr:              cfg.ServerAddr,
+				Handler:           apiServer.Handler(),
+				ReadHeaderTimeout: 5 * time.Second,
+				ReadTimeout:       30 * time.Second,
+				WriteTimeout:      60 * time.Second,
+				IdleTimeout:       120 * time.Second,
+			},
+		},
+	}
+
+	if cfg.IngestAddr != "" {
+		ingestLn, err := net.Listen("tcp", cfg.IngestAddr)
+		if err != nil {
+			_ = mainLn.Close()
+			log.Fatalf("failed to listen on INGEST_ADDR %s: %v", cfg.IngestAddr, err)
+		}
+		servers = append(servers, listenerServer{
+			name:     "ingest",
+			listener: ingestLn,
+			server: &http.Server{
+				Addr:              cfg.IngestAddr,
+				Handler:           apiServer.IngestHandler(),
+				ReadHeaderTimeout: 5 * time.Second,
+				ReadTimeout:       15 * time.Second,
+				WriteTimeout:      30 * time.Second,
+				IdleTimeout:       60 * time.Second,
+			},
+		})
 	}
 
 	log.Printf("kakeibo server listening on %s", cfg.ServerAddr)
+	if cfg.IngestAddr != "" {
+		log.Printf("kakeibo ingest-only server listening on %s (API token only; UI/admin disabled)", cfg.IngestAddr)
+	}
 	log.Printf("version: %s", version.Value)
 	log.Printf("timezone: %s", cfg.Timezone)
 	log.Printf("database: postgres (%s)", config.RedactDatabaseURL(cfg.DatabaseURL))
@@ -56,31 +99,44 @@ func main() {
 		log.Printf("admin auth: enabled (token from ADMIN_TOKEN)")
 	}
 
-	serverErr := make(chan error, 1)
-	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serverErr <- err
-			return
-		}
-		serverErr <- nil
-	}()
+	serverErr := make(chan error, len(servers))
+	for _, s := range servers {
+		srv := s
+		go func() {
+			if err := srv.server.Serve(srv.listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				serverErr <- fmt.Errorf("%s server (%s): %w", srv.name, srv.server.Addr, err)
+				return
+			}
+			serverErr <- nil
+		}()
+	}
 
+	var firstErr error
+	pending := len(servers)
 	select {
 	case <-rootCtx.Done():
 		log.Printf("shutdown signal received, draining in-flight requests")
 	case err := <-serverErr:
+		pending--
 		if err != nil {
-			log.Fatalf("server stopped: %v", err)
+			firstErr = err
+			log.Printf("server stopped unexpectedly: %v; shutting down remaining listeners", err)
 		}
-		return
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("graceful shutdown failed: %v", err)
+	for _, s := range servers {
+		if err := s.server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("graceful shutdown failed for %s server: %v", s.name, err)
+		}
 	}
-	if err := <-serverErr; err != nil {
-		log.Printf("server exited with error: %v", err)
+	for range pending {
+		if err := <-serverErr; err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr != nil {
+		log.Fatalf("server exited with error: %v", firstErr)
 	}
 }

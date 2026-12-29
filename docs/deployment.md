@@ -21,7 +21,9 @@ Kakeibo 生产形态为单个轻量级 Alpine 容器（约 25 MB，非 root `app
 | `ADMIN_TOKEN` | 是 | 无 | 管理员登录与管理 API 鉴权密钥。**生产环境严格禁止默认值 `change-me`**，建议使用 `openssl rand -hex 32` 生成高强度随机串 |
 | `DATABASE_URL` | 是 | 无 | PostgreSQL 19 连接串，例如 `postgres://kakeibo:密码@主机:5432/kakeibo?sslmode=disable` |
 | `TZ` | 否 | `Asia/Shanghai` | 自然月/自然年统计边界、记账天数计算以及快捷指令省略时间时的默认时区 |
-| `KAKEIBO_PORT` | 否 | `9310` | 宿主机映射端口（容器内固定监听 `:9310`） |
+| `KAKEIBO_PORT` | 否 | `9310` | 主服务宿主机端口（UI + 管理 API，建议仅限内网或 VPN 访问） |
+| `KAKEIBO_INGEST_PORT` | 否 | `9311` | 独立快捷指令专用宿主机端口（仅开放 `/api/v1/ingest/*`，适合公网反代转发） |
+| `INGEST_ADDR` | 否 | `:9311`（Compose 默认） | 容器内独立快捷指令监听地址；留空则关闭双端口仅使用主端口 |
 | `KAKEIBO_IMAGE` | 否 | `kakeibo:local` | 镜像名称与标签（本地构建、离线导入或私有镜像仓库均可通过此项指定） |
 | `TRUST_FORWARDED_HEADERS` | 否 | `false` | 经 Nginx / Caddy / 群晖反向代理部署时可设为 `true`，便于访问日志记录真实客户端 IP |
 | `CORS_ALLOWED_ORIGINS` | 否 | 空 | 同源单容器部署无需配置；仅前后端分离跨域访问时以逗号分隔填写允许的 Origin |
@@ -137,42 +139,49 @@ curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:9310/api/v1/a
 
 ---
 
-## 5. 反向代理与 HTTPS（推荐）
+## 5. 公网快捷记账隔离与反向代理（推荐）
 
-如果需要在外网使用浏览器访问或配置 iOS 快捷指令，推荐采用以下任一方式：
+默认 `docker-compose.prod.yml` 已启用**双端口物理隔离**，无需暴露 Web UI 到公网即可在外网正常使用 iOS 快捷指令：
 
-1. **内网组网（最安全、免暴露公网端口）**：在 NAS 与 iPhone 上安装 Tailscale / WireGuard，直接使用内网地址访问（如 `http://nas.tailnet.ts.net:9310` 或配合 Tailscale Serve 自动启用 HTTPS）。
-2. **公网域名 + 反向代理 HTTPS**：使用 Caddy、Nginx、Lucky 或群晖内置反向代理将 HTTPS 流量转发到 `http://127.0.0.1:9310`，并在 `.env` 中设置 `TRUST_FORWARDED_HEADERS=true`。
+- **`:9310`（主端口，仅限内网 / Tailscale / WireGuard）**：提供完整 Web UI、管理 API 与快捷指令模板下载。
+- **`:9311`（独立快捷指令端口，`INGEST_ADDR=:9311`，供公网反代转发）**：
+  - **仅挂载** `POST /api/v1/ingest/transaction` 与 `POST /api/v1/ingest/trip`；
+  - Web UI、静态资源、`/api/health` 及所有管理接口一律直接返回 **`404`**；
+  - **仅接受**「设置 → 快捷指令」生成的专用只写 `api_tokens`（`kb_...`），直接拒绝 `ADMIN_TOKEN`（返回 `401`），防止公网爆破管理员密钥。
 
-**Caddy 示例**：
+在群晖、飞牛、Lucky、Caddy、Nginx 或 Cloudflare Tunnel 中，只需将你的公网 HTTPS 域名指向 **`127.0.0.1:9311`**（并在 `.env` 中设置 `TRUST_FORWARDED_HEADERS=true`）；同时不要把 `:9310` 映射到公网即可。
+
+**Caddy 示例（仅转发快捷指令端口）**：
 
 ```caddyfile
-kakeibo.example.com {
-    reverse_proxy 127.0.0.1:9310
+ingest.example.com {
+    reverse_proxy 127.0.0.1:9311
 }
 ```
 
-**Nginx 示例**：
+**Nginx 示例（仅转发快捷指令端口 + 限流）**：
 
 ```nginx
+limit_req_zone $binary_remote_addr zone=kakeibo_ingest:10m rate=5r/s;
+
 server {
     listen 443 ssl http2;
-    server_name kakeibo.example.com;
+    server_name ingest.example.com;
 
     # ssl_certificate / ssl_certificate_key 按实际证书路径配置
 
     location / {
-        proxy_pass http://127.0.0.1:9310;
+        limit_req zone=kakeibo_ingest burst=10 nodelay;
+        proxy_pass http://127.0.0.1:9311;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-        client_max_body_size 25m;
     }
 }
 ```
 
-> `client_max_body_size 25m` 可确保通过 `/api/v1/import/bundle` 导入多年历史 `.numbers` 数据时不会触发反代请求体大小限制。
+> 若希望内网 Web 也能通过 HTTPS 访问，推荐配合 Tailscale / WireGuard（或仅在内网反代 `:9310`）；导入 `.numbers` 时若经由反代访问 `:9310`，请确保设置 `client_max_body_size 25m`。
 
 ---
 

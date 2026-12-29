@@ -30,7 +30,7 @@ Kakeibo 原生提供统一的高容错快捷记账与旅行模式控制接口，
    - 系统会自动弹出 **导入配置引导（Import Questions）**，依次粘贴你的服务器地址与只写 API Token，点击 **「添加快捷指令」** 即可。
    - 在 macOS 导入后会自动通过 iCloud 同步到同一 Apple ID 下的 iPhone。
 
-> **隐私与安全**：Web 托管的两个 `.shortcut` 模板不含任何个人域名或 Token，可安全随静态资源打包进 Docker 镜像。专用 Token **只能**调用 `/api/v1/ingest/transaction` 与 `/api/v1/ingest/trip`，无法读取历史流水、编辑删除账单或导出备份，且随时可在设置页一键吊销。
+> **隐私与安全**：Web 托管的两个 `.shortcut` 模板不含任何个人域名或 Token，可安全随静态资源打包进 Docker 镜像。专用 Token **只能**调用 `/api/v1/ingest/transaction` 与 `/api/v1/ingest/trip`，无法读取历史流水、编辑删除账单或导出备份，且随时可在设置页一键吊销。若不希望公网暴露 Web UI，只需将公网反代指向独立快捷指令端口 `:9311`（`INGEST_ADDR=:9311`，仅开放上述两个 POST 接口且拒绝 `ADMIN_TOKEN`），并在导入弹窗中填写该公网域名即可，详见 [deployment.md](./deployment.md)。
 
 ---
 

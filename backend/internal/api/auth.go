@@ -63,6 +63,45 @@ func isIngestAPIPath(path string) bool {
 	return strings.HasPrefix(path, "/api/v1/ingest/")
 }
 
+// withIngestOnlyAuth protects the dedicated public ingest listener (INGEST_ADDR).
+// Only explicit shortcut ingest endpoints are reachable; every other path (UI,
+// health, admin API) returns 404 without leaking service existence, and only
+// active revocable api_tokens are accepted (ADMIN_TOKEN is rejected).
+func (s *Server) withIngestOnlyAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/ingest/transaction", "/api/v1/ingest/trip":
+		default:
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+
+		if r.Method != http.MethodPost {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+
+		token, ok := bearerToken(r)
+		if !ok || s.verifyAPIToken == nil {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		id, err := s.verifyAPIToken(r.Context(), token)
+		if err != nil {
+			log.Printf("ingest api token verification failed: %v", err)
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if id <= 0 {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), apiTokenIDKey{}, id)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 func bearerToken(r *http.Request) (string, bool) {
 	header := strings.TrimSpace(r.Header.Get("Authorization"))
 	const prefix = "Bearer "
