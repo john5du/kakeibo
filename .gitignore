@@ -39,3 +39,4 @@ scripts/.env.*.local
 .codex/
 .playwright-mcp/
 .hallmark/
+output/playwright/
