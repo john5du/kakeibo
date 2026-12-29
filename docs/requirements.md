@@ -14,8 +14,8 @@
 | **核心范围** | 忠实承接并优化原 Numbers 账本的全部功能，保持轻量纯粹 |
 | **旅行差额逻辑** | **同行分摊（AA 返还/抵扣）**；旅行明细记录全额，结账入主账时扣除同行分摊额 |
 | **快捷记账（P0）** | **原生支持 iOS 快捷指令 HTTP 记账**，无缝替代原有快捷指令写入 Numbers 的工作流 |
-| **技术栈** | **Go (`net/http` + `pgx/v5`) + Svelte 5 (Vite + Tailwind 4 + `bits-ui` + Bun) + PostgreSQL 16** |
-| **部署形态** | **NAS Docker**（单容器 Go 二进制托管 API + 静态 Svelte SPA，连接 PostgreSQL 16） |
+| **技术栈** | **Go (`net/http` + `pgx/v5`) + Svelte 5 (Vite + Tailwind 4 + `bits-ui` + Bun) + PostgreSQL 19** |
+| **部署形态** | **NAS Docker**（单容器 Go 二进制托管 API + 静态 Svelte SPA，连接 PostgreSQL 19） |
 
 ### 一期明确不做清单（Out of Scope for v1）
 - 账户实时余额 / 资产负债表 / 信用卡账单日管理
@@ -38,7 +38,7 @@ flowchart LR
         MIG["一次性 .numbers 迁移脚本"]
     end
 
-    subgraph Storage["PostgreSQL 16 核心表"]
+    subgraph Storage["PostgreSQL 19 核心表"]
         TX["transactions\n(主账本流水)"]
         TR["trips + trip_expenses\n(旅行主表 + 旅行明细)"]
         META["categories + accounts\n+ ledger_settings"]
@@ -179,7 +179,7 @@ flowchart LR
 
 ---
 
-## 4. 数据库 Schema 设计（PostgreSQL 16）
+## 4. 数据库 Schema 设计（PostgreSQL 19）
 
 原生 SQL 迁移内置于 `backend/internal/store/migrations.go`，服务启动时自动执行。
 
@@ -350,7 +350,7 @@ kakeibo/
 │   ├── dev-up.sh / dev-down.sh / dev-restart.sh
 │   └── import_numbers.py           # 一次性 .numbers 解析清洗导入脚本
 ├── Dockerfile                      # 三阶段构建：bun -> golang -> alpine (non-root + tzdata)
-├── docker-compose.yml              # 本地开发用 Postgres 16 (仅绑定 127.0.0.1)
+├── docker-compose.yml              # 本地开发用 Postgres 19 (仅绑定 127.0.0.1)
 └── docker-compose.prod.yml         # NAS 生产部署模板
 ```
 
@@ -358,14 +358,14 @@ kakeibo/
 - **三阶段 `Dockerfile`**：`oven/bun:*-alpine` 构建 `frontend/out` → `golang:*-alpine` 静态编译 `CGO_ENABLED=0` → `alpine:3.23`（安装 `ca-certificates`、`wget`、`tzdata`，非 root `app` 用户运行）。
 - **时区保障**：默认 `TZ=Asia/Shanghai`，确保按月/按年边界统计、记账天数以及快捷指令省略时间均按东八区自然日处理。
 - **健康检查**：`HEALTHCHECK` 探测 `http://127.0.0.1:<PORT>/api/health`。
-- **生产配置**：支持在 `docker-compose.prod.yml` 中自带 `postgres:16-alpine` 容器，或直接通过 `DATABASE_URL` 连接 NAS 已有 PostgreSQL 实例。
+- **生产配置**：支持通过 `DATABASE_URL` 直连 NAS 已有 PostgreSQL 19 实例，也提供自带 `postgres:19-alpine` 的 `docker-compose.prod.yml` 示例（注意 PostgreSQL 18+ 官方镜像数据卷挂载路径为 `/var/lib/postgresql`）。
 
 ---
 
 ## 7. 实施里程碑
 
 1. **阶段一：脚手架与基础设施**
-   - 初始化 Go 模块、Svelte 5 + Tailwind 4 + `bits-ui` 前端、本地开发 `docker-compose.yml` 与 `scripts/dev-*.sh`、三阶段 `Dockerfile`、`ADMIN_TOKEN` 鉴权及 PostgreSQL 16 迁移与初始种子数据。
+   - 初始化 Go 模块、Svelte 5 + Tailwind 4 + `bits-ui` 前端、本地开发 `docker-compose.yml` 与 `scripts/dev-*.sh`、三阶段 `Dockerfile`、`ADMIN_TOKEN` 鉴权及 PostgreSQL 19 迁移与初始种子数据。
 2. **阶段二：后端核心能力与历史数据迁移**
    - 实现分类/账户/设置 CRUD、主流水 CRUD 与多维筛选、年度/月度实时 SQL 聚合、旅行账本与同行分摊结账事务、快捷指令 `/api/v1/ingest/*` 及完整 Go 单元测试。
    - 编写并验证 `scripts/import_numbers.py`，完成历史 `.numbers` 数据清洗、无损导入与逐月/逐旅行对账校验。

@@ -8,7 +8,7 @@
 
 - **后端**：Go（标准库 `net/http` + `github.com/jackc/pgx/v5`）
 - **前端**：Svelte 5（Runes）+ Vite + TypeScript + Tailwind CSS v4 + `bits-ui` + `@lucide/svelte`（包管理：Bun）
-- **数据库**：PostgreSQL 16
+- **数据库**：PostgreSQL 19
 - **部署**：NAS Docker 单容器（Go 单二进制托管 API 与静态 Svelte SPA）
 
 ## 文档
