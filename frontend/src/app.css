@@ -161,7 +161,7 @@
   .surface-panel {
     background: var(--color-sheet);
     color: var(--color-ink);
-    border-top: var(--rule-bar) solid var(--color-ink);
+    border-top: var(--rule-bar) solid var(--color-rule-strong);
     border-right: var(--rule-hair) solid var(--color-rule);
     border-bottom: var(--rule-hair) solid var(--color-rule);
     border-left: var(--rule-hair) solid var(--color-rule);

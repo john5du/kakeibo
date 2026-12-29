@@ -55,7 +55,7 @@
       <div
         role="status"
         aria-live="polite"
-        class="animate-scale-in pointer-events-auto overflow-hidden rounded-none border-2 border-foreground bg-popover text-popover-foreground"
+        class="animate-scale-in pointer-events-auto overflow-hidden rounded-none border-2 border-rule-strong bg-popover text-popover-foreground"
       >
         <div class="flex">
           <div class={cn("w-1 shrink-0", toneBackground(toast.level))}></div>

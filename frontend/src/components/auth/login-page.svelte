@@ -52,7 +52,7 @@
 </script>
 
 <div class="flex min-h-dvh flex-col overflow-y-auto bg-background text-foreground">
-  <header class="border-b-2 border-foreground bg-sheet">
+  <header class="border-b-2 border-rule-strong bg-sheet">
     <div class="mx-auto flex h-14 w-full max-w-[1320px] items-center justify-between px-4 sm:px-6 lg:px-8">
       <div class="flex items-center gap-2.5">
         <img
@@ -90,7 +90,7 @@
     <div class="grid w-full max-w-md grid-cols-1 items-start gap-8 md:max-w-4xl md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-center md:gap-14">
       <!-- Almanac Folio Title Column -->
       <div class="space-y-4">
-        <div class="border-t-2 border-foreground pt-4">
+        <div class="border-t-2 border-rule-strong pt-4">
           <h1 class="min-w-0 break-words font-display text-3xl font-semibold text-foreground md:text-4xl">
             家计簿
           </h1>

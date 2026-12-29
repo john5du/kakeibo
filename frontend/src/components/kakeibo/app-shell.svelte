@@ -301,7 +301,7 @@
   <a class="skip-link" href="#main-workspace">跳至正文</a>
 
   <!-- Almanac sticky masthead: crisp sheet bar with firm 2px bottom ink rule -->
-  <header class="sticky top-0 z-[300] border-b-2 border-foreground bg-sheet">
+  <header class="sticky top-0 z-[300] border-b-2 border-rule-strong bg-sheet">
     <div class="mx-auto flex h-14 max-w-[1320px] items-center gap-4 px-4 sm:px-6 lg:px-8">
       <button
         type="button"
@@ -497,7 +497,7 @@
   <!-- Mobile bottom tab bar: square Almanac bar with 2px top ink rule -->
   <nav
     aria-label="移动端主导航"
-    class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-foreground bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
+    class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-rule-strong bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
   >
     <div class="grid grid-cols-5">
       {#each NAV_ITEMS as item (item.id)}

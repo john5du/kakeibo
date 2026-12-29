@@ -87,6 +87,7 @@
 
   --color-rule: oklch(73% 0.013 240);
   --color-rule-2: oklch(32% 0.018 240);
+  --color-rule-strong: var(--color-ink);
   --color-input-edge: oklch(46% 0.016 245);
 
   --color-accent: oklch(45% 0.180 350);
@@ -214,7 +215,8 @@
   --color-subtle: oklch(62.5% 0.012 245);
 
   --color-rule: oklch(29.5% 0.014 245);
-  --color-rule-2: oklch(52.0% 0.014 245);
+  --color-rule-2: oklch(38.0% 0.015 245);
+  --color-rule-strong: oklch(48.0% 0.018 245);
   --color-input-edge: oklch(55.0% 0.014 245);
 
   /* Filled primary button holds L=50% for >=6:1 against light ink; strokes/icons lift to L=72% for >=5:1 against dark sheet/selection */
@@ -285,7 +287,8 @@
     --color-muted: oklch(68.5% 0.012 245);
     --color-subtle: oklch(62.5% 0.012 245);
     --color-rule: oklch(29.5% 0.014 245);
-    --color-rule-2: oklch(52.0% 0.014 245);
+    --color-rule-2: oklch(38.0% 0.015 245);
+    --color-rule-strong: oklch(48.0% 0.018 245);
     --color-input-edge: oklch(55.0% 0.014 245);
     --color-accent: oklch(50.0% 0.160 350);
     --color-accent-2: oklch(56.0% 0.155 350);

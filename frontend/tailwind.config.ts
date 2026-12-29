@@ -28,6 +28,7 @@ const config: Config = {
         },
         sheet: "var(--color-sheet)",
         "rule-2": "var(--color-rule-2)",
+        "rule-strong": "var(--color-rule-strong)",
         "band-ink": {
           DEFAULT: "var(--band-ink)",
           foreground: "var(--band-ink-fg)",

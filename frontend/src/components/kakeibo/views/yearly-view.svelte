@@ -481,7 +481,7 @@
             {/each}
           </tbody>
           <tfoot>
-            <tr class="border-t-2 border-foreground bg-surface-subtle/70 font-semibold">
+            <tr class="border-t-2 border-rule-strong bg-surface-subtle/70 font-semibold">
               <td class="px-2.5 py-2.5 font-display text-foreground sm:px-6 sm:py-3">全年合计</td>
               <td class="num px-2 py-2.5 text-right font-mono text-success-muted sm:px-4 sm:py-3">
                 {formatCNY(data.incomeCny)}

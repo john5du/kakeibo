@@ -10,7 +10,7 @@ export const buttonVariants = cva(
         destructive:
           "border-destructive bg-destructive text-destructive-foreground hover:opacity-90 active:opacity-80",
         outline:
-          "border-foreground bg-transparent text-foreground hover:bg-surface-subtle active:bg-surface-strong",
+          "border-rule-strong bg-transparent text-foreground hover:bg-surface-subtle active:bg-surface-strong",
         secondary:
           "border-border bg-surface-subtle text-foreground hover:border-rule-2 hover:bg-surface-hover active:bg-surface-strong",
         ghost:
