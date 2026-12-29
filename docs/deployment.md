@@ -24,7 +24,7 @@ Kakeibo 生产形态为单个轻量级 Alpine 容器（约 25 MB，非 root `app
 | `KAKEIBO_PORT` | 否 | `9310` | 主服务宿主机端口（UI + 管理 API，建议仅限内网或 VPN 访问） |
 | `KAKEIBO_INGEST_PORT` | 否 | `9311` | 独立快捷指令专用宿主机端口（仅开放 `/api/v1/ingest/*`，适合公网反代转发） |
 | `INGEST_ADDR` | 否 | `:9311`（Compose 默认） | 容器内独立快捷指令监听地址；留空则关闭双端口仅使用主端口 |
-| `KAKEIBO_IMAGE` | 否 | `kakeibo:local` | 镜像名称与标签（本地构建、离线导入或私有镜像仓库均可通过此项指定） |
+| `KAKEIBO_IMAGE` | 否 | `ghcr.io/john5du/kakeibo:latest` | 镜像名称与标签（默认拉取 GHCR 多架构镜像，也可指定 `vX.Y.Z`、本地构建 `kakeibo:local` 或私有镜像仓库） |
 | `TRUST_FORWARDED_HEADERS` | 否 | `false` | 经 Nginx / Caddy / 群晖反向代理部署时可设为 `true`，便于访问日志记录真实客户端 IP |
 | `CORS_ALLOWED_ORIGINS` | 否 | 空 | 同源单容器部署无需配置；仅前后端分离跨域访问时以逗号分隔填写允许的 Origin |
 | `POSTGRES_USER` | 仅方案 B | `kakeibo` | 使用 `--profile with-db` 时的数据库用户名 |
@@ -62,10 +62,11 @@ TRUST_FORWARDED_HEADERS=false
 
 > 若 PostgreSQL 与 Kakeibo 同在 NAS Docker 中运行，建议加入同一用户自定义 Docker 网络，并将 `DATABASE_URL` 中的主机名设为 Postgres 容器名（例如 `@postgres:5432`）。
 
-3. 构建并启动容器：
+3. 拉取镜像并启动容器（如需直接从本地源码构建，将下方命令换为 `up -d --build`）：
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
 ```
 
 ### 方案 B：同时拉起内置 PostgreSQL 19 容器
@@ -85,10 +86,11 @@ TZ=Asia/Shanghai
 TRUST_FORWARDED_HEADERS=false
 ```
 
-2. 使用 `--profile with-db` 启动：
+2. 使用 `--profile with-db` 拉取并启动：
 
 ```bash
-docker compose -f docker-compose.prod.yml --profile with-db up -d --build
+docker compose -f docker-compose.prod.yml --profile with-db pull
+docker compose -f docker-compose.prod.yml --profile with-db up -d
 ```
 
 > **说明**：
@@ -232,17 +234,32 @@ docker exec -i kakeibo-postgres pg_restore -U kakeibo -d kakeibo --clean --if-ex
 Kakeibo 的 SQL 迁移内置在 Go 二进制中，升级只需替换镜像并重启容器，启动时会自动执行新增迁移：
 
 ```bash
-# 直接在 NAS 构建升级
+# 拉取 GHCR 最新镜像升级（推荐）
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
+
+# 或在 NAS 从源码重新构建升级
 git pull
 docker compose -f docker-compose.prod.yml up -d --build
-
-# 或加载新镜像后升级
-docker compose -f docker-compose.prod.yml up -d --no-build
 ```
 
 ---
 
-## 8. 常见问题排查
+## 8. CI/CD 与版本发布（Release）
+
+项目通过 GitHub Actions 提供与 `subtitle-ui` 一致的 CI 与手动发布流水线：
+
+- **持续集成（`.github/workflows/ci.yml`）**：在 `push` 到 `main` 与所有 `pull_request` 自动运行，连接 `postgres:19-alpine` 服务容器依次校验版本号一致性、`go vet`、`go test -race ./backend/...`、Python 脚本单测以及前端 `bun ci` / `bun test` / `bun run lint` / `bun run typecheck` / `bun run build`。
+- **手动发布与镜像推送（`.github/workflows/docker-publish.yml`）**：仅通过 GitHub Actions 手动 `workflow_dispatch` 触发（推送到 `main` 不会自动发布）：
+  1. 在 `main` 分支按 Conventional Commits 提交改动（提交标题会按时间正序自动汇编为 Release Notes）。
+  2. 在 GitHub Actions 运行 **Release Container Image**，选择版本号递增级别 `level`：`patch`（默认）、`minor` 或 `major`。
+  3. 流水线先运行全量后端、脚本与前端检查，确认通过后基于 `backend/internal/version/version.go` 与 `frontend/package.json` 计算新版本 `X.Y.Z` 并检查 `vX.Y.Z` 标签未冲突。
+  4. 同步写入版本文件后，使用 Docker Buildx + QEMU 构建并推送多架构镜像（`linux/amd64` + `linux/arm64`）至 `ghcr.io/john5du/kakeibo`，同时打标 `vX.Y.Z`、`X.Y.Z`、`latest`、`sha-<short>`。
+  5. 镜像推送成功后，自动提交 `chore: sync version files for vX.Y.Z` 回 `main`、推送标签 `vX.Y.Z` 并创建对应的 GitHub Release（避免镜像构建失败留下孤立标签）。
+
+---
+
+## 9. 常见问题排查
 
 | 现象 | 可能原因与处理 |
 | :--- | :--- |

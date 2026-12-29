@@ -35,14 +35,20 @@
 在项目根目录创建 `.env`（至少配置高强度 `ADMIN_TOKEN` 与 PostgreSQL 19 的 `DATABASE_URL`），参考 [docs/deployment.md](./docs/deployment.md)：
 
 ```bash
-# 方案 A（推荐）：直连 NAS 已有 PostgreSQL 19
-docker compose -f docker-compose.prod.yml up -d --build
+# 方案 A（推荐）：直连 NAS 已有 PostgreSQL 19（拉取 GHCR 多架构镜像，或加 --build 从本地源码构建）
+docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
 
 # 方案 B：同时拉起自带 PostgreSQL 19 容器（需在 .env 中设置 POSTGRES_PASSWORD）
-docker compose -f docker-compose.prod.yml --profile with-db up -d --build
+docker compose -f docker-compose.prod.yml --profile with-db pull
+docker compose -f docker-compose.prod.yml --profile with-db up -d
 ```
 
 启动后访问 `http://<NAS-IP>:9310`，输入 `ADMIN_TOKEN` 即可使用。
+
+## CI/CD 与版本发布
+
+- **CI（`.github/workflows/ci.yml`）**：每次 PR 及推送至 `main` 自动执行版本一致性检查、Go 静态检查与 `-race` 测试（连 `postgres:19-alpine`）、Python 脚本单测以及前端测试/Lint/类型检查/生产构建。
+- **发布（`.github/workflows/docker-publish.yml`）**：仅手动 `workflow_dispatch` 触发（选择 `patch` / `minor` / `major`），全量测试通过后自动构建推送 `ghcr.io/john5du/kakeibo` 多架构镜像（`linux/amd64` + `linux/arm64`），再回写版本号提交、打 `vX.Y.Z` 标签并生成 GitHub Release。详见 [docs/deployment.md](./docs/deployment.md)。
 
 ## 历史 Apple Numbers 数据迁移
 

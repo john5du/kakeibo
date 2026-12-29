@@ -5,20 +5,21 @@
 #        ADMIN_TOKEN=<strong-random-secret>
 #        DATABASE_URL=postgres://<user>:<password>@<nas-pg-host>:5432/kakeibo?sslmode=disable
 #        TZ=Asia/Shanghai
-#   2. Run:
-#        docker compose -f docker-compose.prod.yml up -d --build
+#   2. Pull published GHCR image and start (or add --build to build from local source):
+#        docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
 #
 # Mode B: Run kakeibo together with a bundled PostgreSQL 19 container
 #   1. Set in .env:
 #        ADMIN_TOKEN=<strong-random-secret>
 #        POSTGRES_PASSWORD=<strong-db-password>
 #        DATABASE_URL=postgres://kakeibo:<strong-db-password>@postgres:5432/kakeibo?sslmode=disable
-#   2. Run:
-#        docker compose -f docker-compose.prod.yml --profile with-db up -d --build
+#   2. Pull published GHCR image and start:
+#        docker compose -f docker-compose.prod.yml --profile with-db pull
+#        docker compose -f docker-compose.prod.yml --profile with-db up -d
 
 services:
   kakeibo:
-    image: "${KAKEIBO_IMAGE:-kakeibo:local}"
+    image: "${KAKEIBO_IMAGE:-ghcr.io/john5du/kakeibo:latest}"
     build:
       context: .
       dockerfile: Dockerfile

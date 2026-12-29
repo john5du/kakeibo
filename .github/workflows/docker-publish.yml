@@ -1,0 +1,339 @@
+name: Release Container Image
+run-name: Release Container Image (${{ inputs.level }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      level:
+        description: Version bump applied to the current release
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      RELEASE_LEVEL: ${{ inputs.level }}
+      TEST_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+          TZ: Asia/Shanghai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Go vet
+        run: go vet ./backend/...
+
+      - name: Run unit tests
+        run: go test -race ./backend/...
+
+      - name: Python script tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Frontend install
+        working-directory: frontend
+        run: bun ci
+
+      - name: Frontend test
+        working-directory: frontend
+        run: bun test
+
+      - name: Frontend lint
+        working-directory: frontend
+        run: bun run lint
+
+      - name: Frontend typecheck
+        working-directory: frontend
+        run: bun run typecheck
+
+      - name: Resolve release context
+        id: release
+        shell: bash
+        env:
+          RELEASE_LEVEL: ${{ inputs.level }}
+        run: |
+          set -euo pipefail
+
+          python3 <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          def fail(message):
+              print(message, file=sys.stderr)
+              sys.exit(1)
+
+          def git(*args):
+              return subprocess.run(
+                  ["git", *args],
+                  text=True,
+                  capture_output=True,
+              )
+
+          def parse_semver(value, label):
+              match = re.fullmatch("v?([0-9]+)[.]([0-9]+)[.]([0-9]+)", value.strip())
+              if not match:
+                  fail(f"Invalid {label}: '{value}'. Expected x.y.z or vx.y.z.")
+
+              parts = tuple(int(part) for part in match.groups())
+              normalized = ".".join(str(part) for part in parts)
+              return parts, normalized
+
+          def read_source_versions():
+              backend_text = open(
+                  "backend/internal/version/version.go",
+                  encoding="utf-8",
+              ).read()
+              backend_match = re.search(
+                  r'^const Value = "([^"]+)"$',
+                  backend_text,
+                  re.MULTILINE,
+              )
+              if not backend_match:
+                  fail("Failed to read backend version from backend/internal/version/version.go.")
+
+              backend_parts, backend_version = parse_semver(
+                  backend_match.group(1),
+                  "backend version",
+              )
+
+              with open("frontend/package.json", encoding="utf-8") as package_file:
+                  frontend_value = str(json.load(package_file).get("version", "")).strip()
+
+              frontend_parts, frontend_version = parse_semver(
+                  frontend_value,
+                  "frontend version",
+              )
+
+              if backend_parts != frontend_parts:
+                  fail(
+                      "Version mismatch between backend/internal/version/version.go "
+                      f"({backend_version}) and frontend/package.json ({frontend_version})."
+                  )
+
+              return backend_parts, backend_version
+
+          def bump_version(parts, level):
+              major, minor, patch = parts
+              if level == "patch":
+                  return f"{major}.{minor}.{patch + 1}"
+              if level == "minor":
+                  return f"{major}.{minor + 1}.0"
+              if level == "major":
+                  return f"{major + 1}.0.0"
+              fail(f"Invalid release level: '{level}'. Expected patch, minor, or major.")
+
+          def changelog_since_previous_tag():
+              described = git("describe", "--tags", "--abbrev=0")
+              previous_tag = described.stdout.strip() if described.returncode == 0 else ""
+              revision = f"{previous_tag}..HEAD" if previous_tag else "HEAD"
+              logged = git("log", revision, "--reverse", "--pretty=format:%s")
+              if logged.returncode != 0:
+                  fail(logged.stderr.strip() or "Failed to read commit messages for the changelog.")
+
+              lines = []
+              for subject in logged.stdout.splitlines():
+                  subject = subject.strip()
+                  if not subject or subject.startswith("chore: sync version files"):
+                      continue
+                  lines.append(f"- {subject}")
+
+              newline = chr(10)
+              notes = newline.join(lines) if lines else "No changes since the previous release."
+              return previous_tag, notes
+
+          level = os.environ.get("RELEASE_LEVEL", "").strip()
+          backend_parts, current_version = read_source_versions()
+          version = bump_version(backend_parts, level)
+          tag_name = f"v{version}"
+          previous_tag, changelog = changelog_since_previous_tag()
+
+          delimiter = "RELEASE_CHANGELOG"
+          newline = chr(10)
+          github_output = os.environ["GITHUB_OUTPUT"]
+          with open(github_output, "a", encoding="utf-8") as output:
+              output.write(f"version={version}" + newline)
+              output.write(f"tag_name={tag_name}" + newline)
+              output.write(f"level={level}" + newline)
+              output.write(f"previous_tag={previous_tag}" + newline)
+              output.write(f"changelog<<{delimiter}" + newline)
+              output.write(changelog)
+              if not changelog.endswith(newline):
+                  output.write(newline)
+              output.write(delimiter + newline)
+
+          print(f"Current version: {current_version}")
+          print(f"Release level: {level}")
+          print(f"Release version: {version}")
+          print(f"Release tag: {tag_name}")
+          print(f"Previous tag: {previous_tag or '(none)'}")
+          print("Changelog:")
+          print(changelog)
+          PY
+
+      - name: Publish resolved release summary
+        env:
+          RELEASE_LEVEL: ${{ steps.release.outputs.level }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
+          PREVIOUS_TAG: ${{ steps.release.outputs.previous_tag }}
+          CHANGELOG: ${{ steps.release.outputs.changelog }}
+        run: |
+          {
+            echo "## Release Container Image"
+            echo
+            echo "- Level: ${RELEASE_LEVEL}"
+            echo "- Version: ${RELEASE_VERSION}"
+            echo "- Tag: ${RELEASE_TAG}"
+            echo "- Previous tag: ${PREVIOUS_TAG:-none}"
+            echo
+            echo "### Changelog"
+            echo
+            printf '%s\n' "$CHANGELOG"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify new tag does not already exist
+        shell: bash
+        env:
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+
+          if git ls-remote --refs --exit-code --tags origin "refs/tags/${TAG_NAME}" >/dev/null 2>&1; then
+            echo "Tag ${TAG_NAME} already exists on origin." >&2
+            exit 1
+          fi
+
+          if git show-ref --tags --verify --quiet "refs/tags/${TAG_NAME}"; then
+            echo "Tag ${TAG_NAME} already exists locally." >&2
+            exit 1
+          fi
+
+      - name: Expose release version
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Building with version $VERSION"
+
+      - name: Sync build version files
+        run: |
+          bun -e "const fs=require('fs'); const version=process.env.VERSION; const pkgPath='frontend/package.json'; const pkg=JSON.parse(fs.readFileSync(pkgPath,'utf8')); pkg.version=version; fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');"
+          sed -i -E "s/const Value = \".*\"/const Value = \"${VERSION}\"/" backend/internal/version/version.go
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ steps.release.outputs.tag_name }}
+            type=raw,value=${{ steps.release.outputs.version }}
+            type=raw,value=latest
+            type=sha,format=short,prefix=sha-
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Commit synced version files
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          if git diff --quiet -- backend/internal/version/version.go frontend/package.json; then
+            echo "Version files already up-to-date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/internal/version/version.go frontend/package.json
+          git commit -m "chore: sync version files for ${RELEASE_TAG}"
+          git push origin "HEAD:${DEFAULT_BRANCH}"
+
+      - name: Create and push lightweight tag
+        shell: bash
+        env:
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+
+          git tag "${TAG_NAME}"
+          git push origin "refs/tags/${TAG_NAME}"
+
+          echo "Pushed ${TAG_NAME}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+          CHANGELOG: ${{ steps.release.outputs.changelog }}
+        run: |
+          set -euo pipefail
+
+          printf '%s\n' "$CHANGELOG" > release-notes.md
+          gh release create "${TAG_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "${TAG_NAME}" \
+            --notes-file release-notes.md
