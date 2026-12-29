@@ -34,6 +34,75 @@ type IngestTransactionResult struct {
 	Summary     string              `json:"summary"`
 }
 
+// IngestOptions returns active category labels, active account names, and a
+// map of foreign-currency accounts to their default currency codes so Apple
+// Shortcuts can stay in sync with Web Settings without exposing ledger data.
+type IngestOptions struct {
+	BaseCurrency      string            `json:"baseCurrency"`
+	ExpenseCategories []string          `json:"expenseCategories"`
+	IncomeCategories  []string          `json:"incomeCategories"`
+	Accounts          []string          `json:"accounts"`
+	ForeignCurrencies map[string]string `json:"foreignCurrencies"`
+}
+
+func (s *Service) GetIngestOptions(ctx context.Context) (IngestOptions, error) {
+	if err := s.requireStore(); err != nil {
+		return IngestOptions{}, err
+	}
+	settings, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return IngestOptions{}, err
+	}
+	baseCurrency := strings.ToUpper(strings.TrimSpace(settings.BaseCurrency))
+	if baseCurrency == "" {
+		baseCurrency = "CNY"
+	}
+
+	expCats, err := s.store.ListCategories(ctx, string(domain.DirectionExpense), false)
+	if err != nil {
+		return IngestOptions{}, err
+	}
+	incCats, err := s.store.ListCategories(ctx, string(domain.DirectionIncome), false)
+	if err != nil {
+		return IngestOptions{}, err
+	}
+	accounts, err := s.store.ListAccounts(ctx, false)
+	if err != nil {
+		return IngestOptions{}, err
+	}
+
+	out := IngestOptions{
+		BaseCurrency:      baseCurrency,
+		ExpenseCategories: make([]string, 0, len(expCats)),
+		IncomeCategories:  make([]string, 0, len(incCats)),
+		Accounts:          make([]string, 0, len(accounts)),
+		ForeignCurrencies: make(map[string]string),
+	}
+	for _, cat := range expCats {
+		out.ExpenseCategories = append(out.ExpenseCategories, formatCategoryLabel(cat))
+	}
+	for _, cat := range incCats {
+		out.IncomeCategories = append(out.IncomeCategories, formatCategoryLabel(cat))
+	}
+	for _, acc := range accounts {
+		out.Accounts = append(out.Accounts, acc.Name)
+		cur := strings.ToUpper(strings.TrimSpace(acc.DefaultCurrency))
+		if cur != "" && cur != baseCurrency {
+			out.ForeignCurrencies[acc.Name] = cur
+		}
+	}
+	return out, nil
+}
+
+func formatCategoryLabel(cat domain.Category) string {
+	emoji := strings.TrimSpace(cat.Emoji)
+	name := strings.TrimSpace(cat.Name)
+	if emoji == "" {
+		return name
+	}
+	return emoji + name
+}
+
 // fingerprint uses only normalized client input. In particular an omitted time
 // remains empty across retries, regardless of the server clock or active trip.
 func (req IngestTransactionRequest) fingerprint(dir domain.Direction, occurredAt time.Time, cents int64) ([32]byte, error) {

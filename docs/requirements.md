@@ -308,7 +308,9 @@ erDiagram
 | | `PUT/DELETE /api/v1/trips/{id}/expenses/{expenseId}` | 旅行明细编辑与删除 |
 | | `POST /api/v1/trips/{id}/settle` | 结账入主账或重算同步主账金额（含同行分摊） |
 | | `POST /api/v1/trips/{id}/unsettle` | 撤销结账（删除主账汇总流水，恢复 `ongoing`） |
-| **快捷指令** | `POST /api/v1/ingest/transaction` | 统一 iOS 快捷指令记账（默认主账；`isTrip=true` 写入当前唯一进行中的旅行，含高容错 + 中文通知摘要） |
+| **快捷指令** | `GET /api/v1/ingest/options` | 返回启用中的分类、账户及外币账户默认币种映射（供快捷指令动态同步选项，不暴露流水与金额） |
+| | `POST /api/v1/ingest/transaction` | 统一 iOS 快捷指令记账（默认主账；`isTrip=true`/`"auto"` 归入当前唯一进行中的旅行，含高容错 + 中文通知摘要） |
+| | `POST /api/v1/ingest/trip` | 快捷指令旅行模式控制（`start` / `status` / `settle`） |
 | **基础配置** | `GET/POST/PUT/DELETE /api/v1/categories` | 分类管理 + `PUT /api/v1/categories/reorder` |
 | | `GET/POST/PUT/DELETE /api/v1/accounts` | 账户管理 + `PUT /api/v1/accounts/reorder` |
 | | `GET/PUT /api/v1/settings` | 账本名称、记账起始日、默认旅行结账分类 |

@@ -162,3 +162,107 @@ func TestConcurrentIngestRetries(t *testing.T) {
 		t.Fatalf("expected one write, got %d created and %d rows", created, list.Total)
 	}
 }
+
+func TestIngestOptionsDynamicAccountsAndCategories(t *testing.T) {
+	h := newTestHarness(t)
+
+	// Create a shortcut token and custom active/inactive accounts and categories.
+	tok := decodeResponse[domain.CreatedAPIToken](t,
+		h.doJSON(http.MethodPost, "/api/v1/tokens", testAdminToken, map[string]string{"name": "iPhone"}),
+		http.StatusCreated,
+	).Token
+
+	fxAcc := decodeResponse[domain.Account](t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name": "外币卡", "defaultCurrency": "USD", "sortOrder": 40,
+		}),
+		http.StatusCreated,
+	)
+	hkAcc := decodeResponse[domain.Account](t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name": "港币账户", "defaultCurrency": "hkd", "sortOrder": 50,
+		}),
+		http.StatusCreated,
+	)
+	inactiveAcc := decodeResponse[domain.Account](t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name": "已停用账户", "defaultCurrency": "JPY", "sortOrder": 60,
+		}),
+		http.StatusCreated,
+	)
+	decodeResponse[domain.Account](t,
+		h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/accounts/%d", inactiveAcc.ID), testAdminToken, map[string]any{
+			"name": "已停用账户", "defaultCurrency": "JPY", "sortOrder": 60, "isActive": false,
+		}),
+		http.StatusOK,
+	)
+	customCat := decodeResponse[domain.Category](t,
+		h.doJSON(http.MethodPost, "/api/v1/categories", testAdminToken, map[string]any{
+			"direction": "expense", "name": "宠物", "emoji": "🐱", "color": "#556B2F", "sortOrder": 95,
+		}),
+		http.StatusCreated,
+	)
+	inactiveCat := decodeResponse[domain.Category](t,
+		h.doJSON(http.MethodPost, "/api/v1/categories", testAdminToken, map[string]any{
+			"direction": "income", "name": "停用收入", "emoji": "🚫", "color": "#888888", "sortOrder": 99,
+		}),
+		http.StatusCreated,
+	)
+	decodeResponse[domain.Category](t,
+		h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", inactiveCat.ID), testAdminToken, map[string]any{
+			"name": "停用收入", "emoji": "🚫", "color": "#888888", "sortOrder": 99, "isActive": false,
+		}),
+		http.StatusOK,
+	)
+
+	// Accessible via main handler (with shortcut token or admin token) AND dedicated ingest handler (shortcut token only).
+	for _, tc := range []struct {
+		name    string
+		handler http.Handler
+		token   string
+	}{
+		{"main+shortcut", h.handler, tok},
+		{"main+admin", h.handler, testAdminToken},
+		{"ingest+shortcut", h.ingestHandler, tok},
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/ingest/options", nil)
+		req.Header.Set("Authorization", "Bearer "+tc.token)
+		tc.handler.ServeHTTP(rec, req)
+		opts := decodeResponse[app.IngestOptions](t, rec, http.StatusOK)
+
+		if opts.BaseCurrency != "CNY" {
+			t.Fatalf("%s: expected baseCurrency CNY, got %q", tc.name, opts.BaseCurrency)
+		}
+		if !containsString(opts.ExpenseCategories, customCat.Emoji+customCat.Name) {
+			t.Fatalf("%s: expected custom expense category in %v", tc.name, opts.ExpenseCategories)
+		}
+		if containsString(opts.IncomeCategories, inactiveCat.Emoji+inactiveCat.Name) {
+			t.Fatalf("%s: inactive income category must be excluded: %v", tc.name, opts.IncomeCategories)
+		}
+		if !containsString(opts.Accounts, fxAcc.Name) || !containsString(opts.Accounts, hkAcc.Name) {
+			t.Fatalf("%s: expected custom accounts in %v", tc.name, opts.Accounts)
+		}
+		if containsString(opts.Accounts, inactiveAcc.Name) {
+			t.Fatalf("%s: inactive account must be excluded: %v", tc.name, opts.Accounts)
+		}
+		if opts.ForeignCurrencies[fxAcc.Name] != "USD" || opts.ForeignCurrencies[hkAcc.Name] != "HKD" {
+			t.Fatalf("%s: unexpected foreignCurrencies: %+v", tc.name, opts.ForeignCurrencies)
+		}
+		if _, hasCNY := opts.ForeignCurrencies["微信"]; hasCNY {
+			t.Fatalf("%s: base currency account must not appear in foreignCurrencies: %+v", tc.name, opts.ForeignCurrencies)
+		}
+		if _, hasInactive := opts.ForeignCurrencies[inactiveAcc.Name]; hasInactive {
+			t.Fatalf("%s: inactive foreign account must not appear in foreignCurrencies: %+v", tc.name, opts.ForeignCurrencies)
+		}
+	}
+}
+
+func containsString(items []string, target string) bool {
+	for _, item := range items {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}

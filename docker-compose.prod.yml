@@ -28,7 +28,7 @@ services:
     ports:
       # Main UI + Admin API (keep on LAN / VPN; do not expose to the public internet)
       - "${KAKEIBO_PORT:-9310}:9310"
-      # Dedicated Shortcuts ingest-only listener (POST /api/v1/ingest/* with revocable API tokens only; UI/admin return 404)
+      # Dedicated Shortcuts ingest-only listener (/api/v1/ingest/* with revocable API tokens only; UI/admin return 404)
       - "${KAKEIBO_INGEST_PORT:-9311}:9311"
     environment:
       APP_ENV: production

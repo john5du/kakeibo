@@ -114,38 +114,50 @@ class BuildShortcutsTest(unittest.TestCase):
         _validate_workflow(self, wf)
 
         actions = wf["WFWorkflowActions"]
-        # Income list includes the 5 complete Kakeibo categories.
-        lists = [
-            a["WFWorkflowActionParameters"]["WFItems"]
-            for a in actions
-            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.list"
+        # Categories and accounts are fetched dynamically (no hardcoded static lists).
+        static_lists = [
+            a for a in actions if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.list"
         ]
-        self.assertIn(bs.EXPENSE_CATEGORIES, lists)
-        self.assertIn(bs.INCOME_CATEGORIES, lists)
-        self.assertIn(bs.DEFAULT_ACCOUNTS, lists)
-        self.assertEqual(bs.DEFAULT_ACCOUNTS, ["微信", "支付宝", "银行卡", "外币卡"])
-        self.assertIn("💻兼职副业", bs.INCOME_CATEGORIES)
-        self.assertIn("🧧红包", bs.INCOME_CATEGORIES)
+        self.assertEqual(static_lists, [])
 
-        # Exactly one POST to /api/v1/ingest/transaction with isTrip="auto".
+        # Dynamic dictionary lookups for options + foreign currency by selected account.
+        dict_keys = [
+            a["WFWorkflowActionParameters"].get("WFDictionaryKey")
+            for a in actions
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.getvalueforkey"
+        ]
+        for expected_key in ("accounts", "expenseCategories", "incomeCategories", "foreignCurrencies"):
+            self.assertIn(expected_key, dict_keys)
+        dynamic_fx_keys = [
+            k for k in dict_keys
+            if isinstance(k, dict) and k.get("WFSerializationType") == "WFTextTokenString"
+        ]
+        self.assertEqual(len(dynamic_fx_keys), 1)
+
+        # Two HTTP calls: GET /api/v1/ingest/options then POST /api/v1/ingest/transaction.
         http_actions = [
             a["WFWorkflowActionParameters"]
             for a in actions
             if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.downloadurl"
         ]
-        self.assertEqual(len(http_actions), 1)
-        req = http_actions[0]
-        self.assertEqual(req["WFHTTPMethod"], "POST")
-        self.assertEqual(req["WFHTTPBodyType"], "JSON")
-        self.assertTrue(req["WFURL"]["Value"]["string"].endswith("/api/v1/ingest/transaction"))
+        self.assertEqual(len(http_actions), 2)
+
+        opts_req, tx_req = http_actions
+        self.assertEqual(opts_req["WFHTTPMethod"], "GET")
+        self.assertTrue(opts_req["WFURL"]["Value"]["string"].endswith("/api/v1/ingest/options"))
+
+        self.assertEqual(tx_req["WFHTTPMethod"], "POST")
+        self.assertEqual(tx_req["WFHTTPBodyType"], "JSON")
+        self.assertTrue(tx_req["WFURL"]["Value"]["string"].endswith("/api/v1/ingest/transaction"))
 
         json_kv = {
             item["WFKey"]["Value"]["string"]: item["WFValue"]["Value"]["string"]
-            for item in req["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]
+            for item in tx_req["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]
         }
         self.assertEqual(json_kv["isTrip"], "auto")
         self.assertIn("occurredAt", json_kv)
         self.assertIn("foreignAmount", json_kv)
+        self.assertIn("foreignCurrency", json_kv)
 
         # Ends with return to home screen.
         self.assertEqual(actions[-1]["WFWorkflowActionIdentifier"], "is.workflow.actions.returntohomescreen")

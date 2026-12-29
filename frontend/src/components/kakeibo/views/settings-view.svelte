@@ -191,7 +191,7 @@
       title: "自动记账",
       href: "/shortcuts/kakeibo-auto-record.shortcut",
       download: "Kakeibo自动记账.shortcut",
-      description: "截屏识别金额与日期，旅行期间支出自动记入旅行。"
+      description: "截屏识别金额与日期，自动同步最新分类/账户与外币设置，旅行支出自动归入旅行。"
     },
     {
       id: "trip-control",
@@ -1108,6 +1108,7 @@
         <div class="space-y-3 border-t border-border px-5 py-4 sm:px-6">
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-muted-foreground">
+              <span>GET /api/v1/ingest/options</span>
               <span>POST /api/v1/ingest/transaction</span>
               <span>POST /api/v1/ingest/trip</span>
             </div>

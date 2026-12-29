@@ -2,6 +2,8 @@
 
 Kakeibo 原生提供统一的高容错快捷记账与旅行模式控制接口，并在 Web **「设置 → 快捷指令」** 直接内置了已完成 Apple 官方签名的两份 `.shortcut` 模板，开箱即用：
 
+- **快捷指令选项元数据接口**：`GET /api/v1/ingest/options`
+  - 返回当前启用中的支出/收入分类、启用账户及外币账户默认币种映射（不含任何流水或金额）；快捷指令每次运行时自动拉取，在 Web「设置」中增删改分类或账户后无需修改快捷指令。
 - **统一快捷记账接口**：`POST /api/v1/ingest/transaction`
   - `isTrip` 默认为 `false`（普通记账，写入主账本）；
   - 传入 `"isTrip": "auto"`（或 `"自动"`，**推荐**）：后端自动判定——若当前存在唯一激活中（`ongoing`）的旅行且本次为「支出」，自动写入该旅行；否则（无激活旅行或本次为「收入」）自动写入主账本；
@@ -20,8 +22,8 @@ Kakeibo 原生提供统一的高容错快捷记账与旅行模式控制接口，
 3. 在下方的 **「Apple 快捷指令一键导入」** 卡片中复制当前服务器地址，然后依次点击下载：
    - **`Kakeibo自动记账.shortcut`**（`/shortcuts/kakeibo-auto-record.shortcut`）：
      - 截屏 OCR 自动识别金额与日期（无识别日期时自动留空，由后端取东八区当前时间）；
-     - 完整支出 9 分类 + 收入 5 分类（含 `💻兼职副业`、`🧧红包`）；
-     - 默认账户包含 `微信 / 支付宝 / 银行卡 / 外币卡`，选择 `外币卡` 时自动弹窗录入对手金额与币种（币种留空时由后端按账户默认币种补全）；
+     - 每次运行自动调用 `GET /api/v1/ingest/options` 拉取你在 Web「设置」中启用的全部支出/收入分类与账户，增删改分类或账户后立即生效；
+     - 选中默认币种为外币（如 `USD` / `HKD` / `JPY`）的账户时，自动弹窗录入对手金额并带入该账户默认币种；
      - 使用 `isTrip: "auto"` 无感分流主账与旅行，记账完成后弹出含累计金额的通知并返回主屏幕。
    - **`Kakeibo旅行模式控制.shortcut`**（`/shortcuts/kakeibo-trip-control.shortcut`）：
      - 菜单三选一：`✈️ 开始旅行`、`📊 查看当前旅行`、`🏁 结束旅行`（可选填同行分摊返还 CNY）；
@@ -30,7 +32,7 @@ Kakeibo 原生提供统一的高容错快捷记账与旅行模式控制接口，
    - 系统会自动弹出 **导入配置引导（Import Questions）**，依次粘贴你的服务器地址与只写 API Token，点击 **「添加快捷指令」** 即可。
    - 在 macOS 导入后会自动通过 iCloud 同步到同一 Apple ID 下的 iPhone。
 
-> **隐私与安全**：Web 托管的两个 `.shortcut` 模板不含任何个人域名或 Token，可安全随静态资源打包进 Docker 镜像。专用 Token **只能**调用 `/api/v1/ingest/transaction` 与 `/api/v1/ingest/trip`，无法读取历史流水、编辑删除账单或导出备份，且随时可在设置页一键吊销。若不希望公网暴露 Web UI，只需将公网反代指向独立快捷指令端口 `:9311`（`INGEST_ADDR=:9311`，仅开放上述两个 POST 接口且拒绝 `ADMIN_TOKEN`），并在导入弹窗中填写该公网域名即可，详见 [deployment.md](./deployment.md)。
+> **隐私与安全**：Web 托管的两个 `.shortcut` 模板不含任何个人域名或 Token，可安全随静态资源打包进 Docker 镜像。专用 Token **只能**调用 `/api/v1/ingest/options`、`/api/v1/ingest/transaction` 与 `/api/v1/ingest/trip`，无法读取历史流水、编辑删除账单或导出备份，且随时可在设置页一键吊销。若不希望公网暴露 Web UI，只需将公网反代指向独立快捷指令端口 `:9311`（`INGEST_ADDR=:9311`，仅开放上述 3 个快捷指令接口且拒绝 `ADMIN_TOKEN`），并在导入弹窗中填写该公网域名即可，详见 [deployment.md](./deployment.md)。
 
 ---
 
@@ -49,7 +51,24 @@ Kakeibo 原生提供统一的高容错快捷记账与旅行模式控制接口，
 
 ## 3. 接口规格
 
-### 3.1 统一快捷记账：`POST /api/v1/ingest/transaction`
+### 3.1 获取动态分类与账户选项：`GET /api/v1/ingest/options`
+
+- **请求头**：`Authorization: Bearer <只写 API Token>`
+- **返回体（JSON）**：
+
+```json
+{
+  "baseCurrency": "CNY",
+  "expenseCategories": ["🍽️餐饮", "🛍️购物"],
+  "incomeCategories": ["💵工资", "💻兼职副业"],
+  "accounts": ["微信", "支付宝", "银行卡", "外币卡"],
+  "foreignCurrencies": {
+    "外币卡": "USD"
+  }
+}
+```
+
+### 3.2 统一快捷记账：`POST /api/v1/ingest/transaction`
 
 - **请求头**：`Authorization: Bearer <只写 API Token>`、`Content-Type: application/json`
 - **请求体（JSON）**：
@@ -67,7 +86,7 @@ Kakeibo 原生提供统一的高容错快捷记账与旅行模式控制接口，
 | `foreignCurrency` | 否 | String | 外币代码（如 `"USD"`、`"HKD"`）；留空时若账户有外币偏好会自动补全 |
 | `idempotencyKey` | 否 | String | 可选幂等键（建议 UUID） |
 
-### 3.2 旅行模式控制：`POST /api/v1/ingest/trip`
+### 3.3 旅行模式控制：`POST /api/v1/ingest/trip`
 
 - **请求头**：`Authorization: Bearer <只写 API Token>`、`Content-Type: application/json`
 - **请求体（JSON）**：

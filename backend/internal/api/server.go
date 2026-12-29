@@ -51,11 +51,13 @@ func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
 	s.mux.HandleFunc("/api/v1/trips", s.handleTrips)
 	s.mux.HandleFunc("/api/v1/trips/", s.handleTripRoute)
 
-	// iOS Shortcuts unified ingest & trip mode control (accepts ADMIN_TOKEN or active api_tokens)
+	// iOS Shortcuts unified ingest, options & trip mode control (accepts ADMIN_TOKEN or active api_tokens)
+	s.mux.HandleFunc("/api/v1/ingest/options", s.handleIngestOptions)
 	s.mux.HandleFunc("/api/v1/ingest/transaction", s.handleIngestTransaction)
 	s.mux.HandleFunc("/api/v1/ingest/trip", s.handleIngestTrip)
 
 	// Dedicated ingest-only mux for optional INGEST_ADDR listener (no UI, no admin API, API token only)
+	s.ingestMux.HandleFunc("/api/v1/ingest/options", s.handleIngestOptions)
 	s.ingestMux.HandleFunc("/api/v1/ingest/transaction", s.handleIngestTransaction)
 	s.ingestMux.HandleFunc("/api/v1/ingest/trip", s.handleIngestTrip)
 

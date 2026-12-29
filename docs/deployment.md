@@ -147,7 +147,7 @@ curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:9310/api/v1/a
 
 - **`:9310`（主端口，仅限内网 / Tailscale / WireGuard）**：提供完整 Web UI、管理 API 与快捷指令模板下载。
 - **`:9311`（独立快捷指令端口，`INGEST_ADDR=:9311`，供公网反代转发）**：
-  - **仅挂载** `POST /api/v1/ingest/transaction` 与 `POST /api/v1/ingest/trip`；
+  - **仅挂载** `GET /api/v1/ingest/options`、`POST /api/v1/ingest/transaction` 与 `POST /api/v1/ingest/trip`（仅返回启用分类/账户元数据或写入记账，不暴露流水与金额）；
   - Web UI、静态资源、`/api/health` 及所有管理接口一律直接返回 **`404`**；
   - **仅接受**「设置 → 快捷指令」生成的专用只写 `api_tokens`（`kb_...`），直接拒绝 `ADMIN_TOKEN`（返回 `401`），防止公网爆破管理员密钥。
 
@@ -267,4 +267,4 @@ docker compose -f docker-compose.prod.yml up -d --build
 | `GET /api/health` 返回 `503` | PostgreSQL 未就绪、主机/端口不通或密码错误；查看 `docker logs kakeibo` 定位连接错误 |
 | 容器启动立即报 `exec format error` | 镜像架构与 NAS CPU 架构不一致；确认 NAS 架构（`uname -m`）并使用对应 `--platform linux/amd64` 或 `linux/arm64` 重新构建 |
 | 月末跨零点账单归属月份偏差 | 检查容器 `TZ` 是否为 `Asia/Shanghai`（可通过已鉴权的 `GET /api/health` 查看返回中的 `timezone` 字段） |
-| 快捷指令报 `401 Unauthorized` | 检查请求头是否为 `Authorization: Bearer <token>`、Token 是否被吊销，或专用只写 Token 是否误请求了非 `/api/v1/ingest/transaction` 路径 |
+| 快捷指令报 `401 Unauthorized` | 检查请求头是否为 `Authorization: Bearer <token>`、Token 是否被吊销，或专用 Token 是否误请求了非 `/api/v1/ingest/*` 路径 |

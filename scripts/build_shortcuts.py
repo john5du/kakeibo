@@ -61,33 +61,6 @@ DATE_REGEX = (
     r"|\d{4}[-/]\d{1,2}[-/]\d{1,2}"
 )
 
-EXPENSE_CATEGORIES = [
-    "🍽️餐饮",
-    "🛍️购物",
-    "🏠住宿",
-    "🎮娱乐",
-    "🚌交通",
-    "🏥医疗",
-    "👔服饰",
-    "⛰️风景",
-    "📦其他支出",
-]
-
-INCOME_CATEGORIES = [
-    "💵工资",
-    "💻兼职副业",
-    "📊投资理财",
-    "🧧红包",
-    "📩其他收入",
-]
-
-DEFAULT_ACCOUNTS = [
-    "微信",
-    "支付宝",
-    "银行卡",
-    "外币卡",
-]
-
 # Deterministic namespace UUID so regenerated plists are reproducible in Git.
 _UUID_NAMESPACE = uuid.UUID("7f3b98e1-2a4c-4c19-9e6a-510d8b2f1c44")
 
@@ -426,13 +399,13 @@ class ShortcutBuilder:
 
 
 def build_auto_record_shortcut() -> dict[str, Any]:
-    """Build Kakeibo 自动记账 shortcut (OCR + auto trip routing)."""
-    b = ShortcutBuilder("kakeibo-auto-record-v1", icon_color=4282601983, icon_glyph=59514)
+    """Build Kakeibo 自动记账 shortcut (OCR + dynamic options + auto trip routing)."""
+    b = ShortcutBuilder("kakeibo-auto-record-v2", icon_color=4282601983, icon_glyph=59514)
 
     # 1. Import-question-backed server URL & write-only API token
     b.add_server_and_token_config()
 
-    # 2. Screenshot -> OCR text
+    # 2. Screenshot -> OCR text (capture payment screen before any network call)
     shot_uuid = b.next_uuid("screenshot")
     b.add("is.workflow.actions.takescreenshot", {"UUID": shot_uuid})
 
@@ -442,6 +415,155 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         {
             "UUID": ocr_uuid,
             "WFImage": attachment(out_ref(shot_uuid, "截屏")),
+        },
+    )
+
+    # 2.5 Fetch live active categories, accounts, and foreign currency map from backend
+    opts_req_uuid = b.next_uuid("opts-http")
+    b.add(
+        "is.workflow.actions.downloadurl",
+        {
+            "UUID": opts_req_uuid,
+            "WFURL": token_string([var_ref("服务器地址"), "/api/v1/ingest/options"]),
+            "WFHTTPMethod": "GET",
+            "Advanced": True,
+            "ShowHeaders": True,
+            "WFHTTPHeaders": wf_dict_value(
+                [
+                    dict_text_item("Authorization", ["Bearer ", var_ref("Token")]),
+                ]
+            ),
+        },
+    )
+    opts_dict_uuid = b.next_uuid("opts-dict")
+    b.add(
+        "is.workflow.actions.detect.dictionary",
+        {
+            "UUID": opts_dict_uuid,
+            "WFInput": attachment(out_ref(opts_req_uuid, "URL的内容")),
+        },
+    )
+    opts_acc_uuid = b.next_uuid("opts-accounts")
+    b.add(
+        "is.workflow.actions.getvalueforkey",
+        {
+            "UUID": opts_acc_uuid,
+            "WFDictionaryKey": "accounts",
+            "WFGetDictionaryValueType": "Value",
+            "WFInput": attachment(out_ref(opts_dict_uuid, "词典")),
+        },
+    )
+
+    opts_empty_group = b.next_uuid("if-opts-empty")
+    b.add(
+        "is.workflow.actions.conditional",
+        {
+            "GroupingIdentifier": opts_empty_group,
+            "WFControlFlowMode": 0,
+            "WFCondition": 101,  # accounts missing -> auth/network error
+            "WFInput": {
+                "Type": "Variable",
+                "Variable": attachment(out_ref(opts_acc_uuid, "词典值")),
+            },
+        },
+    )
+    opts_err_uuid = b.next_uuid("opts-error")
+    b.add(
+        "is.workflow.actions.getvalueforkey",
+        {
+            "UUID": opts_err_uuid,
+            "WFDictionaryKey": "error",
+            "WFGetDictionaryValueType": "Value",
+            "WFInput": attachment(out_ref(opts_dict_uuid, "词典")),
+        },
+    )
+    opts_err_group = b.next_uuid("if-opts-err")
+    b.add(
+        "is.workflow.actions.conditional",
+        {
+            "GroupingIdentifier": opts_err_group,
+            "WFControlFlowMode": 0,
+            "WFCondition": 101,
+            "WFInput": {
+                "Type": "Variable",
+                "Variable": attachment(out_ref(opts_err_uuid, "词典值")),
+            },
+        },
+    )
+    b.add(
+        "is.workflow.actions.notification",
+        {
+            "UUID": b.next_uuid("opts-notify-fallback"),
+            "WFNotificationActionTitle": "❌ Kakeibo 获取账户与分类失败",
+            "WFNotificationActionBody": "请检查服务器地址、网络连通性或快捷指令 Token",
+        },
+    )
+    b.add(
+        "is.workflow.actions.conditional",
+        {"GroupingIdentifier": opts_err_group, "WFControlFlowMode": 1},
+    )
+    b.add(
+        "is.workflow.actions.notification",
+        {
+            "UUID": b.next_uuid("opts-notify-err"),
+            "WFNotificationActionTitle": "❌ Kakeibo 获取账户与分类失败",
+            "WFNotificationActionBody": token_string([out_ref(opts_err_uuid, "词典值")]),
+        },
+    )
+    b.add(
+        "is.workflow.actions.conditional",
+        {
+            "UUID": b.next_uuid("opts-endif-err"),
+            "GroupingIdentifier": opts_err_group,
+            "WFControlFlowMode": 2,
+        },
+    )
+    b.add("is.workflow.actions.exit", {})
+    b.add(
+        "is.workflow.actions.conditional",
+        {
+            "UUID": b.next_uuid("opts-endif-empty"),
+            "GroupingIdentifier": opts_empty_group,
+            "WFControlFlowMode": 2,
+        },
+    )
+
+    opts_exp_uuid = b.next_uuid("opts-expense-cats")
+    b.add(
+        "is.workflow.actions.getvalueforkey",
+        {
+            "UUID": opts_exp_uuid,
+            "WFDictionaryKey": "expenseCategories",
+            "WFGetDictionaryValueType": "Value",
+            "WFInput": attachment(out_ref(opts_dict_uuid, "词典")),
+        },
+    )
+    opts_inc_uuid = b.next_uuid("opts-income-cats")
+    b.add(
+        "is.workflow.actions.getvalueforkey",
+        {
+            "UUID": opts_inc_uuid,
+            "WFDictionaryKey": "incomeCategories",
+            "WFGetDictionaryValueType": "Value",
+            "WFInput": attachment(out_ref(opts_dict_uuid, "词典")),
+        },
+    )
+    opts_fx_raw_uuid = b.next_uuid("opts-fx-raw")
+    b.add(
+        "is.workflow.actions.getvalueforkey",
+        {
+            "UUID": opts_fx_raw_uuid,
+            "WFDictionaryKey": "foreignCurrencies",
+            "WFGetDictionaryValueType": "Value",
+            "WFInput": attachment(out_ref(opts_dict_uuid, "词典")),
+        },
+    )
+    opts_fx_dict_uuid = b.next_uuid("opts-fx-dict")
+    b.add(
+        "is.workflow.actions.detect.dictionary",
+        {
+            "UUID": opts_fx_dict_uuid,
+            "WFInput": attachment(out_ref(opts_fx_raw_uuid, "词典值")),
         },
     )
 
@@ -637,7 +759,7 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         },
     )
 
-    # 4. Direction & Category menu (income updated with 兼职副业 + 红包)
+    # 4. Direction & dynamic Category menu fetched from GET /api/v1/ingest/options
     dir_menu_group = b.next_uuid("dir-menu")
     b.add(
         "is.workflow.actions.choosefrommenu",
@@ -664,12 +786,10 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         "is.workflow.actions.setvariable",
         {"WFInput": attachment(out_ref(exp_dir_uuid, "文本")), "WFVariableName": "收支"},
     )
-    exp_list_uuid = b.next_uuid("expense-cats")
-    b.add("is.workflow.actions.list", {"UUID": exp_list_uuid, "WFItems": EXPENSE_CATEGORIES})
     exp_pick_uuid = b.next_uuid("expense-cat-pick")
     b.add(
         "is.workflow.actions.choosefromlist",
-        {"UUID": exp_pick_uuid, "WFInput": attachment(out_ref(exp_list_uuid, "列表"))},
+        {"UUID": exp_pick_uuid, "WFInput": attachment(out_ref(opts_exp_uuid, "词典值"))},
     )
     b.add(
         "is.workflow.actions.setvariable",
@@ -691,12 +811,10 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         "is.workflow.actions.setvariable",
         {"WFInput": attachment(out_ref(inc_dir_uuid, "文本")), "WFVariableName": "收支"},
     )
-    inc_list_uuid = b.next_uuid("income-cats")
-    b.add("is.workflow.actions.list", {"UUID": inc_list_uuid, "WFItems": INCOME_CATEGORIES})
     inc_pick_uuid = b.next_uuid("income-cat-pick")
     b.add(
         "is.workflow.actions.choosefromlist",
-        {"UUID": inc_pick_uuid, "WFInput": attachment(out_ref(inc_list_uuid, "列表"))},
+        {"UUID": inc_pick_uuid, "WFInput": attachment(out_ref(opts_inc_uuid, "词典值"))},
     )
     b.add(
         "is.workflow.actions.setvariable",
@@ -712,32 +830,26 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         },
     )
 
-    # 5. Account selection + foreign currency prompt for 外币卡
-    acc_list_uuid = b.next_uuid("accounts")
-    b.add("is.workflow.actions.list", {"UUID": acc_list_uuid, "WFItems": DEFAULT_ACCOUNTS})
+    # 5. Dynamic Account selection + automatic foreign currency prompt from foreignCurrencies map
     acc_pick_uuid = b.next_uuid("account-pick")
     b.add(
         "is.workflow.actions.choosefromlist",
-        {"UUID": acc_pick_uuid, "WFInput": attachment(out_ref(acc_list_uuid, "列表"))},
+        {"UUID": acc_pick_uuid, "WFInput": attachment(out_ref(opts_acc_uuid, "词典值"))},
     )
     b.add(
         "is.workflow.actions.setvariable",
         {"WFInput": attachment(out_ref(acc_pick_uuid, "所选项目")), "WFVariableName": "账户"},
     )
 
-    fx_match_uuid = b.next_uuid("fx-account-match")
+    fx_cur_uuid = b.next_uuid("fx-account-currency")
     b.add(
-        "is.workflow.actions.text.match",
+        "is.workflow.actions.getvalueforkey",
         {
-            "UUID": fx_match_uuid,
-            "WFMatchTextPattern": "^外币卡$",
-            "text": token_string([var_ref("账户")]),
+            "UUID": fx_cur_uuid,
+            "WFDictionaryKey": token_string([var_ref("账户")]),
+            "WFGetDictionaryValueType": "Value",
+            "WFInput": attachment(out_ref(opts_fx_dict_uuid, "词典")),
         },
-    )
-    fx_count_uuid = b.next_uuid("fx-account-count")
-    b.add(
-        "is.workflow.actions.count",
-        {"UUID": fx_count_uuid, "Input": attachment(out_ref(fx_match_uuid, "匹配"))},
     )
 
     fx_group = b.next_uuid("if-fx-account")
@@ -747,52 +859,12 @@ def build_auto_record_shortcut() -> dict[str, Any]:
             "UUID": b.next_uuid("if-fx-start"),
             "GroupingIdentifier": fx_group,
             "WFControlFlowMode": 0,
-            "WFCondition": 2,
-            "WFNumberValue": "0",
+            "WFCondition": 101,  # no foreign currency mapping -> base currency (CNY) account
             "WFInput": {
                 "Type": "Variable",
-                "Variable": attachment(out_ref(fx_count_uuid, "计数")),
+                "Variable": attachment(out_ref(fx_cur_uuid, "词典值")),
             },
         },
-    )
-    fx_ask_uuid = b.next_uuid("fx-ask")
-    b.add(
-        "is.workflow.actions.ask",
-        {
-            "UUID": fx_ask_uuid,
-            "WFAllowsMultilineText": False,
-            "WFAskActionAllowsNegativeNumbers": False,
-            "WFInputType": "Number",
-            "WFAskActionPrompt": "对手金额（可留空）",
-        },
-    )
-    fx_num_uuid = b.next_uuid("fx-detect")
-    b.add(
-        "is.workflow.actions.detect.number",
-        {"UUID": fx_num_uuid, "WFInput": attachment(out_ref(fx_ask_uuid, "请求输入"))},
-    )
-    b.add(
-        "is.workflow.actions.setvariable",
-        {"WFInput": attachment(out_ref(fx_num_uuid, "数字")), "WFVariableName": "对手金额"},
-    )
-    fx_cur_ask_uuid = b.next_uuid("fx-cur-ask")
-    b.add(
-        "is.workflow.actions.ask",
-        {
-            "UUID": fx_cur_ask_uuid,
-            "WFAllowsMultilineText": False,
-            "WFInputType": "Text",
-            "WFAskActionPrompt": "对手币种（如 USD / HKD，留空按账户默认）",
-        },
-    )
-    b.add(
-        "is.workflow.actions.setvariable",
-        {"WFInput": attachment(out_ref(fx_cur_ask_uuid, "请求输入")), "WFVariableName": "对手币种"},
-    )
-
-    b.add(
-        "is.workflow.actions.conditional",
-        {"GroupingIdentifier": fx_group, "WFControlFlowMode": 1},
     )
     empty_fx_amt = b.next_uuid("empty-fx-amt")
     b.add("is.workflow.actions.gettext", {"UUID": empty_fx_amt, "WFTextActionText": ""})
@@ -805,6 +877,37 @@ def build_auto_record_shortcut() -> dict[str, Any]:
     b.add(
         "is.workflow.actions.setvariable",
         {"WFInput": attachment(out_ref(empty_fx_cur, "文本")), "WFVariableName": "对手币种"},
+    )
+
+    b.add(
+        "is.workflow.actions.conditional",
+        {"GroupingIdentifier": fx_group, "WFControlFlowMode": 1},
+    )
+    fx_ask_uuid = b.next_uuid("fx-ask")
+    b.add(
+        "is.workflow.actions.ask",
+        {
+            "UUID": fx_ask_uuid,
+            "WFAllowsMultilineText": False,
+            "WFAskActionAllowsNegativeNumbers": False,
+            "WFInputType": "Number",
+            "WFAskActionPrompt": token_string(
+                ["对手金额（", out_ref(fx_cur_uuid, "词典值"), "，可留空）"]
+            ),
+        },
+    )
+    fx_num_uuid = b.next_uuid("fx-detect")
+    b.add(
+        "is.workflow.actions.detect.number",
+        {"UUID": fx_num_uuid, "WFInput": attachment(out_ref(fx_ask_uuid, "请求输入"))},
+    )
+    b.add(
+        "is.workflow.actions.setvariable",
+        {"WFInput": attachment(out_ref(fx_num_uuid, "数字")), "WFVariableName": "对手金额"},
+    )
+    b.add(
+        "is.workflow.actions.setvariable",
+        {"WFInput": attachment(out_ref(fx_cur_uuid, "词典值")), "WFVariableName": "对手币种"},
     )
     b.add(
         "is.workflow.actions.conditional",
