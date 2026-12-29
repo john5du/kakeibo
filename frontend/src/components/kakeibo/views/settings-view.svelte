@@ -64,36 +64,46 @@
 
   type SettingsTab = "general" | "categories" | "accounts" | "shortcuts" | "export";
 
-  const COLOR_SWATCHES = [
-    "#D97757",
-    "#3B82F6",
-    "#10B981",
-    "#8B5CF6",
-    "#F59E0B",
-    "#EC4899",
-    "#14B8A6",
-    "#6366F1",
-    "#EF4444",
-    "#7E8594"
+  // Almanac printed sea-chart swatch tokens declared in tokens.css (zero literal hexes, zero Tailwind defaults)
+  const COLOR_SWATCHES: string[] = [
+    "var(--chart-swatch-1)",
+    "var(--chart-swatch-2)",
+    "var(--chart-swatch-3)",
+    "var(--chart-swatch-4)",
+    "var(--chart-swatch-5)",
+    "var(--chart-swatch-6)",
+    "var(--chart-swatch-7)",
+    "var(--chart-swatch-8)"
   ];
+
+  const SWATCH_LABELS: Record<string, string> = {
+    "var(--chart-swatch-1)": "海图洋红",
+    "var(--chart-swatch-2)": "青石蓝",
+    "var(--chart-swatch-3)": "松针绿",
+    "var(--chart-swatch-4)": "赭黄",
+    "var(--chart-swatch-5)": "铁锈红",
+    "var(--chart-swatch-6)": "深海青",
+    "var(--chart-swatch-7)": "苔绿",
+    "var(--chart-swatch-8)": "铅灰墨"
+  };
 
   const CURRENCY_OPTIONS = ["CNY", "USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
 
   let {
+    activeTab = $bindable<SettingsTab>("general"),
     settings,
     categories,
     accounts,
     availableYears = [],
     onBootstrapChanged
   }: {
+    activeTab?: SettingsTab;
     settings: LedgerSettings;
     categories: Category[];
     accounts: Account[];
     availableYears?: number[];
     onBootstrapChanged: () => Promise<void> | void;
   } = $props();
-
-  let activeTab = $state<SettingsTab>("general");
 
   // --- General Settings State ---
   let bookName = $state("");
@@ -114,7 +124,7 @@
   let editingCat = $state<Category | null>(null);
   let catDirection = $state<Direction>("expense");
   let catName = $state("");
-  let catEmoji = $state("🏷️");
+  let catEmoji = $state("");
   let catColor = $state(COLOR_SWATCHES[0]);
   let catSaving = $state(false);
   let catDeleting = $state<Category | null>(null);
@@ -261,7 +271,7 @@
     editingCat = null;
     catDirection = dir;
     catName = "";
-    catEmoji = dir === "expense" ? "🏷️" : "💰";
+    catEmoji = "";
     catColor = COLOR_SWATCHES[0];
     catDialogOpen = true;
   }
@@ -562,19 +572,19 @@
   });
 </script>
 
-<section class="space-y-5">
+<section class="space-y-6">
   <div class="space-y-1">
-    <h1 class="font-display text-2xl font-semibold text-foreground">系统设置</h1>
-    <p class="text-xs text-muted-foreground">
+    <h1 class="min-w-0 break-words font-display text-2xl font-semibold text-foreground">系统设置</h1>
+    <p class="font-body text-sm text-muted-foreground">
       维护账本基础信息、收支分类、支付账户、iOS 快捷指令只写 Token 及数据备份
     </p>
   </div>
 
-  <!-- Sub-navigation Tabs -->
+  <!-- Almanac Underline Sub-navigation Tabs (wraps cleanly on 375px so all 5 destinations stay visible) -->
   <div
     role="tablist"
     aria-label="设置分组"
-    class="flex flex-wrap gap-1.5 border-b border-border pb-3"
+    class="flex flex-wrap gap-x-1 gap-y-1 border-b-2 border-rule-2"
   >
     {#each TABS as tab (tab.id)}
       <button
@@ -583,22 +593,22 @@
         aria-selected={activeTab === tab.id}
         onclick={() => (activeTab = tab.id)}
         class={cn(
-          "ui-control surface-transition focus-ring inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium",
+          "ui-control surface-transition focus-ring-inset -mb-[2px] inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 font-display text-sm font-medium sm:px-4",
           activeTab === tab.id
-            ? "bg-primary text-primary-foreground"
-            : "border border-border bg-card text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+            ? "border-primary-signal bg-sheet text-foreground"
+            : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
         )}
       >
         {#if tab.id === "general"}
-          <BookOpen class="size-3.5" aria-hidden="true" />
+          <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
         {:else if tab.id === "categories"}
-          <Layers class="size-3.5" aria-hidden="true" />
+          <Layers class="size-3.5 shrink-0" aria-hidden="true" />
         {:else if tab.id === "accounts"}
-          <Wallet class="size-3.5" aria-hidden="true" />
+          <Wallet class="size-3.5 shrink-0" aria-hidden="true" />
         {:else if tab.id === "shortcuts"}
-          <Smartphone class="size-3.5" aria-hidden="true" />
+          <Smartphone class="size-3.5 shrink-0" aria-hidden="true" />
         {:else}
-          <Download class="size-3.5" aria-hidden="true" />
+          <Download class="size-3.5 shrink-0" aria-hidden="true" />
         {/if}
         <span>{tab.label}</span>
       </button>
@@ -607,60 +617,62 @@
 
   <!-- Tab 1: General Settings -->
   {#if activeTab === "general"}
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <form onsubmit={handleSaveGeneral} class="surface-panel space-y-5 p-5 sm:p-6 lg:col-span-8">
-        <div class="space-y-1">
-          <h2 class="text-sm font-semibold text-foreground">账本基础信息</h2>
-          <p class="text-xs text-muted-foreground">
-            记账起始日用于首页计算「已记账天数」；默认旅行分类用于旅行结账入主账的默认归类。
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <form onsubmit={handleSaveGeneral} class="almanac-sheet lg:col-span-8">
+        <div class="almanac-rule-firm px-5 py-4 sm:px-6">
+          <h2 class="font-display text-base font-semibold text-foreground">账本基础信息</h2>
+          <p class="mt-0.5 font-body text-sm text-muted-foreground">
+            记账起始日用于首页计算已记账天数，默认旅行分类用于旅行结账入主账的默认归类。
           </p>
         </div>
 
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div class="space-y-1.5">
-            <label for="setting-book-name" class="block text-xs font-medium text-foreground">
-              账本名称
-            </label>
-            <Input id="setting-book-name" bind:value={bookName} placeholder="我的账本" required />
+        <div class="space-y-5 p-5 sm:p-6">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div class="space-y-1.5">
+              <label for="setting-book-name" class="block font-body text-sm font-medium text-foreground">
+                账本名称
+              </label>
+              <Input id="setting-book-name" bind:value={bookName} placeholder="我的账本" required />
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="setting-start-date" class="block font-body text-sm font-medium text-foreground">
+                记账起始日期
+              </label>
+              <Input
+                id="setting-start-date"
+                type="date"
+                bind:value={trackingStartDate}
+                required
+                class="num font-mono"
+              />
+            </div>
           </div>
 
           <div class="space-y-1.5">
-            <label for="setting-start-date" class="block text-xs font-medium text-foreground">
-              记账起始日期
-            </label>
-            <Input
-              id="setting-start-date"
-              type="date"
-              bind:value={trackingStartDate}
-              required
-              class="num font-mono"
-            />
+            <span class="block font-body text-sm font-medium text-foreground">旅行默认结账入主账分类</span>
+            <div class="max-w-sm">
+              <Select value={defaultTripCategoryId} onValueChange={(v) => (defaultTripCategoryId = v)}>
+                <SelectTrigger aria-label="选择旅行默认结账分类">
+                  <span>{selectedDefaultTripCatLabel}</span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none" label="不设置默认分类">不设置默认分类</SelectItem>
+                  {#each activeExpenseCategories as cat (cat.id)}
+                    <SelectItem value={String(cat.id)} label={`${cat.emoji}${cat.name}`}>
+                      <span class="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true">{cat.emoji}</span>
+                        <span>{cat.name}</span>
+                      </span>
+                    </SelectItem>
+                  {/each}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
 
-        <div class="space-y-1.5">
-          <span class="block text-xs font-medium text-foreground">旅行默认结账入主账分类</span>
-          <div class="max-w-sm">
-            <Select value={defaultTripCategoryId} onValueChange={(v) => (defaultTripCategoryId = v)}>
-              <SelectTrigger aria-label="选择旅行默认结账分类">
-                <span>{selectedDefaultTripCatLabel}</span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none" label="不设置默认分类">不设置默认分类</SelectItem>
-                {#each activeExpenseCategories as cat (cat.id)}
-                  <SelectItem value={String(cat.id)} label={`${cat.emoji}${cat.name}`}>
-                    <span class="inline-flex items-center gap-1.5">
-                      <span aria-hidden="true">{cat.emoji}</span>
-                      <span>{cat.name}</span>
-                    </span>
-                  </SelectItem>
-                {/each}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-end border-t border-border pt-4">
+        <div class="flex items-center justify-end border-t border-border bg-surface-subtle/50 px-5 py-3.5 sm:px-6">
           <Button type="submit" disabled={savingGeneral}>
             {#if savingGeneral}
               <Spinner class="size-4" />
@@ -670,35 +682,35 @@
         </div>
       </form>
 
-      <aside class="surface-panel flex flex-col justify-between gap-4 p-5 sm:p-6 lg:col-span-4">
+      <aside class="almanac-well flex flex-col justify-between gap-4 p-5 sm:p-6 lg:col-span-4">
         <div class="space-y-3">
-          <h3 class="text-sm font-semibold text-foreground">当前账本摘要</h3>
-          <dl class="space-y-2.5 text-xs">
-            <div class="flex items-center justify-between gap-2 border-b border-border pb-2">
-              <dt class="text-muted-foreground">本位币</dt>
+          <h3 class="almanac-rule-firm pb-2.5 font-display text-base font-semibold text-foreground">当前账本摘要</h3>
+          <dl class="divide-y divide-border text-sm">
+            <div class="flex items-center justify-between gap-2 py-2.5">
+              <dt class="font-body text-muted-foreground">本位币</dt>
               <dd class="font-mono font-medium text-foreground">{settings.baseCurrency || "CNY"}</dd>
             </div>
-            <div class="flex items-center justify-between gap-2 border-b border-border pb-2">
-              <dt class="text-muted-foreground">启用支出分类</dt>
+            <div class="flex items-center justify-between gap-2 py-2.5">
+              <dt class="font-body text-muted-foreground">启用支出分类</dt>
               <dd class="num font-mono font-medium text-foreground">
                 {activeExpenseCategories.length} / {expenseCategories.length}
               </dd>
             </div>
-            <div class="flex items-center justify-between gap-2 border-b border-border pb-2">
-              <dt class="text-muted-foreground">启用收入分类</dt>
+            <div class="flex items-center justify-between gap-2 py-2.5">
+              <dt class="font-body text-muted-foreground">启用收入分类</dt>
               <dd class="num font-mono font-medium text-foreground">
                 {incomeCategories.filter((c) => c.isActive).length} / {incomeCategories.length}
               </dd>
             </div>
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted-foreground">启用账户数</dt>
+            <div class="flex items-center justify-between gap-2 py-2.5">
+              <dt class="font-body text-muted-foreground">启用账户数</dt>
               <dd class="num font-mono font-medium text-foreground">
                 {accounts.filter((a) => a.isActive).length} / {accounts.length}
               </dd>
             </div>
           </dl>
         </div>
-        <p class="text-xs leading-relaxed text-muted-foreground">
+        <p class="font-body text-sm leading-relaxed text-muted-foreground">
           所有自然月与自然年边界均按服务端配置时区统计，金额以精确十进制存储，不产生浮点误差。
         </p>
       </aside>
@@ -706,16 +718,16 @@
 
   <!-- Tab 2: Categories -->
   {:else if activeTab === "categories"}
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       {#each [
         { dir: "expense" as Direction, title: "支出分类", list: expenseCategories },
         { dir: "income" as Direction, title: "收入分类", list: incomeCategories }
       ] as section (section.dir)}
-        <div class="surface-panel overflow-hidden">
-          <div class="flex items-center justify-between border-b border-border px-5 py-3.5">
-            <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold text-foreground">{section.title}</h2>
-              <Badge variant="secondary" class="num font-mono">{section.list.length}</Badge>
+        <div class="almanac-sheet overflow-hidden">
+          <div class="almanac-rule-firm flex items-center justify-between px-5 py-3.5 sm:px-6">
+            <div class="flex items-baseline gap-2.5">
+              <h2 class="font-display text-base font-semibold text-foreground">{section.title}</h2>
+              <span class="num font-mono text-xs text-muted-foreground">{section.list.length}</span>
             </div>
             <Button
               type="button"
@@ -730,29 +742,29 @@
 
           <div class="divide-y divide-border">
             {#each section.list as cat, idx (cat.id)}
-              <div class="flex items-center justify-between gap-2 px-4 py-3 sm:px-5">
+              <div class="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div class="flex min-w-0 items-center gap-2.5">
                   <span
-                    class="size-3 shrink-0 rounded-full border border-border"
-                    style={`background-color: ${cat.color || "var(--foreground)"}`}
+                    class="size-2.5 shrink-0 border border-rule-2"
+                    style={`background-color: ${cat.color || "var(--color-ink)"}`}
                     aria-hidden="true"
                   ></span>
-                  <span class={cn("truncate text-sm font-medium", !cat.isActive && "text-muted-foreground line-through")}>
+                  <span class={cn("truncate font-body text-sm font-medium", !cat.isActive && "text-muted-foreground line-through")}>
                     <span aria-hidden="true">{cat.emoji}</span>{cat.name}
                   </span>
                   {#if !cat.isActive}
-                    <Badge variant="outline" class="text-[10px]">已停用</Badge>
+                    <Badge variant="outline">已停用</Badge>
                   {/if}
                 </div>
 
-                <div class="flex shrink-0 items-center gap-1">
+                <div class="flex shrink-0 items-center justify-end gap-1.5">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
                     disabled={idx === 0 || catReorderBusy}
                     aria-label={`上移分类 ${cat.name}`}
-                    class="h-8 w-8 text-muted-foreground"
+                    class="text-muted-foreground"
                     onclick={() => moveCategory(section.list, idx, -1)}
                   >
                     <ArrowUp class="size-3.5" aria-hidden="true" />
@@ -763,7 +775,7 @@
                     size="icon-sm"
                     disabled={idx === section.list.length - 1 || catReorderBusy}
                     aria-label={`下移分类 ${cat.name}`}
-                    class="h-8 w-8 text-muted-foreground"
+                    class="text-muted-foreground"
                     onclick={() => moveCategory(section.list, idx, 1)}
                   >
                     <ArrowDown class="size-3.5" aria-hidden="true" />
@@ -779,7 +791,7 @@
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`编辑分类 ${cat.name}`}
-                    class="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    class="text-muted-foreground hover:text-foreground"
                     onclick={() => openEditCategory(cat)}
                   >
                     <Pencil class="size-3.5" aria-hidden="true" />
@@ -789,7 +801,7 @@
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`删除分类 ${cat.name}`}
-                    class="h-8 w-8 text-muted-foreground hover:text-destructive-muted"
+                    class="text-muted-foreground hover:text-destructive-muted"
                     onclick={() => {
                       catDeleting = cat;
                       catDeleteOpen = true;
@@ -807,12 +819,12 @@
 
   <!-- Tab 3: Accounts -->
   {:else if activeTab === "accounts"}
-    <div class="surface-panel overflow-hidden">
-      <div class="flex items-center justify-between border-b border-border px-5 py-3.5">
+    <div class="almanac-sheet overflow-hidden">
+      <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
         <div>
-          <h2 class="text-sm font-semibold text-foreground">支付账户管理</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            记账选择外币偏好账户（如 USD / HKD）时将自动展开外币原币录入区。
+          <h2 class="font-display text-base font-semibold text-foreground">支付账户管理</h2>
+          <p class="mt-0.5 font-body text-sm text-muted-foreground">
+            记账选择外币偏好账户（如 USD 或 HKD）时将自动展开外币原币录入区。
           </p>
         </div>
         <Button type="button" size="sm" onclick={openCreateAccount}>
@@ -823,27 +835,27 @@
 
       <div class="divide-y divide-border">
         {#each sortedAccounts as acc, idx (acc.id)}
-          <div class="flex items-center justify-between gap-2 px-4 py-3 sm:px-5">
+          <div class="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div class="flex min-w-0 items-center gap-2.5">
-              <span class={cn("truncate text-sm font-medium", !acc.isActive && "text-muted-foreground line-through")}>
+              <span class={cn("truncate font-body text-sm font-medium", !acc.isActive && "text-muted-foreground line-through")}>
                 {acc.name}
               </span>
-              <Badge variant={acc.defaultCurrency !== "CNY" ? "info" : "secondary"} class="font-mono text-[11px]">
+              <Badge variant={acc.defaultCurrency !== "CNY" ? "info" : "secondary"} class="font-mono text-xs">
                 {acc.defaultCurrency}
               </Badge>
               {#if !acc.isActive}
-                <Badge variant="outline" class="text-[10px]">已停用</Badge>
+                <Badge variant="outline">已停用</Badge>
               {/if}
             </div>
 
-            <div class="flex shrink-0 items-center gap-1">
+            <div class="flex shrink-0 items-center justify-end gap-1.5">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
                 disabled={idx === 0 || accReorderBusy}
                 aria-label={`上移账户 ${acc.name}`}
-                class="h-8 w-8 text-muted-foreground"
+                class="text-muted-foreground"
                 onclick={() => moveAccount(idx, -1)}
               >
                 <ArrowUp class="size-3.5" aria-hidden="true" />
@@ -854,7 +866,7 @@
                 size="icon-sm"
                 disabled={idx === sortedAccounts.length - 1 || accReorderBusy}
                 aria-label={`下移账户 ${acc.name}`}
-                class="h-8 w-8 text-muted-foreground"
+                class="text-muted-foreground"
                 onclick={() => moveAccount(idx, 1)}
               >
                 <ArrowDown class="size-3.5" aria-hidden="true" />
@@ -870,7 +882,7 @@
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`编辑账户 ${acc.name}`}
-                class="h-8 w-8 text-muted-foreground hover:text-foreground"
+                class="text-muted-foreground hover:text-foreground"
                 onclick={() => openEditAccount(acc)}
               >
                 <Pencil class="size-3.5" aria-hidden="true" />
@@ -880,7 +892,7 @@
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`删除账户 ${acc.name}`}
-                class="h-8 w-8 text-muted-foreground hover:text-destructive-muted"
+                class="text-muted-foreground hover:text-destructive-muted"
                 onclick={() => {
                   accDeleting = acc;
                   accDeleteOpen = true;
@@ -896,24 +908,26 @@
 
   <!-- Tab 4: iOS Shortcuts & API Tokens -->
   {:else if activeTab === "shortcuts"}
-    <div class="space-y-5">
-      <!-- Create Token & List -->
-      <div class="surface-panel space-y-4 p-5">
-        <div class="space-y-1">
+    <div class="space-y-6">
+      <!-- Token Sheet -->
+      <div class="almanac-sheet overflow-hidden">
+        <div class="almanac-rule-firm space-y-1 px-5 py-4 sm:px-6">
           <div class="flex items-center gap-2">
             <KeyRound class="size-4 text-muted-foreground" aria-hidden="true" />
-            <h2 class="text-sm font-semibold text-foreground">快捷指令只写 API Token</h2>
+            <h2 class="font-display text-base font-semibold text-foreground">快捷指令只写 API Token</h2>
           </div>
-          <p class="text-xs text-muted-foreground">
+          <p class="font-body text-sm text-muted-foreground">
             专用 Token 仅具备写入
-            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">/api/v1/ingest/*</code>
+            <code class="bg-surface-subtle px-1 py-0.5 font-mono text-xs text-foreground">/api/v1/ingest/*</code>
             的最小权限，数据库仅保存 SHA-256 哈希，支持随时吊销。
           </p>
         </div>
 
-        <form onsubmit={handleCreateToken} class="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <!-- Adjacent Input & Button strictly aligned at 36px (size="sm", Gate 39a) -->
+        <form onsubmit={handleCreateToken} class="flex flex-col gap-2 border-b border-border bg-surface-subtle/40 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
           <Input
             type="text"
+            size="sm"
             placeholder="输入 Token 备注名称，例如：iPhone 17 Pro 快捷指令"
             bind:value={newTokenName}
             class="sm:max-w-sm"
@@ -922,7 +936,7 @@
             {#if creatingToken}
               <Spinner class="size-3.5" />
             {:else}
-              <Plus class="size-4" aria-hidden="true" />
+              <Plus class="size-3.5" aria-hidden="true" />
             {/if}
             <span>生成只写 Token</span>
           </Button>
@@ -931,23 +945,23 @@
         {#if justCreatedToken}
           <div
             role="status"
-            class="surface-status-warning space-y-2 rounded-lg border p-4"
+            class="surface-status-warning space-y-2.5 border-b border-warning-border px-5 py-4 sm:px-6"
           >
             <div class="flex items-center justify-between gap-2">
-              <span class="inline-flex items-center gap-1.5 text-xs font-semibold">
-                <ShieldAlert class="size-4" aria-hidden="true" />
-                新 Token 已生成（仅此一次明文展示，请立即复制保存）
+              <span class="inline-flex items-center gap-1.5 font-display text-sm font-semibold">
+                <ShieldAlert class="size-4 shrink-0" aria-hidden="true" />
+                <span>新 Token 已生成（仅此一次明文展示，请立即复制保存）</span>
               </span>
               <button
                 type="button"
-                class="focus-ring rounded px-1.5 text-xs underline"
+                class="focus-ring whitespace-nowrap font-display text-xs underline"
                 onclick={() => (justCreatedToken = null)}
               >
                 我已保存
               </button>
             </div>
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <code class="block flex-1 overflow-x-auto rounded-md border border-warning-border bg-card px-3 py-2 font-mono text-xs text-foreground">
+              <code class="block flex-1 overflow-x-auto border border-warning-border bg-sheet px-3 py-2 font-mono text-xs text-foreground">
                 {justCreatedToken.token}
               </code>
               <Button
@@ -968,150 +982,139 @@
           </div>
         {/if}
 
-        <!-- Token Table -->
-        <div class="overflow-hidden rounded-lg border border-border">
-          {#if tokensLoading && tokens.length === 0}
-            <div class="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
-              <Spinner class="size-4" />
-              <span>正在加载 Token…</span>
-            </div>
-          {:else if tokens.length === 0}
-            <p class="py-8 text-center text-xs text-muted-foreground">
-              尚未创建快捷指令 Token。生成后即可在 Apple 快捷指令中使用。
-            </p>
-          {:else}
-            <div class="divide-y divide-border">
-              {#each tokens as tok (tok.id)}
-                <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="space-y-0.5">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-sm font-medium text-foreground">{tok.name}</span>
-                      <code class="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                        {tok.tokenPrefix}…
-                      </code>
-                      {#if tok.isActive}
-                        <Badge variant="success">生效中</Badge>
-                      {:else}
-                        <Badge variant="secondary">已吊销</Badge>
-                      {/if}
-                    </div>
-                    <div class="num flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[11px] text-muted-foreground">
-                      <span>创建于 {formatFullDateTime(tok.createdAt)}</span>
-                      <span>
-                        最近使用：{tok.lastUsedAt ? formatFullDateTime(tok.lastUsedAt) : "尚未使用"}
-                      </span>
-                    </div>
+        <!-- Token Rows directly inside the sheet -->
+        {#if tokensLoading && tokens.length === 0}
+          <div class="flex items-center justify-center gap-2 py-8 font-body text-sm text-muted-foreground">
+            <Spinner class="size-4" />
+            <span>正在加载 Token…</span>
+          </div>
+        {:else if tokens.length === 0}
+          <p class="py-8 text-center font-body text-sm text-muted-foreground">
+            尚未创建快捷指令 Token。生成后即可在 Apple 快捷指令中使用。
+          </p>
+        {:else}
+          <div class="divide-y divide-border">
+            {#each tokens as tok (tok.id)}
+              <div class="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-display text-sm font-medium text-foreground">{tok.name}</span>
+                    <code class="bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                      {tok.tokenPrefix}…
+                    </code>
+                    {#if tok.isActive}
+                      <Badge variant="success">生效中</Badge>
+                    {:else}
+                      <Badge variant="secondary">已吊销</Badge>
+                    {/if}
                   </div>
-
-                  {#if tok.isActive}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      class="self-start text-destructive-muted hover:text-destructive-muted sm:self-center"
-                      onclick={() => {
-                        revokingToken = tok;
-                        revokeConfirmOpen = true;
-                      }}
-                    >
-                      吊销
-                    </Button>
-                  {/if}
+                  <div class="flex flex-wrap gap-x-5 gap-y-0.5 font-body text-sm text-muted-foreground">
+                    <span>创建于 <span class="num font-mono text-xs">{formatFullDateTime(tok.createdAt)}</span></span>
+                    <span>
+                      最近使用：<span class="num font-mono text-xs">{tok.lastUsedAt ? formatFullDateTime(tok.lastUsedAt) : "尚未使用"}</span>
+                    </span>
+                  </div>
                 </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
+
+                {#if tok.isActive}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    class="self-start text-destructive-muted hover:text-destructive-muted sm:self-center"
+                    onclick={() => {
+                      revokingToken = tok;
+                      revokeConfirmOpen = true;
+                    }}
+                  >
+                    吊销
+                  </Button>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
       </div>
 
-      <!-- Shortcuts Configuration Templates -->
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div class="surface-panel space-y-3 p-5">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-semibold text-foreground">主账本快捷记账接口</h3>
-              <p class="mt-0.5 font-mono text-xs text-muted-foreground">
-                POST /api/v1/ingest/transaction
-              </p>
+      <!-- Almanac Range Signature: Deep Ink Band for Shortcuts API Specimens -->
+      <div class="almanac-band-ink">
+        <div class="grid grid-cols-1 divide-y divide-band-ink-rule lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+          <div class="space-y-3 p-5 sm:p-6">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="font-display text-base font-semibold text-band-ink-foreground">主账本快捷记账接口</h3>
+                <p class="mt-1 font-mono text-xs text-band-ink-accent">
+                  POST /api/v1/ingest/transaction
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onclick={() => copyText("tx-curl", txCurlCommand)}
+              >
+                {#if copiedKey === "tx-curl"}
+                  <Check class="size-3.5" aria-hidden="true" />
+                  <span>已复制</span>
+                {:else}
+                  <Copy class="size-3.5" aria-hidden="true" />
+                  <span>复制 curl</span>
+                {/if}
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onclick={() => copyText("tx-curl", txCurlCommand)}
-            >
-              {#if copiedKey === "tx-curl"}
-                <Check class="size-3.5" aria-hidden="true" />
-                <span>已复制</span>
-              {:else}
-                <Copy class="size-3.5" aria-hidden="true" />
-                <span>复制 curl</span>
-              {/if}
-            </Button>
+            <p class="font-body text-sm leading-relaxed text-band-ink-muted">
+              支持中文分类模糊匹配、自动清洗零宽字符，<code class="font-mono text-xs text-band-ink-foreground">occurredAt</code> 留空默认当前东八区时间，响应附带 <code class="font-mono text-xs text-band-ink-foreground">summary</code> 文案供快捷指令弹窗通知。
+            </p>
+            <pre class="overflow-x-auto border-t border-band-ink-rule pt-3 font-mono text-xs leading-relaxed text-band-ink-foreground">{txCurlCommand}</pre>
           </div>
-          <p class="text-xs text-muted-foreground">
-            支持中文分类模糊匹配（如「餐饮」自动匹配「🍽️餐饮」）、自动清洗零宽字符，
-            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">occurredAt</code>
-            留空默认当前东八区时间，成功响应返回
-            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">summary</code>
-            字段供快捷指令直接弹出通知。
-          </p>
-          <pre class="overflow-x-auto rounded-lg border border-border bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-foreground">{txCurlCommand}</pre>
-        </div>
 
-        <div class="surface-panel space-y-3 p-5">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-semibold text-foreground">旅行明细快捷记账接口</h3>
-              <p class="mt-0.5 font-mono text-xs text-muted-foreground">
-                POST /api/v1/ingest/trip-expense
-              </p>
+          <div class="space-y-3 p-5 sm:p-6">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="font-display text-base font-semibold text-band-ink-foreground">旅行明细快捷记账接口</h3>
+                <p class="mt-1 font-mono text-xs text-band-ink-accent">
+                  POST /api/v1/ingest/trip-expense
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onclick={() => copyText("trip-curl", tripCurlCommand)}
+              >
+                {#if copiedKey === "trip-curl"}
+                  <Check class="size-3.5" aria-hidden="true" />
+                  <span>已复制</span>
+                {:else}
+                  <Copy class="size-3.5" aria-hidden="true" />
+                  <span>复制 curl</span>
+                {/if}
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onclick={() => copyText("trip-curl", tripCurlCommand)}
-            >
-              {#if copiedKey === "trip-curl"}
-                <Check class="size-3.5" aria-hidden="true" />
-                <span>已复制</span>
-              {:else}
-                <Copy class="size-3.5" aria-hidden="true" />
-                <span>复制 curl</span>
-              {/if}
-            </Button>
+            <p class="font-body text-sm leading-relaxed text-band-ink-muted">
+              <code class="font-mono text-xs text-band-ink-foreground">tripName</code> 留空时自动归入进行中的旅行，支持外币 <code class="font-mono text-xs text-band-ink-foreground">foreignAmount</code> / <code class="font-mono text-xs text-band-ink-foreground">foreignCurrency</code> 与 <code class="font-mono text-xs text-band-ink-foreground">idempotencyKey</code> 防重。
+            </p>
+            <pre class="overflow-x-auto border-t border-band-ink-rule pt-3 font-mono text-xs leading-relaxed text-band-ink-foreground">{tripCurlCommand}</pre>
           </div>
-          <p class="text-xs text-muted-foreground">
-            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">tripName</code>
-            留空时将自动归入当前进行中（<code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">ongoing</code>）的旅行；支持传入外币
-            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">foreignAmount</code>
-            /
-            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">foreignCurrency</code>
-            与
-            <code class="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-foreground">idempotencyKey</code>
-            防重。
-          </p>
-          <pre class="overflow-x-auto rounded-lg border border-border bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-foreground">{tripCurlCommand}</pre>
         </div>
       </div>
     </div>
 
   <!-- Tab 5: Export -->
   {:else if activeTab === "export"}
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <div class="surface-panel flex flex-col justify-between gap-4 p-5">
-        <div class="space-y-2">
-          <div class="flex items-center gap-2">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div class="almanac-sheet flex flex-col justify-between">
+        <div class="space-y-3 p-5 sm:p-6">
+          <div class="almanac-rule-firm flex items-center gap-2 pb-3">
             <FileSpreadsheet class="size-4 text-muted-foreground" aria-hidden="true" />
-            <h2 class="text-sm font-semibold text-foreground">导出交易流水 CSV</h2>
+            <h2 class="font-display text-base font-semibold text-foreground">导出交易流水 CSV</h2>
           </div>
-          <p class="text-xs text-muted-foreground">
+          <p class="font-body text-sm leading-relaxed text-muted-foreground">
             导出的 CSV 文件带 UTF-8 BOM 头，可直接用 Apple Numbers 或 Excel 打开不乱码。
           </p>
           <div class="pt-1">
-            <span class="mb-1.5 block text-xs font-medium text-foreground">导出范围</span>
-            <div class="w-40">
+            <span class="mb-1.5 block font-body text-sm font-medium text-foreground">导出范围</span>
+            <div class="w-44">
               <Select value={exportYear} onValueChange={(v) => (exportYear = v)}>
                 <SelectTrigger size="sm" aria-label="选择导出年份">
                   <span class="num font-mono">
@@ -1131,8 +1134,8 @@
           </div>
         </div>
 
-        <div class="border-t border-border pt-4">
-          <Button type="button" disabled={exportingCSV} onclick={handleExportCSV}>
+        <div class="border-t border-border bg-surface-subtle/50 px-5 py-3.5 sm:px-6">
+          <Button type="button" variant="outline" disabled={exportingCSV} onclick={handleExportCSV}>
             {#if exportingCSV}
               <Spinner class="size-4" />
             {:else}
@@ -1143,18 +1146,18 @@
         </div>
       </div>
 
-      <div class="surface-panel flex flex-col justify-between gap-4 p-5">
-        <div class="space-y-2">
-          <div class="flex items-center gap-2">
+      <div class="almanac-sheet flex flex-col justify-between">
+        <div class="space-y-3 p-5 sm:p-6">
+          <div class="almanac-rule-firm flex items-center gap-2 pb-3">
             <FileJson class="size-4 text-muted-foreground" aria-hidden="true" />
-            <h2 class="text-sm font-semibold text-foreground">全量 JSON 数据备份</h2>
+            <h2 class="font-display text-base font-semibold text-foreground">全量 JSON 数据备份</h2>
           </div>
-          <p class="text-xs text-muted-foreground">
+          <p class="font-body text-sm leading-relaxed text-muted-foreground">
             一次性导出账本设置、全部分类、全部账户、所有旅行与旅行明细以及全部主账本流水，适合定期归档留存。
           </p>
         </div>
 
-        <div class="border-t border-border pt-4">
+        <div class="border-t border-border bg-surface-subtle/50 px-5 py-3.5 sm:px-6">
           <Button type="button" variant="outline" disabled={exportingJSON} onclick={handleExportJSON}>
             {#if exportingJSON}
               <Spinner class="size-4" />
@@ -1174,33 +1177,34 @@
   <DialogContent size="sm">
     <DialogHeader>
       <DialogTitle>{editingCat ? "编辑分类" : `新增${catDirection === "expense" ? "支出" : "收入"}分类`}</DialogTitle>
-      <DialogDescription>分类名称、Emoji 与颜色将同步应用到所有年度/月度图表和记账页。</DialogDescription>
+      <DialogDescription>分类名称、前缀符号与颜色将同步应用到所有年度和月度图表与记账页。</DialogDescription>
     </DialogHeader>
     <form onsubmit={handleSaveCategory} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
         <div class="grid grid-cols-3 gap-3">
           <div class="space-y-1.5">
-            <label for="cat-emoji" class="block text-xs font-medium text-foreground">Emoji</label>
-            <Input id="cat-emoji" bind:value={catEmoji} placeholder="🍽️" class="text-center text-base" />
+            <label for="cat-emoji" class="block font-body text-sm font-medium text-foreground">符号前缀</label>
+            <Input id="cat-emoji" bind:value={catEmoji} placeholder="选填符号" class="text-center text-sm" />
           </div>
           <div class="col-span-2 space-y-1.5">
-            <label for="cat-name" class="block text-xs font-medium text-foreground">分类名称</label>
+            <label for="cat-name" class="block font-body text-sm font-medium text-foreground">分类名称</label>
             <Input id="cat-name" bind:value={catName} placeholder="例如：餐饮" required />
           </div>
         </div>
 
         <div class="space-y-2">
-          <span class="block text-xs font-medium text-foreground">图表配色</span>
+          <span class="block font-body text-sm font-medium text-foreground">图表配色</span>
           <div class="flex flex-wrap items-center gap-2">
             {#each COLOR_SWATCHES as swatch (swatch)}
               <button
                 type="button"
-                aria-label={`选择颜色 ${swatch}`}
+                aria-label={`选择配色 ${SWATCH_LABELS[swatch] ?? swatch}`}
+                title={SWATCH_LABELS[swatch] ?? swatch}
                 onclick={() => (catColor = swatch)}
                 class={cn(
-                  "focus-ring flex size-7 items-center justify-center rounded-full border-2",
+                  "focus-ring flex size-7 items-center justify-center whitespace-nowrap rounded-pill border-2",
                   catColor.toLowerCase() === swatch.toLowerCase()
-                    ? "border-foreground scale-105"
+                    ? "border-foreground"
                     : "border-transparent"
                 )}
                 style={`background-color: ${swatch}`}
@@ -1209,9 +1213,9 @@
             <Input
               type="text"
               size="sm"
-              aria-label="自定义颜色十六进制"
+              aria-label="自定义颜色值"
               bind:value={catColor}
-              class="w-24 font-mono text-xs"
+              class="w-36 font-mono text-xs"
             />
           </div>
         </div>
@@ -1241,11 +1245,11 @@
     <form onsubmit={handleSaveAccount} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
         <div class="space-y-1.5">
-          <label for="acc-name" class="block text-xs font-medium text-foreground">账户名称</label>
+          <label for="acc-name" class="block font-body text-sm font-medium text-foreground">账户名称</label>
           <Input id="acc-name" bind:value={accName} placeholder="例如：微信、招商银行、U" required />
         </div>
         <div class="space-y-1.5">
-          <span class="block text-xs font-medium text-foreground">默认币种偏好</span>
+          <span class="block font-body text-sm font-medium text-foreground">默认币种偏好</span>
           <Select value={accCurrency} onValueChange={(v) => (accCurrency = v)}>
             <SelectTrigger aria-label="选择默认币种">
               <span class="font-mono">{accCurrency}</span>

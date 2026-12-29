@@ -4,7 +4,7 @@
   import { cn } from "@/lib/utils";
 
   const inputVariants = cva(
-    "ui-field surface-transition focus-ring-inset flex w-full rounded-lg border border-input bg-card text-sm font-sans text-foreground file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-foreground-subtle hover:bg-surface-subtle/40 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-55",
+    "ui-field surface-transition focus-ring-inset flex w-full rounded-pill border border-input bg-card font-body text-sm text-foreground file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground hover:bg-surface-subtle/50 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-55",
     {
       variants: {
         size: {

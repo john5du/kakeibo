@@ -19,12 +19,12 @@
   label={label ?? value}
   {...rest}
   class={cn(
-    "group/item relative flex min-h-9 w-full cursor-default select-none items-center rounded-sm py-1.5 pr-2 pl-8 text-sm outline-none focus:bg-surface-hover focus:text-foreground [&[data-highlighted]]:bg-surface-hover [&[data-highlighted]]:text-foreground [&[data-selected]]:bg-selection [&[data-selected]]:text-selection-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+    "group/item relative flex min-h-9 w-full cursor-default select-none items-center rounded-none py-1.5 pr-2 pl-8 font-body text-sm outline-none focus:bg-surface-hover focus:text-foreground [&[data-highlighted]]:bg-surface-hover [&[data-highlighted]]:text-foreground [&[data-selected]]:bg-selection [&[data-selected]]:text-selection-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
     className
   )}
 >
   <span class="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-    <Check class="hidden h-4 w-4 group-data-[selected]/item:block" aria-hidden="true" />
+    <Check class="hidden h-4 w-4 text-primary-signal group-data-[selected]/item:block" aria-hidden="true" />
   </span>
   {@render children?.()}
 </SelectPrimitive.Item>

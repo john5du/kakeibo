@@ -8,7 +8,7 @@
   let {
     class: className,
     children,
-    sideOffset = 6,
+    sideOffset = 4,
     collisionPadding = 12,
     ...rest
   }: SelectContentProps & { class?: string; children?: Snippet; sideOffset?: number; collisionPadding?: number } = $props();
@@ -19,7 +19,7 @@
     {sideOffset}
     {collisionPadding}
     class={cn(
-      "relative z-[460] max-h-[min(22rem,var(--bits-floating-available-height,22rem))] min-w-[8rem] max-w-[min(var(--bits-floating-available-width),max(24rem,var(--bits-floating-anchor-width)))] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-menu)] data-[state=open]:animate-fade-in-fast data-[state=closed]:animate-fade-out-fast",
+      "relative z-[460] max-h-[min(22rem,var(--bits-floating-available-height,22rem))] min-w-[8rem] max-w-[min(var(--bits-floating-available-width),max(24rem,var(--bits-floating-anchor-width)))] overflow-hidden rounded-none border-2 border-foreground bg-popover text-popover-foreground data-[state=open]:animate-fade-in-fast data-[state=closed]:animate-fade-out-fast",
       className
     )}
     {...rest}

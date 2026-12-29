@@ -8,18 +8,33 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        display: ["var(--font-display)", "PingFang SC", "Microsoft YaHei", "sans-serif"],
-        sans: ["var(--font-sans)", "PingFang SC", "Microsoft YaHei", "sans-serif"],
-        mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"]
+        display: ["var(--font-display)"],
+        sans: ["var(--font-sans)"],
+        body: ["var(--font-body)"],
+        mono: ["var(--font-mono)"]
       },
       borderRadius: {
         card: "var(--radius-card)",
         pill: "var(--radius-pill)",
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)"
+        md: "var(--radius)",
+        sm: "var(--radius)"
       },
       colors: {
+        paper: {
+          DEFAULT: "var(--color-paper)",
+          2: "var(--color-paper-2)",
+          3: "var(--color-paper-3)"
+        },
+        sheet: "var(--color-sheet)",
+        "rule-2": "var(--color-rule-2)",
+        "band-ink": {
+          DEFAULT: "var(--band-ink)",
+          foreground: "var(--band-ink-fg)",
+          muted: "var(--band-ink-muted)",
+          rule: "var(--band-ink-rule)",
+          accent: "var(--band-ink-accent)"
+        },
         sidebar: "var(--sidebar)",
         selection: { DEFAULT: "var(--selection)", foreground: "var(--selection-foreground)" },
         border: "var(--border)",
@@ -32,7 +47,8 @@ const config: Config = {
           DEFAULT: "var(--primary)",
           hover: "var(--primary-hover)",
           pressed: "var(--primary-pressed)",
-          foreground: "var(--primary-foreground)"
+          foreground: "var(--primary-foreground)",
+          signal: "var(--primary-signal)"
         },
         secondary: {
           DEFAULT: "var(--secondary)",

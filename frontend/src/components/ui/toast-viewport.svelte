@@ -48,14 +48,14 @@
 </script>
 
 {#if toasts.length > 0}
-  <div class="pointer-events-none fixed top-[calc(3.5rem+max(0.75rem,env(safe-area-inset-top)))] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] z-[500] flex flex-col gap-2 sm:left-auto sm:w-[360px] md:top-16">
+  <div class="pointer-events-none fixed top-[calc(3.75rem+max(0.75rem,env(safe-area-inset-top)))] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] z-[500] flex flex-col gap-2 sm:left-auto sm:w-[360px] md:top-16">
     {#each toasts as toast (toast.id)}
       {const lines = $derived(toastLines(toast))}
       {const duration = $derived(Math.max(1500, toast.durationMs ?? 3600))}
       <div
         role="status"
         aria-live="polite"
-        class="animate-scale-in pointer-events-auto overflow-hidden rounded-card border border-border bg-popover text-popover-foreground shadow-[var(--shadow-menu)]"
+        class="animate-scale-in pointer-events-auto overflow-hidden rounded-none border-2 border-foreground bg-popover text-popover-foreground"
       >
         <div class="flex">
           <div class={cn("w-1 shrink-0", toneBackground(toast.level))}></div>
@@ -71,23 +71,23 @@
                 {/if}
               </div>
               <div class="min-w-0 flex-1 space-y-0.5">
-                <p class="break-words text-sm font-medium leading-snug text-foreground">{lines.primary}</p>
+                <p class="break-words font-display text-sm font-medium leading-snug text-foreground">{lines.primary}</p>
                 {#if lines.secondary}
-                  <p class="break-words text-xs leading-snug text-muted-foreground line-clamp-2">{lines.secondary}</p>
+                  <p class="break-words font-body text-sm leading-snug text-muted-foreground line-clamp-2">{lines.secondary}</p>
                 {/if}
               </div>
               <button
                 type="button"
                 onclick={() => dismiss(toast.id)}
-                class="ui-control surface-transition focus-ring-inset -my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                class="ui-control surface-transition focus-ring-inset -my-1 flex h-8 w-8 shrink-0 items-center justify-center whitespace-nowrap rounded-pill text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
                 aria-label="关闭通知"
               >
-                <X class="h-3.5 w-3.5" />
+                <X class="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
-            <div class="mt-2 h-0.5 overflow-hidden motion-reduce:hidden rounded-full bg-border/80">
+            <div class="mt-2 h-0.5 overflow-hidden bg-border motion-reduce:hidden">
               <div
-                class={cn("toast-progress h-full origin-left opacity-70", toneBackground(toast.level))}
+                class={cn("toast-progress h-full origin-left opacity-80", toneBackground(toast.level))}
                 style={`animation-duration: ${duration}ms`}
               ></div>
             </div>

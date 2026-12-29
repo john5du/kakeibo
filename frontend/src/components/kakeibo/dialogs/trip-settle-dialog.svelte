@@ -162,7 +162,7 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>{isResettling ? "重新结账 / 同步主账金额" : "一键结账入主账"}</DialogTitle>
+      <DialogTitle>{isResettling ? "重新结账与同步主账金额" : "一键结账入主账"}</DialogTitle>
       <DialogDescription>
         将扣除同行分摊后的个人净花费以单条汇总流水写入主账本，原旅行明细完整保留。
       </DialogDescription>
@@ -170,44 +170,42 @@
 
     <form onsubmit={handleSubmit} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
-        <!-- Real-time Settlement Calculation Summary -->
-        <div class="rounded-lg border border-border bg-surface-subtle/50 p-4">
-          <div class="grid grid-cols-3 gap-2 text-center">
-            <div>
-              <div class="text-[11px] text-muted-foreground">明细 CNY 总花费</div>
-              <div class="num mt-0.5 font-mono text-sm font-semibold text-foreground">
-                {formatCNY(detail.trip.totalCny)}
-              </div>
+        <!-- Ruled Settlement Calculation Strip -->
+        <div class="grid grid-cols-3 divide-x divide-border border-y border-border bg-surface-subtle/60 py-3 text-center">
+          <div class="px-2">
+            <div class="font-body text-xs text-muted-foreground">明细 CNY 总花费</div>
+            <div class="num mt-1 font-mono text-sm font-medium text-foreground">
+              {formatCNY(detail.trip.totalCny)}
             </div>
-            <div>
-              <div class="text-[11px] text-muted-foreground">同行分摊返还</div>
-              <div class="num mt-0.5 font-mono text-sm font-semibold text-success-muted">
-                -{parsedSplitCents !== null ? formatCNY(formatCentsToDecimal(parsedSplitCents)) : "—"}
-              </div>
+          </div>
+          <div class="px-2">
+            <div class="font-body text-xs text-muted-foreground">同行分摊返还</div>
+            <div class="num mt-1 font-mono text-sm font-medium text-success-muted">
+              -{parsedSplitCents !== null ? formatCNY(formatCentsToDecimal(parsedSplitCents)) : "0.00"}
             </div>
-            <div>
-              <div class="text-[11px] text-muted-foreground">实际入主账净额</div>
-              <div
-                class={cn(
-                  "num mt-0.5 font-mono text-sm font-semibold",
-                  netCents !== null && netCents < 0 ? "text-destructive-muted" : "text-foreground"
-                )}
-              >
-                {netCents !== null ? formatCNY(formatCentsToDecimal(netCents)) : "—"}
-              </div>
+          </div>
+          <div class="px-2">
+            <div class="font-body text-xs text-muted-foreground">实际入主账净额</div>
+            <div
+              class={cn(
+                "num mt-1 font-mono text-sm font-medium",
+                netCents !== null && netCents < 0 ? "text-destructive-muted" : "text-foreground"
+              )}
+            >
+              {netCents !== null ? formatCNY(formatCentsToDecimal(netCents)) : "0.00"}
             </div>
           </div>
         </div>
 
         <!-- Equal Split Helper -->
-        <div class="rounded-lg border border-border bg-background p-3.5">
-          <div class="flex items-center gap-1.5 text-xs font-medium text-foreground">
+        <div class="border-b border-border pb-4">
+          <div class="flex items-center gap-1.5 font-body text-sm font-medium text-foreground">
             <Calculator class="size-3.5 text-muted-foreground" aria-hidden="true" />
             <span>按人数均摊试算工具</span>
           </div>
           <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:items-end">
             <div class="space-y-1">
-              <label for="split-people" class="block text-[11px] text-muted-foreground">
+              <label for="split-people" class="block font-body text-sm text-muted-foreground">
                 总人数 N
               </label>
               <Input
@@ -221,7 +219,7 @@
               />
             </div>
             <div class="space-y-1">
-              <label for="split-shares" class="block text-[11px] text-muted-foreground">
+              <label for="split-shares" class="block font-body text-sm text-muted-foreground">
                 己方承担份数 M
               </label>
               <Input
@@ -248,11 +246,11 @@
             </div>
           </div>
           {#if trialReimbursementCents !== null && trialMyShareCents !== null}
-            <p class="num mt-2 font-mono text-xs text-muted-foreground">
-              试算结果：同行应返还 {formatCNY(formatCentsToDecimal(trialReimbursementCents))}，己方净承担 {formatCNY(formatCentsToDecimal(trialMyShareCents))}（填入后可手动取整微调）
+            <p class="mt-2 font-body text-sm text-muted-foreground">
+              试算结果：同行应返还 <span class="num font-mono text-foreground">{formatCNY(formatCentsToDecimal(trialReimbursementCents))}</span>，己方净承担 <span class="num font-mono text-foreground">{formatCNY(formatCentsToDecimal(trialMyShareCents))}</span>（填入后可手动微调）
             </p>
           {:else}
-            <p class="mt-2 text-xs text-destructive-muted">
+            <p class="mt-2 font-body text-sm text-destructive-muted">
               请输入有效人数（N &gt; 0 且 0 ≤ M ≤ N）
             </p>
           {/if}
@@ -261,7 +259,7 @@
         <!-- Split Reimbursement & Note -->
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="settle-split" class="block text-xs font-medium text-foreground">
+            <label for="settle-split" class="block font-body text-sm font-medium text-foreground">
               同行分摊返还（CNY）
             </label>
             <div class="relative">
@@ -277,13 +275,13 @@
                 inputmode="decimal"
                 placeholder="0.00"
                 bind:value={splitAmount}
-                class="num pl-7 font-mono font-semibold"
+                class="num pl-7 font-mono font-medium"
               />
             </div>
           </div>
 
           <div class="space-y-1.5">
-            <label for="settle-split-note" class="block text-xs font-medium text-foreground">
+            <label for="settle-split-note" class="block font-body text-sm font-medium text-foreground">
               分摊说明（选填）
             </label>
             <Input
@@ -296,12 +294,12 @@
         </div>
 
         <!-- Main Ledger Entry Parameters -->
-        <div class="space-y-3 border-t border-border pt-3">
-          <div class="text-xs font-medium text-foreground">主账入账参数</div>
+        <div class="space-y-3 border-t border-border pt-3.5">
+          <div class="font-body text-sm font-medium text-foreground">主账入账参数</div>
 
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
-              <label for="settle-time" class="block text-xs text-muted-foreground">
+              <label for="settle-time" class="block font-body text-sm text-muted-foreground">
                 入账时间
               </label>
               <Input
@@ -314,7 +312,7 @@
             </div>
 
             <div class="space-y-1.5">
-              <span class="block text-xs text-muted-foreground">入账类别</span>
+              <span class="block font-body text-sm text-muted-foreground">入账类别</span>
               <Select value={categoryId} onValueChange={(v) => (categoryId = v)}>
                 <SelectTrigger aria-label="选择主账入账分类">
                   <span>
@@ -340,7 +338,7 @@
           </div>
 
           <div class="space-y-1.5">
-            <label for="settle-note" class="block text-xs text-muted-foreground">
+            <label for="settle-note" class="block font-body text-sm text-muted-foreground">
               入账备注
             </label>
             <Input
@@ -353,7 +351,7 @@
         </div>
 
         {#if formError}
-          <p role="alert" class="rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive-muted">
+          <p role="alert" class="surface-status-destructive border px-3 py-2 font-body text-sm">
             {formError}
           </p>
         {/if}

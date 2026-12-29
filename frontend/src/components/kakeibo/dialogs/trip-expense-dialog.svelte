@@ -207,7 +207,7 @@
       <DialogBody class="space-y-4">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="trip-exp-amount" class="block text-xs font-medium text-foreground">
+            <label for="trip-exp-amount" class="block font-body text-sm font-medium text-foreground">
               消费全额（CNY）
             </label>
             <div class="relative">
@@ -224,13 +224,13 @@
                 placeholder="0.00"
                 bind:value={amountCny}
                 required
-                class="num pl-7 font-mono text-base font-semibold"
+                class="num pl-7 font-mono text-base font-medium"
               />
             </div>
           </div>
 
           <div class="space-y-1.5">
-            <label for="trip-exp-time" class="block text-xs font-medium text-foreground">
+            <label for="trip-exp-time" class="block font-body text-sm font-medium text-foreground">
               消费时间
             </label>
             <Input
@@ -244,17 +244,17 @@
         </div>
 
         <div class="space-y-1.5">
-          <span class="block text-xs font-medium text-foreground">支出分类</span>
+          <span class="block font-body text-sm font-medium text-foreground">支出分类</span>
           <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
             {#each expenseCategories as cat (cat.id)}
               <button
                 type="button"
                 onclick={() => (categoryId = String(cat.id))}
                 class={cn(
-                  "surface-transition focus-ring flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-xs font-medium",
+                  "surface-transition focus-ring flex items-center justify-center gap-1 whitespace-nowrap rounded-pill border px-2 py-2 font-body text-sm font-medium",
                   categoryId === String(cat.id)
                     ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-foreground hover:bg-surface-subtle"
+                    : "border-border bg-sheet text-foreground hover:border-rule-2 hover:bg-surface-subtle"
                 )}
               >
                 <span aria-hidden="true">{cat.emoji}</span>
@@ -265,7 +265,7 @@
         </div>
 
         <div class="space-y-1.5">
-          <span class="block text-xs font-medium text-foreground">支付账户</span>
+          <span class="block font-body text-sm font-medium text-foreground">支付账户</span>
           <Select value={accountId} onValueChange={handleAccountChange}>
             <SelectTrigger aria-label="选择支付账户">
               <span>
@@ -293,7 +293,7 @@
         </div>
 
         <div class="space-y-1.5">
-          <label for="trip-exp-note" class="block text-xs font-medium text-foreground">
+          <label for="trip-exp-note" class="block font-body text-sm font-medium text-foreground">
             备注（选填）
           </label>
           <Input
@@ -304,9 +304,9 @@
           />
         </div>
 
-        <div class="rounded-lg border border-border bg-surface-subtle/40 p-3">
+        <div class="border-t border-border pt-3.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <span class="inline-flex items-center gap-1.5 font-body text-sm font-medium text-foreground">
               <Globe class="size-3.5 text-muted-foreground" aria-hidden="true" />
               外币原币记录（选填）
             </span>
@@ -316,7 +316,7 @@
                 showForeign = !showForeign;
                 if (!showForeign) foreignAmount = "";
               }}
-              class="focus-ring rounded px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+              class="focus-ring whitespace-nowrap px-2 py-0.5 font-display text-sm text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground hover:decoration-primary-signal"
             >
               {showForeign ? "收起" : "展开填写"}
             </button>
@@ -325,7 +325,7 @@
           {#if showForeign}
             <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div class="space-y-1">
-                <label for="trip-exp-foreign" class="block text-xs text-muted-foreground">
+                <label for="trip-exp-foreign" class="block font-body text-sm text-muted-foreground">
                   原币金额
                 </label>
                 <Input
@@ -339,7 +339,7 @@
                 />
               </div>
               <div class="space-y-1">
-                <span class="block text-xs text-muted-foreground">原币币种</span>
+                <span class="block font-body text-sm text-muted-foreground">原币币种</span>
                 <Select value={foreignCurrency} onValueChange={(v) => (foreignCurrency = v)}>
                   <SelectTrigger size="sm" aria-label="选择外币币种">
                     <span class="font-mono">{foreignCurrency}</span>
@@ -355,13 +355,15 @@
               </div>
             </div>
             {#if impliedRate}
-              <p class="num mt-2 font-mono text-xs text-info-muted">隐含汇率：{impliedRate}</p>
+              <p class="mt-2 font-body text-sm text-info-muted">
+                隐含汇率：<span class="num font-mono text-xs">{impliedRate}</span>
+              </p>
             {/if}
           {/if}
         </div>
 
         {#if formError}
-          <p role="alert" class="rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive-muted">
+          <p role="alert" class="surface-status-destructive border px-3 py-2 font-body text-sm">
             {formError}
           </p>
         {/if}

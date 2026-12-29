@@ -25,7 +25,7 @@
   {disabled}
   {...rest}
   class={cn(
-    "ui-switch focus-ring inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50",
+    "ui-switch focus-ring inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-pill disabled:cursor-not-allowed disabled:opacity-55",
     className
   )}
   onclick={(event) => {
@@ -37,14 +37,16 @@
   <span
     aria-hidden="true"
     class={cn(
-      "surface-transition pointer-events-none flex h-6 w-11 items-center rounded-full p-0.5",
-      checked ? "bg-primary" : "bg-surface-subtle ring-1 ring-inset ring-input"
+      "surface-transition pointer-events-none flex h-5 w-10 items-center rounded-pill border p-0.5",
+      checked
+        ? "border-primary bg-primary"
+        : "border-input bg-surface-subtle"
     )}
   >
     <span
       class={cn(
-        "h-5 w-5 rounded-full shadow-sm transition-transform",
-        checked ? "translate-x-5 bg-primary-foreground" : "bg-input"
+        "h-3.5 w-3.5 rounded-pill transition-transform",
+        checked ? "translate-x-5 bg-primary-foreground" : "bg-muted-foreground"
       )}
     ></span>
   </span>

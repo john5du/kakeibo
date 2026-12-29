@@ -22,7 +22,7 @@
   {rows}
   {...rest}
   class={cn(
-    "ui-field surface-transition focus-ring-inset flex w-full rounded-lg border border-input bg-card px-3 py-2 text-sm font-sans text-foreground placeholder:text-foreground-subtle hover:bg-surface-subtle/40 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-55",
+    "ui-field surface-transition focus-ring-inset flex w-full resize-y rounded-pill border border-input bg-card px-3 py-2 font-body text-sm text-foreground placeholder:text-muted-foreground hover:bg-surface-subtle/50 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-55",
     className
   )}
 ></textarea>

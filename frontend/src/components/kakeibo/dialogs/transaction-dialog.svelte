@@ -94,7 +94,6 @@
     showForeign ? formatImpliedRate(amountCny, foreignAmount, foreignCurrency) : null
   );
 
-  // Initialize form whenever dialog opens or editing record changes.
   $effect(() => {
     if (!open) return;
     formError = null;
@@ -135,7 +134,6 @@
     }
   });
 
-  // Fetch note suggestions with debounce when open
   $effect(() => {
     if (!open) return;
     const q = note.trim();
@@ -259,14 +257,14 @@
     <form id="tx-form" onsubmit={handleSubmit} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
         <!-- Direction Segmented Control -->
-        <div class="grid grid-cols-2 gap-1.5 rounded-full border border-border bg-surface-subtle p-1">
+        <div class="grid grid-cols-2 border border-input bg-surface-subtle">
           <button
             type="button"
             onclick={() => switchDirection("expense")}
             class={cn(
-              "surface-transition focus-ring rounded-full py-1.5 text-sm font-medium",
+              "surface-transition focus-ring-inset whitespace-nowrap py-2 font-display text-sm font-medium",
               direction === "expense"
-                ? "bg-card text-destructive-muted shadow-xs"
+                ? "bg-foreground text-sheet"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
@@ -276,9 +274,9 @@
             type="button"
             onclick={() => switchDirection("income")}
             class={cn(
-              "surface-transition focus-ring rounded-full py-1.5 text-sm font-medium",
+              "surface-transition focus-ring-inset whitespace-nowrap border-l border-input py-2 font-display text-sm font-medium",
               direction === "income"
-                ? "bg-card text-success-muted shadow-xs"
+                ? "bg-foreground text-sheet"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
@@ -289,7 +287,7 @@
         <!-- Amount & DateTime -->
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="tx-amount" class="block text-xs font-medium text-foreground">
+            <label for="tx-amount" class="block font-body text-sm font-medium text-foreground">
               金额（CNY）
             </label>
             <div class="relative">
@@ -306,13 +304,13 @@
                 placeholder="0.00"
                 bind:value={amountCny}
                 required
-                class="num pl-7 font-mono text-base font-semibold"
+                class="num pl-7 font-mono text-base font-medium"
               />
             </div>
           </div>
 
           <div class="space-y-1.5">
-            <label for="tx-time" class="block text-xs font-medium text-foreground">
+            <label for="tx-time" class="block font-body text-sm font-medium text-foreground">
               交易时间
             </label>
             <Input
@@ -327,23 +325,23 @@
 
         <!-- Category Picker Grid -->
         <div class="space-y-1.5">
-          <span class="block text-xs font-medium text-foreground">分类</span>
+          <span class="block font-body text-sm font-medium text-foreground">分类</span>
           <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
             {#each availableCategories as cat (cat.id)}
               <button
                 type="button"
                 onclick={() => (categoryId = String(cat.id))}
                 class={cn(
-                  "surface-transition focus-ring flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-xs font-medium",
+                  "surface-transition focus-ring flex items-center justify-center gap-1 whitespace-nowrap rounded-pill border px-2 py-2 font-body text-sm font-medium",
                   categoryId === String(cat.id)
                     ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-foreground hover:bg-surface-subtle"
+                    : "border-border bg-sheet text-foreground hover:border-rule-2 hover:bg-surface-subtle"
                 )}
               >
                 <span aria-hidden="true">{cat.emoji}</span>
                 <span class="truncate">{cat.name}</span>
                 {#if !cat.isActive}
-                  <span class="text-[10px] opacity-75">停用</span>
+                  <span class="text-xs opacity-75">停用</span>
                 {/if}
               </button>
             {/each}
@@ -352,7 +350,7 @@
 
         <!-- Account -->
         <div class="space-y-1.5">
-          <span class="block text-xs font-medium text-foreground">账户</span>
+          <span class="block font-body text-sm font-medium text-foreground">账户</span>
           <Select
             value={accountId}
             onValueChange={handleAccountChange}
@@ -395,7 +393,7 @@
 
         <!-- Note & Frequent Suggestions -->
         <div class="space-y-1.5">
-          <label for="tx-note" class="block text-xs font-medium text-foreground">
+          <label for="tx-note" class="block font-body text-sm font-medium text-foreground">
             备注（选填）
           </label>
           <Input
@@ -406,7 +404,7 @@
           />
           {#if suggestions.length > 0}
             <div class="flex flex-wrap items-center gap-1.5 pt-1">
-              <span class="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span class="inline-flex items-center gap-1 font-body text-xs text-muted-foreground">
                 <Sparkles class="size-3" aria-hidden="true" />
                 常用
               </span>
@@ -414,7 +412,7 @@
                 <button
                   type="button"
                   onclick={() => (note = item.note)}
-                  class="surface-transition focus-ring rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-xs text-foreground hover:bg-surface-hover"
+                  class="surface-transition focus-ring whitespace-nowrap rounded-pill border border-border bg-surface-subtle px-2 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover"
                 >
                   {item.note}
                 </button>
@@ -424,9 +422,9 @@
         </div>
 
         <!-- Optional Foreign Currency Section -->
-        <div class="rounded-lg border border-border bg-surface-subtle/40 p-3">
+        <div class="border-t border-border pt-3.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <span class="inline-flex items-center gap-1.5 font-body text-sm font-medium text-foreground">
               <Globe class="size-3.5 text-muted-foreground" aria-hidden="true" />
               外币原币记录（选填）
             </span>
@@ -436,7 +434,7 @@
                 showForeign = !showForeign;
                 if (!showForeign) foreignAmount = "";
               }}
-              class="focus-ring rounded px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+              class="focus-ring whitespace-nowrap px-2 py-0.5 font-display text-sm text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground hover:decoration-primary-signal"
             >
               {showForeign ? "收起" : "展开填写"}
             </button>
@@ -445,7 +443,7 @@
           {#if showForeign}
             <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div class="space-y-1">
-                <label for="tx-foreign-amount" class="block text-xs text-muted-foreground">
+                <label for="tx-foreign-amount" class="block font-body text-sm text-muted-foreground">
                   原币金额（最多 4 位小数）
                 </label>
                 <Input
@@ -460,7 +458,7 @@
               </div>
 
               <div class="space-y-1">
-                <span class="block text-xs text-muted-foreground">原币币种</span>
+                <span class="block font-body text-sm text-muted-foreground">原币币种</span>
                 <Select
                   value={foreignCurrency}
                   onValueChange={(v) => (foreignCurrency = v)}
@@ -481,15 +479,15 @@
             </div>
 
             {#if impliedRate}
-              <p class="num mt-2 font-mono text-xs text-info-muted">
-                隐含汇率：{impliedRate}
+              <p class="mt-2 font-body text-sm text-info-muted">
+                隐含汇率：<span class="num font-mono text-xs">{impliedRate}</span>
               </p>
             {/if}
           {/if}
         </div>
 
         {#if formError}
-          <p role="alert" class="rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive-muted">
+          <p role="alert" class="surface-status-destructive border px-3 py-2 font-body text-sm">
             {formError}
           </p>
         {/if}

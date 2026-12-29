@@ -5,11 +5,11 @@
   import { cn } from "@/lib/utils";
 
   const badgeVariants = cva(
-    "surface-transition inline-flex items-center rounded-full border px-2.5 py-0.5 font-sans font-medium text-xs",
+    "surface-transition inline-flex items-center whitespace-nowrap rounded-pill border px-2 py-0.5 font-body text-xs font-medium leading-tight",
     {
       variants: {
         variant: {
-          default: "border-input bg-transparent text-foreground",
+          default: "border-rule-2 bg-transparent text-foreground",
           secondary: "border-border bg-surface-subtle text-muted-foreground",
           destructive: "border-destructive-border bg-destructive-soft text-destructive-muted",
           outline: "border-border bg-transparent text-muted-foreground",

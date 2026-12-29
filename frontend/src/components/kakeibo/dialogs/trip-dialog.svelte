@@ -79,7 +79,7 @@
     <form onsubmit={handleSubmit} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
         <div class="space-y-1.5">
-          <label for="trip-name" class="block text-xs font-medium text-foreground">
+          <label for="trip-name" class="block font-body text-sm font-medium text-foreground">
             旅行名称
           </label>
           <Input
@@ -92,7 +92,7 @@
         </div>
 
         <div class="space-y-1.5">
-          <label for="trip-note" class="block text-xs font-medium text-foreground">
+          <label for="trip-note" class="block font-body text-sm font-medium text-foreground">
             备注说明（选填）
           </label>
           <Textarea
@@ -104,7 +104,7 @@
         </div>
 
         {#if formError}
-          <p role="alert" class="rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive-muted">
+          <p role="alert" class="surface-status-destructive border px-3 py-2 font-body text-sm">
             {formError}
           </p>
         {/if}

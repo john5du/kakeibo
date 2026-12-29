@@ -51,63 +51,83 @@
   }
 </script>
 
-<div class="flex h-full flex-col overflow-y-auto bg-background text-foreground">
-  <header class="flex w-full items-center justify-end gap-1.5 px-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-5">
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      class="h-8 gap-1.5 px-3 text-xs text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-      onclick={() => theme.setTheme(nextTheme)}
-      aria-label={`切换主题：当前${currentThemeLabel}`}
-      title={`当前主题：${currentThemeLabel}`}
-    >
-      {#if theme.theme === "light"}
-        <Sun class="h-3.5 w-3.5" aria-hidden="true" />
-      {:else if theme.theme === "dark"}
-        <Moon class="h-3.5 w-3.5" aria-hidden="true" />
-      {:else}
-        <Monitor class="h-3.5 w-3.5" aria-hidden="true" />
-      {/if}
-      <span class="hidden sm:inline">{currentThemeLabel}</span>
-    </Button>
-  </header>
-
-  <div class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6 sm:py-10">
-    <div class="grid w-full max-w-sm grid-cols-1 items-center gap-6 md:max-w-3xl md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:gap-12">
-      <div class="flex items-center gap-3 md:flex-col md:items-start md:gap-4">
+<div class="flex min-h-dvh flex-col overflow-y-auto bg-background text-foreground">
+  <header class="border-b-2 border-foreground bg-sheet">
+    <div class="mx-auto flex h-14 w-full max-w-[1320px] items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center gap-2.5">
         <img
           src="/icon.svg"
           alt=""
-          width={48}
-          height={48}
-          class="size-10 shrink-0 rounded-xl border border-border bg-card md:size-12"
+          width={24}
+          height={24}
+          class="size-6 shrink-0"
         />
-
-        <div class="min-w-0 space-y-2">
-          <h1 class="min-w-0 break-words font-display text-2xl font-semibold text-foreground md:text-4xl">
-            家计簿
-          </h1>
-          <p class="hidden text-sm text-muted-foreground md:block">
-            Kakeibo · 个人自用账本
-          </p>
-          <div class="hidden h-px w-14 bg-border md:block" aria-hidden="true"></div>
-        </div>
-
-        <footer class="ml-auto md:ml-0 md:pt-1">
-          <span class="font-mono text-xs text-muted-foreground">{`v${APP_VERSION}`}</span>
-        </footer>
+        <span class="font-display text-sm font-semibold text-foreground">家计簿</span>
       </div>
 
-      <form class="surface-panel w-full p-6 sm:p-7" onsubmit={handleSubmit}>
-        <div class="space-y-2">
-          <label for="admin-token" class="block text-sm font-medium text-foreground">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        class="h-9 gap-1.5 px-2.5 text-sm text-muted-foreground hover:text-foreground"
+        onclick={() => theme.setTheme(nextTheme)}
+        aria-label={`切换主题：当前${currentThemeLabel}`}
+        title={`当前主题：${currentThemeLabel}`}
+      >
+        {#if theme.theme === "light"}
+          <Sun class="h-4 w-4" aria-hidden="true" />
+        {:else if theme.theme === "dark"}
+          <Moon class="h-4 w-4" aria-hidden="true" />
+        {:else}
+          <Monitor class="h-4 w-4" aria-hidden="true" />
+        {/if}
+        <span class="hidden sm:inline">{currentThemeLabel}</span>
+      </Button>
+    </div>
+  </header>
+
+  <div class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
+    <div class="grid w-full max-w-md grid-cols-1 items-start gap-8 md:max-w-4xl md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-center md:gap-14">
+      <!-- Almanac Folio Title Column -->
+      <div class="space-y-4">
+        <div class="border-t-2 border-foreground pt-4">
+          <h1 class="min-w-0 break-words font-display text-3xl font-semibold text-foreground md:text-4xl">
+            家计簿
+          </h1>
+          <p class="mt-2 font-body text-base text-muted-foreground">
+            个人自用年度与月度账本，支持多币种旅行结账与快捷指令记账。
+          </p>
+        </div>
+
+        <dl class="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3 text-sm">
+          <div>
+            <dt class="font-body font-medium text-muted-foreground">账本形态</dt>
+            <dd class="mt-0.5 font-body text-foreground">单账本自托管</dd>
+          </div>
+          <div>
+            <dt class="font-body font-medium text-muted-foreground">当前版本</dt>
+            <dd class="num mt-0.5 font-mono text-foreground">{`v${APP_VERSION}`}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <!-- Almanac Printed Sheet Sign-in Form -->
+      <form class="almanac-sheet w-full p-6 sm:p-7" onsubmit={handleSubmit}>
+        <div class="almanac-rule-firm pb-3">
+          <h2 class="font-display text-base font-semibold text-foreground">身份验证</h2>
+          <p class="mt-1 font-body text-sm text-muted-foreground">
+            输入服务端配置的管理密钥以进入账本工作台。
+          </p>
+        </div>
+
+        <div class="mt-5 space-y-2">
+          <label for="admin-token" class="block font-body text-sm font-medium text-foreground">
             管理密钥
           </label>
 
           <div class="relative">
             <KeyRound
-              class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -119,8 +139,8 @@
               aria-label="管理密钥"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "login-error" : undefined}
-              placeholder="请输入 ADMIN_TOKEN"
-              class="h-10 bg-background pl-10 pr-12 font-mono text-sm placeholder:font-sans lg:h-11"
+              placeholder="输入 ADMIN_TOKEN"
+              class="h-10 bg-sheet pl-9 pr-11 font-mono text-sm placeholder:font-body"
               oninput={() => {
                 if (error) {
                   error = "";
@@ -133,7 +153,7 @@
               aria-label={showToken ? "隐藏密钥" : "显示密钥"}
               title={showToken ? "隐藏密钥" : "显示密钥"}
               onclick={() => (showToken = !showToken)}
-              class="surface-transition focus-ring-inset absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center whitespace-nowrap rounded-full text-muted-foreground hover:bg-surface-subtle hover:text-foreground disabled:cursor-not-allowed disabled:opacity-55"
+              class="surface-transition focus-ring-inset absolute top-1/2 right-1 flex h-8 w-8 -translate-y-1/2 items-center justify-center whitespace-nowrap rounded-pill text-muted-foreground hover:bg-surface-subtle hover:text-foreground disabled:cursor-not-allowed disabled:opacity-55"
             >
               {#if showToken}
                 <EyeOff class="h-4 w-4" aria-hidden="true" />
@@ -143,21 +163,21 @@
             </button>
           </div>
 
-          <div class="empty:hidden">
+          <div class="min-h-[1lh]">
             {#if error}
               <div
                 id="login-error"
                 role="alert"
-                class="surface-status-destructive animate-fade-in-fast mt-1 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed"
+                class="surface-status-destructive animate-fade-in-fast mt-1 flex items-start gap-2 border px-3 py-2 font-body text-sm leading-relaxed"
               >
-                <CircleAlert class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <CircleAlert class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             {/if}
           </div>
         </div>
 
-        <Button type="submit" disabled={submitting} class="mt-5 h-10 w-full lg:h-11">
+        <Button type="submit" disabled={submitting} class="mt-4 h-10 w-full">
           {#if submitting}
             <Spinner class="h-4 w-4" />
             <span>验证中…</span>

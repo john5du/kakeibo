@@ -31,52 +31,52 @@
   );
 </script>
 
-<div class="surface-panel flex flex-col p-5">
-  <div class="mb-4 flex items-baseline justify-between gap-2">
-    <h3 class="text-sm font-semibold text-foreground">{title}</h3>
-    <span class="num font-mono text-xs text-muted-foreground">
-      {nonZeroItems.length} / {items.length} 类有发生
+<div class="almanac-sheet flex flex-col">
+  <div class="almanac-rule-firm flex items-baseline justify-between gap-2 px-5 py-3.5 sm:px-6">
+    <h2 class="font-display text-base font-semibold text-foreground">{title}</h2>
+    <span class="font-body text-sm text-muted-foreground">
+      <span class="num font-mono">{nonZeroItems.length}</span> / <span class="num font-mono">{items.length}</span> 类有发生
     </span>
   </div>
 
   {#if nonZeroItems.length === 0}
-    <div class="flex flex-1 items-center justify-center py-10 text-xs text-muted-foreground">
+    <div class="flex flex-1 items-center justify-center px-5 py-10 font-body text-sm text-muted-foreground">
       {emptyText}
     </div>
   {:else}
-    <div class="space-y-3">
+    <div class="divide-y divide-border px-3 py-2 sm:px-4">
       {#each nonZeroItems as item (item.categoryId)}
         <button
           type="button"
-          class="surface-transition focus-ring group block w-full rounded-lg px-2 py-1.5 text-left hover:bg-surface-subtle/70"
+          class="surface-transition focus-ring-inset group block w-full whitespace-nowrap px-2 py-2.5 text-left hover:bg-surface-subtle/60"
           onclick={() => onSelect?.(item)}
         >
-          <div class="flex items-baseline justify-between gap-2 text-xs">
-            <span class="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+          <div class="flex items-baseline justify-between gap-3 text-sm">
+            <span class="flex min-w-0 items-center gap-1.5 font-body font-medium text-foreground">
               <span aria-hidden="true">{item.emoji}</span>
               <span class="truncate">{item.name}</span>
-              <span class="num font-mono text-[11px] font-normal text-muted-foreground">
+              <span class="num font-mono text-xs font-normal text-muted-foreground">
                 {item.count} 笔
               </span>
             </span>
-            <span class="flex shrink-0 items-baseline gap-2.5">
-              <span class="num font-mono font-semibold text-foreground">
+            <span class="flex shrink-0 items-baseline gap-3">
+              <span class="num font-mono text-sm font-medium text-foreground">
                 {formatCNY(item.amountCny)}
               </span>
-              <span class="num w-11 text-right font-mono text-muted-foreground">
+              <span class="num w-12 text-right font-mono text-xs text-muted-foreground">
                 {item.percentage}%
               </span>
             </span>
           </div>
-          <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
-            <svg viewBox="0 0 100 8" preserveAspectRatio="none" class="h-full w-full" aria-hidden="true">
+          <div class="mt-2 h-1.5 w-full overflow-hidden bg-surface-subtle">
+            <svg viewBox="0 0 100 6" preserveAspectRatio="none" class="h-full w-full" aria-hidden="true">
               <rect
                 x="0"
                 y="0"
                 width={((peakAmount > 0 ? Math.max(0.02, decimalToNumber(item.amountCny) / peakAmount) : 0) * 100).toFixed(2)}
-                height="8"
-                rx="4"
-                fill={item.color || "var(--foreground)"}
+                height="6"
+                rx="1"
+                fill={item.color || "var(--color-accent-signal)"}
               />
             </svg>
           </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import {
     Compass,
     Download,
@@ -66,18 +67,68 @@
     onOpenTrip: (tripId: number) => void;
   } = $props();
 
-  let timeMode = $state<TimeMode>("ym");
-  let filterYear = $state<string>(String(new Date().getFullYear()));
-  let filterMonth = $state<string>("all");
-  let startDate = $state<string>("");
-  let endDate = $state<string>("");
-  let filterDirection = $state<string>("all");
-  let filterCategoryId = $state<string>("all");
-  let filterAccountId = $state<string>("all");
-  let filterCurrency = $state<string>("all");
-  let searchInput = $state<string>("");
-  let appliedQuery = $state<string>("");
-  let page = $state<number>(1);
+  function readFiltersFromUrl() {
+    const defaultYear = String(new Date().getFullYear());
+    if (typeof window === "undefined") {
+      return {
+        timeMode: "ym" as TimeMode,
+        filterYear: defaultYear,
+        filterMonth: "all",
+        startDate: "",
+        endDate: "",
+        filterDirection: "all",
+        filterCategoryId: "all",
+        filterAccountId: "all",
+        filterCurrency: "all",
+        q: "",
+        page: 1
+      };
+    }
+    const p = new URLSearchParams(window.location.search);
+    const rawMode = p.get("mode");
+    const timeMode: TimeMode =
+      rawMode === "range" || rawMode === "all" || rawMode === "ym" ? rawMode : "ym";
+    const filterYear = p.get("year") || defaultYear;
+    const filterMonth = p.get("month") || "all";
+    const startDate = p.get("start") || "";
+    const endDate = p.get("end") || "";
+    const rawDir = p.get("dir");
+    const filterDirection = rawDir === "expense" || rawDir === "income" ? rawDir : "all";
+    const filterCategoryId = p.get("cat") || "all";
+    const filterAccountId = p.get("acc") || "all";
+    const filterCurrency = p.get("cur") || "all";
+    const q = p.get("q") || "";
+    const parsedPage = Number(p.get("page"));
+    const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1;
+    return {
+      timeMode,
+      filterYear,
+      filterMonth,
+      startDate,
+      endDate,
+      filterDirection,
+      filterCategoryId,
+      filterAccountId,
+      filterCurrency,
+      q,
+      page
+    };
+  }
+
+  const initialFilters = readFiltersFromUrl();
+
+  let timeMode = $state<TimeMode>(initialFilters.timeMode);
+  let filterYear = $state<string>(initialFilters.filterYear);
+  let filterMonth = $state<string>(initialFilters.filterMonth);
+  let startDate = $state<string>(initialFilters.startDate);
+  let endDate = $state<string>(initialFilters.endDate);
+  let filterDirection = $state<string>(initialFilters.filterDirection);
+  let filterCategoryId = $state<string>(initialFilters.filterCategoryId);
+  let filterAccountId = $state<string>(initialFilters.filterAccountId);
+  let filterCurrency = $state<string>(initialFilters.filterCurrency);
+  let searchInput = $state<string>(initialFilters.q);
+  let appliedQuery = $state<string>(initialFilters.q);
+  let page = $state<number>(initialFilters.page);
 
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -115,6 +166,54 @@
       appliedQuery = "";
       page = 1;
     }
+  });
+
+  // Sync active filters & page into URL query parameters
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams();
+    params.set("view", "transactions");
+    if (timeMode !== "ym") params.set("mode", timeMode);
+    if (timeMode === "ym") {
+      if (filterYear !== "all") params.set("year", filterYear);
+      if (filterMonth !== "all") params.set("month", filterMonth);
+    } else if (timeMode === "range") {
+      if (startDate) params.set("start", startDate);
+      if (endDate) params.set("end", endDate);
+    }
+    if (filterDirection !== "all") params.set("dir", filterDirection);
+    if (filterCategoryId !== "all") params.set("cat", filterCategoryId);
+    if (filterAccountId !== "all") params.set("acc", filterAccountId);
+    if (filterCurrency !== "all") params.set("cur", filterCurrency);
+    if (appliedQuery) params.set("q", appliedQuery);
+    if (page > 1) params.set("page", String(page));
+
+    const nextSearch = `?${params.toString()}`;
+    if (window.location.search !== nextSearch) {
+      window.history.replaceState(null, "", `${window.location.pathname}${nextSearch}`);
+    }
+  });
+
+  onMount(() => {
+    const onPopState = () => {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get("view") !== "transactions") return;
+      const next = readFiltersFromUrl();
+      timeMode = next.timeMode;
+      filterYear = next.filterYear;
+      filterMonth = next.filterMonth;
+      startDate = next.startDate;
+      endDate = next.endDate;
+      filterDirection = next.filterDirection;
+      filterCategoryId = next.filterCategoryId;
+      filterAccountId = next.filterAccountId;
+      filterCurrency = next.filterCurrency;
+      searchInput = next.q;
+      appliedQuery = next.q;
+      page = next.page;
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   });
 
   // Debounce keyword search input
@@ -371,13 +470,13 @@
   );
 </script>
 
-<section class="space-y-5">
+<section class="space-y-6">
   <!-- Header -->
   <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-    <div class="space-y-1">
-      <h1 class="font-display text-2xl font-semibold text-foreground">交易流水</h1>
-      <p class="text-xs text-muted-foreground">
-        按月分组展示主账本收支明细，支持多维度筛选与导出
+    <div class="min-w-0 space-y-1">
+      <h1 class="min-w-0 break-words font-display text-2xl font-semibold text-foreground">交易流水</h1>
+      <p class="font-body text-sm text-muted-foreground">
+        按自然月归档主账本收支明细，支持多维度筛选与 CSV 导出
       </p>
     </div>
 
@@ -386,347 +485,365 @@
         {#if exporting}
           <Spinner class="size-3.5" />
         {:else}
-          <Download class="size-4" aria-hidden="true" />
+          <Download class="size-3.5" aria-hidden="true" />
         {/if}
         <span>导出 CSV</span>
-      </Button>
-      <Button type="button" size="sm" onclick={openCreateDialog}>
-        <Plus class="size-4" aria-hidden="true" />
-        <span>记一笔</span>
       </Button>
     </div>
   </div>
 
-  <!-- Filter Bar -->
-  <div class="surface-panel space-y-3 p-4">
-    <!-- Row 1: Search & Dimension Filters -->
-    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
-      <div class="relative lg:col-span-4">
-        <Search
-          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          type="search"
-          size="sm"
-          placeholder="搜索备注关键词…"
-          aria-label="搜索备注关键词"
-          bind:value={searchInput}
-          class="pl-9"
-        />
-      </div>
+  <!-- Stepped-down Almanac Workbench Well (Filter + Live Summary Strip) -->
+  <div class="almanac-well">
+    <div class="space-y-3 p-4 sm:px-5">
+      <!-- Row 1: Search & Dimension Filters -->
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+        <div class="relative lg:col-span-4">
+          <Search
+            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            size="sm"
+            placeholder="搜索备注关键词…"
+            aria-label="搜索备注关键词"
+            bind:value={searchInput}
+            class="pl-9"
+          />
+        </div>
 
-      <div class="lg:col-span-2">
-        <Select
-          value={filterDirection}
-          onValueChange={(v) => {
-            filterDirection = v;
-            // Reset category if mismatched
-            if (filterCategoryId !== "all" && (v === "expense" || v === "income")) {
-              const cat = categories.find((c) => String(c.id) === filterCategoryId);
-              if (cat && cat.direction !== v) filterCategoryId = "all";
-            }
-            page = 1;
-          }}
-          items={[
-            { value: "all", label: "全部收支" },
-            { value: "expense", label: "仅支出" },
-            { value: "income", label: "仅收入" }
-          ]}
-        >
-          <SelectTrigger size="sm" aria-label="筛选收支类型">
-            <span>
-              {filterDirection === "expense"
-                ? "仅支出"
-                : filterDirection === "income"
-                  ? "仅收入"
-                  : "全部收支"}
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all" label="全部收支">全部收支</SelectItem>
-            <SelectItem value="expense" label="仅支出">仅支出</SelectItem>
-            <SelectItem value="income" label="仅收入">仅收入</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div class="lg:col-span-2">
-        <Select
-          value={filterCategoryId}
-          onValueChange={(v) => {
-            filterCategoryId = v;
-            page = 1;
-          }}
-        >
-          <SelectTrigger size="sm" aria-label="筛选分类">
-            <span>{selectedCategoryLabel}</span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all" label="全部分类">全部分类</SelectItem>
-            {#each visibleCategories as cat (cat.id)}
-              <SelectItem value={String(cat.id)} label={`${cat.emoji}${cat.name}`}>
-                <span class="flex items-center gap-1.5">
-                  <span aria-hidden="true">{cat.emoji}</span>
-                  <span>{cat.name}</span>
-                </span>
-              </SelectItem>
-            {/each}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div class="lg:col-span-2">
-        <Select
-          value={filterAccountId}
-          onValueChange={(v) => {
-            filterAccountId = v;
-            page = 1;
-          }}
-        >
-          <SelectTrigger size="sm" aria-label="筛选账户">
-            <span>{selectedAccountLabel}</span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all" label="全部账户">全部账户</SelectItem>
-            {#each accounts as acc (acc.id)}
-              <SelectItem value={String(acc.id)} label={acc.name}>
-                {acc.name}
-              </SelectItem>
-            {/each}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div class="lg:col-span-2">
-        <Select
-          value={filterCurrency}
-          onValueChange={(v) => {
-            filterCurrency = v;
-            page = 1;
-          }}
-        >
-          <SelectTrigger size="sm" aria-label="筛选币种">
-            <span>{selectedCurrencyLabel}</span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all" label="全部币种">全部币种</SelectItem>
-            <SelectItem value="foreign" label="仅外币">仅外币</SelectItem>
-            {#each currencyFilterOptions as cur (cur)}
-              <SelectItem value={cur} label={cur}>
-                <span class="font-mono">{cur}</span>
-              </SelectItem>
-            {/each}
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
-
-    <!-- Row 2: Time Range & Reset -->
-    <div class="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-      <div class="inline-flex rounded-full border border-border bg-surface-subtle p-0.5 text-xs">
-        <button
-          type="button"
-          onclick={() => {
-            timeMode = "ym";
-            page = 1;
-          }}
-          class={cn(
-            "surface-transition focus-ring rounded-full px-3 py-1 font-medium",
-            timeMode === "ym" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          按年月
-        </button>
-        <button
-          type="button"
-          onclick={() => {
-            timeMode = "range";
-            page = 1;
-          }}
-          class={cn(
-            "surface-transition focus-ring rounded-full px-3 py-1 font-medium",
-            timeMode === "range" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          自定义日期
-        </button>
-        <button
-          type="button"
-          onclick={() => {
-            timeMode = "all";
-            page = 1;
-          }}
-          class={cn(
-            "surface-transition focus-ring rounded-full px-3 py-1 font-medium",
-            timeMode === "all" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          全部时间
-        </button>
-      </div>
-
-      {#if timeMode === "ym"}
-        <div class="w-28">
+        <div class="lg:col-span-2">
           <Select
-            value={filterYear}
+            value={filterDirection}
             onValueChange={(v) => {
-              filterYear = v;
-              if (v === "all") filterMonth = "all";
+              filterDirection = v;
+              // Reset category if mismatched
+              if (filterCategoryId !== "all" && (v === "expense" || v === "income")) {
+                const cat = categories.find((c) => String(c.id) === filterCategoryId);
+                if (cat && cat.direction !== v) filterCategoryId = "all";
+              }
+              page = 1;
+            }}
+            items={[
+              { value: "all", label: "全部收支" },
+              { value: "expense", label: "仅支出" },
+              { value: "income", label: "仅收入" }
+            ]}
+          >
+            <SelectTrigger size="sm" aria-label="筛选收支类型">
+              <span>
+                {filterDirection === "expense"
+                  ? "仅支出"
+                  : filterDirection === "income"
+                    ? "仅收入"
+                    : "全部收支"}
+              </span>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" label="全部收支">全部收支</SelectItem>
+              <SelectItem value="expense" label="仅支出">仅支出</SelectItem>
+              <SelectItem value="income" label="仅收入">仅收入</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div class="lg:col-span-2">
+          <Select
+            value={filterCategoryId}
+            onValueChange={(v) => {
+              filterCategoryId = v;
               page = 1;
             }}
           >
-            <SelectTrigger size="sm" aria-label="筛选年份">
-              <span class="num font-mono">{filterYear === "all" ? "全部年份" : `${filterYear} 年`}</span>
+            <SelectTrigger size="sm" aria-label="筛选分类">
+              <span>{selectedCategoryLabel}</span>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" label="全部年份">全部年份</SelectItem>
-              {#each yearOptions as y (y)}
-                <SelectItem value={String(y)} label={`${y} 年`}>
-                  <span class="num font-mono">{y} 年</span>
+              <SelectItem value="all" label="全部分类">全部分类</SelectItem>
+              {#each visibleCategories as cat (cat.id)}
+                <SelectItem value={String(cat.id)} label={`${cat.emoji}${cat.name}`}>
+                  <span class="flex items-center gap-1.5">
+                    <span aria-hidden="true">{cat.emoji}</span>
+                    <span>{cat.name}</span>
+                  </span>
                 </SelectItem>
               {/each}
             </SelectContent>
           </Select>
         </div>
 
-        {#if filterYear !== "all"}
-          <div class="w-24">
+        <div class="lg:col-span-2">
+          <Select
+            value={filterAccountId}
+            onValueChange={(v) => {
+              filterAccountId = v;
+              page = 1;
+            }}
+          >
+            <SelectTrigger size="sm" aria-label="筛选账户">
+              <span>{selectedAccountLabel}</span>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" label="全部账户">全部账户</SelectItem>
+              {#each accounts as acc (acc.id)}
+                <SelectItem value={String(acc.id)} label={acc.name}>
+                  {acc.name}
+                </SelectItem>
+              {/each}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div class="lg:col-span-2">
+          <Select
+            value={filterCurrency}
+            onValueChange={(v) => {
+              filterCurrency = v;
+              page = 1;
+            }}
+          >
+            <SelectTrigger size="sm" aria-label="筛选币种">
+              <span>{selectedCurrencyLabel}</span>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" label="全部币种">全部币种</SelectItem>
+              <SelectItem value="foreign" label="仅外币">仅外币</SelectItem>
+              {#each currencyFilterOptions as cur (cur)}
+                <SelectItem value={cur} label={cur}>
+                  <span class="font-mono">{cur}</span>
+                </SelectItem>
+              {/each}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <!-- Row 2: Time Range & Reset (all controls aligned at 36px desktop, expands cleanly to 44px on coarse pointers) -->
+      <div class="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <div class="inline-flex min-h-9 items-stretch border border-input bg-card text-sm">
+          <button
+            type="button"
+            onclick={() => {
+              timeMode = "ym";
+              page = 1;
+            }}
+            class={cn(
+              "surface-transition focus-ring-inset inline-flex items-center whitespace-nowrap px-3 font-display text-sm font-medium",
+              timeMode === "ym"
+                ? "bg-foreground text-sheet"
+                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+            )}
+          >
+            按年月
+          </button>
+          <button
+            type="button"
+            onclick={() => {
+              timeMode = "range";
+              page = 1;
+            }}
+            class={cn(
+              "surface-transition focus-ring-inset inline-flex items-center whitespace-nowrap border-l border-input px-3 font-display text-sm font-medium",
+              timeMode === "range"
+                ? "bg-foreground text-sheet"
+                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+            )}
+          >
+            自定义日期
+          </button>
+          <button
+            type="button"
+            onclick={() => {
+              timeMode = "all";
+              page = 1;
+            }}
+            class={cn(
+              "surface-transition focus-ring-inset inline-flex items-center whitespace-nowrap border-l border-input px-3 font-display text-sm font-medium",
+              timeMode === "all"
+                ? "bg-foreground text-sheet"
+                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+            )}
+          >
+            全部时间
+          </button>
+        </div>
+
+        {#if timeMode === "ym"}
+          <div class="w-28">
             <Select
-              value={filterMonth}
+              value={filterYear}
               onValueChange={(v) => {
-                filterMonth = v;
+                filterYear = v;
+                if (v === "all") filterMonth = "all";
                 page = 1;
               }}
             >
-              <SelectTrigger size="sm" aria-label="筛选月份">
-                <span class="num font-mono">{filterMonth === "all" ? "全年" : `${filterMonth} 月`}</span>
+              <SelectTrigger size="sm" aria-label="筛选年份">
+                <span class="num font-mono">{filterYear === "all" ? "全部年份" : `${filterYear} 年`}</span>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all" label="全年">全年</SelectItem>
-                {#each MONTHS as m (m)}
-                  <SelectItem value={String(m)} label={`${m} 月`}>
-                    <span class="num font-mono">{m} 月</span>
+                <SelectItem value="all" label="全部年份">全部年份</SelectItem>
+                {#each yearOptions as y (y)}
+                  <SelectItem value={String(y)} label={`${y} 年`}>
+                    <span class="num font-mono">{y} 年</span>
                   </SelectItem>
                 {/each}
               </SelectContent>
             </Select>
           </div>
-        {/if}
-      {:else if timeMode === "range"}
-        <div class="flex flex-wrap items-center gap-2">
-          <Input
-            type="date"
-            size="sm"
-            aria-label="开始日期"
-            bind:value={startDate}
-            onchange={() => {
-              page = 1;
-            }}
-            class="w-36 font-mono"
-          />
-          <span class="text-xs text-muted-foreground">至</span>
-          <Input
-            type="date"
-            size="sm"
-            aria-label="结束日期"
-            bind:value={endDate}
-            onchange={() => {
-              page = 1;
-            }}
-            class="w-36 font-mono"
-          />
-        </div>
-      {/if}
 
-      {#if hasActiveFilters}
-        <Button type="button" variant="ghost" size="sm" onclick={resetFilters} class="ml-auto text-muted-foreground">
-          <RotateCcw class="size-3.5" aria-hidden="true" />
-          <span>重置筛选</span>
-        </Button>
-      {/if}
+          {#if filterYear !== "all"}
+            <div class="w-24">
+              <Select
+                value={filterMonth}
+                onValueChange={(v) => {
+                  filterMonth = v;
+                  page = 1;
+                }}
+              >
+                <SelectTrigger size="sm" aria-label="筛选月份">
+                  <span class="num font-mono">{filterMonth === "all" ? "全年" : `${filterMonth} 月`}</span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" label="全年">全年</SelectItem>
+                  {#each MONTHS as m (m)}
+                    <SelectItem value={String(m)} label={`${m} 月`}>
+                      <span class="num font-mono">{m} 月</span>
+                    </SelectItem>
+                  {/each}
+                </SelectContent>
+              </Select>
+            </div>
+          {/if}
+        {:else if timeMode === "range"}
+          <div class="flex flex-wrap items-center gap-2">
+            <Input
+              type="date"
+              size="sm"
+              aria-label="开始日期"
+              bind:value={startDate}
+              onchange={() => {
+                page = 1;
+              }}
+              class="w-36 font-mono"
+            />
+            <span class="font-body text-sm text-muted-foreground">至</span>
+            <Input
+              type="date"
+              size="sm"
+              aria-label="结束日期"
+              bind:value={endDate}
+              onchange={() => {
+                page = 1;
+              }}
+              class="w-36 font-mono"
+            />
+          </div>
+        {/if}
+
+        {#if hasActiveFilters}
+          <Button type="button" variant="ghost" size="sm" onclick={resetFilters} class="ml-auto text-muted-foreground">
+            <RotateCcw class="size-3.5" aria-hidden="true" />
+            <span>重置筛选</span>
+          </Button>
+        {/if}
+      </div>
     </div>
+
+    <!-- Live Hairline-Ruled Summary Strip integrated inside the well -->
+    {#if result}
+      <div class="grid grid-cols-2 divide-x divide-y divide-border border-t border-border bg-sheet/60 sm:grid-cols-4 sm:divide-y-0">
+        <div class="px-4 py-3 sm:px-5">
+          <div class="font-body text-sm text-muted-foreground">筛选总收入</div>
+          <div class="num mt-0.5 font-mono text-base font-medium text-success-muted">
+            {formatCNY(result.summary.incomeCny)}
+          </div>
+        </div>
+        <div class="px-4 py-3 sm:px-5">
+          <div class="font-body text-sm text-muted-foreground">筛选总支出</div>
+          <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
+            {formatCNY(result.summary.expenseCny)}
+          </div>
+        </div>
+        <div class="px-4 py-3 sm:px-5">
+          <div class="font-body text-sm text-muted-foreground">筛选净额</div>
+          <div
+            class={cn(
+              "num mt-0.5 font-mono text-base font-medium",
+              isNegativeDecimal(result.summary.netCny) ? "text-destructive-muted" : "text-foreground"
+            )}
+          >
+            {formatCNY(result.summary.netCny)}
+          </div>
+        </div>
+        <div class="px-4 py-3 sm:px-5">
+          <div class="font-body text-sm text-muted-foreground">匹配笔数</div>
+          <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
+            {result.summary.count} 笔
+          </div>
+        </div>
+      </div>
+    {/if}
   </div>
 
-  <!-- Live Filter Summary Strip -->
-  {#if result}
-    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-      <div class="surface-panel px-4 py-3">
-        <div class="text-xs text-muted-foreground">筛选总收入</div>
-        <div class="num mt-0.5 font-mono text-base font-semibold text-success-muted">
-          {formatCNY(result.summary.incomeCny)}
-        </div>
-      </div>
-      <div class="surface-panel px-4 py-3">
-        <div class="text-xs text-muted-foreground">筛选总支出</div>
-        <div class="num mt-0.5 font-mono text-base font-semibold text-destructive-muted">
-          {formatCNY(result.summary.expenseCny)}
-        </div>
-      </div>
-      <div class="surface-panel px-4 py-3">
-        <div class="text-xs text-muted-foreground">筛选净额</div>
-        <div
-          class={cn(
-            "num mt-0.5 font-mono text-base font-semibold",
-            isNegativeDecimal(result.summary.netCny) ? "text-destructive-muted" : "text-foreground"
-          )}
-        >
-          {formatCNY(result.summary.netCny)}
-        </div>
-      </div>
-      <div class="surface-panel px-4 py-3">
-        <div class="text-xs text-muted-foreground">匹配笔数</div>
-        <div class="num mt-0.5 font-mono text-base font-semibold text-foreground">
-          {result.summary.count} 笔
-        </div>
-      </div>
-    </div>
-  {/if}
-
-  <!-- Grouped Ledger List -->
+  <!-- Grouped Ledger Sheets -->
   {#if loading && !result}
-    <div role="status" class="flex min-h-[32vh] items-center justify-center gap-2 text-sm text-muted-foreground">
-      <Spinner class="size-4" />
-      <span>正在加载交易流水…</span>
+    <div role="status" aria-label="正在加载交易流水" class="almanac-sheet divide-y divide-border">
+      {#each [1, 2, 3, 4, 5, 6] as row (row)}
+        <div class="flex items-center justify-between gap-4 px-5 py-3.5">
+          <div class="flex items-center gap-4">
+            <div class="almanac-skeleton h-4 w-24"></div>
+            <div class="almanac-skeleton h-4 w-36"></div>
+          </div>
+          <div class="almanac-skeleton h-4 w-20"></div>
+        </div>
+      {/each}
     </div>
   {:else if error}
     <ErrorPanel {error} title="加载交易流水失败" reset={() => loadTransactions(currentFilterParams)} />
   {:else if groupedItems.length === 0}
-    <div class="surface-panel flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-      <p class="text-sm font-medium text-foreground">当前筛选条件下暂无流水记录</p>
-      <p class="text-xs text-muted-foreground">你可以调整筛选条件，或直接记录一笔新交易。</p>
+    <div class="almanac-sheet flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
+      <p class="font-display text-base font-semibold text-foreground">当前筛选条件下暂无流水记录</p>
+      <p class="font-body text-sm text-muted-foreground">调整筛选条件查看历史账单，或直接记录一笔新交易。</p>
       <div class="flex items-center gap-2 pt-1">
         {#if hasActiveFilters}
-          <Button type="button" variant="outline" size="sm" onclick={resetFilters}>
+          <Button type="button" variant="secondary" size="sm" onclick={resetFilters}>
             重置筛选
           </Button>
         {/if}
-        <Button type="button" size="sm" onclick={openCreateDialog}>
-          <Plus class="size-4" aria-hidden="true" />
+        <Button type="button" variant="outline" size="sm" onclick={openCreateDialog}>
+          <Plus class="size-3.5" aria-hidden="true" />
           <span>记一笔</span>
         </Button>
       </div>
     </div>
   {:else}
-    <div class="space-y-4">
+    <div class="space-y-5">
       {#each groupedItems as group (group.key)}
-        <div class="surface-panel overflow-hidden">
+        <div class="almanac-sheet overflow-hidden">
           <!-- Month Group Header -->
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-subtle/60 px-4 py-2.5 sm:px-5">
-            <div class="flex items-center gap-2">
-              <span class="font-display text-sm font-semibold text-foreground">{group.label}</span>
+          <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 bg-surface-subtle/60 px-4 py-3 sm:px-6">
+            <div class="flex items-baseline gap-2.5">
+              <h2 class="font-display text-base font-semibold text-foreground">{group.label}</h2>
               <span class="num font-mono text-xs text-muted-foreground">{group.items.length} 笔</span>
             </div>
-            <div class="flex flex-wrap items-center gap-3 text-xs sm:gap-4">
-              <span class="num font-mono text-success-muted">收 {formatCNY(group.incomeCny)}</span>
-              <span class="num font-mono text-destructive-muted">支 {formatCNY(group.expenseCny)}</span>
-              <span
-                class={cn(
-                  "num hidden font-mono font-medium sm:inline",
-                  isNegativeDecimal(group.balanceCny) ? "text-destructive-muted" : "text-foreground"
-                )}
-              >
-                余 {formatCNY(group.balanceCny)}
+            <div class="flex flex-wrap items-center gap-4 text-sm">
+              <span class="font-body text-muted-foreground">
+                收 <span class="num font-mono font-medium text-success-muted">{formatCNY(group.incomeCny)}</span>
+              </span>
+              <span class="font-body text-muted-foreground">
+                支 <span class="num font-mono font-medium text-foreground">{formatCNY(group.expenseCny)}</span>
+              </span>
+              <span class="hidden font-body text-muted-foreground sm:inline">
+                余
+                <span
+                  class={cn(
+                    "num font-mono font-medium",
+                    isNegativeDecimal(group.balanceCny) ? "text-destructive-muted" : "text-foreground"
+                  )}
+                >
+                  {formatCNY(group.balanceCny)}
+                </span>
               </span>
             </div>
           </div>
@@ -734,22 +851,22 @@
           <!-- Transaction Rows -->
           <div class="divide-y divide-border">
             {#each group.items as tx (tx.id)}
-              <div class="surface-transition flex flex-col gap-2 px-4 py-3 hover:bg-surface-subtle/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+              <div class="surface-transition flex flex-col gap-2 px-4 py-3 hover:bg-surface-subtle/45 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                 <!-- Left: Time, Category, Note, Badges -->
                 <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-                  <span class="num shrink-0 pt-0.5 font-mono text-xs text-muted-foreground sm:w-24 sm:pt-0">
+                  <span class="num shrink-0 pt-0.5 font-mono text-xs text-muted-foreground sm:w-28 sm:pt-0">
                     {formatShortDateTime(tx.occurredAt)}
                   </span>
 
-                  <div class="min-w-0 flex-1 space-y-1">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="inline-flex items-center gap-1 text-sm font-medium text-foreground">
+                  <div class="min-w-0 flex-1 space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="inline-flex items-center gap-1 font-body text-sm font-medium text-foreground">
                         <span aria-hidden="true">{tx.categoryEmoji ?? ""}</span>
                         <span>{tx.categoryName ?? "未分类"}</span>
                       </span>
 
                       {#if tx.accountName}
-                        <Badge variant="secondary" class="px-2 py-0 text-[11px]">
+                        <Badge variant="secondary" class="px-1.5 py-0 text-xs">
                           {tx.accountName}
                         </Badge>
                       {/if}
@@ -758,17 +875,17 @@
                         <button
                           type="button"
                           onclick={() => tx.tripId && onOpenTrip(tx.tripId)}
-                          class="focus-ring inline-flex items-center gap-1 rounded-full border border-info-border bg-info-soft px-2 py-0.5 text-[11px] font-medium text-info-muted hover:brightness-95"
+                          class="focus-ring inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-info-border bg-info-soft px-2 py-0.5 font-body text-xs font-medium text-info-muted hover:opacity-85"
                           title="点击前往对应旅行账本查看明细与分摊"
                         >
-                          <Compass class="size-3" aria-hidden="true" />
+                          <Compass class="size-3 shrink-0" aria-hidden="true" />
                           <span>旅行结账</span>
                         </button>
                       {/if}
                     </div>
 
                     {#if tx.note}
-                      <p class="truncate text-xs text-muted-foreground" title={tx.note}>
+                      <p class="truncate font-body text-sm text-muted-foreground" title={tx.note}>
                         {tx.note}
                       </p>
                     {/if}
@@ -776,11 +893,11 @@
                 </div>
 
                 <!-- Right: Amount & Actions -->
-                <div class="flex items-center justify-between gap-3 pl-0 sm:justify-end sm:pl-0">
+                <div class="flex items-center justify-between gap-3 sm:justify-end">
                   <div class="text-left sm:text-right">
                     <div
                       class={cn(
-                        "num font-mono text-sm font-semibold",
+                        "num font-mono text-sm font-medium",
                         tx.direction === "income" ? "text-success-muted" : "text-foreground"
                       )}
                     >
@@ -790,7 +907,7 @@
                     </div>
                     {#if tx.foreignAmount && tx.foreignCurrency}
                       <div
-                        class="num font-mono text-[11px] text-info-muted"
+                        class="num font-mono text-xs text-info-muted"
                         title={formatImpliedRate(tx.amountCny, tx.foreignAmount, tx.foreignCurrency) ?? undefined}
                       >
                         {formatForeign(tx.foreignAmount, tx.foreignCurrency)}
@@ -843,14 +960,14 @@
 
       <!-- Pagination -->
       {#if result && totalPages > 1}
-        <div class="flex items-center justify-between gap-3 pt-1">
-          <span class="num font-mono text-xs text-muted-foreground">
-            第 {result.page} / {totalPages} 页，共 {result.total} 条
+        <div class="flex items-center justify-between gap-3 border-t border-border pt-4">
+          <span class="font-body text-sm text-muted-foreground">
+            第 <span class="num font-mono text-foreground">{result.page}</span> / <span class="num font-mono">{totalPages}</span> 页，共 <span class="num font-mono text-foreground">{result.total}</span> 条
           </span>
           <div class="flex items-center gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={page <= 1}
               onclick={() => (page = Math.max(1, page - 1))}
@@ -859,7 +976,7 @@
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={page >= totalPages}
               onclick={() => (page = Math.min(totalPages, page + 1))}
