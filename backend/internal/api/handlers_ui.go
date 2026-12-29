@@ -29,6 +29,7 @@ func (s *Server) handleUI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if existsFile(filePath) {
+		setStaticAssetHeaders(w, cleanPath)
 		setShortcutDownloadHeaders(w, cleanPath)
 		http.ServeFile(w, r, filePath)
 		return
@@ -36,11 +37,29 @@ func (s *Server) handleUI(w http.ResponseWriter, r *http.Request) {
 
 	indexPath := filepath.Join(s.uiDist, "index.html")
 	if existsFile(indexPath) {
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFile(w, r, indexPath)
 		return
 	}
 
 	http.NotFound(w, r)
+}
+
+func setStaticAssetHeaders(w http.ResponseWriter, cleanPath string) {
+	lower := strings.ToLower(cleanPath)
+	switch {
+	case lower == "sw.js":
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		w.Header().Set("Service-Worker-Allowed", "/")
+	case strings.HasSuffix(lower, ".webmanifest"):
+		w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+	case lower == "index.html":
+		w.Header().Set("Cache-Control", "no-cache")
+	case strings.HasPrefix(cleanPath, "assets/"):
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 }
 
 func setShortcutDownloadHeaders(w http.ResponseWriter, cleanPath string) {

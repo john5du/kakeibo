@@ -13,6 +13,7 @@
     Layers,
     Plane,
     Plus,
+    RefreshCw,
     ShieldAlert,
     Smartphone,
     Trash2,
@@ -57,6 +58,7 @@
   } from "@/lib/api";
   import { CURRENCY_OPTIONS } from "@/lib/entry";
   import { formatFullDateTime, ledgerToday } from "@/lib/format";
+  import { usePWA } from "@/lib/pwa";
   import { emitToast } from "@/lib/toast";
   import { getCachedAPITokens, setCachedAPITokens } from "@/lib/view-cache";
   import type {
@@ -102,9 +104,49 @@
   } = $props();
 
   // --- General Settings State ---
+  const pwa = usePWA();
   let bookName = $state("");
   let defaultTripCategoryId = $state<string>("none");
   let savingGeneral = $state(false);
+  let installingPwa = $state(false);
+
+  const pwaSwStatusLabel = $derived.by(() => {
+    switch (pwa.swStatus) {
+      case "ready":
+        return "已启用";
+      case "registering":
+        return "注册中";
+      case "dev":
+        return "开发模式未启用";
+      case "insecure":
+        return "需 HTTPS 或 localhost";
+      case "error":
+        return "注册失败";
+      default:
+        return "当前浏览器不支持";
+    }
+  });
+
+  async function handleInstallPwa() {
+    installingPwa = true;
+    try {
+      const outcome = await pwa.promptInstall();
+      if (outcome === "accepted") {
+        emitToast({ level: "success", message: "正在将家计簿安装到设备" });
+      }
+    } finally {
+      installingPwa = false;
+    }
+  }
+
+  async function handleCheckPwaUpdate() {
+    const found = await pwa.checkForUpdate();
+    if (found) {
+      emitToast({ level: "info", message: "发现新版本，可点击「更新至最新版本」刷新" });
+    } else {
+      emitToast({ level: "success", message: "当前已是最新版本" });
+    }
+  }
 
   $effect(() => {
     bookName = settings.bookName;
@@ -769,6 +811,90 @@
             记账起始日取主账和旅行明细中最早一笔的日期。
           </p>
         </aside>
+
+        <section class="almanac-sheet lg:col-span-12">
+          <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+            <div>
+              <h2 class="font-display text-base font-semibold text-foreground">安装为应用（PWA）</h2>
+              <p class="mt-0.5 font-body text-sm text-muted-foreground">
+                安装到桌面或手机主屏幕后可全屏独立运行，支持应用壳缓存与长按图标快速「记一笔」。所有账目 API 请求始终直连服务端，不缓存在本地。
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              {#if pwa.canInstall && !pwa.standalone}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={installingPwa}
+                  onclick={handleInstallPwa}
+                >
+                  <Smartphone class="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{installingPwa ? "正在打开安装…" : "安装到设备"}</span>
+                </Button>
+              {/if}
+
+              {#if pwa.updateAvailable}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pwa.applyingUpdate}
+                  onclick={pwa.applyUpdate}
+                >
+                  <RefreshCw class="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{pwa.applyingUpdate ? "正在更新…" : "更新至最新版本"}</span>
+                </Button>
+              {:else if pwa.swStatus === "ready"}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pwa.checkingUpdate}
+                  onclick={handleCheckPwaUpdate}
+                >
+                  <RefreshCw class={cn("size-3.5 shrink-0", pwa.checkingUpdate && "animate-spin")} aria-hidden="true" />
+                  <span>{pwa.checkingUpdate ? "正在检查…" : "检查更新"}</span>
+                </Button>
+              {/if}
+            </div>
+          </div>
+
+          <div class="space-y-4 p-4 sm:p-6">
+            <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div class="almanac-well p-3.5">
+                <dt class="font-body text-xs text-muted-foreground">运行模式</dt>
+                <dd class="mt-1 font-display text-sm font-medium text-foreground">
+                  {pwa.standalone ? "独立应用（Standalone）" : "浏览器标签页"}
+                </dd>
+              </div>
+              <div class="almanac-well p-3.5">
+                <dt class="font-body text-xs text-muted-foreground">离线应用壳（Service Worker）</dt>
+                <dd class="mt-1 font-display text-sm font-medium text-foreground">
+                  {pwaSwStatusLabel}
+                </dd>
+              </div>
+              <div class="almanac-well p-3.5">
+                <dt class="font-body text-xs text-muted-foreground">网络连接</dt>
+                <dd class="mt-1 font-display text-sm font-medium text-foreground">
+                  {pwa.online ? "在线" : "离线"}
+                </dd>
+              </div>
+            </dl>
+
+            {#if !pwa.standalone && !pwa.canInstall}
+              <p class="font-body text-sm leading-relaxed text-muted-foreground">
+                {#if pwa.isIOS}
+                  在 iOS Safari 中点击底部「分享」按钮，选择「添加到主屏幕」，即可作为独立应用使用。
+                {:else if !pwa.secureContext}
+                  当前使用非 HTTPS 地址访问。通过 HTTPS 反向代理或本机 localhost 访问后，浏览器将自动启用 PWA 安装与离线应用壳缓存。
+                {:else}
+                  可在浏览器地址栏右侧点击安装图标，或在浏览器菜单中选择「安装应用 / 添加到主屏幕」。
+                {/if}
+              </p>
+            {/if}
+          </div>
+        </section>
       </div>
 
     <!-- Tab 2: Categories -->

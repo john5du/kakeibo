@@ -3,6 +3,10 @@
   import AuthGate from "@/components/auth/auth-gate.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import AppShell from "@/components/kakeibo/app-shell.svelte";
+  import { usePWA } from "@/lib/pwa";
+
+  // Initialise PWA lifecycle store (Service Worker, install prompt, online status).
+  usePWA();
 </script>
 
 <div class="flex min-h-dvh flex-col">

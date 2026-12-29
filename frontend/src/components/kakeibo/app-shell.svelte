@@ -17,6 +17,7 @@
   import TransactionsView from "@/components/kakeibo/views/transactions-view.svelte";
   import TripsView from "@/components/kakeibo/views/trips-view.svelte";
   import YearlyView from "@/components/kakeibo/views/yearly-view.svelte";
+  import PwaStatusBar from "@/components/pwa/pwa-status-bar.svelte";
   import { Button } from "@/components/ui/button";
   import { fetchBootstrapData, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
@@ -62,7 +63,8 @@
         year: now.year,
         month: now.month,
         tripId: null as number | null,
-        settingsTab: "general" as SettingsTab
+        settingsTab: "general" as SettingsTab,
+        quickAdd: false
       };
     }
     const params = new URLSearchParams(window.location.search);
@@ -80,7 +82,8 @@
     const tripId = Number.isInteger(parsedTrip) && parsedTrip > 0 ? parsedTrip : null;
     const rawTab = params.get("tab") as SettingsTab | null;
     const settingsTab: SettingsTab = rawTab && VALID_SETTINGS_TABS.includes(rawTab) ? rawTab : "general";
-    return { section, year, month, tripId, settingsTab };
+    const quickAdd = params.get("action") === "quick-add";
+    return { section, year, month, tripId, settingsTab, quickAdd };
   }
 
   const initialUrl = readUrlState();
@@ -100,8 +103,9 @@
   let settingsTab = $state<SettingsTab>(initialUrl.settingsTab);
   let refreshSignal = $state<number>(0);
 
-  // Global quick-add modal
+  // Global quick-add modal (can be launched directly via PWA shortcut /?action=quick-add)
   let quickAddOpen = $state(false);
+  let pendingQuickAddFromShortcut = initialUrl.quickAdd;
 
   // Track navigation vs in-place URL updates so browser Back/Forward works cleanly
   let pendingHistoryPush = false;
@@ -180,6 +184,10 @@
         fetchTrips().catch(() => null)
       ]);
       bootstrap = data;
+      if (pendingQuickAddFromShortcut) {
+        pendingQuickAddFromShortcut = false;
+        quickAddOpen = true;
+      }
       if (yearlyProbe) {
         setCachedYearly(now.year, yearlyProbe);
         if (yearlyProbe.availableYears?.length) {
@@ -359,6 +367,7 @@
     tabindex="-1"
     class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] outline-none sm:pt-6 md:pb-10"
   >
+    <PwaStatusBar />
     {#if loading}
       <div role="status" aria-label="正在读取账本配置" class="space-y-6">
         <div class="almanac-sheet p-6">

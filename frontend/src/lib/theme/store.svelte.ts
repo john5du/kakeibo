@@ -18,10 +18,19 @@ function resolveTheme(theme: ThemePreference): ResolvedTheme {
   return theme === "system" ? getSystemTheme() : theme;
 }
 
+const THEME_COLORS: Record<ResolvedTheme, string> = {
+  light: "#e5eaef",
+  dark: "#11181e"
+};
+
 function applyResolvedTheme(resolved: ResolvedTheme) {
   if (typeof document === "undefined") return;
   document.documentElement.classList.toggle("dark", resolved === "dark");
   document.documentElement.dataset.mode = resolved;
+  const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (themeColorMeta) {
+    themeColorMeta.content = THEME_COLORS[resolved];
+  }
 }
 
 function persistTheme(theme: ThemePreference) {

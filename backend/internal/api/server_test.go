@@ -162,6 +162,71 @@ func TestHealthPublicAndAuthGuard(t *testing.T) {
 		}
 	})
 
+	t.Run("PWA manifest, service worker, HTML shell, and hashed assets return expected headers", func(t *testing.T) {
+		assetsDir := filepath.Join(uiDir, "assets")
+		if err := os.MkdirAll(assetsDir, 0o755); err != nil {
+			t.Fatalf("mkdir assets: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(uiDir, "manifest.webmanifest"), []byte(`{"name":"家计簿"}`), 0o644); err != nil {
+			t.Fatalf("write manifest: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(uiDir, "sw.js"), []byte(`self.addEventListener("install", () => {});`), 0o644); err != nil {
+			t.Fatalf("write sw.js: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(assetsDir, "app-1234abcd.js"), []byte(`console.log("ok");`), 0o644); err != nil {
+			t.Fatalf("write asset: %v", err)
+		}
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/manifest.webmanifest", nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 serving manifest.webmanifest, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); got != "application/manifest+json; charset=utf-8" {
+			t.Fatalf("unexpected manifest Content-Type: %q", got)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Fatalf("unexpected manifest Cache-Control: %q", got)
+		}
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/sw.js", nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 serving sw.js, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); got != "application/javascript; charset=utf-8" {
+			t.Fatalf("unexpected sw.js Content-Type: %q", got)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache, no-store, must-revalidate" {
+			t.Fatalf("unexpected sw.js Cache-Control: %q", got)
+		}
+		if got := rec.Header().Get("Service-Worker-Allowed"); got != "/" {
+			t.Fatalf("unexpected Service-Worker-Allowed: %q", got)
+		}
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/assets/app-1234abcd.js", nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 serving hashed asset, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+			t.Fatalf("unexpected asset Cache-Control: %q", got)
+		}
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/yearly", nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 serving SPA fallback, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Fatalf("unexpected SPA fallback Cache-Control: %q", got)
+		}
+	})
+
 	t.Run("IngestHandler hides UI/admin/health and rejects ADMIN_TOKEN", func(t *testing.T) {
 		ih := srv.IngestHandler()
 
@@ -173,6 +238,8 @@ func TestHealthPublicAndAuthGuard(t *testing.T) {
 		}{
 			{http.MethodGet, "/", ""},
 			{http.MethodGet, "/index.html", ""},
+			{http.MethodGet, "/manifest.webmanifest", ""},
+			{http.MethodGet, "/sw.js", ""},
 			{http.MethodGet, "/shortcuts/kakeibo-auto-record.shortcut", ""},
 			{http.MethodGet, "/api/health", ""},
 			{http.MethodGet, "/api/v1/auth/verify", "secret-admin-token"},
