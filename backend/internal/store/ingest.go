@@ -58,10 +58,11 @@ WHERE r.caller_id = $1 AND r.idempotency_key = $2`, key.CallerID, key.Key).
 
 // CreateIngest claims the key and writes its result in one transaction. A concurrent
 // retry waits on the unique constraint and sees the winner in the next statement.
-func (s *Store) CreateIngest(ctx context.Context, key IngestKey, isTrip bool, in CreateTransactionInput) (IngestReceipt, error) {
+func (s *Store) CreateIngest(ctx context.Context, key IngestKey, tripMode domain.IngestTripMode, in CreateTransactionInput) (IngestReceipt, error) {
 	if in.AccountID == nil {
 		return IngestReceipt{}, fmt.Errorf("%w: 请选择账户", domain.ErrBadRequest)
 	}
+	mode := tripMode.Canonical()
 	var receipt IngestReceipt
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		if key.Key != "" {
@@ -97,7 +98,9 @@ SELECT EXISTS (SELECT 1 FROM transactions WHERE idempotency_key = $1)
 		// The per-table keys remain exclusively for imports and direct ledger writes.
 		in.IdempotencyKey = nil
 		var err error
-		if isTrip {
+		writeToTrip := false
+		switch mode {
+		case domain.IngestTripModeTrue:
 			err = tx.QueryRowContext(ctx, "SELECT id FROM trips WHERE status = 'ongoing' FOR UPDATE").Scan(&receipt.TripID)
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: 当前没有进行中的旅行，无法记入旅行账本，请先新建旅行", domain.ErrBadRequest)
@@ -105,6 +108,19 @@ SELECT EXISTS (SELECT 1 FROM transactions WHERE idempotency_key = $1)
 			if err != nil {
 				return err
 			}
+			writeToTrip = true
+		case domain.IngestTripModeAuto:
+			if in.Direction == domain.DirectionExpense {
+				err = tx.QueryRowContext(ctx, "SELECT id FROM trips WHERE status = 'ongoing' FOR UPDATE").Scan(&receipt.TripID)
+				if err == nil {
+					writeToTrip = true
+				} else if !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+			}
+		}
+
+		if writeToTrip {
 			receipt.ExpenseID, err = insertTripExpense(ctx, tx, CreateTripExpenseInput{
 				TripID: receipt.TripID, OccurredAt: in.OccurredAt, CategoryID: in.CategoryID,
 				AmountCNY: in.AmountCNY, AccountID: *in.AccountID, Note: in.Note,

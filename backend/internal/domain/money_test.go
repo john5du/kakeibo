@@ -111,6 +111,41 @@ func TestFlexibleBoolUnmarshal(t *testing.T) {
 	}
 }
 
+func TestIngestTripModeUnmarshal(t *testing.T) {
+	type payload struct {
+		A IngestTripMode `json:"a"`
+		B IngestTripMode `json:"b"`
+		C IngestTripMode `json:"c"`
+		D IngestTripMode `json:"d"`
+		E IngestTripMode `json:"e"`
+		F IngestTripMode `json:"f"`
+		G IngestTripMode `json:"g"`
+		H IngestTripMode `json:"h"`
+		I IngestTripMode `json:"i"`
+		J IngestTripMode `json:"j"`
+	}
+	var p payload
+	raw := `{"a":true,"b":false,"c":1,"d":0,"e":"\u200b是 ","f":"旅行","g":"普通","h":null,"i":"\u200bAUTO ","j":"自动"}`
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		t.Fatalf("unmarshal IngestTripMode failed: %v", err)
+	}
+	if p.A != IngestTripModeTrue || p.B != IngestTripModeFalse || p.C != IngestTripModeTrue || p.D != IngestTripModeFalse ||
+		p.E != IngestTripModeTrue || p.F != IngestTripModeTrue || p.G != IngestTripModeFalse || p.H != IngestTripModeFalse ||
+		p.I != IngestTripModeAuto || p.J != IngestTripModeAuto {
+		t.Fatalf("unexpected IngestTripMode values: %+v", p)
+	}
+
+	var empty IngestTripMode
+	if empty.Canonical() != IngestTripModeFalse {
+		t.Fatalf("expected empty mode canonical to be false, got %q", empty.Canonical())
+	}
+
+	var invalid IngestTripMode
+	if err := json.Unmarshal([]byte(`"maybe"`), &invalid); err == nil {
+		t.Fatalf("expected invalid IngestTripMode string to fail")
+	}
+}
+
 func TestNormalizeCategoryKey(t *testing.T) {
 	if got := NormalizeCategoryKey("🍽️ 餐饮"); got != "餐饮" {
 		t.Fatalf("expected 餐饮, got %q", got)

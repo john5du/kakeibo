@@ -22,7 +22,7 @@ type IngestTransactionRequest struct {
 	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
 	ForeignCurrency string                 `json:"foreignCurrency"`
 	IdempotencyKey  string                 `json:"idempotencyKey"`
-	IsTrip          domain.FlexibleBool    `json:"isTrip"`
+	IsTrip          domain.IngestTripMode  `json:"isTrip"`
 }
 
 type IngestTransactionResult struct {
@@ -47,6 +47,7 @@ func (req IngestTransactionRequest) fingerprint(dir domain.Direction, occurredAt
 	req.Account = domain.CleanText(req.Account)
 	req.Note = domain.CleanText(req.Note)
 	req.Amount = domain.FlexibleDecimal(domain.FormatCNYCents(cents))
+	req.IsTrip = req.IsTrip.Canonical()
 	req.ForeignCurrency = strings.ToUpper(domain.CleanText(req.ForeignCurrency))
 	if req.ForeignAmount.String() != "" {
 		units, err := domain.ParseForeignUnits(req.ForeignAmount.String())
@@ -95,7 +96,8 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 		}
 	}
 
-	if req.IsTrip.Bool() && dir != domain.DirectionExpense {
+	tripMode := req.IsTrip.Canonical()
+	if tripMode == domain.IngestTripModeTrue && dir != domain.DirectionExpense {
 		return IngestTransactionResult{}, fmt.Errorf("%w: 旅行记账仅支持支出，不支持收入", domain.ErrBadRequest)
 	}
 	cat, err := s.resolveCategoryByName(ctx, dir, req.Category)
@@ -111,7 +113,7 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 		return IngestTransactionResult{}, err
 	}
 
-	receipt, err := s.store.CreateIngest(ctx, key, req.IsTrip.Bool(), store.CreateTransactionInput{
+	receipt, err := s.store.CreateIngest(ctx, key, tripMode, store.CreateTransactionInput{
 		OccurredAt:      occurredAt,
 		Direction:       dir,
 		CategoryID:      cat.ID,
@@ -281,5 +283,137 @@ func buildTripExpenseIngestSummary(trip domain.TripSummary, exp domain.TripExpen
 		domain.FormatCNYDisplay(expCents),
 		meta,
 		domain.FormatCNYDisplay(tripTotalCents),
+	)
+}
+
+type IngestTripRequest struct {
+	Action                string                 `json:"action"`
+	Name                  string                 `json:"name"`
+	Note                  string                 `json:"note"`
+	SplitReimbursementCNY domain.FlexibleDecimal `json:"splitReimbursementCny"`
+	SplitNote             string                 `json:"splitNote"`
+}
+
+type IngestTripResult struct {
+	Action  string              `json:"action"`
+	Active  bool                `json:"active"`
+	Trip    *domain.TripSummary `json:"trip,omitempty"`
+	Summary string              `json:"summary"`
+}
+
+// IngestTripControl provides a minimal trip lifecycle endpoint for iOS Shortcuts
+// (start / status / settle) scoped to the sole active ongoing trip.
+func (s *Service) IngestTripControl(ctx context.Context, req IngestTripRequest) (IngestTripResult, error) {
+	if err := s.requireStore(); err != nil {
+		return IngestTripResult{}, err
+	}
+
+	rawAction := strings.ToLower(domain.CleanText(req.Action))
+	switch rawAction {
+	case "start", "开始", "开始旅行":
+		trip, err := s.CreateTrip(ctx, CreateTripRequest{
+			Name: req.Name,
+			Note: req.Note,
+		})
+		if err != nil {
+			return IngestTripResult{}, err
+		}
+		return IngestTripResult{
+			Action:  "start",
+			Active:  true,
+			Trip:    &trip,
+			Summary: fmt.Sprintf("已开始旅行「%s」；之后的支出将自动记入旅行明细", trip.Name),
+		}, nil
+
+	case "", "status", "查看", "查询", "当前", "查看当前旅行":
+		active, found, err := s.store.FindActiveOngoingTrip(ctx)
+		if err != nil {
+			return IngestTripResult{}, err
+		}
+		if !found {
+			return IngestTripResult{
+				Action:  "status",
+				Active:  false,
+				Summary: "当前没有进行中的旅行，记账将写入主账本",
+			}, nil
+		}
+		return IngestTripResult{
+			Action:  "status",
+			Active:  true,
+			Trip:    &active,
+			Summary: buildTripStatusSummary(active),
+		}, nil
+
+	case "settle", "end", "结束", "结账", "结束旅行":
+		active, found, err := s.store.FindActiveOngoingTrip(ctx)
+		if err != nil {
+			return IngestTripResult{}, err
+		}
+		if !found {
+			return IngestTripResult{}, fmt.Errorf("%w: 当前没有进行中的旅行，无需结束", domain.ErrBadRequest)
+		}
+
+		var settleReq SettleTripRequest
+		if req.SplitReimbursementCNY.String() != "" {
+			v := req.SplitReimbursementCNY
+			settleReq.SplitReimbursementCNY = &v
+		}
+		if cleaned := domain.CleanText(req.SplitNote); cleaned != "" {
+			settleReq.SplitNote = &cleaned
+		}
+		if cleaned := domain.CleanText(req.Note); cleaned != "" {
+			settleReq.Note = &cleaned
+		}
+
+		detail, err := s.SettleTrip(ctx, active.ID, settleReq)
+		if err != nil {
+			return IngestTripResult{}, err
+		}
+		return IngestTripResult{
+			Action:  "settle",
+			Active:  false,
+			Trip:    &detail.Trip,
+			Summary: buildTripSettledSummary(detail.Trip),
+		}, nil
+
+	default:
+		return IngestTripResult{}, fmt.Errorf("%w: 不支持的旅行操作「%s」，请使用 start / status / settle", domain.ErrBadRequest, domain.CleanText(req.Action))
+	}
+}
+
+func buildTripStatusSummary(trip domain.TripSummary) string {
+	if trip.ExpenseCount == 0 {
+		return fmt.Sprintf("当前旅行「%s」：暂未记录消费", trip.Name)
+	}
+	totalCents, _ := domain.ParseCNYCents(trip.TotalCNY)
+	base := fmt.Sprintf("当前旅行「%s」：已记 %d 笔，累计 %s", trip.Name, trip.ExpenseCount, domain.FormatCNYDisplay(totalCents))
+	if len(trip.ForeignTotals) == 0 {
+		return base
+	}
+	parts := make([]string, 0, len(trip.ForeignTotals))
+	for _, ft := range trip.ForeignTotals {
+		parts = append(parts, fmt.Sprintf("%s %s", ft.Amount, ft.Currency))
+	}
+	return fmt.Sprintf("%s（含 %s）", base, strings.Join(parts, " / "))
+}
+
+func buildTripSettledSummary(trip domain.TripSummary) string {
+	totalCents, _ := domain.ParseCNYCents(trip.TotalCNY)
+	splitCents, _ := domain.ParseCNYCents(trip.SplitReimbursementCNY)
+	netCents, _ := domain.ParseCNYCents(trip.NetCNY)
+	if splitCents > 0 {
+		return fmt.Sprintf(
+			"已结束旅行「%s」：总花费 %s，同行分摊返还 %s，实入主账 %s",
+			trip.Name,
+			domain.FormatCNYDisplay(totalCents),
+			domain.FormatCNYDisplay(splitCents),
+			domain.FormatCNYDisplay(netCents),
+		)
+	}
+	return fmt.Sprintf(
+		"已结束旅行「%s」：共 %d 笔，已入主账 %s",
+		trip.Name,
+		trip.ExpenseCount,
+		domain.FormatCNYDisplay(netCents),
 	)
 }

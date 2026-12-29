@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Unit tests for Kakeibo Apple Shortcuts generator and signed templates."""
+
+from __future__ import annotations
+
+import pathlib
+import plistlib
+import struct
+import tempfile
+import unittest
+from typing import Any
+
+import build_shortcuts as bs
+
+
+def _collect_token_strings(obj: Any) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    if isinstance(obj, dict):
+        if obj.get("WFSerializationType") == "WFTextTokenString":
+            found.append(obj)
+        for v in obj.values():
+            found.extend(_collect_token_strings(v))
+    elif isinstance(obj, list):
+        for item in obj:
+            found.extend(_collect_token_strings(item))
+    return found
+
+
+def _collect_output_refs(obj: Any) -> list[str]:
+    refs: list[str] = []
+    if isinstance(obj, dict):
+        if obj.get("Type") == "ActionOutput" and isinstance(obj.get("OutputUUID"), str):
+            refs.append(obj["OutputUUID"])
+        for v in obj.values():
+            refs.extend(_collect_output_refs(v))
+    elif isinstance(obj, list):
+        for item in obj:
+            refs.extend(_collect_output_refs(item))
+    return refs
+
+
+def _validate_workflow(test: unittest.TestCase, workflow: dict[str, Any]) -> None:
+    actions = workflow["WFWorkflowActions"]
+    test.assertGreater(len(actions), 10)
+
+    # 1. Verify import questions point to valid gettext actions and contain no personal secrets.
+    questions = workflow["WFWorkflowImportQuestions"]
+    test.assertEqual(len(questions), 2)
+    for q in questions:
+        idx = q["ActionIndex"]
+        test.assertGreaterEqual(idx, 0)
+        test.assertLess(idx, len(actions))
+        target = actions[idx]
+        test.assertEqual(target["WFWorkflowActionIdentifier"], "is.workflow.actions.gettext")
+        test.assertIn(q["ParameterKey"], target["WFWorkflowActionParameters"])
+
+    # 2. Verify control-flow grouping balance (conditionals & menus).
+    stack: list[tuple[str, str]] = []
+    seen_uuids: set[str] = set()
+    for i, act in enumerate(actions):
+        ident = act["WFWorkflowActionIdentifier"]
+        params = act["WFWorkflowActionParameters"]
+
+        # Every ActionOutput reference must point to an earlier action UUID.
+        for ref_uuid in _collect_output_refs(params):
+            test.assertIn(ref_uuid, seen_uuids, f"action[{i}] ({ident}) references unknown UUID {ref_uuid}")
+
+        if isinstance(params.get("UUID"), str):
+            test.assertNotIn(params["UUID"], seen_uuids, f"duplicate UUID {params['UUID']}")
+            seen_uuids.add(params["UUID"])
+
+        # Validate UTF-16 offsets in every WFTextTokenString.
+        for ts in _collect_token_strings(params):
+            val = ts["Value"]
+            text = val["string"]
+            attachments = val["attachmentsByRange"]
+            for rng, att in attachments.items():
+                test.assertTrue(rng.startswith("{") and rng.endswith(", 1}"), f"bad range {rng}")
+                utf16_pos = int(rng[1:].split(",")[0])
+                code_units = text.encode("utf-16-le")
+                test.assertLess(utf16_pos * 2 + 1, len(code_units), f"range {rng} out of bounds in {text!r}")
+                ch = code_units[utf16_pos * 2 : utf16_pos * 2 + 2].decode("utf-16-le")
+                test.assertEqual(ch, "\ufffc", f"expected U+FFFC at UTF-16 pos {utf16_pos} in {text!r}")
+                test.assertIn(att["Type"], {"Variable", "ActionOutput"})
+
+        # Track control-flow nesting.
+        if ident in {"is.workflow.actions.conditional", "is.workflow.actions.choosefrommenu"}:
+            mode = params["WFControlFlowMode"]
+            gid = params["GroupingIdentifier"]
+            if mode == 0:
+                stack.append((ident, gid))
+            elif mode == 1:
+                test.assertTrue(stack, f"unexpected middle control flow at action[{i}]")
+                test.assertEqual(stack[-1], (ident, gid), f"mismatched middle block at action[{i}]")
+            elif mode == 2:
+                test.assertTrue(stack, f"unexpected end control flow at action[{i}]")
+                test.assertEqual(stack.pop(), (ident, gid), f"mismatched end block at action[{i}]")
+            else:
+                test.fail(f"invalid WFControlFlowMode {mode} at action[{i}]")
+
+    test.assertEqual(stack, [], f"unclosed control-flow blocks: {stack}")
+
+    # 3. Ensure binary plist round-trips cleanly and never contains zero-width placeholders or real tokens.
+    blob = plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY)
+    reparsed = plistlib.loads(blob)
+    test.assertEqual(len(reparsed["WFWorkflowActions"]), len(actions))
+    test.assertNotIn(b"\xe2\x80\x8b", blob)  # No \u200b placeholder
+    test.assertNotIn(b"kb_live_", blob)
+
+
+class BuildShortcutsTest(unittest.TestCase):
+    def test_auto_record_shortcut_structure(self) -> None:
+        wf = bs.build_auto_record_shortcut()
+        _validate_workflow(self, wf)
+
+        actions = wf["WFWorkflowActions"]
+        # Income list includes the 5 complete Kakeibo categories.
+        lists = [
+            a["WFWorkflowActionParameters"]["WFItems"]
+            for a in actions
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.list"
+        ]
+        self.assertIn(bs.EXPENSE_CATEGORIES, lists)
+        self.assertIn(bs.INCOME_CATEGORIES, lists)
+        self.assertIn("💻兼职副业", bs.INCOME_CATEGORIES)
+        self.assertIn("🧧红包", bs.INCOME_CATEGORIES)
+
+        # Exactly one POST to /api/v1/ingest/transaction with isTrip="auto".
+        http_actions = [
+            a["WFWorkflowActionParameters"]
+            for a in actions
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.downloadurl"
+        ]
+        self.assertEqual(len(http_actions), 1)
+        req = http_actions[0]
+        self.assertEqual(req["WFHTTPMethod"], "POST")
+        self.assertEqual(req["WFHTTPBodyType"], "JSON")
+        self.assertTrue(req["WFURL"]["Value"]["string"].endswith("/api/v1/ingest/transaction"))
+
+        json_kv = {
+            item["WFKey"]["Value"]["string"]: item["WFValue"]["Value"]["string"]
+            for item in req["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]
+        }
+        self.assertEqual(json_kv["isTrip"], "auto")
+        self.assertIn("occurredAt", json_kv)
+        self.assertIn("foreignAmount", json_kv)
+
+        # Ends with return to home screen.
+        self.assertEqual(actions[-1]["WFWorkflowActionIdentifier"], "is.workflow.actions.returntohomescreen")
+
+    def test_trip_control_shortcut_structure(self) -> None:
+        wf = bs.build_trip_control_shortcut()
+        _validate_workflow(self, wf)
+
+        actions = wf["WFWorkflowActions"]
+        http_actions = [
+            a["WFWorkflowActionParameters"]
+            for a in actions
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.downloadurl"
+        ]
+        self.assertEqual(len(http_actions), 3)
+
+        seen_actions: set[str] = set()
+        for req in http_actions:
+            self.assertEqual(req["WFHTTPMethod"], "POST")
+            self.assertTrue(req["WFURL"]["Value"]["string"].endswith("/api/v1/ingest/trip"))
+            kv = {
+                item["WFKey"]["Value"]["string"]: item["WFValue"]["Value"]["string"]
+                for item in req["WFJSONValues"]["Value"]["WFDictionaryFieldValueItems"]
+            }
+            seen_actions.add(kv["action"])
+        self.assertEqual(seen_actions, {"start", "status", "settle"})
+        self.assertEqual(actions[-1]["WFWorkflowActionIdentifier"], "is.workflow.actions.returntohomescreen")
+
+    def test_unsigned_generation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            files = bs.generate_shortcuts(pathlib.Path(td), sign=False)
+            self.assertEqual(len(files), 2)
+            for path in files:
+                raw = path.read_bytes()
+                self.assertTrue(raw.startswith(b"bplist00"))
+
+    def test_committed_signed_shortcuts_have_valid_aea_headers(self) -> None:
+        repo_root = pathlib.Path(__file__).resolve().parent.parent
+        shortcut_dir = repo_root / "frontend" / "public" / "shortcuts"
+        for filename, _ in bs.SHORTCUT_SPECS:
+            path = shortcut_dir / filename
+            if not path.exists():
+                self.skipTest(f"{path} not generated yet")
+            raw = path.read_bytes()
+            self.assertEqual(path.stat().st_mode & 0o444, 0o444, f"{filename} must be world-readable for non-root Docker")
+            self.assertTrue(raw.startswith(b"AEA1"), f"{filename} is not Apple-signed AEA1")
+            auth_len = struct.unpack("<I", raw[8:12])[0]
+            auth_plist = plistlib.loads(raw[12 : 12 + auth_len])
+            self.assertIn("SigningCertificateChain", auth_plist)
+            self.assertGreaterEqual(len(auth_plist["SigningCertificateChain"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

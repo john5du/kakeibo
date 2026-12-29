@@ -4,6 +4,7 @@
     ArrowUp,
     BookOpen,
     Check,
+    ChevronDown,
     Copy,
     Download,
     FileJson,
@@ -11,6 +12,7 @@
     KeyRound,
     Layers,
     Pencil,
+    Plane,
     Plus,
     ShieldAlert,
     Smartphone,
@@ -19,7 +21,7 @@
   } from "@lucide/svelte";
 
   import { Badge } from "@/components/ui/badge";
-  import { Button } from "@/components/ui/button";
+  import { Button, buttonVariants } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
   import {
     Dialog,
@@ -182,31 +184,29 @@
   );
 
   const sampleToken = $derived(justCreatedToken?.token ?? "<YOUR_SHORTCUT_TOKEN>");
-  let curlPreviewTrip = $state(false);
+
+  const SHORTCUT_DOWNLOADS = [
+    {
+      id: "auto-record",
+      title: "自动记账",
+      href: "/shortcuts/kakeibo-auto-record.shortcut",
+      download: "Kakeibo自动记账.shortcut",
+      description: "截屏识别金额与日期，旅行期间支出自动记入旅行。"
+    },
+    {
+      id: "trip-control",
+      title: "旅行模式控制",
+      href: "/shortcuts/kakeibo-trip-control.shortcut",
+      download: "Kakeibo旅行模式控制.shortcut",
+      description: "开始、查看或结束当前旅行并结账入主账。"
+    }
+  ] as const;
 
   const ingestCurlCommand = $derived(
-    curlPreviewTrip
-      ? `curl -X POST "${apiOrigin}/api/v1/ingest/transaction" \\\n` +
-          `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
-          `  -H "Content-Type: application/json" \\\n` +
-          `  -d '{\n` +
-          `    "category": "餐饮",\n` +
-          `    "amount": "128",\n` +
-          `    "account": "微信",\n` +
-          `    "note": "特色晚餐",\n` +
-          `    "isTrip": true\n` +
-          `  }'`
-      : `curl -X POST "${apiOrigin}/api/v1/ingest/transaction" \\\n` +
-          `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
-          `  -H "Content-Type: application/json" \\\n` +
-          `  -d '{\n` +
-          `    "direction": "支出",\n` +
-          `    "category": "餐饮",\n` +
-          `    "amount": "45.5",\n` +
-          `    "account": "微信",\n` +
-          `    "note": "午餐",\n` +
-          `    "isTrip": false\n` +
-          `  }'`
+    `curl -X POST "${apiOrigin}/api/v1/ingest/transaction" \\\n` +
+      `  -H "Authorization: Bearer ${sampleToken}" \\\n` +
+      `  -H "Content-Type: application/json" \\\n` +
+      `  -d '{"category":"餐饮","amount":"45.5","account":"微信","note":"午餐","isTrip":"auto"}'`
   );
 
   async function loadTokens() {
@@ -925,28 +925,77 @@
   <!-- Tab 4: iOS Shortcuts & API Tokens -->
   {:else if activeTab === "shortcuts"}
     <div class="space-y-6">
-      <!-- Token Sheet -->
+      <!-- Apple Shortcuts Download Sheet -->
       <div class="almanac-sheet overflow-hidden">
-        <div class="almanac-rule-firm space-y-1 px-5 py-4 sm:px-6">
-          <div class="flex items-center gap-2">
-            <KeyRound class="size-4 text-muted-foreground" aria-hidden="true" />
-            <h2 class="font-display text-base font-semibold text-foreground">快捷指令只写 API Token</h2>
+        <div class="almanac-rule-firm flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div class="space-y-0.5">
+            <h2 class="font-display text-base font-semibold text-foreground">Apple 快捷指令</h2>
+            <p class="font-body text-sm text-muted-foreground">
+              下载打开后，按弹窗填入服务器地址与下方 Token 即可导入。
+            </p>
           </div>
-          <p class="font-body text-sm text-muted-foreground">
-            专用 Token 仅具备调用
-            <code class="bg-surface-subtle px-1 py-0.5 font-mono text-xs text-foreground">POST /api/v1/ingest/transaction</code>
-            写入账单的最小权限，数据库仅保存 SHA-256 哈希，支持随时吊销。
-          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            title={apiOrigin}
+            class="self-start sm:self-center"
+            onclick={() => copyText("api-origin", apiOrigin)}
+          >
+            {#if copiedKey === "api-origin"}
+              <Check class="size-3.5" aria-hidden="true" />
+              <span>已复制地址</span>
+            {:else}
+              <Copy class="size-3.5" aria-hidden="true" />
+              <span>复制服务器地址</span>
+            {/if}
+          </Button>
         </div>
 
-        <!-- Adjacent Input & Button strictly aligned at 36px (size="sm", Gate 39a) -->
-        <form onsubmit={handleCreateToken} class="flex flex-col gap-2 border-b border-border bg-surface-subtle/40 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
+        <div class="grid grid-cols-1 divide-y divide-border md:grid-cols-2 md:divide-x md:divide-y-0">
+          {#each SHORTCUT_DOWNLOADS as sc (sc.id)}
+            <div class="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2">
+                  {#if sc.id === "trip-control"}
+                    <Plane class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  {:else}
+                    <Smartphone class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  {/if}
+                  <h3 class="font-display text-sm font-semibold text-foreground">{sc.title}</h3>
+                </div>
+                <p class="font-body text-sm text-muted-foreground">{sc.description}</p>
+              </div>
+              <a
+                href={sc.href}
+                download={sc.download}
+                class={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 no-underline")}
+              >
+                <Download class="size-3.5" aria-hidden="true" />
+                <span>下载</span>
+              </a>
+            </div>
+          {/each}
+        </div>
+      </div>
+
+      <!-- API Token Sheet -->
+      <div class="almanac-sheet overflow-hidden">
+        <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 px-5 py-4 sm:px-6">
+          <div class="flex items-center gap-2">
+            <KeyRound class="size-4 text-muted-foreground" aria-hidden="true" />
+            <h2 class="font-display text-base font-semibold text-foreground">API Token</h2>
+          </div>
+          <p class="font-body text-sm text-muted-foreground">仅限快捷指令写入，可随时吊销。</p>
+        </div>
+
+        <form onsubmit={handleCreateToken} class="flex flex-col gap-2 border-b border-border bg-surface-subtle/40 px-5 py-3.5 sm:flex-row sm:items-center sm:px-6">
           <Input
             type="text"
             size="sm"
-            placeholder="输入 Token 备注名称，例如：iPhone 17 Pro 快捷指令"
+            placeholder="设备备注，如：iPhone"
             bind:value={newTokenName}
-            class="sm:max-w-sm"
+            class="sm:max-w-xs"
           />
           <Button type="submit" size="sm" disabled={creatingToken}>
             {#if creatingToken}
@@ -954,30 +1003,30 @@
             {:else}
               <Plus class="size-3.5" aria-hidden="true" />
             {/if}
-            <span>生成只写 Token</span>
+            <span>生成 Token</span>
           </Button>
         </form>
 
         {#if justCreatedToken}
           <div
             role="status"
-            class="surface-status-warning space-y-2.5 border-b border-warning-border px-5 py-4 sm:px-6"
+            class="surface-status-warning space-y-2 border-b border-warning-border px-5 py-3.5 sm:px-6"
           >
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5 font-display text-sm font-semibold">
                 <ShieldAlert class="size-4 shrink-0" aria-hidden="true" />
-                <span>新 Token 已生成（仅此一次明文展示，请立即复制保存）</span>
+                <span>仅展示一次，请立即复制</span>
               </span>
               <button
                 type="button"
                 class="focus-ring whitespace-nowrap font-display text-xs underline"
                 onclick={() => (justCreatedToken = null)}
               >
-                我已保存
+                关闭
               </button>
             </div>
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <code class="block flex-1 overflow-x-auto border border-warning-border bg-sheet px-3 py-2 font-mono text-xs text-foreground">
+              <code class="block flex-1 overflow-x-auto border border-warning-border bg-sheet px-3 py-1.5 font-mono text-xs text-foreground">
                 {justCreatedToken.token}
               </code>
               <Button
@@ -991,45 +1040,43 @@
                   <span>已复制</span>
                 {:else}
                   <Copy class="size-3.5" aria-hidden="true" />
-                  <span>复制 Token</span>
+                  <span>复制</span>
                 {/if}
               </Button>
             </div>
           </div>
         {/if}
 
-        <!-- Token Rows directly inside the sheet -->
         {#if tokensLoading && tokens.length === 0}
-          <div class="flex items-center justify-center gap-2 py-8 font-body text-sm text-muted-foreground">
+          <div class="flex items-center justify-center gap-2 py-6 font-body text-sm text-muted-foreground">
             <Spinner class="size-4" />
-            <span>正在加载 Token…</span>
+            <span>加载中…</span>
           </div>
         {:else if tokens.length === 0}
-          <p class="py-8 text-center font-body text-sm text-muted-foreground">
-            尚未创建快捷指令 Token。生成后即可在 Apple 快捷指令中使用。
+          <p class="py-6 text-center font-body text-sm text-muted-foreground">
+            暂无 Token，输入设备备注即可生成。
           </p>
         {:else}
           <div class="divide-y divide-border">
             {#each tokens as tok (tok.id)}
-              <div class="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                <div class="space-y-1">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-display text-sm font-medium text-foreground">{tok.name}</span>
-                    <code class="bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                      {tok.tokenPrefix}…
-                    </code>
-                    {#if tok.isActive}
-                      <Badge variant="success">生效中</Badge>
+              <div class="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span class="font-display text-sm font-medium text-foreground">{tok.name}</span>
+                  <code class="bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                    {tok.tokenPrefix}…
+                  </code>
+                  {#if tok.isActive}
+                    <Badge variant="success">生效中</Badge>
+                  {:else}
+                    <Badge variant="secondary">已吊销</Badge>
+                  {/if}
+                  <span class="font-body text-xs text-muted-foreground">
+                    {#if tok.lastUsedAt}
+                      最近使用 <span class="num font-mono">{formatFullDateTime(tok.lastUsedAt)}</span>
                     {:else}
-                      <Badge variant="secondary">已吊销</Badge>
+                      创建于 <span class="num font-mono">{formatFullDateTime(tok.createdAt)}</span>
                     {/if}
-                  </div>
-                  <div class="flex flex-wrap gap-x-5 gap-y-0.5 font-body text-sm text-muted-foreground">
-                    <span>创建于 <span class="num font-mono text-xs">{formatFullDateTime(tok.createdAt)}</span></span>
-                    <span>
-                      最近使用：<span class="num font-mono text-xs">{tok.lastUsedAt ? formatFullDateTime(tok.lastUsedAt) : "尚未使用"}</span>
-                    </span>
-                  </div>
+                  </span>
                 </div>
 
                 {#if tok.isActive}
@@ -1052,95 +1099,36 @@
         {/if}
       </div>
 
-      <!-- Almanac Range Signature: Single Unified Shortcuts API Specimen -->
-      <div class="almanac-band-ink">
-        <div class="grid grid-cols-1 divide-y divide-band-ink-rule lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-          <div class="space-y-4 p-5 sm:p-6">
-            <div>
-              <h3 class="font-display text-base font-semibold text-band-ink-foreground">统一快捷记账接口</h3>
-              <p class="mt-1 font-mono text-xs text-band-ink-accent">
-                POST /api/v1/ingest/transaction
-              </p>
+      <!-- Optional Collapsible Developer API Reference -->
+      <details class="almanac-well group">
+        <summary class="focus-ring flex cursor-pointer list-none items-center justify-between px-5 py-3 font-display text-sm font-medium text-muted-foreground hover:text-foreground sm:px-6 [&::-webkit-details-marker]:hidden">
+          <span>开发者接口与 curl 测试</span>
+          <ChevronDown class="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div class="space-y-3 border-t border-border px-5 py-4 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-muted-foreground">
+              <span>POST /api/v1/ingest/transaction</span>
+              <span>POST /api/v1/ingest/trip</span>
             </div>
-            <p class="font-body text-sm leading-relaxed text-band-ink-muted">
-              普通记账与旅行记账共用同一接口，通过 <code class="font-mono text-xs text-band-ink-foreground">isTrip</code> 控制归属，自动清洗零宽字符并模糊匹配中文分类，响应统一附带 <code class="font-mono text-xs text-band-ink-foreground">summary</code> 供快捷指令通知展示。
-            </p>
-            <dl class="space-y-2 border-t border-band-ink-rule pt-3 text-sm">
-              <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-                <dt class="shrink-0 font-mono text-xs text-band-ink-accent sm:w-28">isTrip</dt>
-                <dd class="font-body text-band-ink-muted">
-                  默认 <code class="font-mono text-xs text-band-ink-foreground">false</code>（记入主账本）；传 <code class="font-mono text-xs text-band-ink-foreground">true</code> / <code class="font-mono text-xs text-band-ink-foreground">"是"</code> / <code class="font-mono text-xs text-band-ink-foreground">"旅行"</code> 记入当前唯一进行中的旅行（仅支出，无激活旅行则返回 400 失败）。
-                </dd>
-              </div>
-              <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-                <dt class="shrink-0 font-mono text-xs text-band-ink-accent sm:w-28">direction</dt>
-                <dd class="font-body text-band-ink-muted">
-                  <code class="font-mono text-xs text-band-ink-foreground">"支出"</code> / <code class="font-mono text-xs text-band-ink-foreground">"收入"</code>，留空默认支出。
-                </dd>
-              </div>
-              <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-                <dt class="shrink-0 font-mono text-xs text-band-ink-accent sm:w-28">occurredAt</dt>
-                <dd class="font-body text-band-ink-muted">
-                  选填，留空默认东八区当前时间。
-                </dd>
-              </div>
-              <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-                <dt class="shrink-0 font-mono text-xs text-band-ink-accent sm:w-28">外币 / 幂等</dt>
-                <dd class="font-body text-band-ink-muted">
-                  选填 <code class="font-mono text-xs text-band-ink-foreground">foreignAmount</code>、<code class="font-mono text-xs text-band-ink-foreground">foreignCurrency</code>、<code class="font-mono text-xs text-band-ink-foreground">idempotencyKey</code>。
-                </dd>
-              </div>
-            </dl>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onclick={() => copyText("ingest-curl", ingestCurlCommand)}
+            >
+              {#if copiedKey === "ingest-curl"}
+                <Check class="size-3.5" aria-hidden="true" />
+                <span>已复制</span>
+              {:else}
+                <Copy class="size-3.5" aria-hidden="true" />
+                <span>复制 curl</span>
+              {/if}
+            </Button>
           </div>
-
-          <div class="space-y-3 p-5 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="inline-flex border border-band-ink-rule" role="group" aria-label="切换 curl 示例参数">
-                <button
-                  type="button"
-                  onclick={() => (curlPreviewTrip = false)}
-                  class={cn(
-                    "surface-transition focus-ring-inset whitespace-nowrap px-3 py-1 font-display text-xs font-medium",
-                    !curlPreviewTrip
-                      ? "bg-band-ink-foreground text-band-ink"
-                      : "text-band-ink-muted hover:text-band-ink-foreground"
-                  )}
-                >
-                  普通（默认）
-                </button>
-                <button
-                  type="button"
-                  onclick={() => (curlPreviewTrip = true)}
-                  class={cn(
-                    "surface-transition focus-ring-inset whitespace-nowrap border-l border-band-ink-rule px-3 py-1 font-display text-xs font-medium",
-                    curlPreviewTrip
-                      ? "bg-band-ink-foreground text-band-ink"
-                      : "text-band-ink-muted hover:text-band-ink-foreground"
-                  )}
-                >
-                  旅行（isTrip=true）
-                </button>
-              </div>
-
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onclick={() => copyText("ingest-curl", ingestCurlCommand)}
-              >
-                {#if copiedKey === "ingest-curl"}
-                  <Check class="size-3.5" aria-hidden="true" />
-                  <span>已复制</span>
-                {:else}
-                  <Copy class="size-3.5" aria-hidden="true" />
-                  <span>复制 curl</span>
-                {/if}
-              </Button>
-            </div>
-            <pre class="overflow-x-auto border-t border-band-ink-rule pt-3 font-mono text-xs leading-relaxed text-band-ink-foreground">{ingestCurlCommand}</pre>
-          </div>
+          <pre class="overflow-x-auto border border-border bg-sheet p-3 font-mono text-xs leading-relaxed text-foreground">{ingestCurlCommand}</pre>
         </div>
-      </div>
+      </details>
     </div>
 
   <!-- Tab 5: Export -->

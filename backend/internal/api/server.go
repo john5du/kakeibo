@@ -49,8 +49,9 @@ func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
 	s.mux.HandleFunc("/api/v1/trips", s.handleTrips)
 	s.mux.HandleFunc("/api/v1/trips/", s.handleTripRoute)
 
-	// iOS Shortcuts unified ingest (accepts ADMIN_TOKEN or active api_tokens)
+	// iOS Shortcuts unified ingest & trip mode control (accepts ADMIN_TOKEN or active api_tokens)
 	s.mux.HandleFunc("/api/v1/ingest/transaction", s.handleIngestTransaction)
+	s.mux.HandleFunc("/api/v1/ingest/trip", s.handleIngestTrip)
 
 	// Metadata & Config
 	s.mux.HandleFunc("/api/v1/categories", s.handleCategories)

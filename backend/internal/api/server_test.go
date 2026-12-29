@@ -137,4 +137,27 @@ func TestHealthPublicAndAuthGuard(t *testing.T) {
 			t.Fatalf("expected 403 for disallowed origin, got %d", rec.Code)
 		}
 	})
+
+	t.Run("static signed shortcut files are public with friendly download headers", func(t *testing.T) {
+		shortcutDir := filepath.Join(uiDir, "shortcuts")
+		if err := os.MkdirAll(shortcutDir, 0o755); err != nil {
+			t.Fatalf("mkdir shortcuts: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(shortcutDir, "kakeibo-auto-record.shortcut"), []byte("AEA1-test"), 0o644); err != nil {
+			t.Fatalf("write shortcut fixture: %v", err)
+		}
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/shortcuts/kakeibo-auto-record.shortcut", nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 serving shortcut file, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); got != "application/octet-stream" {
+			t.Fatalf("unexpected Content-Type: %q", got)
+		}
+		if got := rec.Header().Get("Content-Disposition"); !strings.Contains(got, "Kakeibo-Auto-Record.shortcut") || !strings.Contains(got, "filename*=UTF-8''") {
+			t.Fatalf("unexpected Content-Disposition: %q", got)
+		}
+	})
 }

@@ -781,3 +781,163 @@ func TestImportBundleIdempotencyAndExports(t *testing.T) {
 		t.Fatalf("unexpected JSON backup counts: trips=%d expenses=%d tx=%d", len(backup.Trips), len(backup.TripExpenses), len(backup.Transactions))
 	}
 }
+
+func TestShortcutAutoTripModeAndTripControl(t *testing.T) {
+	h := newTestHarness(t)
+
+	_ = decodeResponse[domain.Account](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name":            "U",
+			"defaultCurrency": "USD",
+		}),
+		http.StatusCreated,
+	)
+
+	tokResp := decodeResponse[domain.CreatedAPIToken](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/tokens", testAdminToken, map[string]any{
+			"name": "iPhone 快捷指令",
+		}),
+		http.StatusCreated,
+	)
+
+	// 1. Status with no active trip
+	statusIdle := decodeResponse[app.IngestTripResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
+			"action": "status",
+		}),
+		http.StatusOK,
+	)
+	if statusIdle.Active || statusIdle.Trip != nil || !strings.Contains(statusIdle.Summary, "没有进行中的旅行") {
+		t.Fatalf("unexpected idle trip status: %+v", statusIdle)
+	}
+
+	// 2. isTrip="auto" with no active trip routes expense to main ledger
+	mainAuto := decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, map[string]any{
+			"direction":      "支出",
+			"category":       "餐饮",
+			"amount":         "32.5",
+			"account":        "U",
+			"note":           "日常午饭",
+			"isTrip":         "auto",
+			"idempotencyKey": "auto-main-1",
+		}),
+		http.StatusCreated,
+	)
+	if mainAuto.IsTrip || mainAuto.Transaction == nil || mainAuto.Transaction.AmountCNY != "32.50" {
+		t.Fatalf("expected auto mode without active trip to write main ledger, got %+v", mainAuto)
+	}
+
+	// 3. Settle without active trip fails with 400
+	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
+		"action": "settle",
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 settling with no active trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 4. Start trip via /api/v1/ingest/trip using shortcut token
+	started := decodeResponse[app.IngestTripResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
+			"action": "start",
+			"name":   "2026东京",
+		}),
+		http.StatusCreated,
+	)
+	if !started.Active || started.Trip == nil || started.Trip.Name != "2026东京" || !strings.Contains(started.Summary, "已开始旅行") {
+		t.Fatalf("unexpected start trip response: %+v", started)
+	}
+
+	// Starting another trip while one is active returns 409 Conflict
+	if rec := h.doJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
+		"action": "start",
+		"name":   "2026大阪",
+	}); rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 starting duplicate active trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. isTrip="auto" with active trip routes EXPENSE to active trip
+	tripAuto := decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, map[string]any{
+			"direction":      "支出",
+			"category":       "🍽️餐饮",
+			"amount":         "260",
+			"account":        "U",
+			"note":           "寿喜烧",
+			"foreignAmount":  "36.5",
+			"isTrip":         "auto",
+			"idempotencyKey": "auto-trip-1",
+		}),
+		http.StatusCreated,
+	)
+	if !tripAuto.IsTrip || tripAuto.Trip == nil || tripAuto.Expense == nil || tripAuto.Trip.Name != "2026东京" || tripAuto.Trip.TotalCNY != "260.00" {
+		t.Fatalf("expected auto mode expense during active trip to write trip_expenses, got %+v", tripAuto)
+	}
+
+	// 6. isTrip="auto" with active trip still routes INCOME to main ledger
+	incomeAuto := decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, map[string]any{
+			"direction":      "收入",
+			"category":       "🧧红包",
+			"amount":         "200",
+			"account":        "U",
+			"note":           "旅途红包",
+			"isTrip":         "自动",
+			"idempotencyKey": "auto-income-1",
+		}),
+		http.StatusCreated,
+	)
+	if incomeAuto.IsTrip || incomeAuto.Transaction == nil || incomeAuto.Transaction.Direction != domain.DirectionIncome {
+		t.Fatalf("expected auto mode income during active trip to write main ledger, got %+v", incomeAuto)
+	}
+
+	// 7. Status during active trip shows count, CNY total, and foreign total
+	statusActive := decodeResponse[app.IngestTripResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
+			"action": "查看",
+		}),
+		http.StatusOK,
+	)
+	if !statusActive.Active || statusActive.Trip == nil || statusActive.Trip.ExpenseCount != 1 ||
+		!strings.Contains(statusActive.Summary, "¥260.00") || !strings.Contains(statusActive.Summary, "36.50 USD") {
+		t.Fatalf("unexpected active trip status: %+v", statusActive)
+	}
+
+	// 8. Settle active trip via /api/v1/ingest/trip with optional split reimbursement
+	settled := decodeResponse[app.IngestTripResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/trip", tokResp.Token, map[string]any{
+			"action":                "settle",
+			"splitReimbursementCny": "60",
+		}),
+		http.StatusOK,
+	)
+	if settled.Active || settled.Trip == nil || settled.Trip.Status != domain.TripStatusSettled ||
+		settled.Trip.NetCNY != "200.00" || !strings.Contains(settled.Summary, "实入主账 ¥200.00") {
+		t.Fatalf("unexpected settled trip response: %+v", settled)
+	}
+
+	// 9. After settling, isTrip="auto" routes expense back to main ledger
+	afterSettle := decodeResponse[app.IngestTransactionResult](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/ingest/transaction", tokResp.Token, map[string]any{
+			"direction": "支出",
+			"category":  "交通",
+			"amount":    "18",
+			"account":   "U",
+			"note":      "机场快线",
+			"isTrip":    "auto",
+		}),
+		http.StatusCreated,
+	)
+	if afterSettle.IsTrip || afterSettle.Transaction == nil || afterSettle.Transaction.AmountCNY != "18.00" {
+		t.Fatalf("expected auto mode after settle to write main ledger, got %+v", afterSettle)
+	}
+}

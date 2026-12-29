@@ -90,6 +90,61 @@ func (b FlexibleBool) Bool() bool {
 	return bool(b)
 }
 
+// IngestTripMode controls how iOS Shortcuts ingest routes a transaction between
+// the main ledger and the sole active ongoing trip.
+type IngestTripMode string
+
+const (
+	IngestTripModeFalse IngestTripMode = "false"
+	IngestTripModeTrue  IngestTripMode = "true"
+	IngestTripModeAuto  IngestTripMode = "auto"
+)
+
+func (m IngestTripMode) Canonical() IngestTripMode {
+	switch m {
+	case IngestTripModeTrue, IngestTripModeAuto:
+		return m
+	default:
+		return IngestTripModeFalse
+	}
+}
+
+func (m *IngestTripMode) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*m = IngestTripModeFalse
+		return nil
+	}
+	switch string(trimmed) {
+	case "true", "1":
+		*m = IngestTripModeTrue
+		return nil
+	case "false", "0":
+		*m = IngestTripModeFalse
+		return nil
+	}
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return err
+		}
+		switch strings.ToLower(CleanText(s)) {
+		case "", "false", "0", "no", "off", "否", "普通", "主账", "主账本":
+			*m = IngestTripModeFalse
+			return nil
+		case "true", "1", "yes", "on", "是", "旅行", "旅行账本", "旅行消费":
+			*m = IngestTripModeTrue
+			return nil
+		case "auto", "自动", "智能":
+			*m = IngestTripModeAuto
+			return nil
+		default:
+			return fmt.Errorf("invalid isTrip value %q", s)
+		}
+	}
+	return fmt.Errorf("invalid isTrip value %q", string(trimmed))
+}
+
 func isJSONNumberToken(s string) bool {
 	if s == "" {
 		return false
