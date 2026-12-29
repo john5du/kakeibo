@@ -174,24 +174,17 @@ RETURNING id, name, default_currency, sort_order, is_active, created_at`,
 		// 3. Optional settings update
 		if req.Settings != nil {
 			var (
-				bookName     string
-				trackingDate string
-				tripCatID    sql.NullInt64
+				bookName  string
+				tripCatID sql.NullInt64
 			)
 			if err := tx.QueryRowContext(
 				ctx,
-				`SELECT book_name, to_char(tracking_start_date, 'YYYY-MM-DD'), default_trip_category_id FROM ledger_settings WHERE id = 1`,
-			).Scan(&bookName, &trackingDate, &tripCatID); err != nil {
+				`SELECT book_name, default_trip_category_id FROM ledger_settings WHERE id = 1`,
+			).Scan(&bookName, &tripCatID); err != nil {
 				return err
 			}
 			if bn := domain.CleanText(req.Settings.BookName); bn != "" {
 				bookName = bn
-			}
-			if td := domain.CleanText(req.Settings.TrackingStartDate); td != "" {
-				if _, err := time.Parse("2006-01-02", td); err != nil {
-					return fmt.Errorf("%w: invalid trackingStartDate %q", domain.ErrBadRequest, td)
-				}
-				trackingDate = td
 			}
 			var tripCatArg any
 			if tripCatID.Valid {
@@ -207,10 +200,9 @@ RETURNING id, name, default_currency, sort_order, is_active, created_at`,
 			if _, err := tx.ExecContext(
 				ctx,
 				`UPDATE ledger_settings
-SET book_name = $1, tracking_start_date = $2::date, default_trip_category_id = $3, updated_at = NOW()
+SET book_name = $1, default_trip_category_id = $2, updated_at = NOW()
 WHERE id = 1`,
 				bookName,
-				trackingDate,
 				tripCatArg,
 			); err != nil {
 				return err
@@ -587,8 +579,8 @@ WHERE id = $6`,
 	return result, nil
 }
 
-func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezone string) (domain.FullBackupExport, error) {
-	settings, err := s.GetSettings(ctx)
+func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezone string, loc *time.Location) (domain.FullBackupExport, error) {
+	settings, err := s.GetSettings(ctx, loc)
 	if err != nil {
 		return domain.FullBackupExport{}, err
 	}

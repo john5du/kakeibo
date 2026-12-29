@@ -157,6 +157,11 @@ CREATE TABLE ingest_requests (
 );
 `
 
+const migrationV5TripExpenseOccurredAtIndex = `
+CREATE INDEX IF NOT EXISTS idx_trip_expenses_occurred_at
+  ON trip_expenses (occurred_at ASC);
+`
+
 type seedCategory struct {
 	direction string
 	name      string
@@ -226,6 +231,13 @@ var migrations = []migration{
 		name:    "scoped_ingest_requests",
 		apply: func(ctx context.Context, tx *sql.Tx) error {
 			return execDDLScript(ctx, tx, migrationV4IngestRequests)
+		},
+	},
+	{
+		version: 5,
+		name:    "trip_expenses_occurred_at_index",
+		apply: func(ctx context.Context, tx *sql.Tx) error {
+			return execDDLScript(ctx, tx, migrationV5TripExpenseOccurredAtIndex)
 		},
 	},
 }

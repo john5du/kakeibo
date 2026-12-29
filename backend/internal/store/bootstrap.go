@@ -5,30 +5,48 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"kakeibo/backend/internal/domain"
 )
 
-// GetSettings returns the singleton ledger_settings row (id=1).
-func (s *Store) GetSettings(ctx context.Context) (domain.LedgerSettings, error) {
+// GetSettings returns the singleton ledger_settings row (id=1) with
+// TrackingStartDate dynamically derived from the earliest recorded entry
+// across main transactions and trip expenses in loc (nil when empty).
+func (s *Store) GetSettings(ctx context.Context, loc *time.Location) (domain.LedgerSettings, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
 	var (
-		out         domain.LedgerSettings
-		tripCatID   sql.NullInt64
-		trackingStr string
+		out       domain.LedgerSettings
+		tripCatID sql.NullInt64
+		earliest  sql.NullTime
 	)
 	err := s.queryRowContext(
 		ctx,
-		`SELECT id, book_name, to_char(tracking_start_date, 'YYYY-MM-DD'), base_currency, default_trip_category_id, updated_at
+		`SELECT
+  id,
+  book_name,
+  base_currency,
+  default_trip_category_id,
+  updated_at,
+  LEAST(
+    (SELECT MIN(occurred_at) FROM transactions),
+    (SELECT MIN(occurred_at) FROM trip_expenses)
+  ) AS earliest_occurred_at
 FROM ledger_settings
 WHERE id = 1`,
-	).Scan(&out.ID, &out.BookName, &trackingStr, &out.BaseCurrency, &tripCatID, &out.UpdatedAt)
+	).Scan(&out.ID, &out.BookName, &out.BaseCurrency, &tripCatID, &out.UpdatedAt, &earliest)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.LedgerSettings{}, domain.ErrNotFound
 		}
 		return domain.LedgerSettings{}, err
 	}
-	out.TrackingStartDate = trackingStr
+	if earliest.Valid {
+		formatted := earliest.Time.In(loc).Format("2006-01-02")
+		out.TrackingStartDate = &formatted
+	}
 	if tripCatID.Valid {
 		v := tripCatID.Int64
 		out.DefaultTripCategoryID = &v
@@ -38,12 +56,11 @@ WHERE id = 1`,
 
 type UpdateSettingsInput struct {
 	BookName              string
-	TrackingStartDate     string
 	BaseCurrency          string
 	DefaultTripCategoryID *int64
 }
 
-func (s *Store) UpdateSettings(ctx context.Context, in UpdateSettingsInput) (domain.LedgerSettings, error) {
+func (s *Store) UpdateSettings(ctx context.Context, in UpdateSettingsInput, loc *time.Location) (domain.LedgerSettings, error) {
 	var tripCatArg any
 	if in.DefaultTripCategoryID != nil {
 		tripCatArg = *in.DefaultTripCategoryID
@@ -52,20 +69,18 @@ func (s *Store) UpdateSettings(ctx context.Context, in UpdateSettingsInput) (dom
 		ctx,
 		`UPDATE ledger_settings
 SET book_name = ?,
-    tracking_start_date = ?::date,
     base_currency = ?,
     default_trip_category_id = ?,
     updated_at = NOW()
 WHERE id = 1`,
 		in.BookName,
-		in.TrackingStartDate,
 		in.BaseCurrency,
 		tripCatArg,
 	)
 	if err != nil {
 		return domain.LedgerSettings{}, mapPGError(err, "invalid default trip category")
 	}
-	return s.GetSettings(ctx)
+	return s.GetSettings(ctx, loc)
 }
 
 // ListCategories returns categories ordered by direction, sort_order, and id.

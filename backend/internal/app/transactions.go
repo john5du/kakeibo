@@ -395,7 +395,7 @@ func (s *Service) ExportFullBackup(ctx context.Context) (domain.FullBackupExport
 		return domain.FullBackupExport{}, "", err
 	}
 	info := s.VersionInfo()
-	backup, err := s.store.ExportFullBackup(ctx, info.Version, info.Timezone)
+	backup, err := s.store.ExportFullBackup(ctx, info.Version, info.Timezone, s.Location())
 	if err != nil {
 		return domain.FullBackupExport{}, "", err
 	}

@@ -251,6 +251,15 @@
         if (res.availableYears?.length) {
           availableYears = res.availableYears;
         }
+        if (bootstrap) {
+          bootstrap = {
+            ...bootstrap,
+            settings: {
+              ...bootstrap.settings,
+              trackingStartDate: res.trackingStartDate
+            }
+          };
+        }
       })
       .catch(() => {});
     void fetchTrips()

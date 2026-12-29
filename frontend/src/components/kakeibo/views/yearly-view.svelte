@@ -111,7 +111,7 @@
           <dl class="flex flex-wrap items-center gap-x-5 gap-y-1 font-body text-sm text-muted-foreground">
             <div class="inline-flex items-baseline gap-1.5">
               <dt>记账起始</dt>
-              <dd class="num font-mono text-foreground">{data.trackingStartDate}</dd>
+              <dd class="num font-mono text-foreground">{data.trackingStartDate || "—"}</dd>
             </div>
             <div class="inline-flex items-baseline gap-1.5">
               <dt>已记天数</dt>

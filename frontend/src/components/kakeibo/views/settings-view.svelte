@@ -110,13 +110,11 @@
 
   // --- General Settings State ---
   let bookName = $state("");
-  let trackingStartDate = $state("");
   let defaultTripCategoryId = $state<string>("none");
   let savingGeneral = $state(false);
 
   $effect(() => {
     bookName = settings.bookName;
-    trackingStartDate = settings.trackingStartDate;
     defaultTripCategoryId = settings.defaultTripCategoryId
       ? String(settings.defaultTripCategoryId)
       : "none";
@@ -266,7 +264,6 @@
     try {
       await updateSettings({
         bookName: bookName.trim(),
-        trackingStartDate: trackingStartDate.trim(),
         baseCurrency: settings.baseCurrency || "CNY",
         defaultTripCategoryId: defaultTripCategoryId === "none" ? null : Number(defaultTripCategoryId)
       });
@@ -638,7 +635,7 @@
         <div class="almanac-rule-firm px-5 py-4 sm:px-6">
           <h2 class="font-display text-base font-semibold text-foreground">账本基础信息</h2>
           <p class="mt-0.5 font-body text-sm text-muted-foreground">
-            记账起始日用于首页计算已记账天数，默认旅行分类用于旅行结账入主账的默认归类。
+            配置账本名称与旅行结账入主账的默认归类；记账起始日由最早一笔记录（含主账与旅行明细）自动计算。
           </p>
         </div>
 
@@ -652,22 +649,7 @@
             </div>
 
             <div class="space-y-1.5">
-              <label for="setting-start-date" class="block font-body text-sm font-medium text-foreground">
-                记账起始日期
-              </label>
-              <Input
-                id="setting-start-date"
-                type="date"
-                bind:value={trackingStartDate}
-                required
-                class="num font-mono"
-              />
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <span class="block font-body text-sm font-medium text-foreground">旅行默认结账入主账分类</span>
-            <div class="max-w-sm">
+              <span class="block font-body text-sm font-medium text-foreground">旅行默认结账入主账分类</span>
               <Select value={defaultTripCategoryId} onValueChange={(v) => (defaultTripCategoryId = v)}>
                 <SelectTrigger aria-label="选择旅行默认结账分类">
                   <span>{selectedDefaultTripCatLabel}</span>
@@ -702,6 +684,10 @@
         <div class="space-y-3">
           <h3 class="almanac-rule-firm pb-2.5 font-display text-base font-semibold text-foreground">当前账本摘要</h3>
           <dl class="divide-y divide-border text-sm">
+            <div class="flex items-center justify-between gap-2 py-2.5">
+              <dt class="font-body text-muted-foreground">记账起始</dt>
+              <dd class="num font-mono font-medium text-foreground">{settings.trackingStartDate || "—"}</dd>
+            </div>
             <div class="flex items-center justify-between gap-2 py-2.5">
               <dt class="font-body text-muted-foreground">本位币</dt>
               <dd class="font-mono font-medium text-foreground">{settings.baseCurrency || "CNY"}</dd>

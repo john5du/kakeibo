@@ -104,6 +104,8 @@ describe("ledger timezone", () => {
   });
 
   it("computes non-negative elapsed days", () => {
+    expect(calculateTrackedDays(null, new Date("2025-10-15T00:00:00+08:00"))).toBe(0);
+    expect(calculateTrackedDays("", new Date("2025-10-15T00:00:00+08:00"))).toBe(0);
     expect(calculateTrackedDays("2025-10-15", new Date("2025-10-15T00:00:00+08:00"))).toBe(0);
     expect(calculateTrackedDays("2025-10-15", new Date("2025-10-24T16:00:00Z"))).toBe(10);
     expect(calculateTrackedDays("2026-12-31", new Date("2026-01-01T00:00:00Z"))).toBe(0);

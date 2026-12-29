@@ -39,20 +39,15 @@ func TestMigrationsAndSeedDefaults(t *testing.T) {
 	}
 	defer func() { _ = st2.Close() }()
 
-	settings, err := st.GetSettings(t.Context())
+	settings, err := st.GetSettings(t.Context(), time.UTC)
 	if err != nil {
 		t.Fatalf("get settings: %v", err)
 	}
 	if settings.BookName != "我的账本" {
 		t.Fatalf("expected default book name 我的账本, got %q", settings.BookName)
 	}
-	parsedStart, err := time.Parse("2006-01-02", settings.TrackingStartDate)
-	if err != nil {
-		t.Fatalf("expected valid YYYY-MM-DD tracking start date, got %q: %v", settings.TrackingStartDate, err)
-	}
-	diff := time.Since(parsedStart)
-	if diff < -48*time.Hour || diff > 48*time.Hour {
-		t.Fatalf("expected default tracking start date near today, got %q", settings.TrackingStartDate)
+	if settings.TrackingStartDate != nil {
+		t.Fatalf("expected nil tracking start date on empty ledger, got %q", *settings.TrackingStartDate)
 	}
 	if settings.BaseCurrency != "CNY" {
 		t.Fatalf("expected base currency CNY, got %q", settings.BaseCurrency)

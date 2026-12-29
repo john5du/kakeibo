@@ -162,7 +162,8 @@ export function ledgerToday(now: Date = new Date()) {
 }
 
 /** Compare calendar days in the ledger timezone, independent of DST. */
-export function calculateTrackedDays(startDate: string, now: Date = new Date()): number {
+export function calculateTrackedDays(startDate: string | null | undefined, now: Date = new Date()): number {
+  if (!startDate) return 0;
   const parts = startDate.split("-").map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return 0;
   const [year, month, day] = parts;

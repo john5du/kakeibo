@@ -308,7 +308,6 @@ def parse_tabular_ledger(
     tz: dt.tzinfo = dt.timezone(dt.timedelta(hours=8)),
     trip_summary_account: str = "旅行汇总",
     book_name: str = "",
-    tracking_start_date: str = "",
 ) -> ParsedLedger:
     """Clean and convert raw table matrices into a Kakeibo ImportBundle payload."""
     stats = ParseStats()
@@ -617,13 +616,8 @@ def parse_tabular_ledger(
         "transactions": normal_transactions,
         "trips": trips_payload,
     }
-    if book_name or tracking_start_date:
-        settings: dict[str, str] = {}
-        if book_name:
-            settings["bookName"] = book_name
-        if tracking_start_date:
-            settings["trackingStartDate"] = tracking_start_date
-        bundle["settings"] = settings
+    if book_name:
+        bundle["settings"] = {"bookName": book_name}
 
     return ParsedLedger(
         bundle=bundle,
@@ -1051,7 +1045,6 @@ def main(argv: list[str] | None = None) -> int:
         help="主账中标识旅行结账汇总行的账户名（默认：旅行汇总）",
     )
     parser.add_argument("--book-name", default="", help="可选：覆盖账本名称")
-    parser.add_argument("--tracking-start-date", default="", help="可选：覆盖记账起始日 YYYY-MM-DD")
     parser.add_argument("--dry-run", action="store_true", help="仅解析与打印对账报告，不调用后端导入")
     parser.add_argument("--inspect", action="store_true", help="打印工作簿所有工作表/表名及表头列名（不含数据行）用于排查识别问题")
     parser.add_argument(
@@ -1108,7 +1101,6 @@ def main(argv: list[str] | None = None) -> int:
             trip_sum_rows,
             trip_summary_account=args.trip_summary_account,
             book_name=args.book_name,
-            tracking_start_date=args.tracking_start_date,
         )
     except ValueError as exc:
         print(f"错误：{exc}", file=sys.stderr)

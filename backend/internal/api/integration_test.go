@@ -164,7 +164,7 @@ func TestMetadataCRUDAndReorder(t *testing.T) {
 		t.Fatalf("expected 200 reordering accounts, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// Settings update
+	// Settings update (legacy trackingStartDate field is ignored; start date stays dynamic)
 	rec = h.doJSON(http.MethodPut, "/api/v1/settings", testAdminToken, map[string]any{
 		"bookName":          "测试家计簿",
 		"trackingStartDate": "2025-10-15",
@@ -173,6 +173,9 @@ func TestMetadataCRUDAndReorder(t *testing.T) {
 	settings := decodeResponse[domain.LedgerSettings](t, rec, http.StatusOK)
 	if settings.BookName != "测试家计簿" {
 		t.Fatalf("expected updated book name, got %q", settings.BookName)
+	}
+	if settings.TrackingStartDate != nil {
+		t.Fatalf("expected nil dynamic trackingStartDate on empty ledger, got %q", *settings.TrackingStartDate)
 	}
 }
 
@@ -790,6 +793,132 @@ func TestImportBundleIdempotencyAndExports(t *testing.T) {
 	if backup.Settings.BookName != "导入测试账本" || len(backup.Trips) != 2 || len(backup.TripExpenses) != 2 || len(backup.Transactions) != 3 {
 		t.Fatalf("unexpected JSON backup counts: trips=%d expenses=%d tx=%d", len(backup.Trips), len(backup.TripExpenses), len(backup.Transactions))
 	}
+	if backup.Settings.TrackingStartDate == nil || *backup.Settings.TrackingStartDate != "2026-05-01" {
+		t.Fatalf("expected dynamic trackingStartDate 2026-05-01 from earliest imported entry, got %v", backup.Settings.TrackingStartDate)
+	}
+}
+
+func TestDynamicTrackingStartDateAcrossTransactionsAndTrips(t *testing.T) {
+	h := newTestHarness(t)
+
+	expCats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=expense", testAdminToken, nil), http.StatusOK).Items
+	accounts := decodeResponse[struct {
+		Items []domain.Account `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/accounts", testAdminToken, nil), http.StatusOK).Items
+
+	foodID := expCats[0].ID
+	wechatID := accounts[0].ID
+
+	assertStart := func(label string, wantDate string, wantDays int) {
+		t.Helper()
+		settings := decodeResponse[domain.LedgerSettings](
+			t,
+			h.doJSON(http.MethodGet, "/api/v1/settings", testAdminToken, nil),
+			http.StatusOK,
+		)
+		yearly := decodeResponse[domain.YearlyAnalytics](
+			t,
+			h.doJSON(http.MethodGet, "/api/v1/analytics/yearly?year=2026", testAdminToken, nil),
+			http.StatusOK,
+		)
+		if wantDate == "" {
+			if settings.TrackingStartDate != nil || yearly.TrackingStartDate != nil {
+				t.Fatalf("%s: expected nil trackingStartDate, got settings=%v yearly=%v", label, settings.TrackingStartDate, yearly.TrackingStartDate)
+			}
+		} else {
+			if settings.TrackingStartDate == nil || *settings.TrackingStartDate != wantDate {
+				t.Fatalf("%s: expected settings trackingStartDate=%q, got %v", label, wantDate, settings.TrackingStartDate)
+			}
+			if yearly.TrackingStartDate == nil || *yearly.TrackingStartDate != wantDate {
+				t.Fatalf("%s: expected yearly trackingStartDate=%q, got %v", label, wantDate, yearly.TrackingStartDate)
+			}
+		}
+		if yearly.TrackedDays != wantDays {
+			t.Fatalf("%s: expected trackedDays=%d, got %d", label, wantDays, yearly.TrackedDays)
+		}
+	}
+
+	// 1. Empty ledger: trackingStartDate is nil and trackedDays is 0.
+	assertStart("empty", "", 0)
+
+	// 2. Trip expense only (early morning +08:00, previous calendar day in UTC) must use ledger timezone.
+	trip := decodeResponse[domain.TripSummary](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken, map[string]any{"name": "跨年旅行"}),
+		http.StatusCreated,
+	)
+	tripExpLater := decodeResponse[domain.TripExpense](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID), testAdminToken, map[string]any{
+			"occurredAt": "2026-12-20T00:30:00+08:00",
+			"categoryId": foodID,
+			"amountCny":  "88.00",
+			"accountId":  wechatID,
+			"note":       "凌晨宵夜",
+		}),
+		http.StatusCreated,
+	)
+	assertStart("trip-only", "2026-12-20", 9)
+
+	// 3. Earlier main transaction shifts trackingStartDate earlier.
+	mainTx := decodeResponse[domain.Transaction](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+			"occurredAt": "2026-12-10T10:00:00+08:00",
+			"direction":  "expense",
+			"categoryId": foodID,
+			"amountCny":  "45.00",
+			"accountId":  wechatID,
+			"note":       "日常午餐",
+		}),
+		http.StatusCreated,
+	)
+	assertStart("earlier-main-tx", "2026-12-10", 19)
+
+	// 4. Even earlier trip expense takes precedence over main transaction.
+	tripExpEarlier := decodeResponse[domain.TripExpense](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID), testAdminToken, map[string]any{
+			"occurredAt": "2026-12-01T23:59:59+08:00",
+			"categoryId": foodID,
+			"amountCny":  "120.00",
+			"accountId":  wechatID,
+			"note":       "机票订金",
+		}),
+		http.StatusCreated,
+	)
+	assertStart("earlier-trip-expense", "2026-12-01", 28)
+
+	// 5. Updating settings does not override dynamic trackingStartDate.
+	updatedSettings := decodeResponse[domain.LedgerSettings](
+		t,
+		h.doJSON(http.MethodPut, "/api/v1/settings", testAdminToken, map[string]any{
+			"bookName":          "动态账本",
+			"trackingStartDate": "2020-01-01",
+		}),
+		http.StatusOK,
+	)
+	if updatedSettings.TrackingStartDate == nil || *updatedSettings.TrackingStartDate != "2026-12-01" {
+		t.Fatalf("expected PUT settings to keep dynamic start date 2026-12-01, got %v", updatedSettings.TrackingStartDate)
+	}
+
+	// 6. Deleting earliest records advances trackingStartDate step by step and returns to nil when empty.
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/trips/%d/expenses/%d", trip.ID, tripExpEarlier.ID), testAdminToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete earlier trip expense: %d %s", rec.Code, rec.Body.String())
+	}
+	assertStart("after-delete-earlier-trip", "2026-12-10", 19)
+
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/transactions/%d", mainTx.ID), testAdminToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete main tx: %d %s", rec.Code, rec.Body.String())
+	}
+	assertStart("after-delete-main-tx", "2026-12-20", 9)
+
+	if rec := h.doJSON(http.MethodDelete, fmt.Sprintf("/api/v1/trips/%d/expenses/%d", trip.ID, tripExpLater.ID), testAdminToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete last trip expense: %d %s", rec.Code, rec.Body.String())
+	}
+	assertStart("after-delete-all", "", 0)
 }
 
 func TestShortcutAutoTripModeAndTripControl(t *testing.T) {

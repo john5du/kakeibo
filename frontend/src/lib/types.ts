@@ -9,7 +9,7 @@ export type NavSection = "yearly" | "monthly" | "transactions" | "trips" | "sett
 export interface LedgerSettings {
   id: number;
   bookName: string;
-  trackingStartDate: string;
+  trackingStartDate: string | null;
   baseCurrency: string;
   defaultTripCategoryId: number | null;
   updatedAt: string;
@@ -78,7 +78,7 @@ export interface MonthAggregate {
 export interface YearlyAnalytics {
   year: number;
   bookName: string;
-  trackingStartDate: string;
+  trackingStartDate: string | null;
   trackedDays: number;
   availableYears: number[];
   incomeCny: string;
@@ -278,7 +278,6 @@ export interface CreatedAPIToken {
 
 export interface UpdateSettingsPayload {
   bookName: string;
-  trackingStartDate: string;
   baseCurrency?: string;
   defaultTripCategoryId: number | null;
 }

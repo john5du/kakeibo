@@ -14,7 +14,7 @@ func (s *Store) GetYearlyAnalytics(ctx context.Context, year int, loc *time.Loca
 	}
 	tzName := loc.String()
 
-	settings, err := s.GetSettings(ctx)
+	settings, err := s.GetSettings(ctx, loc)
 	if err != nil {
 		return domain.YearlyAnalytics{}, err
 	}
@@ -339,8 +339,11 @@ ORDER BY y ASC, m ASC`,
 	return items, rows.Err()
 }
 
-func computeTrackedDays(startDate string, localNow time.Time) int {
-	parsed, err := time.Parse("2006-01-02", startDate)
+func computeTrackedDays(startDate *string, localNow time.Time) int {
+	if startDate == nil || *startDate == "" {
+		return 0
+	}
+	parsed, err := time.Parse("2006-01-02", *startDate)
 	if err != nil {
 		return 0
 	}

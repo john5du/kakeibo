@@ -26,7 +26,7 @@ const (
 type LedgerSettings struct {
 	ID                    int       `json:"id"`
 	BookName              string    `json:"bookName"`
-	TrackingStartDate     string    `json:"trackingStartDate"`
+	TrackingStartDate     *string   `json:"trackingStartDate"`
 	BaseCurrency          string    `json:"baseCurrency"`
 	DefaultTripCategoryID *int64    `json:"defaultTripCategoryId"`
 	UpdatedAt             time.Time `json:"updatedAt"`
@@ -206,7 +206,7 @@ type MonthAggregate struct {
 type YearlyAnalytics struct {
 	Year              int                 `json:"year"`
 	BookName          string              `json:"bookName"`
-	TrackingStartDate string              `json:"trackingStartDate"`
+	TrackingStartDate *string             `json:"trackingStartDate"`
 	TrackedDays       int                 `json:"trackedDays"`
 	AvailableYears    []int               `json:"availableYears"`
 	IncomeCNY         string              `json:"incomeCny"`
@@ -254,7 +254,6 @@ type VersionInfo struct {
 
 type ImportSettingsInput struct {
 	BookName                string `json:"bookName,omitempty"`
-	TrackingStartDate       string `json:"trackingStartDate,omitempty"`
 	DefaultTripCategoryName string `json:"defaultTripCategoryName,omitempty"`
 }
 

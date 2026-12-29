@@ -49,7 +49,7 @@ func (s *Service) GetIngestOptions(ctx context.Context) (IngestOptions, error) {
 	if err := s.requireStore(); err != nil {
 		return IngestOptions{}, err
 	}
-	settings, err := s.store.GetSettings(ctx)
+	settings, err := s.store.GetSettings(ctx, s.Location())
 	if err != nil {
 		return IngestOptions{}, err
 	}

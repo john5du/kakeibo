@@ -117,12 +117,11 @@ func (s *Service) GetSettings(ctx context.Context) (domain.LedgerSettings, error
 	if err := s.requireStore(); err != nil {
 		return domain.LedgerSettings{}, err
 	}
-	return s.store.GetSettings(ctx)
+	return s.store.GetSettings(ctx, s.Location())
 }
 
 type UpdateSettingsRequest struct {
 	BookName              string `json:"bookName"`
-	TrackingStartDate     string `json:"trackingStartDate"`
 	BaseCurrency          string `json:"baseCurrency"`
 	DefaultTripCategoryID *int64 `json:"defaultTripCategoryId"`
 }
@@ -131,7 +130,8 @@ func (s *Service) UpdateSettings(ctx context.Context, req UpdateSettingsRequest)
 	if err := s.requireStore(); err != nil {
 		return domain.LedgerSettings{}, err
 	}
-	current, err := s.store.GetSettings(ctx)
+	loc := s.Location()
+	current, err := s.store.GetSettings(ctx, loc)
 	if err != nil {
 		return domain.LedgerSettings{}, err
 	}
@@ -139,13 +139,6 @@ func (s *Service) UpdateSettings(ctx context.Context, req UpdateSettingsRequest)
 	bookName := domain.CleanText(req.BookName)
 	if bookName == "" {
 		bookName = current.BookName
-	}
-	trackingDate := domain.CleanText(req.TrackingStartDate)
-	if trackingDate == "" {
-		trackingDate = current.TrackingStartDate
-	}
-	if _, err := time.Parse("2006-01-02", trackingDate); err != nil {
-		return domain.LedgerSettings{}, fmt.Errorf("%w: trackingStartDate 必须为 YYYY-MM-DD 格式", domain.ErrBadRequest)
 	}
 
 	baseCurrency := strings.ToUpper(domain.CleanText(req.BaseCurrency))
@@ -166,10 +159,9 @@ func (s *Service) UpdateSettings(ctx context.Context, req UpdateSettingsRequest)
 
 	return s.store.UpdateSettings(ctx, store.UpdateSettingsInput{
 		BookName:              bookName,
-		TrackingStartDate:     trackingDate,
 		BaseCurrency:          baseCurrency,
 		DefaultTripCategoryID: tripCatID,
-	})
+	}, loc)
 }
 
 // --- Categories ---
