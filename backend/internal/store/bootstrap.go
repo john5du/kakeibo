@@ -494,9 +494,8 @@ RETURNING id, name, token_prefix, last_used_at, is_active, created_at`,
 	return tok, nil
 }
 
-// VerifyAndTouchAPITokenHash checks whether an active api_tokens row matches the
-// given SHA-256 hex digest and updates its last_used_at timestamp.
-func (s *Store) VerifyAndTouchAPITokenHash(ctx context.Context, tokenHash string) (bool, error) {
+// VerifyAndTouchAPITokenHash returns the active token ID, or zero for no match.
+func (s *Store) VerifyAndTouchAPITokenHash(ctx context.Context, tokenHash string) (int64, error) {
 	var id int64
 	err := s.queryRowContext(
 		ctx,
@@ -508,9 +507,9 @@ RETURNING id`,
 	).Scan(&id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
+			return 0, nil
 		}
-		return false, err
+		return 0, err
 	}
-	return id > 0, nil
+	return id, nil
 }

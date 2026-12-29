@@ -15,8 +15,8 @@ func TestLoadDefaultsAndValidate(t *testing.T) {
 	t.Setenv("TZ", "")
 
 	cfg := Load()
-	if cfg.ServerAddr != ":9310" {
-		t.Fatalf("expected default SERVER_ADDR :9310, got %q", cfg.ServerAddr)
+	if cfg.ServerAddr != "127.0.0.1:9310" {
+		t.Fatalf("expected loopback SERVER_ADDR, got %q", cfg.ServerAddr)
 	}
 	if cfg.Timezone != DefaultTimezone {
 		t.Fatalf("expected default TZ %q, got %q", DefaultTimezone, cfg.Timezone)
@@ -33,6 +33,7 @@ func TestLoadDefaultsAndValidate(t *testing.T) {
 }
 
 func TestValidateAdminTokenPolicy(t *testing.T) {
+	t.Setenv("SERVER_ADDR", "")
 	t.Setenv("DATABASE_URL", "postgres://kakeibo:kakeibo@127.0.0.1:5433/kakeibo?sslmode=disable")
 	t.Setenv("TZ", "Asia/Shanghai")
 
@@ -58,6 +59,29 @@ func TestValidateAdminTokenPolicy(t *testing.T) {
 		}
 	})
 
+	t.Run("restricts dev opt-in to loopback addresses", func(t *testing.T) {
+		t.Setenv("APP_ENV", "development")
+		t.Setenv("ADMIN_TOKEN", "change-me")
+		t.Setenv("ALLOW_INSECURE_DEFAULT_ADMIN_TOKEN", "true")
+		for _, addr := range []string{"127.0.0.1:9310", "[::1]:9310"} {
+			t.Setenv("SERVER_ADDR", addr)
+			if err := Load().Validate(); err != nil {
+				t.Errorf("expected %s to pass, got %v", addr, err)
+			}
+		}
+		for _, addr := range []string{":9310", "0.0.0.0:9310", "[::]:9310", "192.168.1.2:9310", "example.org:9310"} {
+			t.Setenv("SERVER_ADDR", addr)
+			if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), "loopback") {
+				t.Errorf("expected %s to require a custom token, got %v", addr, err)
+			}
+		}
+		t.Setenv("SERVER_ADDR", ":9310")
+		t.Setenv("ADMIN_TOKEN", "custom-dev-token")
+		if err := Load().Validate(); err != nil {
+			t.Fatalf("expected custom dev token to pass, got %v", err)
+		}
+	})
+
 	t.Run("forbids default token in production even with opt-in", func(t *testing.T) {
 		t.Setenv("APP_ENV", "production")
 		t.Setenv("ADMIN_TOKEN", "change-me")
@@ -75,6 +99,9 @@ func TestValidateAdminTokenPolicy(t *testing.T) {
 		t.Setenv("ALLOW_INSECURE_DEFAULT_ADMIN_TOKEN", "false")
 
 		cfg := Load()
+		if cfg.ServerAddr != ":9310" {
+			t.Fatalf("unexpected production address %q", cfg.ServerAddr)
+		}
 		if cfg.AdminTokenIsDefault {
 			t.Fatalf("expected AdminTokenIsDefault=false")
 		}

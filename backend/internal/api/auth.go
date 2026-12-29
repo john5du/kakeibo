@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// API token IDs are positive. The administrator has a separate scope (zero).
+type apiTokenIDKey struct{}
+
 func (s *Server) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions {
@@ -37,9 +40,15 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if isIngestAPIPath(path) && s.matchesAPIToken(r.Context(), token) {
-			next.ServeHTTP(w, r)
-			return
+		if isIngestAPIPath(path) && s.verifyAPIToken != nil {
+			id, err := s.verifyAPIToken(r.Context(), token)
+			if err != nil {
+				log.Printf("api token verification failed: %v", err)
+			} else if id > 0 {
+				ctx := context.WithValue(r.Context(), apiTokenIDKey{}, id)
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
 		}
 
 		writeError(w, http.StatusUnauthorized, "unauthorized")
@@ -75,18 +84,6 @@ func (s *Server) matchesAdminToken(token string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(token), []byte(s.adminToken)) == 1
-}
-
-func (s *Server) matchesAPIToken(ctx context.Context, rawToken string) bool {
-	if s.verifyAPIToken == nil {
-		return false
-	}
-	valid, err := s.verifyAPIToken(ctx, rawToken)
-	if err != nil {
-		log.Printf("api token verification failed: %v", err)
-		return false
-	}
-	return valid
 }
 
 func (s *Server) isAdminAuthorized(r *http.Request) bool {

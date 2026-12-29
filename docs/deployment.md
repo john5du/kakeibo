@@ -193,6 +193,8 @@ uv run --with numbers-parser scripts/import_numbers.py \
   --token "$ADMIN_TOKEN"
 ```
 
+脚本会排除旅行明细表。若有多个符合条件的主账表，脚本会停止并列出候选。可先用 `--inspect` 查看表头，再用 `--tx-sheet "交易流水" --tx-table "主账"` 指定表格。金额中的逗号只允许用于千分位。遇到 `12,50` 之类的歧义金额时，脚本会在上传前停止，核对原值后再导入。
+
 > **隐私安全提醒**：切勿将个人 `.numbers` 文件、导出 CSV 或全量 JSON 备份放入 Git 仓库目录内提交。
 
 ---
@@ -215,6 +217,8 @@ docker exec -i kakeibo-postgres pg_restore -U kakeibo -d kakeibo --clean --if-ex
 ```
 
 ### 版本升级
+
+数据库迁移 v4 新增快捷记账防重表，保留已有流水。升级前的幂等键没有记录所属 Token，重试命中这类旧键会返回 HTTP 409。请先核对原账目，避免更换键后重复入账。需要保留 Token 和防重信息时，请使用 PostgreSQL 备份。
 
 Kakeibo 的 SQL 迁移内置在 Go 二进制中，升级只需替换镜像并重启容器，启动时会自动执行新增迁移：
 

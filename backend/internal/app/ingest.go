@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -32,35 +34,39 @@ type IngestTransactionResult struct {
 	Summary     string              `json:"summary"`
 }
 
-// IngestTransaction handles unified fault-tolerant iOS Shortcuts recording.
-// When req.IsTrip is false (default), records into the main ledger;
-// when req.IsTrip is true, records into the sole active ongoing trip (failing if none is active).
-func (s *Service) IngestTransaction(ctx context.Context, req IngestTransactionRequest) (IngestTransactionResult, error) {
+// fingerprint uses only normalized client input. In particular an omitted time
+// remains empty across retries, regardless of the server clock or active trip.
+func (req IngestTransactionRequest) fingerprint(dir domain.Direction, occurredAt time.Time, cents int64) ([32]byte, error) {
+	req.IdempotencyKey = ""
+	req.Direction = string(dir)
+	req.OccurredAt = domain.CleanText(req.OccurredAt)
+	if req.OccurredAt != "" {
+		req.OccurredAt = occurredAt.UTC().Format(time.RFC3339Nano)
+	}
+	req.Category = domain.CleanText(req.Category)
+	req.Account = domain.CleanText(req.Account)
+	req.Note = domain.CleanText(req.Note)
+	req.Amount = domain.FlexibleDecimal(domain.FormatCNYCents(cents))
+	req.ForeignCurrency = strings.ToUpper(domain.CleanText(req.ForeignCurrency))
+	if req.ForeignAmount.String() != "" {
+		units, err := domain.ParseForeignUnits(req.ForeignAmount.String())
+		if err != nil {
+			return [32]byte{}, fmt.Errorf("%w: 外币金额格式无效", domain.ErrBadRequest)
+		}
+		req.ForeignAmount = domain.FlexibleDecimal(domain.FormatForeignUnits(units))
+	}
+	data, err := json.Marshal(req)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(data), nil
+}
+
+// IngestTransaction shares a caller's key space across the main ledger and trips.
+func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req IngestTransactionRequest) (IngestTransactionResult, error) {
 	if err := s.requireStore(); err != nil {
 		return IngestTransactionResult{}, err
 	}
-
-	if req.IsTrip.Bool() {
-		return s.ingestActiveTripExpense(ctx, req)
-	}
-
-	// Fast path: check idempotency key before validating mutable lookup fields.
-	var idempPtr *string
-	if cleaned := domain.CleanText(req.IdempotencyKey); cleaned != "" {
-		idempPtr = &cleaned
-		if existing, found, err := s.store.GetTransactionByIdempotencyKey(ctx, cleaned); err != nil {
-			return IngestTransactionResult{}, err
-		} else if found {
-			summary, _ := s.buildTransactionIngestSummary(ctx, existing)
-			return IngestTransactionResult{
-				IsTrip:      false,
-				Transaction: &existing,
-				Duplicate:   true,
-				Summary:     summary,
-			}, nil
-		}
-	}
-
 	dir, err := parseDirection(req.Direction, true)
 	if err != nil {
 		return IngestTransactionResult{}, err
@@ -71,9 +77,27 @@ func (s *Service) IngestTransaction(ctx context.Context, req IngestTransactionRe
 	}
 	cents, err := domain.ParseCNYCents(req.Amount.String())
 	if err != nil || cents <= 0 {
-		return IngestTransactionResult{}, fmt.Errorf("%w: 金额必须为大于 0 的数字（最多 2 位小数）", domain.ErrBadRequest)
+		return IngestTransactionResult{}, fmt.Errorf("%w: 金额必须为大于 0 的数字（最多 2 位小数，逗号仅用于千分位）", domain.ErrBadRequest)
 	}
 
+	key := store.IngestKey{CallerID: callerID, Key: domain.CleanText(req.IdempotencyKey)}
+	if key.Key != "" {
+		key.RequestHash, err = req.fingerprint(dir, occurredAt, cents)
+		if err != nil {
+			return IngestTransactionResult{}, err
+		}
+		receipt, err := s.store.LookupIngest(ctx, key)
+		if err != nil {
+			return IngestTransactionResult{}, err
+		}
+		if receipt.Duplicate {
+			return s.ingestResult(ctx, receipt)
+		}
+	}
+
+	if req.IsTrip.Bool() && dir != domain.DirectionExpense {
+		return IngestTransactionResult{}, fmt.Errorf("%w: 旅行记账仅支持支出，不支持收入", domain.ErrBadRequest)
+	}
 	cat, err := s.resolveCategoryByName(ctx, dir, req.Category)
 	if err != nil {
 		return IngestTransactionResult{}, err
@@ -82,13 +106,12 @@ func (s *Service) IngestTransaction(ctx context.Context, req IngestTransactionRe
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
-
 	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
 
-	tx, duplicate, err := s.store.CreateTransaction(ctx, store.CreateTransactionInput{
+	receipt, err := s.store.CreateIngest(ctx, key, req.IsTrip.Bool(), store.CreateTransactionInput{
 		OccurredAt:      occurredAt,
 		Direction:       dir,
 		CategoryID:      cat.ID,
@@ -97,112 +120,38 @@ func (s *Service) IngestTransaction(ctx context.Context, req IngestTransactionRe
 		Note:            domain.CleanText(req.Note),
 		ForeignAmount:   foreignAmt,
 		ForeignCurrency: foreignCur,
-		IdempotencyKey:  idempPtr,
 	})
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
-
-	summary, err := s.buildTransactionIngestSummary(ctx, tx)
-	if err != nil {
-		// Fall back to a summary without monthly rollup if aggregation fails.
-		summary = formatTransactionShortLine(tx)
-	}
-
-	return IngestTransactionResult{
-		IsTrip:      false,
-		Transaction: &tx,
-		Duplicate:   duplicate,
-		Summary:     summary,
-	}, nil
+	return s.ingestResult(ctx, receipt)
 }
 
-func (s *Service) ingestActiveTripExpense(ctx context.Context, req IngestTransactionRequest) (IngestTransactionResult, error) {
-	var idempPtr *string
-	if cleaned := domain.CleanText(req.IdempotencyKey); cleaned != "" {
-		idempPtr = &cleaned
-		if existing, found, err := s.store.GetTripExpenseByIdempotencyKey(ctx, cleaned); err != nil {
+func (s *Service) ingestResult(ctx context.Context, receipt store.IngestReceipt) (IngestTransactionResult, error) {
+	if receipt.ExpenseID != 0 {
+		expense, err := s.store.GetTripExpenseByID(ctx, receipt.TripID, receipt.ExpenseID)
+		if err != nil {
 			return IngestTransactionResult{}, err
-		} else if found {
-			tripSummary, err := s.store.GetTripSummary(ctx, existing.TripID)
-			if err != nil {
-				return IngestTransactionResult{}, err
-			}
-			return IngestTransactionResult{
-				IsTrip:    true,
-				Trip:      &tripSummary,
-				Expense:   &existing,
-				Duplicate: true,
-				Summary:   buildTripExpenseIngestSummary(tripSummary, existing),
-			}, nil
 		}
+		trip, err := s.store.GetTripSummary(ctx, receipt.TripID)
+		if err != nil {
+			return IngestTransactionResult{}, err
+		}
+		return IngestTransactionResult{
+			IsTrip: true, Trip: &trip, Expense: &expense, Duplicate: receipt.Duplicate,
+			Summary: buildTripExpenseIngestSummary(trip, expense),
+		}, nil
 	}
 
-	dir, err := parseDirection(req.Direction, true)
+	tx, err := s.store.GetTransactionByID(ctx, receipt.TransactionID)
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
-	if dir != domain.DirectionExpense {
-		return IngestTransactionResult{}, fmt.Errorf("%w: 旅行记账仅支持支出，不支持收入", domain.ErrBadRequest)
-	}
-
-	activeTrip, ok, err := s.store.FindActiveOngoingTrip(ctx)
+	summary, err := s.buildTransactionIngestSummary(ctx, tx)
 	if err != nil {
-		return IngestTransactionResult{}, err
+		summary = formatTransactionShortLine(tx)
 	}
-	if !ok {
-		return IngestTransactionResult{}, fmt.Errorf("%w: 当前没有进行中的旅行，无法记入旅行账本，请先新建旅行", domain.ErrBadRequest)
-	}
-
-	occurredAt, err := domain.ParseOccurredAt(req.OccurredAt, s.Location(), s.Now())
-	if err != nil {
-		return IngestTransactionResult{}, err
-	}
-	cents, err := domain.ParseCNYCents(req.Amount.String())
-	if err != nil || cents <= 0 {
-		return IngestTransactionResult{}, fmt.Errorf("%w: 金额必须为大于 0 的数字（最多 2 位小数）", domain.ErrBadRequest)
-	}
-	cat, err := s.resolveCategoryByName(ctx, domain.DirectionExpense, req.Category)
-	if err != nil {
-		return IngestTransactionResult{}, err
-	}
-	acc, err := s.resolveAccountByName(ctx, req.Account)
-	if err != nil {
-		return IngestTransactionResult{}, err
-	}
-	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
-	if err != nil {
-		return IngestTransactionResult{}, err
-	}
-
-	expense, duplicate, err := s.store.CreateTripExpense(ctx, store.CreateTripExpenseInput{
-		TripID:          activeTrip.ID,
-		OccurredAt:      occurredAt,
-		CategoryID:      cat.ID,
-		AmountCNY:       domain.FormatCNYCents(cents),
-		AccountID:       acc.ID,
-		Note:            domain.CleanText(req.Note),
-		ForeignAmount:   foreignAmt,
-		ForeignCurrency: foreignCur,
-		IdempotencyKey:  idempPtr,
-	})
-	if err != nil {
-		return IngestTransactionResult{}, err
-	}
-
-	// Re-read trip summary to include updated totalCny in notification summary.
-	updatedTrip, err := s.store.GetTripSummary(ctx, activeTrip.ID)
-	if err != nil {
-		return IngestTransactionResult{}, err
-	}
-
-	return IngestTransactionResult{
-		IsTrip:    true,
-		Trip:      &updatedTrip,
-		Expense:   &expense,
-		Duplicate: duplicate,
-		Summary:   buildTripExpenseIngestSummary(updatedTrip, expense),
-	}, nil
+	return IngestTransactionResult{Transaction: &tx, Duplicate: receipt.Duplicate, Summary: summary}, nil
 }
 
 func (s *Service) resolveCategoryByName(ctx context.Context, dir domain.Direction, raw string) (domain.Category, error) {

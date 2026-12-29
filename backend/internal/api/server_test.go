@@ -24,8 +24,11 @@ func TestHealthPublicAndAuthGuard(t *testing.T) {
 		AdminToken:         "secret-admin-token",
 		CORSAllowedOrigins: []string{"http://localhost:3310"},
 	})
-	srv.verifyAPIToken = func(_ context.Context, rawToken string) (bool, error) {
-		return rawToken == "kb_shortcut_token", nil
+	srv.verifyAPIToken = func(_ context.Context, rawToken string) (int64, error) {
+		if rawToken == "kb_shortcut_token" {
+			return 1, nil
+		}
+		return 0, nil
 	}
 	srv.mux.HandleFunc("/api/v1/ingest/ping", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ingested": true})

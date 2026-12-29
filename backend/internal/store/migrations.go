@@ -143,6 +143,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_trip_expenses_idempotency_key
   WHERE idempotency_key IS NOT NULL;
 `
 
+// Caller 0 is the administrator. Deleting a ledger entry leaves its key
+// reserved so that a delayed retry cannot recreate it.
+const migrationV4IngestRequests = `
+CREATE TABLE ingest_requests (
+  caller_id BIGINT NOT NULL CHECK (caller_id >= 0),
+  idempotency_key TEXT NOT NULL,
+  request_hash BYTEA NOT NULL,
+  transaction_id BIGINT UNIQUE REFERENCES transactions(id) ON DELETE SET NULL,
+  trip_expense_id BIGINT UNIQUE REFERENCES trip_expenses(id) ON DELETE SET NULL,
+  PRIMARY KEY (caller_id, idempotency_key),
+  CHECK (num_nonnulls(transaction_id, trip_expense_id) <= 1)
+);
+`
+
 type seedCategory struct {
 	direction string
 	name      string
@@ -206,6 +220,13 @@ var migrations = []migration{
 		version: 3,
 		name:    "single_ongoing_trip_index",
 		apply:   applySingleOngoingTripIndex,
+	},
+	{
+		version: 4,
+		name:    "scoped_ingest_requests",
+		apply: func(ctx context.Context, tx *sql.Tx) error {
+			return execDDLScript(ctx, tx, migrationV4IngestRequests)
+		},
 	},
 }
 

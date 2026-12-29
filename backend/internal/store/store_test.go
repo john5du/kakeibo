@@ -108,23 +108,23 @@ func TestAPITokenVerificationAndConstraints(t *testing.T) {
 		t.Fatalf("insert api token: %v", err)
 	}
 
-	ok, err := st.VerifyAndTouchAPITokenHash(t.Context(), hash)
-	if err != nil || !ok {
-		t.Fatalf("expected active token to verify, ok=%v err=%v", ok, err)
+	id, err := st.VerifyAndTouchAPITokenHash(t.Context(), hash)
+	if err != nil || id <= 0 {
+		t.Fatalf("expected active token to verify, id=%v err=%v", id, err)
 	}
 
-	ok, err = st.VerifyAndTouchAPITokenHash(t.Context(), "0000")
-	if err != nil || ok {
-		t.Fatalf("expected unknown token to fail, ok=%v err=%v", ok, err)
+	id, err = st.VerifyAndTouchAPITokenHash(t.Context(), "0000")
+	if err != nil || id != 0 {
+		t.Fatalf("expected unknown token to fail, id=%v err=%v", id, err)
 	}
 
 	// Revoke token and confirm it no longer verifies.
 	if _, err := st.execContext(t.Context(), `UPDATE api_tokens SET is_active = FALSE WHERE token_hash = ?`, hash); err != nil {
 		t.Fatalf("revoke token: %v", err)
 	}
-	ok, err = st.VerifyAndTouchAPITokenHash(t.Context(), hash)
-	if err != nil || ok {
-		t.Fatalf("expected revoked token to fail, ok=%v err=%v", ok, err)
+	id, err = st.VerifyAndTouchAPITokenHash(t.Context(), hash)
+	if err != nil || id != 0 {
+		t.Fatalf("expected revoked token to fail, id=%v err=%v", id, err)
 	}
 
 	// Verify unique trip_id partial index on transactions.

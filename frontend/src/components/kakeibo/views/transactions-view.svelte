@@ -32,6 +32,7 @@
     formatShortDateTime,
     getMonthGroupKey,
     isNegativeDecimal,
+    ledgerToday,
     parseDecimalToCents
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
@@ -69,7 +70,7 @@
   } = $props();
 
   function readFiltersFromUrl() {
-    const defaultYear = String(new Date().getFullYear());
+    const defaultYear = String(ledgerToday().year);
     if (typeof window === "undefined") {
       return {
         timeMode: "ym" as TimeMode,
@@ -296,7 +297,7 @@
   });
 
   const yearOptions = $derived.by(() => {
-    const currentYear = new Date().getFullYear();
+    const currentYear = ledgerToday().year;
     const set = new Set<number>([currentYear, ...availableYears]);
     const selectedNum = Number(filterYear);
     if (Number.isFinite(selectedNum) && selectedNum >= 1970) {
@@ -350,7 +351,7 @@
       Boolean(appliedQuery) ||
       timeMode === "range" ||
       filterMonth !== "all" ||
-      filterYear !== String(new Date().getFullYear())
+      filterYear !== String(ledgerToday().year)
   );
 
   interface MonthGroup {
@@ -434,7 +435,7 @@
 
   function resetFilters() {
     timeMode = "ym";
-    filterYear = String(new Date().getFullYear());
+    filterYear = String(ledgerToday().year);
     filterMonth = "all";
     startDate = "";
     endDate = "";

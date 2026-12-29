@@ -26,10 +26,11 @@ SELECT
   e.note,
   e.foreign_amount::text,
   e.foreign_currency,
-  e.idempotency_key,
+  COALESCE(e.idempotency_key, ir.idempotency_key),
   e.created_at,
   e.updated_at
 FROM trip_expenses e
+LEFT JOIN ingest_requests ir ON ir.trip_expense_id = e.id
 JOIN categories c ON c.id = e.category_id
 JOIN accounts a ON a.id = e.account_id`
 
@@ -82,14 +83,14 @@ func scanTripExpense(scanner interface{ Scan(dest ...any) error }) (domain.TripE
 
 func scanTripSummaryRow(scanner interface{ Scan(dest ...any) error }) (domain.TripSummary, error) {
 	var (
-		item             domain.TripSummary
-		splitText        string
-		settlementAmt    sql.NullString
-		settlementTxID   sql.NullInt64
-		settledAt        sql.NullTime
-		firstExpenseAt   sql.NullTime
-		lastExpenseAt    sql.NullTime
-		totalText        string
+		item           domain.TripSummary
+		splitText      string
+		settlementAmt  sql.NullString
+		settlementTxID sql.NullInt64
+		settledAt      sql.NullTime
+		firstExpenseAt sql.NullTime
+		lastExpenseAt  sql.NullTime
+		totalText      string
 	)
 	if err := scanner.Scan(
 		&item.ID,
@@ -652,24 +653,16 @@ type CreateTripExpenseInput struct {
 	IdempotencyKey  *string
 }
 
-func (s *Store) CreateTripExpense(ctx context.Context, in CreateTripExpenseInput) (domain.TripExpense, bool, error) {
-	if in.IdempotencyKey != nil && *in.IdempotencyKey != "" {
-		if existing, found, err := s.GetTripExpenseByIdempotencyKey(ctx, *in.IdempotencyKey); err != nil {
-			return domain.TripExpense{}, false, err
-		} else if found {
-			return existing, true, nil
-		}
-	}
-
+func insertTripExpense(ctx context.Context, q rowQuerier, in CreateTripExpenseInput) (int64, error) {
 	var id int64
-	err := s.queryRowContext(
+	err := q.QueryRowContext(
 		ctx,
-		`INSERT INTO trip_expenses (
+		rebind(`INSERT INTO trip_expenses (
   trip_id, occurred_at, category_id, amount_cny, account_id,
   note, foreign_amount, foreign_currency, idempotency_key
 )
 VALUES (?, ?, ?, ?::numeric(12, 2), ?, ?, ?::numeric(12, 4), ?, ?)
-RETURNING id`,
+RETURNING id`),
 		in.TripID,
 		in.OccurredAt,
 		in.CategoryID,
@@ -680,6 +673,19 @@ RETURNING id`,
 		nullableString(in.ForeignCurrency),
 		nullableString(in.IdempotencyKey),
 	).Scan(&id)
+	return id, err
+}
+
+func (s *Store) CreateTripExpense(ctx context.Context, in CreateTripExpenseInput) (domain.TripExpense, bool, error) {
+	if in.IdempotencyKey != nil && *in.IdempotencyKey != "" {
+		if existing, found, err := s.GetTripExpenseByIdempotencyKey(ctx, *in.IdempotencyKey); err != nil {
+			return domain.TripExpense{}, false, err
+		} else if found {
+			return existing, true, nil
+		}
+	}
+
+	id, err := insertTripExpense(ctx, s.db, in)
 	if err != nil {
 		if in.IdempotencyKey != nil && *in.IdempotencyKey != "" {
 			if existing, found, lookupErr := s.GetTripExpenseByIdempotencyKey(ctx, *in.IdempotencyKey); lookupErr == nil && found {

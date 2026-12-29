@@ -29,10 +29,11 @@ SELECT
   t.note,
   t.foreign_amount::text,
   t.foreign_currency,
-  t.idempotency_key,
+  COALESCE(t.idempotency_key, ir.idempotency_key),
   t.created_at,
   t.updated_at
 FROM transactions t
+LEFT JOIN ingest_requests ir ON ir.transaction_id = t.id
 JOIN categories c ON c.id = t.category_id
 LEFT JOIN accounts a ON a.id = t.account_id
 LEFT JOIN trips tr ON tr.id = t.trip_id`
@@ -181,9 +182,9 @@ func (s *Store) ListTransactions(ctx context.Context, filter domain.TransactionF
 	whereSQL, whereArgs := buildTransactionWhere(filter, loc)
 
 	var (
-		total         int
-		incomeText    string
-		expenseText   string
+		total       int
+		incomeText  string
+		expenseText string
 	)
 	summarySQL := `SELECT
   COUNT(1),
@@ -301,6 +302,29 @@ type CreateTransactionInput struct {
 	IdempotencyKey  *string
 }
 
+func insertTransaction(ctx context.Context, q rowQuerier, in CreateTransactionInput) (int64, error) {
+	var id int64
+	err := q.QueryRowContext(
+		ctx,
+		rebind(`INSERT INTO transactions (
+  occurred_at, direction, category_id, amount_cny, account_id,
+  source_type, trip_id, note, foreign_amount, foreign_currency, idempotency_key
+)
+VALUES (?, ?, ?, ?::numeric(12, 2), ?, 'normal', NULL, ?, ?::numeric(12, 4), ?, ?)
+RETURNING id`),
+		in.OccurredAt,
+		string(in.Direction),
+		in.CategoryID,
+		in.AmountCNY,
+		nullableInt64(in.AccountID),
+		in.Note,
+		nullableString(in.ForeignAmount),
+		nullableString(in.ForeignCurrency),
+		nullableString(in.IdempotencyKey),
+	).Scan(&id)
+	return id, err
+}
+
 // CreateTransaction inserts a normal transaction. If idempotencyKey already
 // exists, it returns the existing transaction with duplicate=true.
 func (s *Store) CreateTransaction(ctx context.Context, in CreateTransactionInput) (domain.Transaction, bool, error) {
@@ -312,25 +336,7 @@ func (s *Store) CreateTransaction(ctx context.Context, in CreateTransactionInput
 		}
 	}
 
-	var id int64
-	err := s.queryRowContext(
-		ctx,
-		`INSERT INTO transactions (
-  occurred_at, direction, category_id, amount_cny, account_id,
-  source_type, trip_id, note, foreign_amount, foreign_currency, idempotency_key
-)
-VALUES (?, ?, ?, ?::numeric(12, 2), ?, 'normal', NULL, ?, ?::numeric(12, 4), ?, ?)
-RETURNING id`,
-		in.OccurredAt,
-		string(in.Direction),
-		in.CategoryID,
-		in.AmountCNY,
-		nullableInt64(in.AccountID),
-		in.Note,
-		nullableString(in.ForeignAmount),
-		nullableString(in.ForeignCurrency),
-		nullableString(in.IdempotencyKey),
-	).Scan(&id)
+	id, err := insertTransaction(ctx, s.db, in)
 	if err != nil {
 		// Handle concurrent race on identical idempotency key.
 		if in.IdempotencyKey != nil && *in.IdempotencyKey != "" {

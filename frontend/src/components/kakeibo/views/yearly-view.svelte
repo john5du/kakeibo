@@ -9,7 +9,7 @@
   import { Button } from "@/components/ui/button";
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import { fetchYearlyAnalytics } from "@/lib/api";
-  import { decimalToNumber, formatCNY, isNegativeDecimal } from "@/lib/format";
+  import { decimalToNumber, formatCNY, isNegativeDecimal, ledgerToday } from "@/lib/format";
   import { getCachedYearly, setCachedYearly } from "@/lib/view-cache";
   import type {
     CategoryAggregate,
@@ -20,7 +20,7 @@
   import { cn } from "@/lib/utils";
 
   let {
-    selectedYear = $bindable(new Date().getFullYear()),
+    selectedYear = $bindable(ledgerToday().year),
     refreshSignal = 0,
     onDrilldownTransactions,
     onSelectMonth
@@ -41,7 +41,7 @@
   let requestSeq = 0;
 
   const yearOptions = $derived.by(() => {
-    const set = new Set<number>([selectedYear, new Date().getFullYear()]);
+    const set = new Set<number>([selectedYear, ledgerToday().year]);
     for (const y of data?.availableYears ?? []) {
       set.add(y);
     }

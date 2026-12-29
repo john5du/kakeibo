@@ -59,6 +59,8 @@ uv run --with numbers-parser scripts/import_numbers.py /path/to/2025.numbers /pa
 
 ## 本地开发
 
+开发后端默认监听 `127.0.0.1:9310`。开发脚本允许在回环 IP 上使用默认密钥 `change-me`。如需通过局域网访问，请先配置高强度 `ADMIN_TOKEN`，再设置 `SERVER_ADDR=:9310`。
+
 ```bash
 cp scripts/.env.example scripts/.env   # 可选，按需自定义环境变量
 ./scripts/dev-up.sh                    # 自动拉起本地 PostgreSQL 19 (:5433)、后端 (:9310)、前端 (:3310)

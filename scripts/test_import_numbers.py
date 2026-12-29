@@ -12,6 +12,62 @@ import import_numbers as mod
 
 
 class ImportNumbersTests(unittest.TestCase):
+    def test_validate_thousands_groups_before_import(self) -> None:
+        self.assertEqual(mod.format_cny(mod.parse_decimal_exact("1,234.56")), "1234.56")
+        self.assertEqual(mod.format_cny(mod.parse_decimal_exact("-1,234,567.89")), "-1234567.89")
+        for raw in ["12,50", "1,,2", "1,23,456", "1234,567", ",123", "123,", "1.2,345", "1,234.5,6"]:
+            for scale in (2, 4):
+                self.assertIsNone(mod.parse_decimal_exact(raw, scale), raw)
+        with self.assertRaisesRegex(ValueError, "交易流水第 2 行人民币"):
+            mod.parse_tabular_ledger([["日期", "金额"], ["2026-01-01", "12,50"]])
+        with self.assertRaisesRegex(ValueError, "旅行明细第 2 行原币"):
+            mod.parse_tabular_ledger([], [
+                ["旅行名称", "日期", "金额", "原币金额"],
+                ["旅行A", "2026-01-01", 100, "1,,2"],
+            ])
+
+    def test_travel_ledger_never_doubles_as_main_ledger(self) -> None:
+        main = mod.TableBlock("交易流水", "主账", [
+            ["日期", "类型", "金额", "类别"], ["2026-01-01", "收入", 500, "工资"],
+        ])
+        for trip in [
+            mod.TableBlock("旅行流水", "明细", [
+                ["旅行名称", "日期", "金额"], ["旅行A", "2026-01-01", 100],
+            ]),
+            mod.TableBlock("旅行流水", "旅行A", [
+                ["日期", "金额"], ["2026-01-01", 100],
+            ]),
+        ]:
+            for blocks in ([trip, main], [main, trip]):
+                tx, expenses, summary, _ = mod.select_tables_from_sheets(blocks)
+                parsed = mod.parse_tabular_ledger(tx, expenses, summary)
+                self.assertEqual([t["amountCny"] for t in parsed.bundle["transactions"]], ["500.00"])
+                self.assertEqual(parsed.local_monthly[(2026, 1)]["incomeCny"], "500.00")
+                self.assertEqual(parsed.local_trips["旅行A"]["totalCny"], "100.00")
+            with self.assertRaisesRegex(ValueError, "未找到交易流水表"):
+                mod.select_tables_from_sheets([trip])
+
+    def test_main_ledger_ambiguity_and_explicit_hints(self) -> None:
+        first = mod.TableBlock("交易流水", "甲", [["日期", "金额", "方向"]])
+        second = mod.TableBlock("交易流水", "乙", [["日期", "金额", "类型"]])
+        other = mod.TableBlock("流水", "其他", [["日期", "金额"]])
+        self.assertIs(mod.select_tables_from_sheets([other, first])[0], first.matrix)
+        with self.assertRaisesRegex(ValueError, "甲.*乙.*--tx-table"):
+            mod.select_tables_from_sheets([first, second])
+        self.assertIs(mod.select_tables_from_sheets([first, second], tx_table_hint="乙")[0], second.matrix)
+        self.assertIs(mod.select_tables_from_sheets([first, other], tx_sheet_hint="流水")[0], other.matrix)
+        with self.assertRaisesRegex(ValueError, "未找到交易流水表"):
+            mod.select_tables_from_sheets([first], tx_sheet_hint="不存在")
+
+    def test_mixed_sheet_explicit_main_table(self) -> None:
+        main = mod.TableBlock("交易与旅行流水", "主账", [["日期", "金额", "方向"]])
+        trip = mod.TableBlock(main.sheet_name, "旅程", [["旅行名称", "日期", "金额"]])
+        tx, expenses, _, _ = mod.select_tables_from_sheets(
+            [trip, main], tx_sheet_hint=main.sheet_name, tx_table_hint=main.table_name
+        )
+        self.assertIs(tx, main.matrix)
+        self.assertIs(expenses, trip.matrix)
+
     def test_dirty_data_cleaning_and_fused_dates(self) -> None:
         tz = dt.timezone(dt.timedelta(hours=8))
         d1 = mod.parse_occurred_at("\u200b2026/9/516:10:00", tz)

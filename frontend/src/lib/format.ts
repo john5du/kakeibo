@@ -39,12 +39,19 @@ export function formatForeign(amount: string | number, currency?: string | null)
   return cur ? `${sign}${grouped}.${frac} ${cur}` : `${sign}${grouped}.${frac}`;
 }
 
+/** Only strip commas when they form complete thousands groups. */
+export function normalizeDecimal(raw: string): string | null {
+  const value = raw.trim();
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)) return null;
+  return value.replaceAll(",", "");
+}
+
 /**
  * Parse a decimal string (up to 2 decimal places) into exact integer cents.
  * Returns null if invalid.
  */
 export function parseDecimalToCents(raw: string): number | null {
-  const cleaned = raw.trim().replace(/,/g, "");
+  const cleaned = normalizeDecimal(raw);
   if (!cleaned) return null;
   const match = cleaned.match(/^([+-])?(\d+)(?:\.(\d{0,2}))?$/);
   if (!match) return null;
@@ -95,7 +102,7 @@ export function calculateSplitReimbursementCents(
  */
 export function decimalToNumber(value: string | number | null | undefined): number {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  const parsed = Number(String(value ?? "0").trim());
+  const parsed = Number(normalizeDecimal(value ?? "0"));
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
@@ -120,63 +127,73 @@ export function formatImpliedRate(
   return `1 ${cur} ≈ ¥${rate.toFixed(decimals)}`;
 }
 
-/**
- * Compute elapsed ledger tracking days between trackingStartDate (YYYY-MM-DD)
- * and reference date (defaults to today in local timezone).
- */
+function ledgerFormatter(timeZone = "Asia/Shanghai"): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  });
+}
+
+// One authenticated ledger per SPA. Configure it before initializing any view or filter.
+let formatter = ledgerFormatter();
+
+export function setLedgerTimezone(timeZone?: string): void {
+  formatter = ledgerFormatter(timeZone);
+}
+
+export function ledgerTimezoneLabel(): string {
+  const zone = formatter.resolvedOptions().timeZone;
+  return zone === Intl.DateTimeFormat().resolvedOptions().timeZone ? "" : `（${zone}）`;
+}
+
+type Timestamp = string | Date | null | undefined;
+
+function ledgerMinute(input: Timestamp): string | null {
+  if (!input) return null;
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = Object.fromEntries(formatter.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+export function ledgerToday(now: Date = new Date()) {
+  const [year, month, day] = formatDateOnly(now).split("-").map(Number);
+  return { year, month, day };
+}
+
+/** Compare calendar days in the ledger timezone, independent of DST. */
 export function calculateTrackedDays(startDate: string, now: Date = new Date()): number {
-  const parts = startDate.split("-").map((part) => Number(part));
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
-    return 0;
-  }
+  const parts = startDate.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return 0;
   const [year, month, day] = parts;
   const startUTC = Date.UTC(year, month - 1, day);
-  const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const diffDays = Math.floor((todayUTC - startUTC) / 86_400_000);
-  return Math.max(0, diffDays);
+  const today = ledgerToday(now);
+  const todayUTC = Date.UTC(today.year, today.month - 1, today.day);
+  return Math.max(0, Math.floor((todayUTC - startUTC) / 86_400_000));
 }
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
+export function formatShortDateTime(iso: Timestamp): string {
+  return ledgerMinute(iso)?.slice(5).replace("T", " ") ?? "—";
 }
 
-function parseDateSafe(input: string | Date | null | undefined): Date | null {
-  if (!input) return null;
-  const d = input instanceof Date ? input : new Date(input);
-  return Number.isNaN(d.getTime()) ? null : d;
+export function formatFullDateTime(iso: Timestamp): string {
+  return ledgerMinute(iso)?.replace("T", " ") ?? "—";
 }
 
-/** Format timestamp as "MM-DD HH:mm" for compact ledger rows. */
-export function formatShortDateTime(iso: string | Date | null | undefined): string {
-  const d = parseDateSafe(iso);
-  if (!d) return "—";
-  return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+export function formatDateOnly(iso: Timestamp): string {
+  return ledgerMinute(iso)?.slice(0, 10) ?? "—";
 }
 
-/** Format timestamp as "YYYY-MM-DD HH:mm". */
-export function formatFullDateTime(iso: string | Date | null | undefined): string {
-  const d = parseDateSafe(iso);
-  if (!d) return "—";
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+export function toDateTimeLocalValue(iso?: Timestamp): string {
+  return ledgerMinute(iso ?? new Date()) ?? "";
 }
 
-/** Format timestamp as "YYYY-MM-DD". */
-export function formatDateOnly(iso: string | Date | null | undefined): string {
-  const d = parseDateSafe(iso);
-  if (!d) return "—";
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-
-/** Format Date or ISO string into `<input type="datetime-local">` value (`YYYY-MM-DDTHH:mm`). */
-export function toDateTimeLocalValue(iso?: string | Date | null): string {
-  const d = parseDateSafe(iso ?? new Date()) ?? new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-/** Convert `<input type="datetime-local">` value to backend accepted `YYYY-MM-DD HH:mm:00`. */
-export function fromDateTimeLocalValue(val: string): string {
+/** Preserve the exact instant (including seconds and offset) for an untouched minute field.
+ * The API interprets new wall times in the configured ledger timezone. */
+export function fromDateTimeLocalValue(val: string, original?: string | null): string {
   const trimmed = val.trim();
   if (!trimmed) return "";
+  if (original && trimmed === ledgerMinute(original)) return original;
   if (trimmed.includes("T")) {
     const [datePart, timePart] = trimmed.split("T");
     const normTime = timePart.length === 5 ? `${timePart}:00` : timePart;
@@ -185,11 +202,8 @@ export function fromDateTimeLocalValue(val: string): string {
   return trimmed;
 }
 
-/** Extract local "YYYY-MM" month grouping key from ISO timestamp. */
 export function getMonthGroupKey(iso: string): string {
-  const d = parseDateSafe(iso);
-  if (!d) return "未知月份";
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  return ledgerMinute(iso)?.slice(0, 7) ?? "未知月份";
 }
 
 /** Format "YYYY-MM" as "YYYY 年 M 月". */

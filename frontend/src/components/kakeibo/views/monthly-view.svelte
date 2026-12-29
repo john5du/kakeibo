@@ -8,7 +8,7 @@
   import { Button } from "@/components/ui/button";
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import { fetchMonthlyAnalytics } from "@/lib/api";
-  import { decimalToNumber, formatCNY, isNegativeDecimal } from "@/lib/format";
+  import { decimalToNumber, formatCNY, isNegativeDecimal, ledgerToday } from "@/lib/format";
   import { getCachedMonthly, setCachedMonthly } from "@/lib/view-cache";
   import type {
     CategoryAggregate,
@@ -18,9 +18,9 @@
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
-  const now = new Date();
-  const CURRENT_YEAR = now.getFullYear();
-  const CURRENT_MONTH = now.getMonth() + 1;
+  const now = ledgerToday();
+  const CURRENT_YEAR = now.year;
+  const CURRENT_MONTH = now.month;
   const MONTHS = Array.from({ length: 12 }, (_, idx) => idx + 1);
 
   let {

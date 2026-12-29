@@ -190,6 +190,7 @@ fi
 frontend_dir="$repo_root/frontend"
 tmp_dir="$repo_root/tmp"
 backend_port=9310
+export SERVER_ADDR="${SERVER_ADDR:-127.0.0.1:$backend_port}"
 frontend_port=3310
 backend_health_url="http://127.0.0.1:$backend_port/api/health"
 frontend_url="http://127.0.0.1:$frontend_port/"
@@ -244,7 +245,7 @@ if [ -n "$backend_pid" ]; then
   log_step "Backend already listening on :$backend_port (PID=$backend_pid)."
   log_step "Existing backend environment is unchanged; run ./scripts/dev-restart.sh to reload .env / CORS."
 else
-  log_step "Starting backend on :$backend_port ..."
+  log_step "Starting backend on $SERVER_ADDR ..."
   log_step "Backend CORS allowed origins: $CORS_ALLOWED_ORIGINS"
   rm -f "$backend_out" "$backend_err"
 

@@ -50,7 +50,7 @@
     updateCategory,
     updateSettings
   } from "@/lib/api";
-  import { formatFullDateTime } from "@/lib/format";
+  import { formatFullDateTime, ledgerToday } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import { getCachedAPITokens, setCachedAPITokens } from "@/lib/view-cache";
   import type {
@@ -168,12 +168,12 @@
   let copiedKey = $state<string | null>(null);
 
   // --- Export State ---
-  let exportYear = $state<string>(String(new Date().getFullYear()));
+  let exportYear = $state<string>(String(ledgerToday().year));
   let exportingCSV = $state(false);
   let exportingJSON = $state(false);
 
   const exportYearOptions = $derived.by(() => {
-    const set = new Set<number>([new Date().getFullYear(), ...availableYears]);
+    const set = new Set<number>([ledgerToday().year, ...availableYears]);
     return [...set].sort((a, b) => b - a);
   });
 

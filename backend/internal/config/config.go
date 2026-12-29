@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -83,8 +84,12 @@ func Load() Config {
 	}
 	loc, tzErr := time.LoadLocation(tzName)
 
+	defaultAddr := "127.0.0.1:9310"
+	if IsProduction() {
+		defaultAddr = ":9310"
+	}
 	cfg := Config{
-		ServerAddr:            getEnv("SERVER_ADDR", ":9310"),
+		ServerAddr:            getEnv("SERVER_ADDR", defaultAddr),
 		UIDist:                getEnv("UI_DIST", "./frontend/out"),
 		DatabaseURL:           strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		CORSAllowedOrigins:    splitOrigins(os.Getenv("CORS_ALLOWED_ORIGINS")),
@@ -127,6 +132,12 @@ func (c Config) Validate() error {
 		}
 		if !AllowInsecureDefaultAdminToken() {
 			return errDefaultAdminTokenRejected
+		}
+		host, _, err := net.SplitHostPort(c.ServerAddr)
+		if err != nil || !net.ParseIP(host).IsLoopback() {
+			return &ConfigError{
+				Message: "default ADMIN_TOKEN requires a loopback SERVER_ADDR (e.g. 127.0.0.1:9310). Set a strong ADMIN_TOKEN to listen on other interfaces",
+			}
 		}
 	}
 	return nil

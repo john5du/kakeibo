@@ -7,6 +7,11 @@ import (
 	"strings"
 )
 
+// Both *sql.DB and *sql.Tx can execute the shared single-row inserts.
+type rowQuerier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
 func (s *Store) execContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	if ctx == nil {
 		ctx = context.Background()

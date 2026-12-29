@@ -98,13 +98,13 @@ func (s *Service) requireStore() error {
 
 // VerifyAPIToken hashes a raw shortcut API token with SHA-256 and checks it
 // against active rows in api_tokens.
-func (s *Service) VerifyAPIToken(ctx context.Context, rawToken string) (bool, error) {
+func (s *Service) VerifyAPIToken(ctx context.Context, rawToken string) (int64, error) {
 	if s == nil || s.store == nil {
-		return false, nil
+		return 0, nil
 	}
 	trimmed := strings.TrimSpace(rawToken)
 	if trimmed == "" {
-		return false, nil
+		return 0, nil
 	}
 	sum := sha256.Sum256([]byte(trimmed))
 	hash := hex.EncodeToString(sum[:])

@@ -151,7 +151,7 @@ flowchart LR
   2. **宽松类型解析**：`amount`、`foreignAmount` 同时接受数字和数字字符串（如 `"2.84"`）；`isTrip` 默认为 `false`，兼容布尔值、`0/1` 及 `"是"/"否"/"旅行"/"普通"`；`occurredAt` 留空则取服务端当前时间（东八区），兼容 ISO 8601、`YYYY-MM-DD HH:mm:ss`、`YYYY/M/D H:mm:ss` 及日期与时间缺空格的格式。
   3. **智能名称解析**：`direction` 支持 `"支出"/"expense"`、`"收入"/"income"`（默认 `"支出"`）；`category` 优先精确匹配名称（含 Emoji），失败后按去除 Emoji 与空白后的名称模糊匹配（如 `"餐饮"` 匹配 `"🍽️餐饮"`）；`account` 按账户名匹配。
   4. **旅行归属唯一激活行程**：当 `isTrip=true` 时自动归入当前唯一进行中（`ongoing`）的旅行（且仅支持支出）；若当前没有激活中的旅行，返回 400 明确提示记账失败。
-  5. **幂等防重**：若提供 `idempotencyKey` 且已存在，直接返回原记录（200 OK），避免弱网重试产生重复账单。
+  5. **幂等防重**。同一个调用方在主账和旅行共用 `idempotencyKey`。相同键与规范化请求返回原记录（200 OK）。同键不同内容、原记录已删除或旧键无法确认归属时返回 409。各只写 Token 和管理员分别独立记账。
   6. **快捷通知文案**：成功响应附带 `summary` 字段（如 `"已记账：🍽️餐饮 ¥45.50（U / 6.88 USD）｜本月支出 ¥8,944.89"` 或 `"已记入旅行「京都秋日行」：..."`），供 iOS 快捷指令直接弹出通知展示。
 
 ### 3.6 系统设置、迁移与导出
@@ -246,6 +246,14 @@ erDiagram
         timestamptz updated_at
     }
 
+    INGEST_REQUESTS {
+        bigint caller_id PK "只写 Token ID，管理员为 0"
+        text idempotency_key PK
+        bytea request_hash "规范化请求的 SHA-256"
+        bigint transaction_id FK "主账记录"
+        bigint trip_expense_id FK "旅行明细"
+    }
+
     API_TOKENS {
         bigint id PK
         text name
@@ -262,6 +270,8 @@ erDiagram
     ACCOUNTS ||--o{ TRIP_EXPENSES : "account_id"
     TRIPS ||--o{ TRIP_EXPENSES : "trip_id"
     TRIPS ||--o| TRANSACTIONS : "settlement"
+    INGEST_REQUESTS |o--o| TRANSACTIONS : "transaction_id"
+    INGEST_REQUESTS |o--o| TRIP_EXPENSES : "trip_expense_id"
 ```
 
 ### 核心索引约束
@@ -272,6 +282,7 @@ erDiagram
 - `uq_transactions_idempotency_key` UNIQUE ON `transactions (idempotency_key) WHERE idempotency_key IS NOT NULL`
 - `idx_trip_expenses_trip_time` ON `trip_expenses (trip_id, occurred_at ASC)`
 - `uq_trip_expenses_idempotency_key` UNIQUE ON `trip_expenses (idempotency_key) WHERE idempotency_key IS NOT NULL`
+- 快捷记账在同一事务内写入 `ingest_requests` 和账目，由 `(caller_id, idempotency_key)` 联合主键防重。原有两张表的独立幂等键保留给历史记录、直接写入与导入。
 
 ---
 

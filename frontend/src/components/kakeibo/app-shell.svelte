@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     CalendarDays,
     CalendarRange,
@@ -22,6 +22,7 @@
   import YearlyView from "@/components/kakeibo/views/yearly-view.svelte";
   import { Button } from "@/components/ui/button";
   import { fetchBootstrapData, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
+  import { ledgerToday, setLedgerTimezone } from "@/lib/format";
   import { APP_VERSION } from "@/lib/app-version";
   import { useTheme, type ThemePreference } from "@/lib/theme";
   import { setCachedTrips, setCachedYearly } from "@/lib/view-cache";
@@ -63,14 +64,15 @@
   } = $props();
 
   const theme = useTheme();
-  const now = new Date();
+  setLedgerTimezone(untrack(() => meta.timezone));
+  const now = ledgerToday();
 
   function readUrlState() {
     if (typeof window === "undefined") {
       return {
         section: "yearly" as NavSection,
-        year: now.getFullYear(),
-        month: now.getMonth() + 1,
+        year: now.year,
+        month: now.month,
         tripId: null as number | null,
         settingsTab: "general" as SettingsTab
       };
@@ -81,11 +83,11 @@
     const parsedYear = Number(params.get("year"));
     const year = Number.isFinite(parsedYear) && parsedYear >= 1970 && parsedYear <= 2100
       ? parsedYear
-      : now.getFullYear();
+      : now.year;
     const parsedMonth = Number(params.get("month"));
     const month = Number.isFinite(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
       ? parsedMonth
-      : now.getMonth() + 1;
+      : now.month;
     const parsedTrip = Number(params.get("trip"));
     const tripId = Number.isFinite(parsedTrip) && parsedTrip > 0 ? parsedTrip : null;
     const rawTab = params.get("tab") as SettingsTab | null;
@@ -99,7 +101,7 @@
   let loading = $state(true);
   let loadError = $state<string | null>(null);
   let bootstrap = $state<BootstrapData | null>(null);
-  let availableYears = $state<number[]>([now.getFullYear()]);
+  let availableYears = $state<number[]>([now.year]);
 
   // Cross-view shared navigation state
   let yearlyYear = $state<number>(initialUrl.year);
@@ -208,12 +210,12 @@
     try {
       const [data, yearlyProbe, tripsProbe] = await Promise.all([
         fetchBootstrapData(meta),
-        fetchYearlyAnalytics(now.getFullYear()).catch(() => null),
+        fetchYearlyAnalytics(now.year).catch(() => null),
         fetchTrips().catch(() => null)
       ]);
       bootstrap = data;
       if (yearlyProbe) {
-        setCachedYearly(now.getFullYear(), yearlyProbe);
+        setCachedYearly(now.year, yearlyProbe);
         if (yearlyProbe.availableYears?.length) {
           availableYears = yearlyProbe.availableYears;
         }

@@ -6,9 +6,16 @@ import {
   formatCentsToDecimal,
   formatCNY,
   formatForeign,
+  formatFullDateTime,
   formatImpliedRate,
+  formatShortDateTime,
   fromDateTimeLocalValue,
-  parseDecimalToCents
+  getMonthGroupKey,
+  ledgerToday,
+  normalizeDecimal,
+  parseDecimalToCents,
+  setLedgerTimezone,
+  toDateTimeLocalValue
 } from "@/lib/format";
 
 describe("formatCNY", () => {
@@ -38,6 +45,16 @@ describe("formatForeign & exact decimal cents", () => {
     expect(formatCentsToDecimal(-505)).toBe("-5.05");
   });
 
+  it("only accepts commas in complete thousands groups", () => {
+    expect(parseDecimalToCents("1,234.56")).toBe(123456);
+    expect(parseDecimalToCents("-1,234,567.89")).toBe(-123456789);
+    expect(normalizeDecimal("1,234.5678")).toBe("1234.5678");
+    for (const raw of ["12,50", "1,,2", "1,23,456", "1234,567", ",123", "123,", "1.2,345", "1,234.5,6"]) {
+      expect(parseDecimalToCents(raw)).toBeNull();
+      expect(normalizeDecimal(raw)).toBeNull();
+    }
+  });
+
   it("computes equal split reimbursement accurately", () => {
     // 2 people, I cover 1 share -> other returns half
     expect(calculateSplitReimbursementCents(100000, 2, 1)).toBe(50000);
@@ -59,11 +76,37 @@ describe("formatForeign & exact decimal cents", () => {
   });
 });
 
-describe("calculateTrackedDays", () => {
+describe("ledger timezone", () => {
+  it("groups and edits a New Year transaction in the ledger timezone", () => {
+    const original = "2025-12-31T16:30:42.123456Z";
+    expect(ledgerToday(new Date(original))).toEqual({ year: 2026, month: 1, day: 1 });
+    expect(getMonthGroupKey(original)).toBe("2026-01");
+    expect(formatShortDateTime(original)).toBe("01-01 00:30");
+    expect(formatFullDateTime(original)).toBe("2026-01-01 00:30");
+    const value = toDateTimeLocalValue(original);
+    expect(value).toBe("2026-01-01T00:30");
+    expect(fromDateTimeLocalValue(value, original)).toBe(original);
+    expect(fromDateTimeLocalValue("2026-01-01T01:00", original)).toBe("2026-01-01 01:00:00");
+  });
+
+  it("uses the configured timezone and preserves both instants of a repeated DST minute", () => {
+    setLedgerTimezone("America/New_York");
+    try {
+      expect(getMonthGroupKey("2026-01-01T00:30:00+08:00")).toBe("2025-12");
+      for (const offset of ["-04:00", "-05:00"]) {
+        const original = "2026-11-01T01:30:17" + offset;
+        expect(toDateTimeLocalValue(original)).toBe("2026-11-01T01:30");
+        expect(fromDateTimeLocalValue("2026-11-01T01:30", original)).toBe(original);
+      }
+    } finally {
+      setLedgerTimezone();
+    }
+  });
+
   it("computes non-negative elapsed days", () => {
-    expect(calculateTrackedDays("2025-10-15", new Date(2025, 9, 15))).toBe(0);
-    expect(calculateTrackedDays("2025-10-15", new Date(2025, 9, 25))).toBe(10);
-    expect(calculateTrackedDays("2026-12-31", new Date(2026, 0, 1))).toBe(0);
+    expect(calculateTrackedDays("2025-10-15", new Date("2025-10-15T00:00:00+08:00"))).toBe(0);
+    expect(calculateTrackedDays("2025-10-15", new Date("2025-10-24T16:00:00Z"))).toBe(10);
+    expect(calculateTrackedDays("2026-12-31", new Date("2026-01-01T00:00:00Z"))).toBe(0);
   });
 });
 

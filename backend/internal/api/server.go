@@ -16,7 +16,7 @@ type Server struct {
 	allowedOrigins        []string
 	trustForwardedHeaders bool
 	adminToken            string
-	verifyAPIToken        func(ctx context.Context, rawToken string) (bool, error)
+	verifyAPIToken        func(ctx context.Context, rawToken string) (int64, error)
 }
 
 func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {

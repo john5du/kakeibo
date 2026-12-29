@@ -25,6 +25,8 @@
   import {
     formatImpliedRate,
     fromDateTimeLocalValue,
+    ledgerTimezoneLabel,
+    normalizeDecimal,
     parseDecimalToCents,
     toDateTimeLocalValue
   } from "@/lib/format";
@@ -258,9 +260,7 @@
 
     const cents = parseDecimalToCents(amountCny);
     if (cents === null || cents <= 0) {
-      formError = isTripMode
-        ? "请输入大于 0 的人民币全额（最多 2 位小数）。"
-        : "请输入大于 0 的人民币金额（最多 2 位小数）。";
+      formError = "请输入大于 0 的人民币金额，最多 2 位小数。请用小数点分隔小数，例如 12.50。";
       return;
     }
     const catNum = Number(categoryId);
@@ -276,9 +276,9 @@
 
     const trimmedForeign = foreignAmount.trim();
     if (showForeign && trimmedForeign) {
-      const fNum = Number(trimmedForeign);
+      const fNum = Number(normalizeDecimal(trimmedForeign));
       if (!Number.isFinite(fNum) || fNum <= 0) {
-        formError = "外币原币金额必须为大于 0 的数字。";
+        formError = "请输入大于 0 的原币金额。用小数点分隔小数，逗号仅用于千分位。";
         return;
       }
       if (!foreignCurrency.trim()) {
@@ -288,7 +288,7 @@
     }
 
     const payload = {
-      occurredAt: fromDateTimeLocalValue(occurredAt),
+      occurredAt: fromDateTimeLocalValue(occurredAt, editing?.occurredAt),
       direction: isTripMode ? ("expense" as const) : direction,
       categoryId: catNum,
       amountCny: amountCny.trim(),
@@ -457,7 +457,7 @@
 
           <div class="space-y-1.5">
             <label for="tx-time" class="block font-body text-sm font-medium text-foreground">
-              {isTripMode ? "消费时间" : "交易时间"}
+              {isTripMode ? "消费时间" : "交易时间"}{ledgerTimezoneLabel()}
             </label>
             <Input
               id="tx-time"

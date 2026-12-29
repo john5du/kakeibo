@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -155,6 +156,8 @@ func NormalizeCategoryKey(s string) string {
 	return b.String()
 }
 
+var groupedDecimal = regexp.MustCompile(`^[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$`)
+
 // ParseScaledDecimal parses an exact decimal string into integer units at the
 // requested decimal scale (e.g. scale=2 for cents, scale=4 for ten-thousandths).
 func ParseScaledDecimal(raw string, scale int, maxAbs int64) (int64, error) {
@@ -162,8 +165,13 @@ func ParseScaledDecimal(raw string, scale int, maxAbs int64) (int64, error) {
 	// Strip common currency symbols and thousand separators for ingest ergonomics.
 	s = strings.TrimPrefix(s, "¥")
 	s = strings.TrimPrefix(s, "￥")
-	s = strings.ReplaceAll(s, ",", "")
 	s = strings.TrimSpace(s)
+	if strings.Contains(s, ",") {
+		if !groupedDecimal.MatchString(s) {
+			return 0, fmt.Errorf("%w: invalid thousands grouping in amount %q", ErrBadRequest, raw)
+		}
+		s = strings.ReplaceAll(s, ",", "")
+	}
 	if s == "" {
 		return 0, fmt.Errorf("%w: amount is required", ErrBadRequest)
 	}

@@ -15,6 +15,7 @@ func TestParseAndFormatCNY(t *testing.T) {
 		{"0", 0, "0.00", "¥0.00"},
 		{"45.5", 4550, "45.50", "¥45.50"},
 		{"\u200b 1,234.56 ", 123456, "1234.56", "¥1,234.56"},
+		{"-1,234,567.89", -123456789, "-1234567.89", "-¥1,234,567.89"},
 		{"¥8944.89", 894489, "8944.89", "¥8,944.89"},
 		{"12.3400", 1234, "12.34", "¥12.34"},
 		{"-100.05", -10005, "-100.05", "-¥100.05"},
@@ -39,6 +40,17 @@ func TestParseAndFormatCNY(t *testing.T) {
 	for _, invalid := range []string{"", "abc", "12.345", "1.2.3", "99999999999.99"} {
 		if _, err := ParseCNYCents(invalid); err == nil {
 			t.Fatalf("expected ParseCNYCents(%q) to fail", invalid)
+		}
+	}
+}
+
+func TestRejectAmbiguousCommaAmounts(t *testing.T) {
+	for _, raw := range []string{"12,50", "1,,2", "1,23,456", "1234,567", ",123", "123,", "1.2,345", "1,234.5,6"} {
+		if _, err := ParseCNYCents(raw); err == nil {
+			t.Errorf("accepted invalid CNY amount %q", raw)
+		}
+		if _, err := ParseForeignUnits(raw); err == nil {
+			t.Errorf("accepted invalid foreign amount %q", raw)
 		}
 	}
 }

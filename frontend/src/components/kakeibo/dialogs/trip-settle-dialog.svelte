@@ -20,6 +20,7 @@
     formatCentsToDecimal,
     formatCNY,
     fromDateTimeLocalValue,
+    ledgerTimezoneLabel,
     parseDecimalToCents,
     toDateTimeLocalValue
   } from "@/lib/format";
@@ -55,6 +56,7 @@
   let formError = $state<string | null>(null);
 
   const isResettling = $derived(detail.trip.status === "settled");
+  const originalTime = $derived(detail.settlementTransaction?.occurredAt ?? detail.trip.lastExpenseAt);
   const totalCents = $derived(parseDecimalToCents(detail.trip.totalCny) ?? 0);
 
   const parsedSplitCents = $derived.by(() => {
@@ -93,11 +95,7 @@
 
     splitAmount = detail.trip.splitReimbursementCny || "0.00";
     splitNote = detail.trip.splitNote ?? "";
-    const defaultTime =
-      detail.settlementTransaction?.occurredAt ??
-      detail.trip.lastExpenseAt ??
-      new Date();
-    occurredAt = toDateTimeLocalValue(defaultTime);
+    occurredAt = toDateTimeLocalValue(originalTime);
 
     const preferredCat =
       detail.settlementTransaction?.categoryId ??
@@ -139,7 +137,7 @@
       const updated = await settleTrip(detail.trip.id, {
         splitReimbursementCny: formatCentsToDecimal(parsedSplitCents),
         splitNote: splitNote.trim(),
-        occurredAt: fromDateTimeLocalValue(occurredAt),
+        occurredAt: fromDateTimeLocalValue(occurredAt, originalTime),
         categoryId: catNum,
         note: note.trim() || detail.trip.name
       });
@@ -275,9 +273,15 @@
                 inputmode="decimal"
                 placeholder="0.00"
                 bind:value={splitAmount}
+                aria-invalid={splitInvalid}
                 class="num pl-7 font-mono font-medium"
               />
             </div>
+            {#if parsedSplitCents === null}
+              <p role="alert" class="font-body text-sm text-destructive-muted">
+                请用小数点分隔小数，最多 2 位，例如 12.50。
+              </p>
+            {/if}
           </div>
 
           <div class="space-y-1.5">
@@ -300,7 +304,7 @@
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
               <label for="settle-time" class="block font-body text-sm text-muted-foreground">
-                入账时间
+                入账时间{ledgerTimezoneLabel()}
               </label>
               <Input
                 id="settle-time"
