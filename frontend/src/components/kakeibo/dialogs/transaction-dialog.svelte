@@ -369,7 +369,7 @@
         {/if}
 
         <!-- Amount & DateTime -->
-        <div class={cn("grid gap-3", recurring ? "grid-cols-2 sm:grid-cols-[1.4fr_1fr_1fr]" : "grid-cols-1 sm:grid-cols-2")}>
+        <div class={cn("grid gap-3", recurring ? "grid-cols-2 items-end sm:grid-cols-[1.4fr_1fr_1fr]" : "grid-cols-1 sm:grid-cols-2")}>
           <div class={cn("min-w-0 space-y-1.5", recurring && "max-sm:col-span-2")}>
             <label for="tx-amount" class="block font-body text-sm font-medium text-foreground">
               {isTripMode ? "消费全额（CNY）" : "金额（CNY）"}
@@ -397,12 +397,14 @@
 
           {#if recurring}
             <div class="min-w-0 space-y-1.5">
-              <label for="tx-day" class="block text-sm font-medium">每月记账日（1–31）</label>
+              <label for="tx-day" class="block font-body text-sm font-medium text-foreground">
+                每月记账日<span class="text-xs font-normal text-muted-foreground">（1–31）</span>
+              </label>
               <Input id="tx-day" type="number" inputmode="numeric" min={1} max={31} step={1}
                 required bind:value={dayOfMonth} class="num font-mono" />
             </div>
             <div class="min-w-0 space-y-1.5">
-              <label for="tx-time" class="block text-sm font-medium">记账时间</label>
+              <label for="tx-time" class="block font-body text-sm font-medium text-foreground">记账时间</label>
               <Input id="tx-time" type="time" step={60} required bind:value={timeOfDay} class="num font-mono" />
             </div>
           {:else}
@@ -417,9 +419,9 @@
 
         {#if recurring}
           <div class="flex items-center justify-between gap-3 border border-border bg-surface-subtle/50 px-3 py-2">
-            <div class="space-y-0.5">
-              <label for="tx-active" class="block text-sm font-medium">启用自动记账</label>
-              <p class="text-xs text-muted-foreground">
+            <div class="min-w-0 space-y-0.5">
+              <label for="tx-active" class="block font-body text-sm font-medium text-foreground">启用自动记账</label>
+              <p class="text-xs leading-relaxed text-muted-foreground">
                 {#if !isActive}
                   恢复后不会补记暂停期间的账目。
                 {:else if recurring.rule?.lastRunMonth === getMonthGroupKey(new Date().toISOString())}
