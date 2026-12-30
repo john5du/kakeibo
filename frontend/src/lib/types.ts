@@ -7,9 +7,9 @@ export type TransactionSourceType = "normal" | "trip_settlement" | "recurring";
 export type LedgerView = "monthly" | "yearly" | "trips";
 export type NavSection = "ledger" | "transactions" | "offramp" | "settings";
 
-export type OfframpTab = "overview" | "cost" | "batches" | "usages" | "rules";
+export type OfframpTab = "overview" | "cost" | "batches" | "usages" | "reconciliations";
 
-export type SettingsTab = "general" | "categories" | "accounts" | "recurring" | "shortcuts" | "logs" | "export";
+export type SettingsTab = "general" | "categories" | "accounts" | "recurring" | "offramp" | "shortcuts" | "logs" | "export";
 
 export type OperationSource = "web" | "shortcut" | "import" | "recurring";
 

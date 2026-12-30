@@ -39,8 +39,8 @@
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
-  const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "recurring", "shortcuts", "logs", "export"];
-  const VALID_OFFRAMP_TABS: OfframpTab[] = ["overview", "cost", "batches", "usages", "rules"];
+  const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "recurring", "offramp", "shortcuts", "logs", "export"];
+  const VALID_OFFRAMP_TABS: OfframpTab[] = ["overview", "cost", "batches", "usages", "reconciliations"];
 
   const NAV_ITEMS = [
     { id: "ledger", label: "账本", icon: BookOpen },
@@ -98,8 +98,9 @@
     const parsedTrip = Number(params.get("trip"));
     const tripId = Number.isInteger(parsedTrip) && parsedTrip > 0 ? parsedTrip : null;
     const rawTab = params.get("tab");
-    const offrampTab: OfframpTab = rawTab && VALID_OFFRAMP_TABS.includes(rawTab as OfframpTab)
-      ? (rawTab as OfframpTab)
+    const normalizedOfframpTab = rawTab === "rules" ? "reconciliations" : rawTab;
+    const offrampTab: OfframpTab = normalizedOfframpTab && VALID_OFFRAMP_TABS.includes(normalizedOfframpTab as OfframpTab)
+      ? (normalizedOfframpTab as OfframpTab)
       : "overview";
     const settingsTab: SettingsTab = rawTab && VALID_SETTINGS_TABS.includes(rawTab as SettingsTab)
       ? (rawTab as SettingsTab)

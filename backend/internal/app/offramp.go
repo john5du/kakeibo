@@ -104,7 +104,7 @@ func (s *Service) PreviewOfframpLedgerSync(ctx context.Context, q OfframpLedgerS
 	}
 
 	if accountID <= 0 {
-		return domain.OfframpLedgerSyncPreview{}, fmt.Errorf("%w: 请先在「返现与规则」中为该渠道绑定对应记账账户，或手动选择一个账户", domain.ErrBadRequest)
+		return domain.OfframpLedgerSyncPreview{}, fmt.Errorf("%w: 请先在「设置 → 出金设置」中为该渠道绑定对应记账账户，或手动选择一个账户", domain.ErrBadRequest)
 	}
 	acc, err := s.store.GetAccountByID(ctx, accountID)
 	if err != nil {

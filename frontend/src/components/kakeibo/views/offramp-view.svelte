@@ -4,31 +4,29 @@
     AlertTriangle,
     ArrowLeftRight,
     CheckCircle2,
+    ClipboardCheck,
     Coins,
     Layers,
     LayoutDashboard,
-    Plus,
-    SlidersHorizontal
+    Plus
   } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
   import BatchDialog from "@/components/kakeibo/offramp/dialogs/batch-dialog.svelte";
   import CostPeriodDialog from "@/components/kakeibo/offramp/dialogs/cost-period-dialog.svelte";
   import HKDUsageDialog from "@/components/kakeibo/offramp/dialogs/hkd-usage-dialog.svelte";
-  import RulesDialogs from "@/components/kakeibo/offramp/dialogs/rules-dialogs.svelte";
+  import ReconciliationDialog from "@/components/kakeibo/offramp/dialogs/reconciliation-dialog.svelte";
   import USDTUsageDialog from "@/components/kakeibo/offramp/dialogs/usdt-usage-dialog.svelte";
   import OfframpBatchesPanel from "@/components/kakeibo/offramp/offramp-batches-panel.svelte";
   import OfframpCostPanel from "@/components/kakeibo/offramp/offramp-cost-panel.svelte";
   import OfframpOverviewPanel from "@/components/kakeibo/offramp/offramp-overview-panel.svelte";
-  import OfframpRulesPanel from "@/components/kakeibo/offramp/offramp-rules-panel.svelte";
+  import OfframpReconciliationsPanel from "@/components/kakeibo/offramp/offramp-reconciliations-panel.svelte";
   import OfframpUsagesPanel from "@/components/kakeibo/offramp/offramp-usages-panel.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
   import {
     deleteOfframpBatch,
-    deleteOfframpCashbackRule,
-    deleteOfframpChannel,
     deleteOfframpCostPeriod,
     deleteOfframpHKDUsage,
     deleteOfframpReconciliation,
@@ -44,8 +42,6 @@
     ComputedHKDUsage,
     ComputedReconciliation,
     ComputedUSDTUsage,
-    OfframpCashbackRule,
-    OfframpChannel,
     OfframpTab,
     OfframpWorkspace
   } from "@/lib/types";
@@ -56,7 +52,7 @@
     { id: "cost", label: "成本池", icon: Coins },
     { id: "batches", label: "出金批次", icon: Layers },
     { id: "usages", label: "资金去向", icon: ArrowLeftRight },
-    { id: "rules", label: "返现与规则", icon: SlidersHorizontal }
+    { id: "reconciliations", label: "返现核对", icon: ClipboardCheck }
   ] as const;
 
   let {
@@ -89,13 +85,6 @@
 
   let usdtDialogOpen = $state(false);
   let editingUSDT = $state<ComputedUSDTUsage | null>(null);
-
-  let channelDialogOpen = $state(false);
-  let editingChannel = $state<OfframpChannel | null>(null);
-
-  let ruleDialogOpen = $state(false);
-  let editingRule = $state<OfframpCashbackRule | null>(null);
-  let presetRuleChannel = $state<string | null>(null);
 
   let reconDialogOpen = $state(false);
   let editingRecon = $state<ComputedReconciliation | null>(null);
@@ -199,6 +188,16 @@
     usdtDialogOpen = true;
   }
 
+  function openAddRecon() {
+    editingRecon = null;
+    reconDialogOpen = true;
+  }
+
+  function openEditRecon(rec: ComputedReconciliation) {
+    editingRecon = rec;
+    reconDialogOpen = true;
+  }
+
   function handlePrimaryCTA() {
     switch (activeTab) {
       case "cost":
@@ -214,10 +213,8 @@
           openAddHKD();
         }
         break;
-      case "rules":
-        editingRule = null;
-        presetRuleChannel = null;
-        ruleDialogOpen = true;
+      case "reconciliations":
+        openAddRecon();
         break;
       default:
         openAddUSDT();
@@ -231,7 +228,7 @@
       cost: 0,
       batches: 0,
       usages: 0,
-      rules: 0
+      reconciliations: 0
     };
     for (const al of workspace?.overview.alerts ?? []) {
       switch (al.source) {
@@ -273,8 +270,8 @@
         return "新增出金批次";
       case "usages":
         return usagesSubView === "usdt" ? "新增 USDT 直刷" : "新增 HKD 去向";
-      case "rules":
-        return "新增返现规则";
+      case "reconciliations":
+        return "新增核对快照";
       default:
         return "新增资金去向";
     }
@@ -439,57 +436,11 @@
           )}
       />
     {:else}
-      <OfframpRulesPanel
-        settings={workspace.settings}
-        channels={workspace.channels}
-        cashbackRules={workspace.cashbackRules}
+      <OfframpReconciliationsPanel
         reconciliations={workspace.reconciliations}
-        onSettingsSaved={() => void loadWorkspace(true)}
-        onAddChannel={() => {
-          editingChannel = null;
-          channelDialogOpen = true;
-        }}
-        onEditChannel={(ch) => {
-          editingChannel = ch;
-          channelDialogOpen = true;
-        }}
-        onDeleteChannel={(ch) =>
-          requestConfirm(
-            `删除渠道「${ch.code}」？`,
-            "将同时删除该渠道关联的返现率规则历史，请确认无活跃记录依赖该渠道。",
-            async () => {
-              await deleteOfframpChannel(ch.id);
-              emitToast({ level: "success", message: `已删除渠道 ${ch.code}` });
-            }
-          )}
-        onAddRule={(channelCode) => {
-          editingRule = null;
-          presetRuleChannel = channelCode ?? null;
-          ruleDialogOpen = true;
-        }}
-        onEditRule={(r) => {
-          editingRule = r;
-          presetRuleChannel = null;
-          ruleDialogOpen = true;
-        }}
-        onDeleteRule={(r) =>
-          requestConfirm(
-            `删除「${r.channelCode}」${r.effectiveDate} 的返现规则？`,
-            "删除后未锁定返现率的历史记录将按剩余规则重新核算。",
-            async () => {
-              await deleteOfframpCashbackRule(r.id);
-              emitToast({ level: "success", message: "已删除返现规则" });
-            }
-          )}
-        onAddRecon={() => {
-          editingRecon = null;
-          reconDialogOpen = true;
-        }}
-        onEditRecon={(rec) => {
-          editingRecon = rec;
-          reconDialogOpen = true;
-        }}
-        onDeleteRecon={(rec) =>
+        onAdd={openAddRecon}
+        onEdit={openEditRecon}
+        onDelete={(rec) =>
           requestConfirm(
             `删除 ${rec.reconcileDate} 的返现核对快照？`,
             "此操作仅影响独立核对台账，不改变原池库存。",
@@ -536,16 +487,10 @@
   onSaved={() => void loadWorkspace(true)}
 />
 
-<RulesDialogs
-  bind:channelDialogOpen
-  {editingChannel}
-  bind:ruleDialogOpen
-  {editingRule}
-  {presetRuleChannel}
-  bind:reconDialogOpen
-  {editingRecon}
+<ReconciliationDialog
+  bind:open={reconDialogOpen}
+  editing={editingRecon}
   channels={workspace?.channels ?? []}
-  {accounts}
   onSaved={() => void loadWorkspace(true)}
 />
 
