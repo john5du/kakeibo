@@ -256,13 +256,6 @@ func monthKeyToCostCode(monthKey string) string {
 	return "COST-" + monthKey[:4] + monthKey[5:7]
 }
 
-func costCodeToMonthKey(periodCode string) string {
-	if len(periodCode) != 11 || !strings.HasPrefix(periodCode, "COST-") {
-		return ""
-	}
-	return periodCode[5:9] + "-" + periodCode[9:11]
-}
-
 func deriveKrakenCurrency(routeSource, explicit string) string {
 	if c := strings.ToUpper(strings.TrimSpace(explicit)); c != "" {
 		return c
@@ -290,11 +283,246 @@ func deriveWiseOutCurrency(routeType OfframpRouteType) string {
 	}
 }
 
+// --- Engine Working Types ---
+
+type offrampNormalizedInput struct {
+	settings       OfframpSettings
+	channels       []OfframpChannel
+	rules          []OfframpCashbackRule
+	periods        []OfframpCostPeriod
+	batches        []OfframpBatch
+	hkdUsages      []OfframpHKDUsage
+	usdtUsages     []OfframpUSDTUsage
+	recons         []OfframpCashbackReconciliation
+	channelByCode  map[string]OfframpChannel
+	rulesByChannel map[string][]OfframpCashbackRule
+	periodExists   map[string]bool
+}
+
+type usdtWork struct {
+	usage           OfframpUSDTUsage
+	consumeDate     string
+	monthKey        string
+	isMonthOnly     bool
+	pricingCode     string
+	consumeCostCode string
+	spendCNY        *big.Rat
+	grossUSDC       *big.Rat
+	rate            *big.Rat
+	rateLocked      bool
+	tierIdx         int
+	cashbackUSDC    *big.Rat
+	netUSDC         *big.Rat
+	inputCheck      string
+	checkStatus     string
+	prevUnitCost    *big.Rat
+	netCostCNY      *big.Rat
+	costDiffCNY     *big.Rat
+	costDiffRatio   *big.Rat
+	effectiveRate   *big.Rat
+}
+
+type periodWork struct {
+	period           OfframpCostPeriod
+	investedCNY      *big.Rat
+	purchasedUSDT    *big.Rat
+	manualOutCost    *big.Rat
+	monthBuyAvg      *big.Rat
+	cumInvestedCNY   *big.Rat
+	cumPurchasedUSDT *big.Rat
+	cumBuyAvg        *big.Rat
+	batchOutUSDT     *big.Rat
+	batchOutCount    int
+	periodAutoAvg    *big.Rat
+	batchOutCostCNY  *big.Rat // nil if failed
+	directReqUSDT    *big.Rat
+	directOutUSDT    *big.Rat
+	directOutCostCNY *big.Rat
+	endingUSDT       *big.Rat
+	endingCostCNY    *big.Rat
+	endingAvgCost    *big.Rat
+	isValidBuyMonth  bool
+	directCheck      string
+	checkStatus      string
+}
+
+type batchWork struct {
+	batch             OfframpBatch
+	krakenCur         string
+	wiseOutCur        string
+	startUSDT         *big.Rat
+	appliedUnitCost   *big.Rat
+	hkdArrival        *big.Rat
+	directCNYArrival  *big.Rat
+	batchTotalCostCNY *big.Rat
+	poolCheck         string
+	poolCurrency      string
+	resolvedPoolDate  string
+	poolInAmount      *big.Rat
+	poolUnitCost      *big.Rat
+	pinnedReserved    *big.Rat
+	fifoAvailable     *big.Rat
+	fifoStart         *big.Rat
+	fifoEnd           *big.Rat
+	allocs            []ComputedAllocation
+	usedHKD           *big.Rat
+	spendUsedHKD      *big.Rat
+	fxUsedHKD         *big.Rat
+	spendRealizedCNY  *big.Rat
+	fxRealizedCNY     *big.Rat
+	realizedCNY       *big.Rat
+	realizedCostCNY   *big.Rat
+	remainingHKD      *big.Rat
+	remainingCostCNY  *big.Rat
+	cashbackHKD       *big.Rat
+	closureStatus     string
+	hkdStageRate      *big.Rat
+	actualCombRate    *big.Rat
+	costDiffCNY       *big.Rat
+	costDiffRatio     *big.Rat
+	checkStatus       string
+	spendCrossCount   int
+	fxCrossCount      int
+	priorityScore     int
+}
+
+type pinnedLeg struct {
+	batchCode string
+	amountHKD *big.Rat
+}
+
+type hkdWork struct {
+	usage             OfframpHKDUsage
+	usageCode         string
+	settlementDate    string
+	monthKey          string
+	usedHKD           *big.Rat
+	realizedCNY       *big.Rat
+	cashbackRate      *big.Rat
+	rateLocked        bool
+	cashbackHKD       *big.Rat
+	netUsedHKD        *big.Rat
+	pinnedLegs        []pinnedLeg
+	pinnedValid       bool
+	dataCheck         string
+	checkStatus       string
+	allocs            []ComputedAllocation
+	allocatedCostCNY  *big.Rat
+	costDiffCNY       *big.Rat
+	costDiffRatio     *big.Rat
+	effRateHKDPerCNY  *big.Rat
+	effRateCNYPerHKD  *big.Rat
+	costRateHKDPerCNY *big.Rat
+	costRateCNYPerHKD *big.Rat
+}
+
+type allocInternal struct {
+	usage        *hkdWork
+	batch        *batchWork
+	allocatedHKD *big.Rat
+	unitCost     *big.Rat
+	costCNY      *big.Rat
+	realizedCNY  *big.Rat
+	pnlCNY       *big.Rat
+	cashbackHKD  *big.Rat
+	mode         string
+	splitCount   int
+	legIndex     int
+}
+
+type allocationAccum struct {
+	computedAllocs   []ComputedAllocation
+	batchUsedHKD     map[int64]*big.Rat
+	batchSpendHKD    map[int64]*big.Rat
+	batchFXHKD       map[int64]*big.Rat
+	batchSpendCNY    map[int64]*big.Rat
+	batchFXCNY       map[int64]*big.Rat
+	batchCostCNY     map[int64]*big.Rat
+	batchCashbackHKD map[int64]*big.Rat
+}
+
+type offrampAllocationResult struct {
+	hkdWorks            []*hkdWork
+	pendingAuditBatches map[string]bool
+	allAllocs           []allocInternal
+	accum               allocationAccum
+}
+
+type offrampPnLSummary struct {
+	totalInvestedCNY        *big.Rat
+	totalPurchasedUSDT      *big.Rat
+	validBuyMonths          int
+	latestPeriodCode        string
+	holdingUSDT             *big.Rat
+	holdingCostCNY          *big.Rat
+	poolAvgCost             *big.Rat
+	histBuyAvg              *big.Rat
+	totalDirectOutUSDT      *big.Rat
+	totalDirectRealCNY      *big.Rat
+	totalDirectCostCNY      *big.Rat
+	totalDirectCashbackUSDC *big.Rat
+	totalBatchOutUSDT       *big.Rat
+	hkdPoolRemHKD           *big.Rat
+	hkdPoolRemCost          *big.Rat
+	inTransitUSDT           *big.Rat
+	inTransitCost           *big.Rat
+	totalRealizedCNY        *big.Rat
+	totalRealizedCostCNY    *big.Rat
+	realizedCostDiffCNY     *big.Rat
+	realizedCostDiffRatio   *big.Rat
+	closedOfframpRate       *big.Rat
+	activeBatchCount        int
+	openBatchCount          int
+	monthlyAllowance        *big.Rat
+	totalAllowance          *big.Rat
+	remainingAllowance      *big.Rat
+	totalCashbackHKD        *big.Rat
+	spendCrossUsages        int
+	fxCrossUsages           int
+	pools                   []OfframpPoolRow
+	realizedBreakdown       []OfframpRealizedRow
+	routeStats              []OfframpRouteStat
+}
+
+type offrampConservationResult struct {
+	diffCNY  *big.Rat
+	balanced bool
+	alerts   []OfframpAlert
+}
+
 // ComputeOfframpWorkspace runs the complete deterministic exact-rational
 // recalculation across cost periods, batches, USDT direct-spend, HKD pinned &
 // FIFO allocations, cashback reconciliations, and global summary/conservation.
 func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
-	// Copy & canonically sort input slices so computation is 100% deterministic.
+	input := normalizeOfframpInput(raw)
+
+	// 1. Cost carry-over: USDT direct-spend demand, moving-weighted-average cost periods, and direct-spend pricing.
+	usdtWorks, directDemand := prepareUSDTUsages(input.usdtUsages, input.channelByCode, input.rulesByChannel, input.periodExists)
+	periodWorks, periodByCode := computeCostCarryOver(input.periods, input.batches, directDemand)
+	finalizeUSDTUsages(usdtWorks, periodByCode)
+
+	// 2. Batch pool entry (pre-allocation).
+	batchWorks, batchByCode := prepareBatchPoolEntries(input.batches, periodByCode)
+
+	// 3. HKD usage validation, pinned batch reservation, and FIFO allocation.
+	allocResult := runHKDFIFOAllocation(input.hkdUsages, input.rulesByChannel, batchWorks, batchByCode)
+
+	// 4. Batch finalization and global P&L / route summary.
+	finalizeBatchMetrics(batchWorks, allocResult.accum, allocResult.pendingAuditBatches)
+	pnl := summarizeOfframpPnL(input.settings, periodWorks, batchWorks, allocResult.hkdWorks, allocResult.allAllocs, usdtWorks)
+
+	// 5. Global cost conservation check and cross-table alert aggregation.
+	conservation := verifyCostConservation(pnl, periodWorks, batchWorks, allocResult.hkdWorks, usdtWorks)
+
+	// 6. Materialize output workspace.
+	return buildOfframpWorkspace(input, periodWorks, batchWorks, allocResult.hkdWorks, allocResult.accum.computedAllocs, usdtWorks, pnl, conservation)
+}
+
+// =========================================================================
+// STAGE 0: Canonical Sorting & Indexing
+// =========================================================================
+
+func normalizeOfframpInput(raw OfframpRawData) offrampNormalizedInput {
 	channels := append([]OfframpChannel(nil), raw.Channels...)
 	sort.Slice(channels, func(i, j int) bool {
 		if channels[i].SortOrder != channels[j].SortOrder {
@@ -354,7 +582,6 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		return recons[i].ID < recons[j].ID
 	})
 
-	// Index channels and cashback rules by channel code.
 	channelByCode := make(map[string]OfframpChannel, len(channels))
 	for _, ch := range channels {
 		channelByCode[ch.Code] = ch
@@ -363,38 +590,36 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 	for _, r := range rules {
 		rulesByChannel[r.ChannelCode] = append(rulesByChannel[r.ChannelCode], r)
 	}
-
 	periodExists := make(map[string]bool, len(periods))
 	for _, p := range periods {
 		periodExists[p.PeriodCode] = true
 	}
 
-	// =========================================================================
-	// STEP 1: Pre-validate USDT direct-spend usages & compute demand per month
-	// =========================================================================
-	type usdtWork struct {
-		usage           OfframpUSDTUsage
-		consumeDate     string
-		monthKey        string
-		isMonthOnly     bool
-		pricingCode     string
-		consumeCostCode string
-		spendCNY        *big.Rat
-		grossUSDC       *big.Rat
-		rate            *big.Rat
-		rateLocked      bool
-		tierIdx         int
-		cashbackUSDC    *big.Rat
-		netUSDC         *big.Rat
-		inputCheck      string
-		checkStatus     string
-		prevUnitCost    *big.Rat
-		netCostCNY      *big.Rat
-		costDiffCNY     *big.Rat
-		costDiffRatio   *big.Rat
-		effectiveRate   *big.Rat
+	return offrampNormalizedInput{
+		settings:       raw.Settings,
+		channels:       channels,
+		rules:          rules,
+		periods:        periods,
+		batches:        batches,
+		hkdUsages:      hkdUsages,
+		usdtUsages:     usdtUsages,
+		recons:         recons,
+		channelByCode:  channelByCode,
+		rulesByChannel: rulesByChannel,
+		periodExists:   periodExists,
 	}
+}
 
+// =========================================================================
+// STAGE 1: Cost Carry-Over (USDT Direct-Spend + Moving Weighted Average)
+// =========================================================================
+
+func prepareUSDTUsages(
+	usdtUsages []OfframpUSDTUsage,
+	channelByCode map[string]OfframpChannel,
+	rulesByChannel map[string][]OfframpCashbackRule,
+	periodExists map[string]bool,
+) ([]*usdtWork, map[string]*big.Rat) {
 	usdtWorks := make([]*usdtWork, len(usdtUsages))
 	segmentCounts := make(map[string]int)
 
@@ -453,17 +678,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 	for _, w := range usdtWorks {
 		u := w.usage
 		ch, chOK := channelByCode[u.ChannelCode]
-		midMonthChanges := 0
-		if w.consumeDate != "" && len(w.monthKey) == 7 {
-			monthStart := w.monthKey + "-01"
-			t, _ := time.Parse("2006-01-02", monthStart)
-			nextMonthStart := t.AddDate(0, 1, 0).Format("2006-01-02")
-			for _, rule := range rulesByChannel[u.ChannelCode] {
-				if rule.EffectiveDate > monthStart && rule.EffectiveDate < nextMonthStart {
-					midMonthChanges++
-				}
-			}
-		}
+		midMonthChanges := countMidMonthCashbackChanges(rulesByChannel[u.ChannelCode], w.consumeDate, w.monthKey)
 		segKey := fmt.Sprintf("%s|%s|%d", u.ChannelCode, w.monthKey, w.tierIdx)
 
 		switch {
@@ -496,9 +711,30 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		}
 	}
 
-	// =========================================================================
-	// STEP 2: Compute Cost Periods sequentially (moving weighted average)
-	// =========================================================================
+	return usdtWorks, directDemandByCostCode
+}
+
+func countMidMonthCashbackChanges(chRules []OfframpCashbackRule, consumeDate, monthKey string) int {
+	if consumeDate == "" || len(monthKey) != 7 {
+		return 0
+	}
+	monthStart := monthKey + "-01"
+	t, _ := time.Parse("2006-01-02", monthStart)
+	nextMonthStart := t.AddDate(0, 1, 0).Format("2006-01-02")
+	changes := 0
+	for _, rule := range chRules {
+		if rule.EffectiveDate > monthStart && rule.EffectiveDate < nextMonthStart {
+			changes++
+		}
+	}
+	return changes
+}
+
+func computeCostCarryOver(
+	periods []OfframpCostPeriod,
+	batches []OfframpBatch,
+	directDemandByCostCode map[string]*big.Rat,
+) ([]*periodWork, map[string]*periodWork) {
 	batchOutUSDTByPeriod := make(map[string]*big.Rat)
 	batchOutCountByPeriod := make(map[string]int)
 	for _, b := range batches {
@@ -513,30 +749,6 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			batchOutUSDTByPeriod[b.CostPeriodCode] = ratAdd(cur, qty)
 			batchOutCountByPeriod[b.CostPeriodCode]++
 		}
-	}
-
-	type periodWork struct {
-		period           OfframpCostPeriod
-		investedCNY      *big.Rat
-		purchasedUSDT    *big.Rat
-		manualOutCost    *big.Rat
-		monthBuyAvg      *big.Rat
-		cumInvestedCNY   *big.Rat
-		cumPurchasedUSDT *big.Rat
-		cumBuyAvg        *big.Rat
-		batchOutUSDT     *big.Rat
-		batchOutCount    int
-		periodAutoAvg    *big.Rat
-		batchOutCostCNY  *big.Rat // nil if failed
-		directReqUSDT    *big.Rat
-		directOutUSDT    *big.Rat
-		directOutCostCNY *big.Rat
-		endingUSDT       *big.Rat
-		endingCostCNY    *big.Rat
-		endingAvgCost    *big.Rat
-		isValidBuyMonth  bool
-		directCheck      string
-		checkStatus      string
 	}
 
 	periodWorks := make([]*periodWork, len(periods))
@@ -591,45 +803,8 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			pw.periodAutoAvg = ratDiv(availCost, availUSDT)
 		}
 
-		// Validate & compute batch transfer cost.
-		batchCheck := "OK"
-		switch {
-		case pw.investedCNY.Sign() < 0:
-			batchCheck = "投入CNY需为非负数"
-		case pw.purchasedUSDT.Sign() < 0:
-			batchCheck = "入池USDT需为非负数"
-		case pw.manualOutCost != nil && pw.manualOutCost.Sign() <= 0:
-			batchCheck = "手动成本需为正数或留空"
-		case !allPriorOK:
-			batchCheck = "前期成本未结转，请先处理前期"
-		case ratAdd(availUSDT, ratQtyEps).Cmp(pw.batchOutUSDT) < 0:
-			batchCheck = "转出数量超过原池可用USDT"
-		case pw.batchOutUSDT.Sign() == 0:
-			if availUSDT.Sign() == 0 && ratAbs(availCost).Cmp(ratCostEps) >= 0 {
-				batchCheck = "无库存仍有成本，请核实投入或转出"
-			} else {
-				pw.batchOutCostCNY = new(big.Rat)
-			}
-		default:
-			unitCost := pw.periodAutoAvg
-			if pw.manualOutCost != nil {
-				unitCost = pw.manualOutCost
-			}
-			if unitCost == nil || unitCost.Sign() < 0 {
-				batchCheck = "本期成本数据不完整"
-			} else {
-				tentative := ratMul(pw.batchOutUSDT, unitCost)
-				remQty := ratSub(availUSDT, pw.batchOutUSDT)
-				remCost := ratSub(availCost, tentative)
-				if tentative.Cmp(ratAdd(availCost, ratCostEps)) > 0 {
-					batchCheck = "手动转出成本超过可用总成本"
-				} else if ratAbs(remQty).Cmp(ratQtyEps) < 0 && ratAbs(remCost).Cmp(ratCostEps) >= 0 {
-					batchCheck = "库存清空需结清成本，请清空手动值采用自动成本"
-				} else {
-					pw.batchOutCostCNY = tentative
-				}
-			}
-		}
+		batchOutCost, batchCheck := computePeriodBatchOutCost(pw, availUSDT, availCost, allPriorOK)
+		pw.batchOutCostCNY = batchOutCost
 
 		if pw.batchOutCostCNY == nil {
 			allPriorOK = false
@@ -642,36 +817,14 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			availAfterBatchUSDT := roundRatHalfUp(ratSub(availUSDT, pw.batchOutUSDT), 8)
 			availAfterBatchCost := ratSub(availCost, pw.batchOutCostCNY)
 
-			// Direct-spend settlement using previous calendar month's ending avg cost.
-			if pw.directReqUSDT.Sign() == 0 {
-				pw.directCheck = "OK"
-			} else {
-				var prevPW *periodWork
-				if i > 0 {
-					prevPW = periodWorks[i-1]
-				}
-				expectedPrev := prevCostPeriodCode(p.PeriodCode)
-				switch {
-				case prevPW == nil || prevPW.period.PeriodCode != expectedPrev:
-					pw.directCheck = "请补上月成本期次"
-				case prevPW.checkStatus != "OK" || prevPW.endingAvgCost == nil || prevPW.endingAvgCost.Sign() <= 0:
-					pw.directCheck = "请核对上月末均价"
-				case pw.directReqUSDT.Cmp(ratAdd(availAfterBatchUSDT, ratQtyEps)) > 0:
-					pw.directCheck = "当月原池余额不足"
-				default:
-					directCost := ratMul(pw.directReqUSDT, prevPW.endingAvgCost)
-					if directCost.Cmp(ratAdd(availAfterBatchCost, ratCostEps)) > 0 {
-						pw.directCheck = "当月原池成本不足"
-					} else if ratAbs(ratSub(pw.directReqUSDT, availAfterBatchUSDT)).Cmp(ratQtyEps) < 0 &&
-						ratAbs(ratSub(directCost, availAfterBatchCost)).Cmp(ratCostEps) > 0 {
-						pw.directCheck = "清空库存请核成本"
-					} else {
-						pw.directCheck = "OK"
-						pw.directOutUSDT = new(big.Rat).Set(pw.directReqUSDT)
-						pw.directOutCostCNY = directCost
-					}
-				}
+			var prevPW *periodWork
+			if i > 0 {
+				prevPW = periodWorks[i-1]
 			}
+			directOutUSDT, directOutCost, directCheck := computePeriodDirectOut(pw, prevPW, availAfterBatchUSDT, availAfterBatchCost)
+			pw.directCheck = directCheck
+			pw.directOutUSDT = directOutUSDT
+			pw.directOutCostCNY = directOutCost
 
 			cumDirectOutUSDT = ratAdd(cumDirectOutUSDT, pw.directOutUSDT)
 			cumDirectOutCost = ratAdd(cumDirectOutCost, pw.directOutCostCNY)
@@ -701,9 +854,83 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		periodByCode[p.PeriodCode] = pw
 	}
 
-	// =========================================================================
-	// STEP 3: Finalize USDT direct-spend rows with previous month's ending avg
-	// =========================================================================
+	return periodWorks, periodByCode
+}
+
+func computePeriodBatchOutCost(
+	pw *periodWork,
+	availUSDT *big.Rat,
+	availCost *big.Rat,
+	allPriorOK bool,
+) (*big.Rat, string) {
+	switch {
+	case pw.investedCNY.Sign() < 0:
+		return nil, "投入CNY需为非负数"
+	case pw.purchasedUSDT.Sign() < 0:
+		return nil, "入池USDT需为非负数"
+	case pw.manualOutCost != nil && pw.manualOutCost.Sign() <= 0:
+		return nil, "手动成本需为正数或留空"
+	case !allPriorOK:
+		return nil, "前期成本未结转，请先处理前期"
+	case ratAdd(availUSDT, ratQtyEps).Cmp(pw.batchOutUSDT) < 0:
+		return nil, "转出数量超过原池可用USDT"
+	case pw.batchOutUSDT.Sign() == 0:
+		if availUSDT.Sign() == 0 && ratAbs(availCost).Cmp(ratCostEps) >= 0 {
+			return nil, "无库存仍有成本，请核实投入或转出"
+		}
+		return new(big.Rat), "OK"
+	default:
+		unitCost := pw.periodAutoAvg
+		if pw.manualOutCost != nil {
+			unitCost = pw.manualOutCost
+		}
+		if unitCost == nil || unitCost.Sign() < 0 {
+			return nil, "本期成本数据不完整"
+		}
+		tentative := ratMul(pw.batchOutUSDT, unitCost)
+		remQty := ratSub(availUSDT, pw.batchOutUSDT)
+		remCost := ratSub(availCost, tentative)
+		if tentative.Cmp(ratAdd(availCost, ratCostEps)) > 0 {
+			return nil, "手动转出成本超过可用总成本"
+		}
+		if ratAbs(remQty).Cmp(ratQtyEps) < 0 && ratAbs(remCost).Cmp(ratCostEps) >= 0 {
+			return nil, "库存清空需结清成本，请清空手动值采用自动成本"
+		}
+		return tentative, "OK"
+	}
+}
+
+func computePeriodDirectOut(
+	pw *periodWork,
+	prevPW *periodWork,
+	availAfterBatchUSDT *big.Rat,
+	availAfterBatchCost *big.Rat,
+) (*big.Rat, *big.Rat, string) {
+	if pw.directReqUSDT.Sign() == 0 {
+		return new(big.Rat), new(big.Rat), "OK"
+	}
+	expectedPrev := prevCostPeriodCode(pw.period.PeriodCode)
+	switch {
+	case prevPW == nil || prevPW.period.PeriodCode != expectedPrev:
+		return new(big.Rat), new(big.Rat), "请补上月成本期次"
+	case prevPW.checkStatus != "OK" || prevPW.endingAvgCost == nil || prevPW.endingAvgCost.Sign() <= 0:
+		return new(big.Rat), new(big.Rat), "请核对上月末均价"
+	case pw.directReqUSDT.Cmp(ratAdd(availAfterBatchUSDT, ratQtyEps)) > 0:
+		return new(big.Rat), new(big.Rat), "当月原池余额不足"
+	default:
+		directCost := ratMul(pw.directReqUSDT, prevPW.endingAvgCost)
+		if directCost.Cmp(ratAdd(availAfterBatchCost, ratCostEps)) > 0 {
+			return new(big.Rat), new(big.Rat), "当月原池成本不足"
+		}
+		if ratAbs(ratSub(pw.directReqUSDT, availAfterBatchUSDT)).Cmp(ratQtyEps) < 0 &&
+			ratAbs(ratSub(directCost, availAfterBatchCost)).Cmp(ratCostEps) > 0 {
+			return new(big.Rat), new(big.Rat), "清空库存请核成本"
+		}
+		return new(big.Rat).Set(pw.directReqUSDT), directCost, "OK"
+	}
+}
+
+func finalizeUSDTUsages(usdtWorks []*usdtWork, periodByCode map[string]*periodWork) {
 	for _, w := range usdtWorks {
 		if w.inputCheck != "OK" {
 			w.checkStatus = w.inputCheck
@@ -731,50 +958,16 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			w.costDiffRatio = ratDiv(w.costDiffCNY, w.netCostCNY)
 		}
 	}
+}
 
-	// =========================================================================
-	// STEP 4: Batch pool entry (pre-allocation)
-	// =========================================================================
-	type batchWork struct {
-		batch             OfframpBatch
-		krakenCur         string
-		wiseOutCur        string
-		startUSDT         *big.Rat
-		appliedUnitCost   *big.Rat
-		hkdArrival        *big.Rat
-		directCNYArrival  *big.Rat
-		batchTotalCostCNY *big.Rat
-		poolCheck         string
-		poolCurrency      string
-		resolvedPoolDate  string
-		poolInAmount      *big.Rat
-		poolUnitCost      *big.Rat
-		pinnedReserved    *big.Rat
-		fifoAvailable     *big.Rat
-		fifoStart         *big.Rat
-		fifoEnd           *big.Rat
-		allocs            []ComputedAllocation
-		usedHKD           *big.Rat
-		spendUsedHKD      *big.Rat
-		fxUsedHKD         *big.Rat
-		spendRealizedCNY  *big.Rat
-		fxRealizedCNY     *big.Rat
-		realizedCNY       *big.Rat
-		realizedCostCNY   *big.Rat
-		remainingHKD      *big.Rat
-		remainingCostCNY  *big.Rat
-		cashbackHKD       *big.Rat
-		closureStatus     string
-		hkdStageRate      *big.Rat
-		actualCombRate    *big.Rat
-		costDiffCNY       *big.Rat
-		costDiffRatio     *big.Rat
-		checkStatus       string
-		spendCrossCount   int
-		fxCrossCount      int
-		priorityScore     int
-	}
+// =========================================================================
+// STAGE 2: Batch Pool Entry (Pre-Allocation)
+// =========================================================================
 
+func prepareBatchPoolEntries(
+	batches []OfframpBatch,
+	periodByCode map[string]*periodWork,
+) ([]*batchWork, map[string]*batchWork) {
 	batchWorks := make([]*batchWork, len(batches))
 	batchByCode := make(map[string]*batchWork, len(batches))
 
@@ -858,39 +1051,52 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		batchByCode[b.BatchCode] = bw
 	}
 
-	// =========================================================================
-	// STEP 5: Pre-validate HKD usages, reserve pinned batches, then run FIFO
-	// =========================================================================
-	type pinnedLeg struct {
-		batchCode string
-		amountHKD *big.Rat
-	}
-	type hkdWork struct {
-		usage               OfframpHKDUsage
-		usageCode           string
-		settlementDate      string
-		monthKey            string
-		usedHKD             *big.Rat
-		realizedCNY         *big.Rat
-		cashbackRate        *big.Rat
-		rateLocked          bool
-		cashbackHKD         *big.Rat
-		netUsedHKD          *big.Rat
-		pinnedLegs          []pinnedLeg
-		pinnedValid         bool
-		dataCheck           string
-		checkStatus         string
-		allocs              []ComputedAllocation
-		allocatedCostCNY    *big.Rat
-		costDiffCNY         *big.Rat
-		costDiffRatio       *big.Rat
-		effRateHKDPerCNY    *big.Rat
-		effRateCNYPerHKD    *big.Rat
-		costRateHKDPerCNY   *big.Rat
-		costRateCNYPerHKD   *big.Rat
-		hasPendingAuditLink bool
-	}
+	return batchWorks, batchByCode
+}
 
+// =========================================================================
+// STAGE 3: HKD Usage Validation, Pinned Reservation, and FIFO Allocation
+// =========================================================================
+
+func runHKDFIFOAllocation(
+	hkdUsages []OfframpHKDUsage,
+	rulesByChannel map[string][]OfframpCashbackRule,
+	batchWorks []*batchWork,
+	batchByCode map[string]*batchWork,
+) offrampAllocationResult {
+	hkdWorks, pendingAuditBatches := prepareHKDUsages(hkdUsages, rulesByChannel, batchByCode)
+
+	// Process valid HKD usages in chronological order (settlementDate ASC, seqNo ASC).
+	var okHKDWorks []*hkdWork
+	for _, w := range hkdWorks {
+		if w.dataCheck == "OK" {
+			okHKDWorks = append(okHKDWorks, w)
+		}
+	}
+	sort.Slice(okHKDWorks, func(i, j int) bool {
+		if okHKDWorks[i].settlementDate != okHKDWorks[j].settlementDate {
+			return okHKDWorks[i].settlementDate < okHKDWorks[j].settlementDate
+		}
+		return okHKDWorks[i].usage.SeqNo < okHKDWorks[j].usage.SeqNo
+	})
+
+	reservePinnedAllocations(okHKDWorks, batchByCode)
+	allAllocs := allocateHKDUsagesFIFO(okHKDWorks, batchWorks, batchByCode)
+	accum := accumulateHKDAllocations(allAllocs, hkdWorks)
+
+	return offrampAllocationResult{
+		hkdWorks:            hkdWorks,
+		pendingAuditBatches: pendingAuditBatches,
+		allAllocs:           allAllocs,
+		accum:               accum,
+	}
+}
+
+func prepareHKDUsages(
+	hkdUsages []OfframpHKDUsage,
+	rulesByChannel map[string][]OfframpCashbackRule,
+	batchByCode map[string]*batchWork,
+) ([]*hkdWork, map[string]bool) {
 	hkdWorks := make([]*hkdWork, len(hkdUsages))
 	cardMonthDupCounts := make(map[string]int)
 
@@ -919,22 +1125,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 				w.cashbackRate = locked
 				w.rateLocked = true
 			} else if u.ChannelCode != "" {
-				chRules := rulesByChannel[u.ChannelCode]
-				lookupDate := w.settlementDate
-				if lookupDate == "" {
-					lookupDate = "9999-12-31"
-				}
-				var matched *OfframpCashbackRule
-				for idx := range chRules {
-					if chRules[idx].EffectiveDate <= lookupDate {
-						matched = &chRules[idx]
-					}
-				}
-				if matched != nil {
-					if rr, ok := parseRatOpt(matched.Rate); ok {
-						w.cashbackRate = rr
-					}
-				}
+				w.cashbackRate = resolveHKDCashbackRate(rulesByChannel[u.ChannelCode], w.settlementDate)
 			}
 			if w.usedHKD != nil && w.cashbackRate != nil {
 				w.cashbackHKD = truncRat(ratMul(w.usedHKD, w.cashbackRate), 2)
@@ -1003,52 +1194,9 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		case u.UsageType == OfframpHKDCardSpend && cardMonthDupCounts[w.monthKey+"|"+u.ChannelCode] > 1:
 			w.dataCheck = "同月同渠道请合并"
 		case u.EntryMode == OfframpEntryPinned:
-			// Build pinned legs from explicit splits or single pinnedBatchCode.
-			var legs []pinnedLeg
-			if len(u.PinnedSplits) > 0 {
-				splits := append([]OfframpHKDPinnedSplit(nil), u.PinnedSplits...)
-				sort.Slice(splits, func(a, b int) bool {
-					if splits[a].SortOrder != splits[b].SortOrder {
-						return splits[a].SortOrder < splits[b].SortOrder
-					}
-					return splits[a].ID < splits[b].ID
-				})
-				seenBatch := make(map[string]bool, len(splits))
-				splitSum := new(big.Rat)
-				validSplits := true
-				for _, sp := range splits {
-					bc := strings.TrimSpace(sp.BatchCode)
-					amt, ok := parseRatOpt(sp.AllocatedHKD)
-					if bc == "" || !ok || amt.Sign() <= 0 || seenBatch[bc] {
-						validSplits = false
-						break
-					}
-					bw := batchByCode[bc]
-					if bw == nil || bw.poolCurrency != "HKD" || bw.resolvedPoolDate > w.settlementDate {
-						validSplits = false
-						break
-					}
-					seenBatch[bc] = true
-					splitSum = ratAdd(splitSum, amt)
-					legs = append(legs, pinnedLeg{batchCode: bc, amountHKD: amt})
-				}
-				if !validSplits || ratAbs(ratSub(splitSum, w.netUsedHKD)).Cmp(ratSplitMatch) > 0 {
-					w.dataCheck = "请核历史补充分摊"
-				} else {
-					w.pinnedLegs = legs
-					w.dataCheck = "OK"
-				}
-			} else if bc := strings.TrimSpace(u.PinnedBatchCode); bc != "" {
-				bw := batchByCode[bc]
-				if bw == nil || bw.poolCurrency != "HKD" || bw.resolvedPoolDate > w.settlementDate {
-					w.dataCheck = "原批次未到账或不匹配"
-				} else {
-					w.pinnedLegs = []pinnedLeg{{batchCode: bc, amountHKD: new(big.Rat).Set(w.netUsedHKD)}}
-					w.dataCheck = "OK"
-				}
-			} else {
-				w.dataCheck = "新记录请选自动"
-			}
+			legs, check := validatePinnedLegs(u, w.netUsedHKD, w.settlementDate, batchByCode)
+			w.pinnedLegs = legs
+			w.dataCheck = check
 		default:
 			w.dataCheck = "OK"
 		}
@@ -1058,23 +1206,81 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		}
 	}
 
-	// Process valid HKD usages in chronological order (settlementDate ASC, seqNo ASC).
-	var okHKDWorks []*hkdWork
-	for _, w := range hkdWorks {
-		if w.dataCheck == "OK" {
-			okHKDWorks = append(okHKDWorks, w)
+	return hkdWorks, pendingAuditBatches
+}
+
+func resolveHKDCashbackRate(chRules []OfframpCashbackRule, settlementDate string) *big.Rat {
+	lookupDate := settlementDate
+	if lookupDate == "" {
+		lookupDate = "9999-12-31"
+	}
+	var matched *OfframpCashbackRule
+	for idx := range chRules {
+		if chRules[idx].EffectiveDate <= lookupDate {
+			matched = &chRules[idx]
 		}
 	}
-	sort.Slice(okHKDWorks, func(i, j int) bool {
-		if okHKDWorks[i].settlementDate != okHKDWorks[j].settlementDate {
-			return okHKDWorks[i].settlementDate < okHKDWorks[j].settlementDate
-		}
-		return okHKDWorks[i].usage.SeqNo < okHKDWorks[j].usage.SeqNo
-	})
+	if matched == nil {
+		return nil
+	}
+	if rr, ok := parseRatOpt(matched.Rate); ok {
+		return rr
+	}
+	return nil
+}
 
-	// Atomically validate and reserve pinned allocations BEFORE building the FIFO queue.
-	// If any leg of a pinned usage exceeds its target batch's remaining unreserved capacity,
-	// reject the entire usage and do NOT reserve any of its legs on other batches.
+func validatePinnedLegs(
+	u OfframpHKDUsage,
+	netUsedHKD *big.Rat,
+	settlementDate string,
+	batchByCode map[string]*batchWork,
+) ([]pinnedLeg, string) {
+	if len(u.PinnedSplits) > 0 {
+		splits := append([]OfframpHKDPinnedSplit(nil), u.PinnedSplits...)
+		sort.Slice(splits, func(a, b int) bool {
+			if splits[a].SortOrder != splits[b].SortOrder {
+				return splits[a].SortOrder < splits[b].SortOrder
+			}
+			return splits[a].ID < splits[b].ID
+		})
+		seenBatch := make(map[string]bool, len(splits))
+		splitSum := new(big.Rat)
+		legs := make([]pinnedLeg, 0, len(splits))
+		for _, sp := range splits {
+			bc := strings.TrimSpace(sp.BatchCode)
+			amt, ok := parseRatOpt(sp.AllocatedHKD)
+			if bc == "" || !ok || amt.Sign() <= 0 || seenBatch[bc] {
+				return nil, "请核历史补充分摊"
+			}
+			bw := batchByCode[bc]
+			if bw == nil || bw.poolCurrency != "HKD" || bw.resolvedPoolDate > settlementDate {
+				return nil, "请核历史补充分摊"
+			}
+			seenBatch[bc] = true
+			splitSum = ratAdd(splitSum, amt)
+			legs = append(legs, pinnedLeg{batchCode: bc, amountHKD: amt})
+		}
+		if ratAbs(ratSub(splitSum, netUsedHKD)).Cmp(ratSplitMatch) > 0 {
+			return nil, "请核历史补充分摊"
+		}
+		return legs, "OK"
+	}
+
+	if bc := strings.TrimSpace(u.PinnedBatchCode); bc != "" {
+		bw := batchByCode[bc]
+		if bw == nil || bw.poolCurrency != "HKD" || bw.resolvedPoolDate > settlementDate {
+			return nil, "原批次未到账或不匹配"
+		}
+		return []pinnedLeg{{batchCode: bc, amountHKD: new(big.Rat).Set(netUsedHKD)}}, "OK"
+	}
+
+	return nil, "新记录请选自动"
+}
+
+// reservePinnedAllocations atomically validates and reserves pinned allocations
+// BEFORE building the FIFO queue. If any leg exceeds its target batch's remaining
+// unreserved capacity, the entire usage is rejected and no legs are reserved.
+func reservePinnedAllocations(okHKDWorks []*hkdWork, batchByCode map[string]*batchWork) {
 	for _, w := range okHKDWorks {
 		if w.usage.EntryMode != OfframpEntryPinned {
 			continue
@@ -1101,7 +1307,13 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			bw.pinnedReserved = ratAdd(bw.pinnedReserved, leg.amountHKD)
 		}
 	}
+}
 
+func allocateHKDUsagesFIFO(
+	okHKDWorks []*hkdWork,
+	batchWorks []*batchWork,
+	batchByCode map[string]*batchWork,
+) []allocInternal {
 	// Build FIFO queue from HKD batches with remaining exact fifoAvailable > 0.
 	var fifoBatches []*batchWork
 	for _, bw := range batchWorks {
@@ -1130,22 +1342,9 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		bw.fifoEnd = new(big.Rat).Set(fifoTotal)
 	}
 
-	type allocInternal struct {
-		usage        *hkdWork
-		batch        *batchWork
-		allocatedHKD *big.Rat
-		unitCost     *big.Rat
-		costCNY      *big.Rat
-		realizedCNY  *big.Rat
-		pnlCNY       *big.Rat
-		cashbackHKD  *big.Rat
-		mode         string
-		splitCount   int
-		legIndex     int
-	}
 	var allAllocs []allocInternal
-
 	fifoCursor := new(big.Rat)
+
 	for _, w := range okHKDWorks {
 		if w.usage.EntryMode == OfframpEntryPinned {
 			if !w.pinnedValid {
@@ -1246,17 +1445,29 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		allAllocs = append(allAllocs, pendingAllocs...)
 	}
 
-	// Accumulate allocations onto usages and batches.
-	usageCostSums := make(map[int64]*big.Rat)
-	batchUsedHKD := make(map[int64]*big.Rat)
-	batchSpendHKD := make(map[int64]*big.Rat)
-	batchFXHKD := make(map[int64]*big.Rat)
-	batchSpendCNY := make(map[int64]*big.Rat)
-	batchFXCNY := make(map[int64]*big.Rat)
-	batchCostCNY := make(map[int64]*big.Rat)
-	batchCashbackHKD := make(map[int64]*big.Rat)
+	return allAllocs
+}
 
-	computedAllocs := make([]ComputedAllocation, 0, len(allAllocs))
+func accumulateHKDAllocations(allAllocs []allocInternal, hkdWorks []*hkdWork) allocationAccum {
+	usageCostSums := make(map[int64]*big.Rat)
+	accum := allocationAccum{
+		computedAllocs:   make([]ComputedAllocation, 0, len(allAllocs)),
+		batchUsedHKD:     make(map[int64]*big.Rat),
+		batchSpendHKD:    make(map[int64]*big.Rat),
+		batchFXHKD:       make(map[int64]*big.Rat),
+		batchSpendCNY:    make(map[int64]*big.Rat),
+		batchFXCNY:       make(map[int64]*big.Rat),
+		batchCostCNY:     make(map[int64]*big.Rat),
+		batchCashbackHKD: make(map[int64]*big.Rat),
+	}
+
+	addRatMap := func(m map[int64]*big.Rat, key int64, v *big.Rat) {
+		if m[key] == nil {
+			m[key] = new(big.Rat)
+		}
+		m[key] = ratAdd(m[key], v)
+	}
+
 	for _, a := range allAllocs {
 		var ratio *big.Rat
 		if a.costCNY.Sign() > 0 {
@@ -1282,42 +1493,32 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			LegIndex:         a.legIndex,
 			CostDiffPct:      formatPctPtr(ratio),
 		}
-		computedAllocs = append(computedAllocs, ca)
+		accum.computedAllocs = append(accum.computedAllocs, ca)
 		a.usage.allocs = append(a.usage.allocs, ca)
 		a.batch.allocs = append(a.batch.allocs, ca)
 
-		uid := a.usage.usage.ID
-		if usageCostSums[uid] == nil {
-			usageCostSums[uid] = new(big.Rat)
-		}
-		usageCostSums[uid] = ratAdd(usageCostSums[uid], a.costCNY)
+		addRatMap(usageCostSums, a.usage.usage.ID, a.costCNY)
 
 		bid := a.batch.batch.ID
-		addMap := func(m map[int64]*big.Rat, v *big.Rat) {
-			if m[bid] == nil {
-				m[bid] = new(big.Rat)
-			}
-			m[bid] = ratAdd(m[bid], v)
-		}
-		addMap(batchUsedHKD, a.allocatedHKD)
-		addMap(batchCostCNY, a.costCNY)
-		addMap(batchCashbackHKD, a.cashbackHKD)
+		addRatMap(accum.batchUsedHKD, bid, a.allocatedHKD)
+		addRatMap(accum.batchCostCNY, bid, a.costCNY)
+		addRatMap(accum.batchCashbackHKD, bid, a.cashbackHKD)
 		if a.usage.usage.UsageType == OfframpHKDCardSpend {
-			addMap(batchSpendHKD, a.allocatedHKD)
-			addMap(batchSpendCNY, a.realizedCNY)
+			addRatMap(accum.batchSpendHKD, bid, a.allocatedHKD)
+			addRatMap(accum.batchSpendCNY, bid, a.realizedCNY)
 			if a.splitCount > 1 {
 				a.batch.spendCrossCount++
 			}
 		} else if a.usage.usage.UsageType == OfframpHKDFXToCNY {
-			addMap(batchFXHKD, a.allocatedHKD)
-			addMap(batchFXCNY, a.realizedCNY)
+			addRatMap(accum.batchFXHKD, bid, a.allocatedHKD)
+			addRatMap(accum.batchFXCNY, bid, a.realizedCNY)
 			if a.splitCount > 1 {
 				a.batch.fxCrossCount++
 			}
 		}
 	}
 
-	// Finalize HKD usage metrics (UNIFIED negative = loss ratio!).
+	// Finalize HKD usage metrics (UNIFIED negative = loss ratio).
 	for _, w := range hkdWorks {
 		if w.checkStatus == "OK" {
 			cost := usageCostSums[w.usage.ID]
@@ -1336,9 +1537,18 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		}
 	}
 
-	// =========================================================================
-	// STEP 6: Finalize Batch metrics & priority ordering
-	// =========================================================================
+	return accum
+}
+
+// =========================================================================
+// STAGE 4: Batch Finalization & Global P&L / Route Summary
+// =========================================================================
+
+func finalizeBatchMetrics(
+	batchWorks []*batchWork,
+	accum allocationAccum,
+	pendingAuditBatches map[string]bool,
+) {
 	for idx, bw := range batchWorks {
 		b := bw.batch
 		bid := b.ID
@@ -1348,26 +1558,26 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		}
 
 		if bw.poolCurrency == "HKD" {
-			used := batchUsedHKD[bid]
+			used := accum.batchUsedHKD[bid]
 			if used == nil {
 				used = new(big.Rat)
 			}
 			bw.usedHKD = used
 
-			if s := batchSpendHKD[bid]; s != nil {
+			if s := accum.batchSpendHKD[bid]; s != nil {
 				bw.spendUsedHKD = s
 			} else {
 				bw.spendUsedHKD = new(big.Rat)
 			}
-			if f := batchFXHKD[bid]; f != nil {
+			if f := accum.batchFXHKD[bid]; f != nil {
 				bw.fxUsedHKD = f
 			} else {
 				bw.fxUsedHKD = new(big.Rat)
 			}
-			if sc := batchSpendCNY[bid]; sc != nil && bw.spendUsedHKD.Sign() > 0 {
+			if sc := accum.batchSpendCNY[bid]; sc != nil && bw.spendUsedHKD.Sign() > 0 {
 				bw.spendRealizedCNY = sc
 			}
-			if fc := batchFXCNY[bid]; fc != nil && bw.fxUsedHKD.Sign() > 0 {
+			if fc := accum.batchFXCNY[bid]; fc != nil && bw.fxUsedHKD.Sign() > 0 {
 				bw.fxRealizedCNY = fc
 			}
 
@@ -1384,12 +1594,12 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 					totReal = ratAdd(totReal, bw.fxRealizedCNY)
 				}
 				bw.realizedCNY = totReal
-				bw.realizedCostCNY = batchCostCNY[bid]
+				bw.realizedCostCNY = accum.batchCostCNY[bid]
 				if bw.realizedCostCNY == nil {
 					bw.realizedCostCNY = new(big.Rat)
 				}
 			}
-			if cb := batchCashbackHKD[bid]; cb != nil {
+			if cb := accum.batchCashbackHKD[bid]; cb != nil {
 				bw.cashbackHKD = cb
 			} else {
 				bw.cashbackHKD = new(big.Rat)
@@ -1462,10 +1672,16 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			bw.priorityScore = 1_000_000_000
 		}
 	}
+}
 
-	// =========================================================================
-	// STEP 7: Build Global Overview, Conservation Check, Realized & Route Stats
-	// =========================================================================
+func summarizeOfframpPnL(
+	settings OfframpSettings,
+	periodWorks []*periodWork,
+	batchWorks []*batchWork,
+	hkdWorks []*hkdWork,
+	allAllocs []allocInternal,
+	usdtWorks []*usdtWork,
+) offrampPnLSummary {
 	totalInvestedCNY := new(big.Rat)
 	totalPurchasedUSDT := new(big.Rat)
 	validBuyMonths := 0
@@ -1591,19 +1807,111 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		closedOfframpRate = ratDiv(closedBatchRealCNY, closedBatchUSDT)
 	}
 
-	// Conservation invariant: totalInvestedCNY - (holdingCost + hkdPoolRemCost + inTransitCost + totalRealizedCost) == 0
-	accountedCost := ratAdd(ratAdd(holdingCostCNY, hkdPoolRemCost), ratAdd(inTransitCost, totalRealizedCostCNY))
-	rawConservationDiff := ratSub(totalInvestedCNY, accountedCost)
-	conservationDiff := roundRatHalfUp(rawConservationDiff, 6)
-	conservationBalanced := ratAbs(rawConservationDiff).Cmp(ratCostEps) <= 0
-
 	// FX Loss Allowance
-	monthlyAllowance := mustParseRat(raw.Settings.MonthlyFXLossAllowanceCNY)
+	monthlyAllowance := mustParseRat(settings.MonthlyFXLossAllowanceCNY)
 	totalAllowance := roundRatHalfUp(ratMul(monthlyAllowance, big.NewRat(int64(validBuyMonths), 1)), 2)
 	lossDrag := ratMin(ratZero, realizedCostDiffCNY)
 	remainingAllowance := roundRatHalfUp(ratAdd(totalAllowance, lossDrag), 2)
 
-	// HKD realized breakdown by usage type + total cashback HKD
+	realizedBreakdown, totalCashbackHKD, spendCrossUsages, fxCrossUsages := buildRealizedBreakdown(
+		allAllocs,
+		hkdWorks,
+		totalDirectOutUSDT,
+		totalDirectRealCNY,
+		totalDirectCostCNY,
+		okDirectCount,
+		directCNYBatchUSDT,
+		directCNYBatchReal,
+		directCNYBatchCost,
+		directCNYBatchCount,
+		totalRealizedCNY,
+		totalRealizedCostCNY,
+	)
+
+	routeStats := buildRouteStats(batchWorks, usdtWorks)
+
+	pools := []OfframpPoolRow{
+		{
+			Key:      "usdt_pool",
+			Label:    "USDT 统一原池",
+			Quantity: formatRatTrimmed(holdingUSDT, 2, 4),
+			Currency: "USDT",
+			CostCNY:  formatRatFixed(holdingCostCNY, 2),
+		},
+		{
+			Key:      "direct_spend",
+			Label:    "直刷累计净用（已扣）",
+			Quantity: formatRatTrimmed(totalDirectOutUSDT, 2, 3),
+			Currency: "USDT/USDC",
+			CostCNY:  formatRatFixed(totalDirectCostCNY, 2),
+		},
+		{
+			Key:      "hkd_pool",
+			Label:    "HKD 池（已入账）",
+			Quantity: formatRatTrimmed(hkdPoolRemHKD, 2, 4),
+			Currency: "HKD",
+			CostCNY:  formatRatFixed(hkdPoolRemCost, 2),
+		},
+		{
+			Key:      "in_transit",
+			Label:    "在途出金（起始数量）",
+			Quantity: formatRatTrimmed(inTransitUSDT, 2, 3),
+			Currency: "USDT",
+			CostCNY:  formatRatFixed(inTransitCost, 2),
+		},
+	}
+
+	return offrampPnLSummary{
+		totalInvestedCNY:        totalInvestedCNY,
+		totalPurchasedUSDT:      totalPurchasedUSDT,
+		validBuyMonths:          validBuyMonths,
+		latestPeriodCode:        latestPeriodCode,
+		holdingUSDT:             holdingUSDT,
+		holdingCostCNY:          holdingCostCNY,
+		poolAvgCost:             poolAvgCost,
+		histBuyAvg:              histBuyAvg,
+		totalDirectOutUSDT:      totalDirectOutUSDT,
+		totalDirectRealCNY:      totalDirectRealCNY,
+		totalDirectCostCNY:      totalDirectCostCNY,
+		totalDirectCashbackUSDC: totalDirectCashbackUSDC,
+		totalBatchOutUSDT:       totalBatchOutUSDT,
+		hkdPoolRemHKD:           hkdPoolRemHKD,
+		hkdPoolRemCost:          hkdPoolRemCost,
+		inTransitUSDT:           inTransitUSDT,
+		inTransitCost:           inTransitCost,
+		totalRealizedCNY:        totalRealizedCNY,
+		totalRealizedCostCNY:    totalRealizedCostCNY,
+		realizedCostDiffCNY:     realizedCostDiffCNY,
+		realizedCostDiffRatio:   realizedCostDiffRatio,
+		closedOfframpRate:       closedOfframpRate,
+		activeBatchCount:        activeBatchCount,
+		openBatchCount:          openBatchCount,
+		monthlyAllowance:        monthlyAllowance,
+		totalAllowance:          totalAllowance,
+		remainingAllowance:      remainingAllowance,
+		totalCashbackHKD:        totalCashbackHKD,
+		spendCrossUsages:        spendCrossUsages,
+		fxCrossUsages:           fxCrossUsages,
+		pools:                   pools,
+		realizedBreakdown:       realizedBreakdown,
+		routeStats:              routeStats,
+	}
+}
+
+func buildRealizedBreakdown(
+	allAllocs []allocInternal,
+	hkdWorks []*hkdWork,
+	totalDirectOutUSDT *big.Rat,
+	totalDirectRealCNY *big.Rat,
+	totalDirectCostCNY *big.Rat,
+	okDirectCount int,
+	directCNYBatchUSDT *big.Rat,
+	directCNYBatchReal *big.Rat,
+	directCNYBatchCost *big.Rat,
+	directCNYBatchCount int,
+	totalRealizedCNY *big.Rat,
+	totalRealizedCostCNY *big.Rat,
+) ([]OfframpRealizedRow, *big.Rat, int, int) {
 	hkdSpendQty := new(big.Rat)
 	hkdSpendReal := new(big.Rat)
 	hkdSpendCost := new(big.Rat)
@@ -1668,7 +1976,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		}
 	}
 
-	realizedBreakdown := []OfframpRealizedRow{
+	rows := []OfframpRealizedRow{
 		makeRealizedRow("hkd_spend", "HKD 消费", "HKD", hkdSpendQty, 2, hkdSpendReal, hkdSpendCost, hkdSpendCount),
 		makeRealizedRow("hkd_fx", "HKD 换汇", "HKD", hkdFXQty, 2, hkdFXReal, hkdFXCost, hkdFXCount),
 		makeRealizedRow("etherfi_spend", "ether.fi 消费", "USDT/USDC", totalDirectOutUSDT, 3, totalDirectRealCNY, totalDirectCostCNY, okDirectCount),
@@ -1676,9 +1984,13 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		makeRealizedRow("total", "合计", "", nil, 2, totalRealizedCNY, totalRealizedCostCNY, hkdSpendCount+hkdFXCount+okDirectCount+directCNYBatchCount),
 	}
 
-	// Route performance stats: aggregate non-void batches by routeSource and
-	// USDT direct-spend usages by channelCode separately, then merge by key so
-	// no batch is dropped and custom direct-spend cards stay separate.
+	return rows, totalCashbackHKD, spendCrossUsages, fxCrossUsages
+}
+
+// buildRouteStats aggregates non-void batches by routeSource and USDT direct-spend
+// usages by channelCode separately, then merges by key so no batch is dropped and
+// custom direct-spend cards stay separate.
+func buildRouteStats(batchWorks []*batchWork, usdtWorks []*usdtWork) []OfframpRouteStat {
 	type routeAgg struct {
 		count           int
 		totalUSDT       *big.Rat
@@ -1831,7 +2143,31 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		})
 	}
 
-	// Collect alerts across all tables.
+	return routeStats
+}
+
+// =========================================================================
+// STAGE 5: Global Cost Conservation Verification & Alerts
+// =========================================================================
+
+// verifyCostConservation enforces the accounting conservation invariant:
+// totalInvestedCNY - (holdingCost + hkdPoolRemCost + inTransitCost + totalRealizedCost) == 0
+// and aggregates actionable alerts across all offramp tables.
+func verifyCostConservation(
+	pnl offrampPnLSummary,
+	periodWorks []*periodWork,
+	batchWorks []*batchWork,
+	hkdWorks []*hkdWork,
+	usdtWorks []*usdtWork,
+) offrampConservationResult {
+	accountedCost := ratAdd(
+		ratAdd(pnl.holdingCostCNY, pnl.hkdPoolRemCost),
+		ratAdd(pnl.inTransitCost, pnl.totalRealizedCostCNY),
+	)
+	rawConservationDiff := ratSub(pnl.totalInvestedCNY, accountedCost)
+	conservationDiff := roundRatHalfUp(rawConservationDiff, 6)
+	conservationBalanced := ratAbs(rawConservationDiff).Cmp(ratCostEps) <= 0
+
 	alerts := []OfframpAlert{}
 	if !conservationBalanced {
 		alerts = append(alerts, OfframpAlert{
@@ -1878,12 +2214,83 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		}
 	}
 
-	// =========================================================================
-	// STEP 8: Materialize output structs
-	// =========================================================================
-	outPeriods := make([]ComputedCostPeriod, len(periodWorks))
+	return offrampConservationResult{
+		diffCNY:  conservationDiff,
+		balanced: conservationBalanced,
+		alerts:   alerts,
+	}
+}
+
+// =========================================================================
+// STAGE 6: Output Materialization
+// =========================================================================
+
+func buildOfframpWorkspace(
+	input offrampNormalizedInput,
+	periodWorks []*periodWork,
+	batchWorks []*batchWork,
+	hkdWorks []*hkdWork,
+	computedAllocs []ComputedAllocation,
+	usdtWorks []*usdtWork,
+	pnl offrampPnLSummary,
+	conservation offrampConservationResult,
+) OfframpWorkspace {
+	overview := OfframpOverview{
+		PoolAvgCostCNYPerUSDT: formatRatFixedPtr(pnl.poolAvgCost, 6),
+		HoldingUSDT:           formatRatTrimmed(pnl.holdingUSDT, 2, 4),
+		HoldingCostCNY:        formatRatFixed(pnl.holdingCostCNY, 2),
+		RealizedCostDiffCNY:   formatRatFixed(pnl.realizedCostDiffCNY, 2),
+		RealizedCostDiffPct:   formatPctPtr(pnl.realizedCostDiffRatio),
+		MonthlyAllowanceCNY:   formatRatFixed(pnl.monthlyAllowance, 2),
+		ValidBuyMonths:        pnl.validBuyMonths,
+		TotalAllowanceCNY:     formatRatFixed(pnl.totalAllowance, 2),
+		RemainingAllowanceCNY: formatRatFixed(pnl.remainingAllowance, 2),
+		HistoricalBuyAvg:      formatRatFixedPtr(pnl.histBuyAvg, 6),
+		TotalInvestedCNY:      formatRatFixed(pnl.totalInvestedCNY, 2),
+		TotalPurchasedUSDT:    formatRatTrimmed(pnl.totalPurchasedUSDT, 2, 4),
+		TotalBatchOutUSDT:     formatRatTrimmed(pnl.totalBatchOutUSDT, 2, 4),
+		TotalDirectOutUSDT:    formatRatTrimmed(pnl.totalDirectOutUSDT, 2, 3),
+		LatestPeriodCode:      pnl.latestPeriodCode,
+		TotalCashbackHKD:      formatRatFixed(pnl.totalCashbackHKD, 2),
+		TotalCashbackUSDC:     formatRatFixed(pnl.totalDirectCashbackUSDC, 2),
+		RealizedCNY:           formatRatFixed(pnl.totalRealizedCNY, 2),
+		TotalRealizedCostCNY:  formatRatFixed(pnl.totalRealizedCostCNY, 2),
+		ClosedOfframpRate:     formatRatFixedPtr(pnl.closedOfframpRate, 6),
+		HKDPoolRemainingHKD:   formatRatTrimmed(pnl.hkdPoolRemHKD, 2, 4),
+		HKDPoolRemainingCost:  formatRatFixed(pnl.hkdPoolRemCost, 2),
+		InTransitUSDT:         formatRatTrimmed(pnl.inTransitUSDT, 2, 3),
+		InTransitCostCNY:      formatRatFixed(pnl.inTransitCost, 2),
+		ConservationDiffCNY:   formatRatFixed(conservation.diffCNY, 6),
+		ConservationBalanced:  conservation.balanced,
+		PendingAlertCount:     len(conservation.alerts),
+		OpenBatchCount:        pnl.openBatchCount,
+		ActiveBatchCount:      pnl.activeBatchCount,
+		SpendCrossBatchUsages: pnl.spendCrossUsages,
+		FXCrossBatchUsages:    pnl.fxCrossUsages,
+		Pools:                 pnl.pools,
+		RealizedBreakdown:     pnl.realizedBreakdown,
+		RouteStats:            pnl.routeStats,
+		Alerts:                conservation.alerts,
+	}
+
+	return OfframpWorkspace{
+		Overview:        overview,
+		Settings:        input.settings,
+		Channels:        input.channels,
+		CashbackRules:   input.rules,
+		CostPeriods:     materializeCostPeriods(periodWorks),
+		Batches:         materializeBatches(batchWorks),
+		HKDUsages:       materializeHKDUsages(hkdWorks),
+		Allocations:     computedAllocs,
+		USDTUsages:      materializeUSDTUsages(usdtWorks),
+		Reconciliations: computeCashbackReconciliations(input.recons),
+	}
+}
+
+func materializeCostPeriods(periodWorks []*periodWork) []ComputedCostPeriod {
+	out := make([]ComputedCostPeriod, len(periodWorks))
 	for i, pw := range periodWorks {
-		outPeriods[i] = ComputedCostPeriod{
+		out[i] = ComputedCostPeriod{
 			OfframpCostPeriod: pw.period,
 			MonthBuyAvg:       formatRatFixedPtr(pw.monthBuyAvg, 6),
 			CumInvestedCNY:    formatRatFixed(pw.cumInvestedCNY, 2),
@@ -1903,8 +2310,11 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			CheckStatus:       pw.checkStatus,
 		}
 	}
+	return out
+}
 
-	outBatches := make([]ComputedBatch, len(batchWorks))
+func materializeBatches(batchWorks []*batchWork) []ComputedBatch {
+	out := make([]ComputedBatch, len(batchWorks))
 	for i, bw := range batchWorks {
 		var curBal *string
 		curCur := ""
@@ -1922,7 +2332,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 				curCur = bw.krakenCur
 			}
 		}
-		outBatches[i] = ComputedBatch{
+		out[i] = ComputedBatch{
 			OfframpBatch:          bw.batch,
 			DerivedKrakenCurrency: bw.krakenCur,
 			WiseOutCurrency:       bw.wiseOutCur,
@@ -1960,14 +2370,17 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			Allocations:           bw.allocs,
 		}
 	}
+	return out
+}
 
-	outHKD := make([]ComputedHKDUsage, len(hkdWorks))
+func materializeHKDUsages(hkdWorks []*hkdWork) []ComputedHKDUsage {
+	out := make([]ComputedHKDUsage, len(hkdWorks))
 	for i, w := range hkdWorks {
 		needsAttn := w.checkStatus != "OK" && w.checkStatus != "" && w.checkStatus != "计划未执行" && w.checkStatus != "不计入"
 		if w.usage.PinnedSplits == nil {
 			w.usage.PinnedSplits = []OfframpHKDPinnedSplit{}
 		}
-		outHKD[i] = ComputedHKDUsage{
+		out[i] = ComputedHKDUsage{
 			OfframpHKDUsage:        w.usage,
 			UsageCode:              w.usageCode,
 			SettlementDate:         w.settlementDate,
@@ -1990,10 +2403,13 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			Allocations:            w.allocs,
 		}
 	}
+	return out
+}
 
-	outUSDT := make([]ComputedUSDTUsage, len(usdtWorks))
+func materializeUSDTUsages(usdtWorks []*usdtWork) []ComputedUSDTUsage {
+	out := make([]ComputedUSDTUsage, len(usdtWorks))
 	for i, w := range usdtWorks {
-		outUSDT[i] = ComputedUSDTUsage{
+		out[i] = ComputedUSDTUsage{
 			OfframpUSDTUsage:     w.usage,
 			UsageCode:            fmt.Sprintf("US-%04d", w.usage.SeqNo),
 			PricingPeriodCode:    w.pricingCode,
@@ -2012,9 +2428,13 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			NeedsAttention:       w.checkStatus != "OK" && w.checkStatus != "",
 		}
 	}
+	return out
+}
 
-	// Cashback reconciliations (USDT去向!Q2:X)
-	outRecons := make([]ComputedReconciliation, len(recons))
+// computeCashbackReconciliations calculates reconciliation deltas against the
+// earliest snapshot baseline (matches USDT去向!Q2:X).
+func computeCashbackReconciliations(recons []OfframpCashbackReconciliation) []ComputedReconciliation {
+	out := make([]ComputedReconciliation, len(recons))
 	var baselineDiff *big.Rat
 	for i, rec := range recons {
 		appTotal := mustParseRat(rec.AppTotalCashbackUSD)
@@ -2029,93 +2449,12 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		if qty, ok := parseRatPtr(rec.RedeemedTokenQty); ok && qty.Sign() > 0 {
 			avgPrice = ratDiv(redeemed, qty)
 		}
-		outRecons[i] = ComputedReconciliation{
+		out[i] = ComputedReconciliation{
 			OfframpCashbackReconciliation: rec,
 			DiffUSD:                       formatRatFixed(diff, 2),
 			DiffFromBaselineUSD:           formatRatFixed(deltaBase, 2),
 			AvgRedeemPriceUSDC:            formatRatFixedPtr(avgPrice, 6),
 		}
 	}
-
-	pools := []OfframpPoolRow{
-		{
-			Key:      "usdt_pool",
-			Label:    "USDT 统一原池",
-			Quantity: formatRatTrimmed(holdingUSDT, 2, 4),
-			Currency: "USDT",
-			CostCNY:  formatRatFixed(holdingCostCNY, 2),
-		},
-		{
-			Key:      "direct_spend",
-			Label:    "直刷累计净用（已扣）",
-			Quantity: formatRatTrimmed(totalDirectOutUSDT, 2, 3),
-			Currency: "USDT/USDC",
-			CostCNY:  formatRatFixed(totalDirectCostCNY, 2),
-		},
-		{
-			Key:      "hkd_pool",
-			Label:    "HKD 池（已入账）",
-			Quantity: formatRatTrimmed(hkdPoolRemHKD, 2, 4),
-			Currency: "HKD",
-			CostCNY:  formatRatFixed(hkdPoolRemCost, 2),
-		},
-		{
-			Key:      "in_transit",
-			Label:    "在途出金（起始数量）",
-			Quantity: formatRatTrimmed(inTransitUSDT, 2, 3),
-			Currency: "USDT",
-			CostCNY:  formatRatFixed(inTransitCost, 2),
-		},
-	}
-
-	overview := OfframpOverview{
-		PoolAvgCostCNYPerUSDT: formatRatFixedPtr(poolAvgCost, 6),
-		HoldingUSDT:           formatRatTrimmed(holdingUSDT, 2, 4),
-		HoldingCostCNY:        formatRatFixed(holdingCostCNY, 2),
-		RealizedCostDiffCNY:   formatRatFixed(realizedCostDiffCNY, 2),
-		RealizedCostDiffPct:   formatPctPtr(realizedCostDiffRatio),
-		MonthlyAllowanceCNY:   formatRatFixed(monthlyAllowance, 2),
-		ValidBuyMonths:        validBuyMonths,
-		TotalAllowanceCNY:     formatRatFixed(totalAllowance, 2),
-		RemainingAllowanceCNY: formatRatFixed(remainingAllowance, 2),
-		HistoricalBuyAvg:      formatRatFixedPtr(histBuyAvg, 6),
-		TotalInvestedCNY:      formatRatFixed(totalInvestedCNY, 2),
-		TotalPurchasedUSDT:    formatRatTrimmed(totalPurchasedUSDT, 2, 4),
-		TotalBatchOutUSDT:     formatRatTrimmed(totalBatchOutUSDT, 2, 4),
-		TotalDirectOutUSDT:    formatRatTrimmed(totalDirectOutUSDT, 2, 3),
-		LatestPeriodCode:      latestPeriodCode,
-		TotalCashbackHKD:      formatRatFixed(totalCashbackHKD, 2),
-		TotalCashbackUSDC:     formatRatFixed(totalDirectCashbackUSDC, 2),
-		RealizedCNY:           formatRatFixed(totalRealizedCNY, 2),
-		TotalRealizedCostCNY:  formatRatFixed(totalRealizedCostCNY, 2),
-		ClosedOfframpRate:     formatRatFixedPtr(closedOfframpRate, 6),
-		HKDPoolRemainingHKD:   formatRatTrimmed(hkdPoolRemHKD, 2, 4),
-		HKDPoolRemainingCost:  formatRatFixed(hkdPoolRemCost, 2),
-		InTransitUSDT:         formatRatTrimmed(inTransitUSDT, 2, 3),
-		InTransitCostCNY:      formatRatFixed(inTransitCost, 2),
-		ConservationDiffCNY:   formatRatFixed(conservationDiff, 6),
-		ConservationBalanced:  conservationBalanced,
-		PendingAlertCount:     len(alerts),
-		OpenBatchCount:        openBatchCount,
-		ActiveBatchCount:      activeBatchCount,
-		SpendCrossBatchUsages: spendCrossUsages,
-		FXCrossBatchUsages:    fxCrossUsages,
-		Pools:                 pools,
-		RealizedBreakdown:     realizedBreakdown,
-		RouteStats:            routeStats,
-		Alerts:                alerts,
-	}
-
-	return OfframpWorkspace{
-		Overview:        overview,
-		Settings:        raw.Settings,
-		Channels:        channels,
-		CashbackRules:   rules,
-		CostPeriods:     outPeriods,
-		Batches:         outBatches,
-		HKDUsages:       outHKD,
-		Allocations:     computedAllocs,
-		USDTUsages:      outUSDT,
-		Reconciliations: outRecons,
-	}
+	return out
 }

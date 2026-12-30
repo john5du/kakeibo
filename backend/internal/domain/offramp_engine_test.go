@@ -1,6 +1,10 @@
 package domain
 
-import "testing"
+import (
+	"math/big"
+	"reflect"
+	"testing"
+)
 
 func strPtr(s string) *string { return &s }
 
@@ -535,5 +539,801 @@ func TestComputeOfframpWorkspace_RouteStatsIncludeEtherfiBatchesAndCustomDirectC
 	}
 	if formatRatFixed(sumRealized, 2) != ws.Overview.RealizedCNY {
 		t.Fatalf("routeStats realized sum (%s) != overview realized (%s)", formatRatFixed(sumRealized, 2), ws.Overview.RealizedCNY)
+	}
+}
+
+func TestComputeOfframpWorkspace_CostPeriodCarryOverAndManualCost(t *testing.T) {
+	t.Run("ManualOutCostPartialOutflowAndDirectSpendUsesEndingAvg", func(t *testing.T) {
+		raw := OfframpRawData{
+			Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+			Channels: []OfframpChannel{
+				{ID: 1, Code: "ether.fi", Name: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC"},
+			},
+			CashbackRules: []OfframpCashbackRule{
+				{ID: 1, ChannelCode: "ether.fi", EffectiveDate: "2026-01-01", Rate: "0.000000"},
+			},
+			CostPeriods: []OfframpCostPeriod{
+				// 1000 USDT for 7200 CNY (auto avg 7.20), manual out cost 7.00 for 500 USDT -> out cost 3500
+				// Ending: 500 USDT, 3700 CNY -> ending avg 7.40
+				{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "7200.00", PurchasedUSDT: "1000.0000", ManualOutCost: strPtr("7.000000")},
+				// Month 2 direct spend 100 USDC must price at month 1 ending avg 7.40 -> cost 740.00
+				{ID: 2, PeriodCode: "COST-202608", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+			},
+			Batches: []OfframpBatch{
+				{
+					ID:                1,
+					BatchCode:         "WD-MAN-01",
+					WithdrawalDate:    "2026-07-10",
+					RouteSource:       "GBP路",
+					RouteType:         OfframpRouteDirectCNY,
+					RecordStatus:      OfframpStatusCompleted,
+					StartUSDT:         "500.0000",
+					CostPeriodCode:    "COST-202607",
+					WiseArrivalAmount: strPtr("3550.0000"),
+					WiseFee:           strPtr("0.0000"),
+				},
+			},
+			USDTUsages: []OfframpUSDTUsage{
+				{ID: 1, SeqNo: 1, PeriodInput: "2026-08", ChannelCode: "ether.fi", SpendCNY: "730.00", GrossUSDC: "100.000"},
+			},
+		}
+
+		ws := ComputeOfframpWorkspace(raw)
+		if ws.CostPeriods[0].CheckStatus != "OK" || ws.CostPeriods[1].CheckStatus != "OK" {
+			t.Fatalf("expected both cost periods OK, got %q / %q", ws.CostPeriods[0].CheckStatus, ws.CostPeriods[1].CheckStatus)
+		}
+		if ws.CostPeriods[0].BatchOutCostCNY == nil || *ws.CostPeriods[0].BatchOutCostCNY != "3500.00" {
+			t.Fatalf("expected manual batchOutCost 3500.00, got %v", ws.CostPeriods[0].BatchOutCostCNY)
+		}
+		if ws.CostPeriods[0].EndingAvgCost == nil || *ws.CostPeriods[0].EndingAvgCost != "7.400000" {
+			t.Fatalf("expected period 1 ending avg 7.400000, got %v", ws.CostPeriods[0].EndingAvgCost)
+		}
+		if ws.Batches[0].AppliedUnitCost == nil || *ws.Batches[0].AppliedUnitCost != "7.000000" {
+			t.Fatalf("expected batch appliedUnitCost 7.000000, got %v", ws.Batches[0].AppliedUnitCost)
+		}
+		if ws.USDTUsages[0].PrevMonthUnitCost == nil || *ws.USDTUsages[0].PrevMonthUnitCost != "7.400000" {
+			t.Fatalf("expected direct spend priced at ending avg 7.400000, got %v", ws.USDTUsages[0].PrevMonthUnitCost)
+		}
+		if ws.USDTUsages[0].NetCostCNY == nil || *ws.USDTUsages[0].NetCostCNY != "740.00" {
+			t.Fatalf("expected direct spend netCost 740.00, got %v", ws.USDTUsages[0].NetCostCNY)
+		}
+		if ws.Overview.HoldingUSDT != "400.00" || ws.Overview.HoldingCostCNY != "2960.00" {
+			t.Fatalf("expected holding 400.00 USDT / 2960.00 CNY, got %s / %s", ws.Overview.HoldingUSDT, ws.Overview.HoldingCostCNY)
+		}
+		if ws.Overview.ConservationDiffCNY != "0.000000" || !ws.Overview.ConservationBalanced {
+			t.Fatalf("expected conservation 0.000000, got %s (balanced=%v)", ws.Overview.ConservationDiffCNY, ws.Overview.ConservationBalanced)
+		}
+	})
+
+	t.Run("ClearInventoryRejectsManualCostAndBlocksNextPeriod", func(t *testing.T) {
+		raw := OfframpRawData{
+			Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+			CostPeriods: []OfframpCostPeriod{
+				{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "7200.00", PurchasedUSDT: "1000.0000", ManualOutCost: strPtr("7.000000")},
+				{ID: 2, PeriodCode: "COST-202608", InvestedCNY: "700.00", PurchasedUSDT: "100.0000"},
+			},
+			Batches: []OfframpBatch{
+				{
+					ID:                1,
+					BatchCode:         "WD-CLR-01",
+					WithdrawalDate:    "2026-07-10",
+					RouteSource:       "GBP路",
+					RouteType:         OfframpRouteDirectCNY,
+					RecordStatus:      OfframpStatusCompleted,
+					StartUSDT:         "1000.0000",
+					CostPeriodCode:    "COST-202607",
+					WiseArrivalAmount: strPtr("7100.0000"),
+				},
+			},
+		}
+
+		ws := ComputeOfframpWorkspace(raw)
+		if ws.CostPeriods[0].CheckStatus != "库存清空需结清成本，请清空手动值采用自动成本" {
+			t.Fatalf("unexpected period 1 status: %q", ws.CostPeriods[0].CheckStatus)
+		}
+		if ws.CostPeriods[1].CheckStatus != "前期成本未结转，请先处理前期" {
+			t.Fatalf("unexpected period 2 cascading status: %q", ws.CostPeriods[1].CheckStatus)
+		}
+		if ws.Batches[0].PoolCheckStatus != "请核成本期次" {
+			t.Fatalf("expected batch poolCheck 请核成本期次, got %q", ws.Batches[0].PoolCheckStatus)
+		}
+
+		// Clearing manualOutCost should cleanly zero out inventory and balance conservation.
+		raw.CostPeriods[0].ManualOutCost = nil
+		ws2 := ComputeOfframpWorkspace(raw)
+		if ws2.CostPeriods[0].CheckStatus != "OK" || ws2.CostPeriods[1].CheckStatus != "OK" {
+			t.Fatalf("expected both periods OK after removing manual cost, got %q / %q", ws2.CostPeriods[0].CheckStatus, ws2.CostPeriods[1].CheckStatus)
+		}
+		if ws2.CostPeriods[0].EndingUSDT == nil || *ws2.CostPeriods[0].EndingUSDT != "0.00" ||
+			ws2.CostPeriods[0].EndingCostCNY == nil || *ws2.CostPeriods[0].EndingCostCNY != "0.00" ||
+			ws2.CostPeriods[0].EndingAvgCost != nil {
+			t.Fatalf("expected zeroed ending inventory and nil endingAvgCost, got usdt=%v cost=%v avg=%v",
+				ws2.CostPeriods[0].EndingUSDT, ws2.CostPeriods[0].EndingCostCNY, ws2.CostPeriods[0].EndingAvgCost)
+		}
+		if ws2.Overview.ConservationDiffCNY != "0.000000" || !ws2.Overview.ConservationBalanced {
+			t.Fatalf("expected exact conservation, got %s", ws2.Overview.ConservationDiffCNY)
+		}
+	})
+
+	t.Run("CostPeriodAndDirectSpendGuardrails", func(t *testing.T) {
+		cases := []struct {
+			name       string
+			raw        OfframpRawData
+			wantPeriod string
+			wantDirect string
+			wantUsage  string
+		}{
+			{
+				name: "NegativeInvested",
+				raw: OfframpRawData{
+					CostPeriods: []OfframpCostPeriod{{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "-10.00", PurchasedUSDT: "10.0000"}},
+				},
+				wantPeriod: "投入CNY需为非负数",
+			},
+			{
+				name: "NegativePurchased",
+				raw: OfframpRawData{
+					CostPeriods: []OfframpCostPeriod{{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "10.00", PurchasedUSDT: "-1.0000"}},
+				},
+				wantPeriod: "入池USDT需为非负数",
+			},
+			{
+				name: "NonPositiveManualCost",
+				raw: OfframpRawData{
+					CostPeriods: []OfframpCostPeriod{{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "70.00", PurchasedUSDT: "10.0000", ManualOutCost: strPtr("0")}},
+				},
+				wantPeriod: "手动成本需为正数或留空",
+			},
+			{
+				name: "BatchOutExceedsAvailableUSDT",
+				raw: OfframpRawData{
+					CostPeriods: []OfframpCostPeriod{{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "70.00", PurchasedUSDT: "10.0000"}},
+					Batches: []OfframpBatch{{
+						ID: 1, BatchCode: "WD-OVER", WithdrawalDate: "2026-07-01",
+						RouteType: OfframpRouteDirectCNY, RecordStatus: OfframpStatusCompleted,
+						StartUSDT: "15.0000", CostPeriodCode: "COST-202607", WiseArrivalAmount: strPtr("100.00"),
+					}},
+				},
+				wantPeriod: "转出数量超过原池可用USDT",
+			},
+			{
+				name: "ZeroInventoryWithResidualCost",
+				raw: OfframpRawData{
+					CostPeriods: []OfframpCostPeriod{{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "50.00", PurchasedUSDT: "0.0000"}},
+				},
+				wantPeriod: "无库存仍有成本，请核实投入或转出",
+			},
+			{
+				name: "ManualCostExceedsAvailableCost",
+				raw: OfframpRawData{
+					CostPeriods: []OfframpCostPeriod{{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "70.00", PurchasedUSDT: "10.0000", ManualOutCost: strPtr("15.000000")}},
+					Batches: []OfframpBatch{{
+						ID: 1, BatchCode: "WD-HI", WithdrawalDate: "2026-07-01",
+						RouteType: OfframpRouteDirectCNY, RecordStatus: OfframpStatusCompleted,
+						StartUSDT: "5.0000", CostPeriodCode: "COST-202607", WiseArrivalAmount: strPtr("35.00"),
+					}},
+				},
+				wantPeriod: "手动转出成本超过可用总成本",
+			},
+			{
+				name: "DirectSpendMissingPrevMonth",
+				raw: OfframpRawData{
+					Channels:      []OfframpChannel{{ID: 1, Code: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC"}},
+					CashbackRules: []OfframpCashbackRule{{ID: 1, ChannelCode: "ether.fi", EffectiveDate: "2026-01-01", Rate: "0.00"}},
+					CostPeriods: []OfframpCostPeriod{
+						{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "700.00", PurchasedUSDT: "100.0000"},
+						// Skips COST-202608!
+						{ID: 2, PeriodCode: "COST-202609", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+					},
+					USDTUsages: []OfframpUSDTUsage{{ID: 1, SeqNo: 1, PeriodInput: "2026-09", ChannelCode: "ether.fi", SpendCNY: "70.00", GrossUSDC: "10.000"}},
+				},
+				wantPeriod: "请补上月成本期次",
+				wantDirect: "请补上月成本期次",
+				wantUsage:  "请补上月成本期次",
+			},
+			{
+				name: "DirectSpendExceedsPoolUSDT",
+				raw: OfframpRawData{
+					Channels:      []OfframpChannel{{ID: 1, Code: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC"}},
+					CashbackRules: []OfframpCashbackRule{{ID: 1, ChannelCode: "ether.fi", EffectiveDate: "2026-01-01", Rate: "0.00"}},
+					CostPeriods: []OfframpCostPeriod{
+						{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "70.00", PurchasedUSDT: "10.0000"},
+						{ID: 2, PeriodCode: "COST-202608", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+					},
+					USDTUsages: []OfframpUSDTUsage{{ID: 1, SeqNo: 1, PeriodInput: "2026-08", ChannelCode: "ether.fi", SpendCNY: "140.00", GrossUSDC: "20.000"}},
+				},
+				wantPeriod: "当月原池余额不足",
+				wantDirect: "当月原池余额不足",
+				wantUsage:  "当月原池余额不足",
+			},
+			{
+				name: "DirectSpendExceedsAvailableCost",
+				raw: OfframpRawData{
+					Channels:      []OfframpChannel{{ID: 1, Code: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC"}},
+					CashbackRules: []OfframpCashbackRule{{ID: 1, ChannelCode: "ether.fi", EffectiveDate: "2026-01-01", Rate: "0.00"}},
+					CostPeriods: []OfframpCostPeriod{
+						// Prev month avg = 8.00
+						{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "80.00", PurchasedUSDT: "10.0000"},
+						// Month 2 buys cheaper (10 USDT for 60 -> avail 20 USDT, 140 CNY), direct spends 19 USDT @ 8.00 = 152 > 140!
+						{ID: 2, PeriodCode: "COST-202608", InvestedCNY: "60.00", PurchasedUSDT: "10.0000"},
+					},
+					USDTUsages: []OfframpUSDTUsage{{ID: 1, SeqNo: 1, PeriodInput: "2026-08", ChannelCode: "ether.fi", SpendCNY: "130.00", GrossUSDC: "19.000"}},
+				},
+				wantPeriod: "当月原池成本不足",
+				wantDirect: "当月原池成本不足",
+				wantUsage:  "当月原池成本不足",
+			},
+			{
+				name: "DirectSpendClearsInventoryWithCostMismatch",
+				raw: OfframpRawData{
+					Channels:      []OfframpChannel{{ID: 1, Code: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC"}},
+					CashbackRules: []OfframpCashbackRule{{ID: 1, ChannelCode: "ether.fi", EffectiveDate: "2026-01-01", Rate: "0.00"}},
+					CostPeriods: []OfframpCostPeriod{
+						// Prev month avg = 7.00
+						{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "70.00", PurchasedUSDT: "10.0000"},
+						// Month 2 buys more expensive (10 USDT for 80 -> avail 20 USDT, 150 CNY), direct spends all 20 @ 7.00 = 140 != 150!
+						{ID: 2, PeriodCode: "COST-202608", InvestedCNY: "80.00", PurchasedUSDT: "10.0000"},
+					},
+					USDTUsages: []OfframpUSDTUsage{{ID: 1, SeqNo: 1, PeriodInput: "2026-08", ChannelCode: "ether.fi", SpendCNY: "145.00", GrossUSDC: "20.000"}},
+				},
+				wantPeriod: "清空库存请核成本",
+				wantDirect: "清空库存请核成本",
+				wantUsage:  "清空库存请核成本",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				ws := ComputeOfframpWorkspace(tc.raw)
+				last := ws.CostPeriods[len(ws.CostPeriods)-1]
+				if last.CheckStatus != tc.wantPeriod {
+					t.Fatalf("expected period checkStatus %q, got %q", tc.wantPeriod, last.CheckStatus)
+				}
+				if tc.wantDirect != "" && last.DirectCheckStatus != tc.wantDirect {
+					t.Fatalf("expected directCheckStatus %q, got %q", tc.wantDirect, last.DirectCheckStatus)
+				}
+				if tc.wantUsage != "" && ws.USDTUsages[0].CheckStatus != tc.wantUsage {
+					t.Fatalf("expected usage checkStatus %q, got %q", tc.wantUsage, ws.USDTUsages[0].CheckStatus)
+				}
+			})
+		}
+	})
+}
+
+func TestComputeOfframpWorkspace_USDTDirectSpendValidationAndLockedRate(t *testing.T) {
+	raw := OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+		Channels: []OfframpChannel{
+			{ID: 1, Code: "ZA", UsageScope: OfframpScopeHKD, Currency: "HKD"},
+			{ID: 2, Code: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC"},
+			{ID: 3, Code: "NoRuleCard", UsageScope: OfframpScopeUSDT, Currency: "USDC"},
+		},
+		CashbackRules: []OfframpCashbackRule{
+			{ID: 1, ChannelCode: "ether.fi", EffectiveDate: "2026-09-01", Rate: "0.030000"},
+			{ID: 2, ChannelCode: "ether.fi", EffectiveDate: "2026-10-15", Rate: "0.020000"},
+		},
+		CostPeriods: []OfframpCostPeriod{
+			{ID: 1, PeriodCode: "COST-202608", InvestedCNY: "7000.00", PurchasedUSDT: "1000.0000"},
+			{ID: 2, PeriodCode: "COST-202609", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+			{ID: 3, PeriodCode: "COST-202610", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+		},
+		USDTUsages: []OfframpUSDTUsage{
+			{ID: 1, SeqNo: 1, PeriodInput: "bad-date", ChannelCode: "ether.fi", SpendCNY: "100.00", GrossUSDC: "15.000"},
+			{ID: 2, SeqNo: 2, PeriodInput: "2026-09", ChannelCode: "ZA", SpendCNY: "100.00", GrossUSDC: "15.000"},
+			{ID: 3, SeqNo: 3, PeriodInput: "2026-09", ChannelCode: "ether.fi", SpendCNY: "0.00", GrossUSDC: "15.000"},
+			{ID: 4, SeqNo: 4, PeriodInput: "2026-09", ChannelCode: "ether.fi", SpendCNY: "100.00", GrossUSDC: "15.1234"},
+			{ID: 5, SeqNo: 5, PeriodInput: "2026-09", ChannelCode: "NoRuleCard", SpendCNY: "100.00", GrossUSDC: "15.000"},
+			// Locked cashback rate overrides mid-month change restriction for month-only input!
+			{ID: 6, SeqNo: 6, PeriodInput: "2026-10", ChannelCode: "ether.fi", SpendCNY: "200.00", GrossUSDC: "30.000", LockedCashbackRate: strPtr("0.0250")},
+			// Two rows in same month+tier (2026-09, tier 1) -> 同月同档请合并
+			{ID: 7, SeqNo: 7, PeriodInput: "2026-09-05", ChannelCode: "ether.fi", SpendCNY: "100.00", GrossUSDC: "15.000"},
+			{ID: 8, SeqNo: 8, PeriodInput: "2026-09-10", ChannelCode: "ether.fi", SpendCNY: "100.00", GrossUSDC: "15.000"},
+			// Missing consume month cost period (2026-11)
+			{ID: 9, SeqNo: 9, PeriodInput: "2026-11", ChannelCode: "ether.fi", SpendCNY: "100.00", GrossUSDC: "15.000"},
+		},
+	}
+
+	ws := ComputeOfframpWorkspace(raw)
+	want := []string{
+		"请填月份或日期",
+		"请核对渠道",
+		"请填消费和扣除金额",
+		"毛扣最多三位小数",
+		"请核对返现率",
+		"OK",
+		"同月同档请合并",
+		"同月同档请合并",
+		"请补消费月成本期次",
+	}
+	for i, w := range want {
+		if ws.USDTUsages[i].CheckStatus != w {
+			t.Fatalf("usage[%d] (SeqNo=%d): expected %q, got %q", i, ws.USDTUsages[i].SeqNo, w, ws.USDTUsages[i].CheckStatus)
+		}
+	}
+	if !ws.USDTUsages[5].IsCashbackRateLocked || ws.USDTUsages[5].AppliedCashbackRate == nil || *ws.USDTUsages[5].AppliedCashbackRate != "0.0250" {
+		t.Fatalf("expected locked cashback rate 0.0250 on usage[5], got locked=%v rate=%v",
+			ws.USDTUsages[5].IsCashbackRateLocked, ws.USDTUsages[5].AppliedCashbackRate)
+	}
+	if ws.Overview.ConservationDiffCNY != "0.000000" || !ws.Overview.ConservationBalanced {
+		t.Fatalf("expected exact conservation 0.000000, got %s", ws.Overview.ConservationDiffCNY)
+	}
+}
+
+func TestComputeOfframpWorkspace_BatchPoolEntryStatusesProfitAllowanceAndPriority(t *testing.T) {
+	raw := OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+		CostPeriods: []OfframpCostPeriod{
+			{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "7000.00", PurchasedUSDT: "1000.0000"}, // 7.00/USDT
+		},
+		Batches: []OfframpBatch{
+			// 1. direct_cny completed with PROFIT: 100 USDT (cost 700) -> net 730 CNY (+30 profit)
+			{
+				ID: 1, BatchCode: "WD-PROFIT", WithdrawalDate: "2026-07-01",
+				RouteSource: "EUR路", RouteType: OfframpRouteDirectCNY, RecordStatus: OfframpStatusCompleted,
+				StartUSDT: "100.0000", CostPeriodCode: "COST-202607",
+				WiseArrivalAmount: strPtr("735.0000"), WiseFee: strPtr("5.0000"),
+			},
+			// 2. completed HKD batch that still has remaining balance -> 已完成仍有余额
+			{
+				ID: 2, BatchCode: "WD-DONE-REM", WithdrawalDate: "2026-07-02",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusCompleted,
+				StartUSDT: "100.0000", CostPeriodCode: "COST-202607",
+				WiseArrivalAmount: strPtr("780.0000"),
+			},
+			// 3. in_transit with arrival already filled -> 到账后请更新状态
+			{
+				ID: 3, BatchCode: "WD-TRANSIT-ARR", WithdrawalDate: "2026-07-03",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusInTransit,
+				StartUSDT: "50.0000", CostPeriodCode: "COST-202607",
+				WiseArrivalAmount: strPtr("390.0000"),
+			},
+			// 4. direct_card_cny non-void -> 请改填USDT去向
+			{
+				ID: 4, BatchCode: "WD-OLD-CARD", WithdrawalDate: "2026-07-04",
+				RouteSource: "ether.fi", RouteType: OfframpRouteDirectCardCNY, RecordStatus: OfframpStatusCompleted,
+				StartUSDT: "50.0000", CostPeriodCode: "COST-202607",
+			},
+			// 5. to_hkd missing arrival -> 待补HKD到账 (unaccounted cost breaks conservation!)
+			{
+				ID: 5, BatchCode: "WD-NO-HKD", WithdrawalDate: "2026-07-05",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+				StartUSDT: "50.0000", CostPeriodCode: "COST-202607",
+			},
+			// 6. direct_cny missing arrival -> 待补CNY到账
+			{
+				ID: 6, BatchCode: "WD-NO-CNY", WithdrawalDate: "2026-07-06",
+				RouteSource: "EUR路", RouteType: OfframpRouteDirectCNY, RecordStatus: OfframpStatusCompleted,
+				StartUSDT: "50.0000", CostPeriodCode: "COST-202607",
+			},
+			// 7. custom effectivePoolDate earlier than withdrawalDate -> 请核实际入池日
+			{
+				ID: 7, BatchCode: "WD-BAD-DATE", WithdrawalDate: "2026-07-10",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+				StartUSDT: "50.0000", CostPeriodCode: "COST-202607",
+				WiseArrivalAmount: strPtr("390.0000"), EffectivePoolDate: strPtr("2026-07-08"),
+			},
+			// 8. hkd_only untouched healthy batch -> 未开始消化
+			{
+				ID: 8, BatchCode: "WD-UNTOUCHED", WithdrawalDate: "2026-07-11",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+				StartUSDT: "100.0000", CostPeriodCode: "COST-202607",
+				WiseArrivalAmount: strPtr("780.0000"),
+			},
+		},
+	}
+
+	ws := ComputeOfframpWorkspace(raw)
+
+	byCode := make(map[string]ComputedBatch)
+	for _, b := range ws.Batches {
+		byCode[b.BatchCode] = b
+	}
+
+	// Profit batch checks
+	bp := byCode["WD-PROFIT"]
+	if bp.ClosureStatus != "已闭环" || bp.CheckStatus != "OK" ||
+		bp.DirectCNYArrival == nil || *bp.DirectCNYArrival != "730.00" ||
+		bp.CostDiffCNY == nil || *bp.CostDiffCNY != "30.00" ||
+		bp.ActualCombinedRate == nil || *bp.ActualCombinedRate != "7.300000" {
+		t.Fatalf("unexpected profit batch: %+v", bp)
+	}
+	if bp.DerivedKrakenCurrency != "EUR" || bp.WiseOutCurrency != "CNY" || bp.CurrentCurrency != "CNY" {
+		t.Fatalf("unexpected currencies on profit batch: kraken=%q wise=%q cur=%q",
+			bp.DerivedKrakenCurrency, bp.WiseOutCurrency, bp.CurrentCurrency)
+	}
+	// Profit must NOT increase remaining FX loss allowance above total allowance (1 * 200 = 200)
+	if ws.Overview.TotalAllowanceCNY != "200.00" || ws.Overview.RemainingAllowanceCNY != "200.00" {
+		t.Fatalf("expected allowance 200.00 / 200.00 on net gain, got %s / %s",
+			ws.Overview.TotalAllowanceCNY, ws.Overview.RemainingAllowanceCNY)
+	}
+
+	if byCode["WD-DONE-REM"].CheckStatus != "已完成仍有余额" {
+		t.Fatalf("expected 已完成仍有余额, got %q", byCode["WD-DONE-REM"].CheckStatus)
+	}
+	if byCode["WD-TRANSIT-ARR"].CheckStatus != "到账后请更新状态" {
+		t.Fatalf("expected 到账后请更新状态, got %q", byCode["WD-TRANSIT-ARR"].CheckStatus)
+	}
+	if byCode["WD-OLD-CARD"].CheckStatus != "请改填USDT去向" {
+		t.Fatalf("expected 请改填USDT去向, got %q", byCode["WD-OLD-CARD"].CheckStatus)
+	}
+	if byCode["WD-NO-HKD"].CheckStatus != "待补HKD到账" || byCode["WD-NO-HKD"].ClosureStatus != "未到账" {
+		t.Fatalf("expected 待补HKD到账 / 未到账, got %q / %q", byCode["WD-NO-HKD"].CheckStatus, byCode["WD-NO-HKD"].ClosureStatus)
+	}
+	if byCode["WD-NO-CNY"].CheckStatus != "待补CNY到账" {
+		t.Fatalf("expected 待补CNY到账, got %q", byCode["WD-NO-CNY"].CheckStatus)
+	}
+	if byCode["WD-BAD-DATE"].CheckStatus != "请核实际入池日" {
+		t.Fatalf("expected 请核实际入池日, got %q", byCode["WD-BAD-DATE"].CheckStatus)
+	}
+	if byCode["WD-UNTOUCHED"].ClosureStatus != "未开始消化" || byCode["WD-UNTOUCHED"].CheckStatus != "OK" {
+		t.Fatalf("expected 未开始消化 / OK, got %q / %q", byCode["WD-UNTOUCHED"].ClosureStatus, byCode["WD-UNTOUCHED"].CheckStatus)
+	}
+
+	// Priority ordering: error batches (1000+) < untouched (4000+) < closed (1e9)
+	if !(byCode["WD-DONE-REM"].PriorityScore < byCode["WD-UNTOUCHED"].PriorityScore &&
+		byCode["WD-UNTOUCHED"].PriorityScore < byCode["WD-PROFIT"].PriorityScore) {
+		t.Fatalf("unexpected priority ordering: err=%d untouched=%d closed=%d",
+			byCode["WD-DONE-REM"].PriorityScore, byCode["WD-UNTOUCHED"].PriorityScore, byCode["WD-PROFIT"].PriorityScore)
+	}
+
+	// Unarrived/invalid non-in_transit batches leave unaccounted cost -> conservation imbalance alert!
+	// Missing from accounted cost: WD-OLD-CARD (50) + WD-NO-HKD (50) + WD-NO-CNY (50) + WD-BAD-DATE (50) = 200 USDT * 7 = 1400 CNY
+	// (Note: WD-TRANSIT-ARR has status in_transit so its cost is counted in inTransitCost.)
+	if ws.Overview.ConservationBalanced || ws.Overview.ConservationDiffCNY != "1400.000000" {
+		t.Fatalf("expected conservation imbalance of 1400.000000, got balanced=%v diff=%s",
+			ws.Overview.ConservationBalanced, ws.Overview.ConservationDiffCNY)
+	}
+	foundConservationAlert := false
+	for _, a := range ws.Overview.Alerts {
+		if a.Source == "conservation" && a.Code == "COST-CHECK" {
+			foundConservationAlert = true
+		}
+	}
+	if !foundConservationAlert {
+		t.Fatalf("expected conservation alert in overview.Alerts, got %+v", ws.Overview.Alerts)
+	}
+}
+
+func TestComputeOfframpWorkspace_EffectivePoolDateOrdersFIFO(t *testing.T) {
+	raw := OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+		CostPeriods: []OfframpCostPeriod{
+			{ID: 1, PeriodCode: "COST-202608", InvestedCNY: "1400.00", PurchasedUSDT: "200.0000"}, // 7.00/USDT
+		},
+		Batches: []OfframpBatch{
+			// Earlier withdrawalDate, LATER effectivePoolDate (2026-08-12) -> cost 700 / 700 = 1.00 CNY/HKD
+			{
+				ID: 1, BatchCode: "WD-EARLY-WD-LATE-POOL", WithdrawalDate: "2026-08-01",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+				StartUSDT: "100.0000", CostPeriodCode: "COST-202608",
+				WiseArrivalAmount: strPtr("700.0000"), EffectivePoolDate: strPtr("2026-08-12"),
+			},
+			// Later withdrawalDate, EARLIER pool date (2026-08-05) -> cost 700 / 800 = 0.875 CNY/HKD
+			{
+				ID: 2, BatchCode: "WD-LATE-WD-EARLY-POOL", WithdrawalDate: "2026-08-05",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+				StartUSDT: "100.0000", CostPeriodCode: "COST-202608",
+				WiseArrivalAmount: strPtr("800.0000"),
+			},
+		},
+		HKDUsages: []OfframpHKDUsage{
+			// On 2026-08-10, only WD-LATE-WD-EARLY-POOL (800 HKD) is eligible
+			{ID: 1, SeqNo: 1, EntryMode: OfframpEntryAuto, PeriodInput: "2026-08-10", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("500.00"), FXReceivedCNY: strPtr("440.00")},
+			// On 2026-08-15, consumes remaining 300 from WD-LATE-WD-EARLY-POOL + 200 from WD-EARLY-WD-LATE-POOL
+			{ID: 2, SeqNo: 2, EntryMode: OfframpEntryAuto, PeriodInput: "2026-08-15", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("500.00"), FXReceivedCNY: strPtr("450.00")},
+		},
+	}
+
+	ws := ComputeOfframpWorkspace(raw)
+	if len(ws.Allocations) != 3 {
+		t.Fatalf("expected 3 FIFO allocations, got %d (%+v)", len(ws.Allocations), ws.Allocations)
+	}
+	if ws.Allocations[0].BatchCode != "WD-LATE-WD-EARLY-POOL" || ws.Allocations[0].AllocatedHKD != "500.00" {
+		t.Fatalf("expected first allocation from early-pool batch, got %+v", ws.Allocations[0])
+	}
+	if ws.Allocations[1].BatchCode != "WD-LATE-WD-EARLY-POOL" || ws.Allocations[1].AllocatedHKD != "300.00" || ws.Allocations[1].LegIndex != 1 {
+		t.Fatalf("expected second allocation leg 1 from early-pool batch (300.00), got %+v", ws.Allocations[1])
+	}
+	if ws.Allocations[2].BatchCode != "WD-EARLY-WD-LATE-POOL" || ws.Allocations[2].AllocatedHKD != "200.00" || ws.Allocations[2].LegIndex != 2 {
+		t.Fatalf("expected third allocation leg 2 from late-pool batch (200.00), got %+v", ws.Allocations[2])
+	}
+	// Usage 2 cost = 300 * 0.875 + 200 * 1.00 = 262.50 + 200.00 = 462.50; realized 450 -> diff -12.50
+	if ws.HKDUsages[1].AllocatedCostCNY == nil || *ws.HKDUsages[1].AllocatedCostCNY != "462.50" ||
+		ws.HKDUsages[1].CostDiffCNY == nil || *ws.HKDUsages[1].CostDiffCNY != "-12.50" {
+		t.Fatalf("unexpected usage 2 cost/diff: cost=%v diff=%v", ws.HKDUsages[1].AllocatedCostCNY, ws.HKDUsages[1].CostDiffCNY)
+	}
+	if ws.Overview.ConservationDiffCNY != "0.000000" || !ws.Overview.ConservationBalanced {
+		t.Fatalf("expected conservation 0.000000, got %s", ws.Overview.ConservationDiffCNY)
+	}
+}
+
+func TestComputeOfframpWorkspace_HKDUsageValidationPinnedAndCashback(t *testing.T) {
+	raw := OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+		Channels: []OfframpChannel{
+			{ID: 1, Code: "ZA", Name: "ZA", UsageScope: OfframpScopeHKD, Currency: "HKD"},
+			{ID: 2, Code: "HSBC", Name: "HSBC", UsageScope: OfframpScopeHKD, Currency: "HKD"},
+		},
+		CashbackRules: []OfframpCashbackRule{
+			{ID: 1, ChannelCode: "ZA", EffectiveDate: "2026-01-01", Rate: "0.015000"},
+			{ID: 2, ChannelCode: "HSBC", EffectiveDate: "2026-01-01", Rate: "0.004000"},
+		},
+		CostPeriods: []OfframpCostPeriod{
+			{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "1400.00", PurchasedUSDT: "200.0000"},
+		},
+		Batches: []OfframpBatch{
+			{
+				ID: 1, BatchCode: "WD-B1", WithdrawalDate: "2026-07-05",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+				StartUSDT: "100.0000", CostPeriodCode: "COST-202607", WiseArrivalAmount: strPtr("500.0000"),
+			},
+			{
+				ID: 2, BatchCode: "WD-B2", WithdrawalDate: "2026-07-20",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+				StartUSDT: "100.0000", CostPeriodCode: "COST-202607", WiseArrivalAmount: strPtr("500.0000"),
+			},
+		},
+		HKDUsages: []OfframpHKDUsage{
+			// 1. Excluded row in 2026-07 ZA -> must not trigger dup with valid 2026-07 ZA row, no alert
+			{ID: 1, SeqNo: 1, EntryMode: OfframpEntryExcluded, PeriodInput: "2026-07", UsageType: OfframpHKDCardSpend, ChannelCode: "ZA", UsedHKD: strPtr("100.00"), SpendCNY: strPtr("90.00")},
+			// 2. Valid locked cashback card spend in 2026-07 ZA using auto FIFO across B1 (400) + B2 (194) -> wait, let's pin B1 first!
+			// Single pinned on B1 (100 HKD) with locked cashback rate 0.02 (cashback 2.00, net 98.00)
+			{ID: 2, SeqNo: 2, EntryMode: OfframpEntryPinned, PeriodInput: "2026-07", UsageType: OfframpHKDCardSpend, ChannelCode: "ZA", UsedHKD: strPtr("100.00"), SpendCNY: strPtr("90.00"), LockedCashbackRate: strPtr("0.0200"), PinnedBatchCode: "WD-B1"},
+			// 3. Auto FIFO card spend spanning B1 (remaining 402.00) + B2 (96.00) = 498.00 net (500 gross @ 0.4% HSBC = 2.00 cashback)
+			{ID: 3, SeqNo: 3, EntryMode: OfframpEntryAuto, PeriodInput: "2026-07-25", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("500.00"), SpendCNY: strPtr("450.00")},
+			// 4. Planned FX with fxReceivedCNY set -> 计划已填到账，待核
+			{ID: 4, SeqNo: 4, EntryMode: OfframpEntryAuto, PeriodInput: "2026-07-26", UsageType: OfframpHKDPlannedFX, UsedHKD: strPtr("100.00"), FXReceivedCNY: strPtr("90.00")},
+			// 5. Card spend with fxReceivedCNY -> 请清空换汇到账
+			{ID: 5, SeqNo: 5, EntryMode: OfframpEntryAuto, PeriodInput: "2026-08", UsageType: OfframpHKDCardSpend, ChannelCode: "ZA", UsedHKD: strPtr("50.00"), SpendCNY: strPtr("45.00"), FXReceivedCNY: strPtr("45.00")},
+			// 6. FX with spendCNY -> 请清空消费金额
+			{ID: 6, SeqNo: 6, EntryMode: OfframpEntryAuto, PeriodInput: "2026-08-01", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("50.00"), SpendCNY: strPtr("45.00"), FXReceivedCNY: strPtr("45.00")},
+			// 7. UsedHKD with 3 decimals -> 请检查扣款数量
+			{ID: 7, SeqNo: 7, EntryMode: OfframpEntryAuto, PeriodInput: "2026-08-02", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("50.123"), FXReceivedCNY: strPtr("45.00")},
+			// 8. Missing realizedCNY -> 请补实际人民币金额
+			{ID: 8, SeqNo: 8, EntryMode: OfframpEntryAuto, PeriodInput: "2026-08-03", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("50.00")},
+			// 9. Pinned without batch code -> 新记录请选自动
+			{ID: 9, SeqNo: 9, EntryMode: OfframpEntryPinned, PeriodInput: "2026-08-04", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("50.00"), FXReceivedCNY: strPtr("45.00")},
+			// 10. Pinned to batch whose pool date (07-20) > settlementDate (07-10) -> 原批次未到账或不匹配
+			{ID: 10, SeqNo: 10, EntryMode: OfframpEntryPinned, PeriodInput: "2026-07-10", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("50.00"), FXReceivedCNY: strPtr("45.00"), PinnedBatchCode: "WD-B2"},
+			// 11. Single pinned exceeding B1 remaining capacity (402 available, asks 450) -> 原批余额不足
+			{ID: 11, SeqNo: 11, EntryMode: OfframpEntryPinned, PeriodInput: "2026-08-05", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("450.00"), FXReceivedCNY: strPtr("400.00"), PinnedBatchCode: "WD-B1"},
+			// 12. Pinned split sum mismatch -> 请核历史补充分摊
+			{
+				ID: 12, SeqNo: 12, EntryMode: OfframpEntryPinned, PeriodInput: "2026-08-06", UsageType: OfframpHKDFXToCNY,
+				UsedHKD: strPtr("100.00"), FXReceivedCNY: strPtr("90.00"),
+				PinnedSplits: []OfframpHKDPinnedSplit{
+					{ID: 1, UsageID: 12, BatchCode: "WD-B1", AllocatedHKD: "60.00", SortOrder: 1},
+					{ID: 2, UsageID: 12, BatchCode: "WD-B2", AllocatedHKD: "30.00", SortOrder: 2},
+				},
+			},
+			// 13 & 14. Duplicate card spend in 2026-09 HSBC -> 同月同渠道请合并
+			{ID: 13, SeqNo: 13, EntryMode: OfframpEntryAuto, PeriodInput: "2026-09-01", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("10.00"), SpendCNY: strPtr("9.00")},
+			{ID: 14, SeqNo: 14, EntryMode: OfframpEntryAuto, PeriodInput: "2026-09-02", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("10.00"), SpendCNY: strPtr("9.00")},
+		},
+	}
+
+	ws := ComputeOfframpWorkspace(raw)
+	want := []string{
+		"不计入",
+		"OK",
+		"OK",
+		"计划已填到账，待核",
+		"请清空换汇到账",
+		"请清空消费金额",
+		"请检查扣款数量",
+		"请补实际人民币金额",
+		"新记录请选自动",
+		"原批次未到账或不匹配",
+		"原批余额不足",
+		"请核历史补充分摊",
+		"同月同渠道请合并",
+		"同月同渠道请合并",
+	}
+	for i, w := range want {
+		if ws.HKDUsages[i].CheckStatus != w {
+			t.Fatalf("hkd[%d] (SeqNo=%d): expected %q, got %q", i, ws.HKDUsages[i].SeqNo, w, ws.HKDUsages[i].CheckStatus)
+		}
+	}
+
+	// Verify locked cashback on HK-0002
+	u2 := ws.HKDUsages[1]
+	if !u2.IsCashbackRateLocked || *u2.CashbackHKD != "2.00" || *u2.NetUsedHKD != "98.00" {
+		t.Fatalf("unexpected locked cashback on HK-0002: %+v", u2)
+	}
+	// Verify auto FIFO cross-batch splits cashback proportionally on HK-0003 (2 legs)
+	u3 := ws.HKDUsages[2]
+	if u3.SplitCount != 2 || len(u3.Allocations) != 2 {
+		t.Fatalf("expected 2 FIFO legs on HK-0003, got %d", u3.SplitCount)
+	}
+	// Total cashback across HK-0002 (2.00) + HK-0003 (2.00) = 4.00
+	if ws.Overview.TotalCashbackHKD != "4.00" {
+		t.Fatalf("expected totalCashbackHKD 4.00, got %s", ws.Overview.TotalCashbackHKD)
+	}
+	if ws.Overview.SpendCrossBatchUsages != 1 {
+		t.Fatalf("expected 1 spendCrossBatchUsage, got %d", ws.Overview.SpendCrossBatchUsages)
+	}
+	// Excluded row must not set NeedsAttention
+	if ws.HKDUsages[0].NeedsAttention {
+		t.Fatalf("excluded usage must not set NeedsAttention")
+	}
+	// Planned FX with arrival must set NeedsAttention
+	if !ws.HKDUsages[3].NeedsAttention {
+		t.Fatalf("planned_fx with arrival must set NeedsAttention")
+	}
+	if ws.Overview.ConservationDiffCNY != "0.000000" || !ws.Overview.ConservationBalanced {
+		t.Fatalf("expected conservation 0.000000, got %s", ws.Overview.ConservationDiffCNY)
+	}
+}
+
+func TestComputeOfframpWorkspace_EmptyAndInputOrderDeterminism(t *testing.T) {
+	// 1. Empty workspace sanity check
+	empty := ComputeOfframpWorkspace(OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+	})
+	if !empty.Overview.ConservationBalanced || empty.Overview.ConservationDiffCNY != "0.000000" {
+		t.Fatalf("empty workspace should be balanced, got %v / %s", empty.Overview.ConservationBalanced, empty.Overview.ConservationDiffCNY)
+	}
+	if empty.Overview.PendingAlertCount != 0 || len(empty.Overview.Pools) != 4 || len(empty.Overview.RealizedBreakdown) != 5 || len(empty.Overview.RouteStats) != 4 {
+		t.Fatalf("unexpected empty overview dimensions: alerts=%d pools=%d breakdown=%d routes=%d",
+			empty.Overview.PendingAlertCount, len(empty.Overview.Pools), len(empty.Overview.RealizedBreakdown), len(empty.Overview.RouteStats))
+	}
+
+	// 2. Canonical determinism: reversed inputs must yield identical workspace
+	canonical := OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+		Channels: []OfframpChannel{
+			{ID: 1, Code: "ZA", Name: "ZA", UsageScope: OfframpScopeHKD, Currency: "HKD", SortOrder: 10},
+			{ID: 2, Code: "HSBC", Name: "HSBC", UsageScope: OfframpScopeHKD, Currency: "HKD", SortOrder: 20},
+			{ID: 3, Code: "ether.fi", Name: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC", SortOrder: 30},
+		},
+		CashbackRules: []OfframpCashbackRule{
+			{ID: 1, ChannelCode: "ZA", EffectiveDate: "2026-01-01", Rate: "0.015000"},
+			{ID: 2, ChannelCode: "HSBC", EffectiveDate: "2026-01-01", Rate: "0.004000"},
+			{ID: 3, ChannelCode: "ether.fi", EffectiveDate: "2026-01-01", Rate: "0.030000"},
+			{ID: 4, ChannelCode: "ether.fi", EffectiveDate: "2026-09-01", Rate: "0.020000"},
+		},
+		CostPeriods: []OfframpCostPeriod{
+			{ID: 1, PeriodCode: "COST-202607", InvestedCNY: "7200.00", PurchasedUSDT: "1000.0000"},
+			{ID: 2, PeriodCode: "COST-202608", InvestedCNY: "7000.00", PurchasedUSDT: "1000.0000"},
+			{ID: 3, PeriodCode: "COST-202609", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+		},
+		Batches: []OfframpBatch{
+			{ID: 1, BatchCode: "WD-01", WithdrawalDate: "2026-07-10", RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly, StartUSDT: "500.0000", CostPeriodCode: "COST-202607", WiseArrivalAmount: strPtr("3900.0000")},
+			{ID: 2, BatchCode: "WD-02", WithdrawalDate: "2026-08-05", RouteSource: "EUR路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly, StartUSDT: "500.0000", CostPeriodCode: "COST-202608", WiseArrivalAmount: strPtr("3800.0000")},
+		},
+		HKDUsages: []OfframpHKDUsage{
+			{
+				ID: 1, SeqNo: 1, EntryMode: OfframpEntryPinned, PeriodInput: "2026-08", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC",
+				UsedHKD: strPtr("1000.00"), SpendCNY: strPtr("900.00"),
+				PinnedSplits: []OfframpHKDPinnedSplit{
+					{ID: 1, UsageID: 1, BatchCode: "WD-01", AllocatedHKD: "600.00", SortOrder: 1},
+					{ID: 2, UsageID: 1, BatchCode: "WD-02", AllocatedHKD: "396.00", SortOrder: 2},
+				},
+			},
+			{ID: 2, SeqNo: 2, EntryMode: OfframpEntryAuto, PeriodInput: "2026-08-20", UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("4000.00"), FXReceivedCNY: strPtr("3600.00")},
+		},
+		USDTUsages: []OfframpUSDTUsage{
+			{ID: 1, SeqNo: 1, PeriodInput: "2026-08", ChannelCode: "ether.fi", SpendCNY: "350.00", GrossUSDC: "50.000"},
+			{ID: 2, SeqNo: 2, PeriodInput: "2026-09", ChannelCode: "ether.fi", SpendCNY: "350.00", GrossUSDC: "50.000"},
+		},
+		Reconciliations: []OfframpCashbackReconciliation{
+			{ID: 1, ChannelCode: "ether.fi", ReconcileDate: "2026-08-31", AppTotalCashbackUSD: "50.00", RedeemedUSDC: "40.00", UnredeemedUSD: "8.00"},
+			{ID: 2, ChannelCode: "ether.fi", ReconcileDate: "2026-09-30", AppTotalCashbackUSD: "80.00", RedeemedUSDC: "60.00", UnredeemedUSD: "15.00", RedeemedTokenQty: strPtr("100.0000")},
+		},
+	}
+
+	reversed := OfframpRawData{
+		Settings: canonical.Settings,
+		Channels: []OfframpChannel{canonical.Channels[2], canonical.Channels[1], canonical.Channels[0]},
+		CashbackRules: []OfframpCashbackRule{
+			canonical.CashbackRules[3], canonical.CashbackRules[2], canonical.CashbackRules[1], canonical.CashbackRules[0],
+		},
+		CostPeriods: []OfframpCostPeriod{canonical.CostPeriods[2], canonical.CostPeriods[1], canonical.CostPeriods[0]},
+		Batches:     []OfframpBatch{canonical.Batches[1], canonical.Batches[0]},
+		HKDUsages: []OfframpHKDUsage{
+			canonical.HKDUsages[1],
+			{
+				ID: 1, SeqNo: 1, EntryMode: OfframpEntryPinned, PeriodInput: "2026-08", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC",
+				UsedHKD: strPtr("1000.00"), SpendCNY: strPtr("900.00"),
+				PinnedSplits: []OfframpHKDPinnedSplit{
+					canonical.HKDUsages[0].PinnedSplits[1],
+					canonical.HKDUsages[0].PinnedSplits[0],
+				},
+			},
+		},
+		USDTUsages:      []OfframpUSDTUsage{canonical.USDTUsages[1], canonical.USDTUsages[0]},
+		Reconciliations: []OfframpCashbackReconciliation{canonical.Reconciliations[1], canonical.Reconciliations[0]},
+	}
+
+	wsA := ComputeOfframpWorkspace(canonical)
+	wsB := ComputeOfframpWorkspace(reversed)
+	// PinnedSplits order on the echoed OfframpHKDUsage follows raw input; normalize only that echo before deep comparison.
+	wsB.HKDUsages[0].PinnedSplits = wsA.HKDUsages[0].PinnedSplits
+	if !reflect.DeepEqual(wsA, wsB) {
+		t.Fatalf("expected identical workspace regardless of input order")
+	}
+	if wsA.Reconciliations[0].AvgRedeemPriceUSDC != nil {
+		t.Fatalf("expected nil avgRedeemPriceUsdc when redeemedTokenQty omitted, got %v", wsA.Reconciliations[0].AvgRedeemPriceUSDC)
+	}
+	if wsA.Reconciliations[1].AvgRedeemPriceUSDC == nil || *wsA.Reconciliations[1].AvgRedeemPriceUSDC != "0.600000" {
+		t.Fatalf("expected avgRedeemPriceUsdc 0.600000, got %v", wsA.Reconciliations[1].AvgRedeemPriceUSDC)
+	}
+}
+
+func TestParsePeriodOrDate(t *testing.T) {
+	cases := []struct {
+		in          string
+		wantDate    string
+		wantMonth   string
+		wantIsMonth bool
+		wantOK      bool
+	}{
+		{"2024-02", "2024-02-29", "2024-02", true, true},
+		{"2026-02", "2026-02-28", "2026-02", true, true},
+		{"2026-09-15", "2026-09-15", "2026-09", false, true},
+		{" 2026-12 ", "2026-12-31", "2026-12", true, true},
+		{"2026-02-30", "", "", false, false},
+		{"2026-13", "", "", false, false},
+		{"2026", "", "", false, false},
+		{"", "", "", false, false},
+	}
+	for _, tc := range cases {
+		d, m, isM, ok := ParsePeriodOrDate(tc.in)
+		if ok != tc.wantOK || d != tc.wantDate || m != tc.wantMonth || isM != tc.wantIsMonth {
+			t.Fatalf("ParsePeriodOrDate(%q) = (%q, %q, %v, %v), want (%q, %q, %v, %v)",
+				tc.in, d, m, isM, ok, tc.wantDate, tc.wantMonth, tc.wantIsMonth, tc.wantOK)
+		}
+	}
+}
+
+func TestVerifyCostConservation_EpsilonBoundaryAndAlerts(t *testing.T) {
+	makePnL := func(invested, accounted string) offrampPnLSummary {
+		return offrampPnLSummary{
+			totalInvestedCNY:     mustParseRat(invested),
+			holdingCostCNY:       mustParseRat(accounted),
+			hkdPoolRemCost:       new(big.Rat),
+			inTransitCost:        new(big.Rat),
+			totalRealizedCostCNY: new(big.Rat),
+		}
+	}
+
+	// Exact boundary: |diff| == 1e-6 -> balanced, no conservation alert
+	atBoundary := verifyCostConservation(makePnL("100.000001", "100.000000"), nil, nil, nil, nil)
+	if !atBoundary.balanced || formatRatFixed(atBoundary.diffCNY, 6) != "0.000001" || len(atBoundary.alerts) != 0 {
+		t.Fatalf("expected balanced at 1e-6 boundary with 0 alerts, got balanced=%v diff=%s alerts=%+v",
+			atBoundary.balanced, formatRatFixed(atBoundary.diffCNY, 6), atBoundary.alerts)
+	}
+
+	// Slightly beyond boundary: |diff| == 2e-6 -> unbalanced, emits conservation alert first
+	overBoundary := verifyCostConservation(
+		makePnL("100.000002", "100.000000"),
+		[]*periodWork{{period: OfframpCostPeriod{PeriodCode: "COST-202607"}, checkStatus: "投入CNY需为非负数"}},
+		[]*batchWork{
+			{batch: OfframpBatch{BatchCode: "WD-OK"}, checkStatus: "OK"},
+			{batch: OfframpBatch{BatchCode: "WD-AUDIT"}, checkStatus: "换汇待核"},
+			{batch: OfframpBatch{BatchCode: "WD-ERR"}, checkStatus: "待补HKD到账"},
+		},
+		[]*hkdWork{
+			{usageCode: "HK-0001", checkStatus: "计划未执行"},
+			{usageCode: "HK-0002", checkStatus: "不计入"},
+			{usageCode: "HK-0003", checkStatus: "待核，暂不入账", usage: OfframpHKDUsage{AuditNote: "核对重复"}},
+		},
+		[]*usdtWork{{usage: OfframpUSDTUsage{SeqNo: 4}, checkStatus: "请核对渠道"}},
+	)
+	if overBoundary.balanced || formatRatFixed(overBoundary.diffCNY, 6) != "0.000002" {
+		t.Fatalf("expected unbalanced diff 0.000002, got balanced=%v diff=%s",
+			overBoundary.balanced, formatRatFixed(overBoundary.diffCNY, 6))
+	}
+	wantSources := []string{"conservation", "cost_period", "batch", "hkd_usage", "usdt_usage"}
+	if len(overBoundary.alerts) != len(wantSources) {
+		t.Fatalf("expected %d alerts, got %d (%+v)", len(wantSources), len(overBoundary.alerts), overBoundary.alerts)
+	}
+	for i, src := range wantSources {
+		if overBoundary.alerts[i].Source != src {
+			t.Fatalf("alert[%d]: expected source %q, got %q", i, src, overBoundary.alerts[i].Source)
+		}
+	}
+	if overBoundary.alerts[3].Detail != "核对重复" || overBoundary.alerts[4].Code != "US-0004" {
+		t.Fatalf("unexpected alert details: %+v", overBoundary.alerts)
 	}
 }
