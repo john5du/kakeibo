@@ -515,7 +515,6 @@
   title={confirmTitle}
   description={confirmDesc}
   confirmLabel="确认删除"
-  variant="destructive"
   busy={confirmBusy}
   onConfirm={runConfirm}
 />

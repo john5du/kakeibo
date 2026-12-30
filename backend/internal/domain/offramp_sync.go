@@ -169,7 +169,7 @@ func BuildOfframpLedgerSyncPreview(in OfframpLedgerSyncBuildInput) (OfframpLedge
 	}
 	preview.MatchedCNYTotal = FormatRatFixed(matchedCNY, 2)
 	preview.MatchedFeeCNYTotal = FormatRatFixed(matchedFeeCNY, 2)
-	preview.MatchedForeignTotal = FormatRatTrimmed(matchedForeign, 2, scale)
+	preview.MatchedForeignTotal = formatRatTrimmed(matchedForeign, 2, scale)
 	preview.UnmatchedCNYTotal = FormatRatFixed(unmatchedCNY, 2)
 
 	subRanges := SplitLedgerSyncRanges(in.StartDate, in.EndDate, in.CashbackRules)
@@ -230,7 +230,7 @@ func BuildOfframpLedgerSyncPreview(in OfframpLedgerSyncBuildInput) (OfframpLedge
 			TripExpenseCount:    segTrip,
 			MatchedCNYTotal:     FormatRatFixed(segCNY, 2),
 			MatchedFeeCNYTotal:  FormatRatFixed(segFeeCNY, 2),
-			MatchedForeignTotal: FormatRatTrimmed(segForeign, 2, scale),
+			MatchedForeignTotal: formatRatTrimmed(segForeign, 2, scale),
 			Items:               segItems,
 		})
 	}

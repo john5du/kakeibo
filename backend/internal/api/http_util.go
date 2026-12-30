@@ -30,8 +30,6 @@ func writeAppError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, domain.ErrBadRequest):
 		writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, domain.ErrUnauthorized):
-		writeError(w, http.StatusUnauthorized, err.Error())
 	default:
 		log.Printf("api internal error: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")

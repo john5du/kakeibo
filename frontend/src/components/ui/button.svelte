@@ -9,11 +9,10 @@
     size = "default",
     class: className,
     children,
-    ref = $bindable<HTMLButtonElement | null>(null),
     ...rest
-  }: HTMLButtonAttributes & ButtonVariantProps & { children?: Snippet; ref?: HTMLButtonElement | null } = $props();
+  }: HTMLButtonAttributes & ButtonVariantProps & { children?: Snippet } = $props();
 </script>
 
-<button bind:this={ref} {...rest} class={cn(buttonVariants({ variant, size }), className)}>
+<button {...rest} class={cn(buttonVariants({ variant, size }), className)}>
   {@render children?.()}
 </button>

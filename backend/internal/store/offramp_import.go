@@ -261,8 +261,8 @@ SET seq_no = $1, entry_mode = $2, period_input = $3, usage_type = $4, channel_co
     pinned_batch_code = $11, ledger_tx_count = $12, note = $13, audit_note = $14, updated_at = NOW()
 WHERE id = $15`,
 					targetSeq, string(u.EntryMode), u.PeriodInput, string(u.UsageType), u.ChannelCode,
-					nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), normalizedUsageFeeCNY(u.FeeCNY), nullableStringArg(u.FXReceivedCNY),
-					nullableStringArg(u.LockedCashbackRate), u.PinnedBatchCode, nullableIntArg(u.LedgerTxCount),
+					nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), defaultZeroCNY(u.FeeCNY), nullableStringArg(u.FXReceivedCNY),
+					nullableStringArg(u.LockedCashbackRate), u.PinnedBatchCode, u.LedgerTxCount,
 					u.Note, u.AuditNote, existingID,
 				); err != nil {
 					return mapPGError(err, "更新已导入 HKD 去向失败")
@@ -314,8 +314,8 @@ WHERE id = $15`,
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 RETURNING id`,
 				seqNo, string(u.EntryMode), u.PeriodInput, string(u.UsageType), u.ChannelCode,
-				nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), normalizedUsageFeeCNY(u.FeeCNY), nullableStringArg(u.FXReceivedCNY),
-				nullableStringArg(u.LockedCashbackRate), u.PinnedBatchCode, nullableIntArg(u.LedgerTxCount),
+				nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), defaultZeroCNY(u.FeeCNY), nullableStringArg(u.FXReceivedCNY),
+				nullableStringArg(u.LockedCashbackRate), u.PinnedBatchCode, u.LedgerTxCount,
 				importSource, importKey, u.Note, u.AuditNote,
 			).Scan(&usageID); err != nil {
 				return mapPGError(err, "导入 HKD 去向失败")
@@ -384,8 +384,8 @@ RETURNING id`,
 SET seq_no = $1, period_input = $2, channel_code = $3, spend_cny = $4, fee_cny = $5, gross_usdc = $6,
     locked_cashback_rate = $7, ledger_tx_count = $8, note = $9, updated_at = NOW()
 WHERE id = $10`,
-					targetSeq, u.PeriodInput, u.ChannelCode, u.SpendCNY, normalizedUsageFeeCNY(u.FeeCNY), u.GrossUSDC,
-					nullableStringArg(u.LockedCashbackRate), nullableIntArg(u.LedgerTxCount), u.Note, existingID,
+					targetSeq, u.PeriodInput, u.ChannelCode, u.SpendCNY, defaultZeroCNY(u.FeeCNY), u.GrossUSDC,
+					nullableStringArg(u.LockedCashbackRate), u.LedgerTxCount, u.Note, existingID,
 				); err != nil {
 					return mapPGError(err, "更新已导入 USDT 去向失败")
 				}
@@ -430,8 +430,8 @@ WHERE id = $10`,
   seq_no, period_input, channel_code, spend_cny, fee_cny, gross_usdc,
   locked_cashback_rate, ledger_tx_count, import_source, import_key, note
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-				seqNo, u.PeriodInput, u.ChannelCode, u.SpendCNY, normalizedUsageFeeCNY(u.FeeCNY), u.GrossUSDC,
-				nullableStringArg(u.LockedCashbackRate), nullableIntArg(u.LedgerTxCount),
+				seqNo, u.PeriodInput, u.ChannelCode, u.SpendCNY, defaultZeroCNY(u.FeeCNY), u.GrossUSDC,
+				nullableStringArg(u.LockedCashbackRate), u.LedgerTxCount,
 				importSource, importKey, u.Note,
 			); err != nil {
 				return mapPGError(err, "导入 USDT 去向失败")
@@ -537,7 +537,7 @@ func fingerprintHKDUsage(u OfframpHKDUsageInput) string {
 		strValOrEmpty(u.UsedHKD), strValOrEmpty(u.SpendCNY), strValOrEmpty(u.FXReceivedCNY),
 		strValOrEmpty(u.LockedCashbackRate), u.PinnedBatchCode, u.Note, u.AuditNote,
 	}
-	if fee := normalizedUsageFeeCNY(u.FeeCNY); fee != "0.00" {
+	if fee := defaultZeroCNY(u.FeeCNY); fee != "0.00" {
 		parts = append(parts, "fee="+fee)
 	}
 	for _, sp := range u.PinnedSplits {
@@ -551,7 +551,7 @@ func fingerprintUSDTUsage(u OfframpUSDTUsageInput) string {
 		u.PeriodInput, u.ChannelCode, u.SpendCNY, u.GrossUSDC,
 		strValOrEmpty(u.LockedCashbackRate), u.Note,
 	}
-	if fee := normalizedUsageFeeCNY(u.FeeCNY); fee != "0.00" {
+	if fee := defaultZeroCNY(u.FeeCNY); fee != "0.00" {
 		parts = append(parts, "fee="+fee)
 	}
 	return fingerprintParts(parts...)
@@ -565,14 +565,6 @@ func fingerprintReconciliation(rec OfframpReconciliationInput) string {
 }
 
 // --- Small SQL helpers ---
-
-func normalizedUsageFeeCNY(raw string) string {
-	cleaned := strings.TrimSpace(raw)
-	if cleaned == "" {
-		return "0.00"
-	}
-	return cleaned
-}
 
 func nullStrPtr(ns sql.NullString) *string {
 	if !ns.Valid {
@@ -591,13 +583,6 @@ func nullableStringArg(s *string) any {
 
 func nullableInt64Arg(v *int64) any {
 	if v == nil || *v <= 0 {
-		return nil
-	}
-	return *v
-}
-
-func nullableIntArg(v *int) any {
-	if v == nil {
 		return nil
 	}
 	return *v

@@ -183,7 +183,7 @@ func (s *Service) tripExpenseFields(ctx context.Context, req TripExpenseRequest)
 	if err != nil {
 		return store.TripExpenseInput{}, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
 	}
-	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	foreignAmt, foreignCur, err := domain.ParseOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
 	if err != nil {
 		return store.TripExpenseInput{}, err
 	}

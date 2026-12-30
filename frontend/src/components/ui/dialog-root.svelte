@@ -4,19 +4,10 @@
 
   let {
     open = $bindable(false),
-    onOpenChange,
     children
-  }: { open?: boolean; onOpenChange?: (open: boolean) => void; children?: Snippet } = $props();
-
-  function handleOpenChange(next: boolean) {
-    if (onOpenChange) {
-      onOpenChange(next);
-      return;
-    }
-    open = next;
-  }
+  }: { open?: boolean; children?: Snippet } = $props();
 </script>
 
-<DialogPrimitive.Root bind:open={() => open, handleOpenChange}>
+<DialogPrimitive.Root bind:open>
   {@render children?.()}
 </DialogPrimitive.Root>

@@ -93,7 +93,7 @@ func prepareUSDTUsages(
 			w.inputCheckCode, w.inputCheck = OfframpCheckError, "请核对渠道"
 		case w.spendCNY == nil || w.spendCNY.Sign() <= 0 || w.grossUSDC == nil || w.grossUSDC.Sign() <= 0:
 			w.inputCheckCode, w.inputCheck = OfframpCheckError, "请填消费和扣除金额"
-		case !hasMaxDecimals(w.grossUSDC, 3):
+		case !HasMaxDecimals(w.grossUSDC, 3):
 			w.inputCheckCode, w.inputCheck = OfframpCheckError, "毛扣最多三位小数"
 		case w.rate == nil || w.rate.Sign() < 0 || w.rate.Cmp(ratOne) >= 0:
 			w.inputCheckCode, w.inputCheck = OfframpCheckError, "请核对返现率"

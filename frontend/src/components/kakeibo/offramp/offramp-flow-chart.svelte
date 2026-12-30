@@ -9,7 +9,6 @@
   } from "@/components/kakeibo/offramp/formatters";
   import {
     buildOfframpFlowGraph,
-    centsToDecimalString,
     computeFlowHighlight,
     layoutOfframpFlow,
     type FlowLink,
@@ -17,7 +16,7 @@
     type FlowSelection,
     type LayoutNode
   } from "@/components/kakeibo/offramp/offramp-flow";
-  import { formatCNY } from "@/lib/format";
+  import { formatCentsToDecimal, formatCNY } from "@/lib/format";
   import type { OfframpTab, OfframpWorkspace } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -79,7 +78,7 @@
     if (yuan >= 10_000) {
       return `¥${(yuan / 10_000).toFixed(2)}万`;
     }
-    return formatCNY(centsToDecimalString(cents));
+    return formatCNY(formatCentsToDecimal(cents));
   }
 
   function countUnitForNode(node: FlowNode): string {
@@ -134,11 +133,6 @@
       event.preventDefault();
       clearSelection();
     }
-  }
-
-  function isLinkHighlighted(linkId: string): boolean {
-    if (!highlight) return true;
-    return highlight.linkIds.has(linkId);
   }
 
   function isNodeHighlighted(nodeId: string): boolean {
@@ -214,7 +208,7 @@
           <span class="font-body text-muted-foreground">
             {activeNode.isHolding ? "沉淀成本" : "流转成本"}
             <span class="num ml-1 font-mono font-medium text-foreground">
-              {formatCNY(centsToDecimalString(activeNode.costCents))}
+              {formatCNY(formatCentsToDecimal(activeNode.costCents))}
             </span>
             <span class="num ml-1 font-mono text-muted-foreground">({activeNode.sharePct.toFixed(1)}%)</span>
           </span>
@@ -232,13 +226,13 @@
             <span class="font-body text-muted-foreground">
               已实现
               <span class="num ml-1 font-mono text-foreground">
-                {formatCNY(centsToDecimalString(activeNode.realizedCents))}
+                {formatCNY(formatCentsToDecimal(activeNode.realizedCents))}
               </span>
             </span>
             <span class="font-body text-muted-foreground">
               成本差
-              <span class={cn("num ml-1 font-mono font-medium", pnlTextClass(centsToDecimalString(activeNode.costDiffCents)))}>
-                {formatSignedCNY(centsToDecimalString(activeNode.costDiffCents))}
+              <span class={cn("num ml-1 font-mono font-medium", pnlTextClass(formatCentsToDecimal(activeNode.costDiffCents)))}>
+                {formatSignedCNY(formatCentsToDecimal(activeNode.costDiffCents))}
               </span>
               {#if activeNode.costDiffPct !== null}
                 <span class={cn("num ml-0.5 font-mono", pnlTextClass(String(activeNode.costDiffPct)))}>
@@ -289,7 +283,7 @@
           <span class="font-body text-muted-foreground">
             成本
             <span class="num ml-1 font-mono font-medium text-foreground">
-              {formatCNY(centsToDecimalString(activeLink.costCents))}
+              {formatCNY(formatCentsToDecimal(activeLink.costCents))}
             </span>
             <span class="num ml-1 font-mono text-muted-foreground">
               (占总 {activeLink.shareOfTotalPct.toFixed(1)}% · 占上游 {activeLink.shareOfSourcePct.toFixed(1)}%)
@@ -309,13 +303,13 @@
             <span class="font-body text-muted-foreground">
               已实现
               <span class="num ml-1 font-mono text-foreground">
-                {formatCNY(centsToDecimalString(activeLink.realizedCents))}
+                {formatCNY(formatCentsToDecimal(activeLink.realizedCents))}
               </span>
             </span>
             <span class="font-body text-muted-foreground">
               成本差
-              <span class={cn("num ml-1 font-mono font-medium", pnlTextClass(centsToDecimalString(activeLink.costDiffCents)))}>
-                {formatSignedCNY(centsToDecimalString(activeLink.costDiffCents))}
+              <span class={cn("num ml-1 font-mono font-medium", pnlTextClass(formatCentsToDecimal(activeLink.costDiffCents)))}>
+                {formatSignedCNY(formatCentsToDecimal(activeLink.costDiffCents))}
               </span>
               {#if activeLink.costDiffPct !== null}
                 <span class={cn("num ml-0.5 font-mono", pnlTextClass(String(activeLink.costDiffPct)))}>
@@ -341,28 +335,28 @@
           <span class="font-body text-muted-foreground">
             总投入
             <span class="num ml-1 font-mono font-medium text-foreground">
-              {formatCNY(centsToDecimalString(graph.totalCostCents))}
+              {formatCNY(formatCentsToDecimal(graph.totalCostCents))}
             </span>
           </span>
           <span class="font-body text-muted-foreground">
             已结转成本
             <span class="num ml-1 font-mono text-foreground">
-              {formatCNY(centsToDecimalString(graph.realizedCostCents))}
+              {formatCNY(formatCentsToDecimal(graph.realizedCostCents))}
             </span>
             <span class="num ml-0.5 font-mono">({realizedSharePct.toFixed(1)}%)</span>
           </span>
           <span class="font-body text-muted-foreground">
             未闭环沉淀
             <span class="num ml-1 font-mono text-foreground">
-              {formatCNY(centsToDecimalString(graph.holdingCostCents))}
+              {formatCNY(formatCentsToDecimal(graph.holdingCostCents))}
             </span>
             <span class="num ml-0.5 font-mono">({holdingSharePct.toFixed(1)}%)</span>
           </span>
           {#if graph.realizedCostCents > 0}
             <span class="font-body text-muted-foreground">
               成本差
-              <span class={cn("num ml-1 font-mono font-medium", pnlTextClass(centsToDecimalString(graph.realizedCostDiffCents)))}>
-                {formatSignedCNY(centsToDecimalString(graph.realizedCostDiffCents))}
+              <span class={cn("num ml-1 font-mono font-medium", pnlTextClass(formatCentsToDecimal(graph.realizedCostDiffCents)))}>
+                {formatSignedCNY(formatCentsToDecimal(graph.realizedCostDiffCents))}
               </span>
               {#if graph.realizedCostDiffPct !== null}
                 <span class={cn("num ml-0.5 font-mono", pnlTextClass(String(graph.realizedCostDiffPct)))}>
@@ -424,7 +418,6 @@
               {const src = $derived(graph.nodeById[ll.link.sourceId])}
               {const tgt = $derived(graph.nodeById[ll.link.targetId])}
               {const direct = $derived(isDirectlySelected("link", ll.link.id))}
-              {const lit = $derived(isLinkHighlighted(ll.link.id))}
               <path
                 d={ll.path}
                 fill={ll.link.color}
@@ -435,7 +428,7 @@
                 class="flow-link cursor-pointer"
                 role="button"
                 tabindex="0"
-                aria-label={`${src?.label ?? ""} 流向 ${tgt?.label ?? ""}，成本 ${formatCNY(centsToDecimalString(ll.link.costCents))}，占总投入 ${ll.link.shareOfTotalPct.toFixed(1)}%`}
+                aria-label={`${src?.label ?? ""} 流向 ${tgt?.label ?? ""}，成本 ${formatCNY(formatCentsToDecimal(ll.link.costCents))}，占总投入 ${ll.link.shareOfTotalPct.toFixed(1)}%`}
                 aria-pressed={validPinned?.type === "link" && validPinned.id === ll.link.id}
                 onpointerenter={(event) => {
                   if (event.pointerType === "mouse") {
@@ -451,7 +444,6 @@
                   togglePin({ type: "link", id: ll.link.id });
                 }}
                 onkeydown={(event) => handleKeySelection(event, { type: "link", id: ll.link.id })}
-                data-lit={lit ? "true" : "false"}
               />
             {/each}
           </g>
@@ -467,7 +459,7 @@
                 opacity={lit ? 1 : 0.22}
                 role="button"
                 tabindex="0"
-                aria-label={`${ln.node.label}，${ln.node.groupLabel}，成本 ${formatCNY(centsToDecimalString(ln.node.costCents))}，占比 ${ln.node.sharePct.toFixed(1)}%`}
+                aria-label={`${ln.node.label}，${ln.node.groupLabel}，成本 ${formatCNY(formatCentsToDecimal(ln.node.costCents))}，占比 ${ln.node.sharePct.toFixed(1)}%`}
                 aria-pressed={validPinned?.type === "node" && validPinned.id === ln.node.id}
                 onpointerenter={(event) => {
                   if (event.pointerType === "mouse") {

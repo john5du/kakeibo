@@ -537,8 +537,8 @@ func TestComputeOfframpWorkspace_RouteStatsIncludeEtherfiBatchesAndCustomDirectC
 	if byRoute["RedotPay"].Count != 1 || byRoute["RedotPay"].RealizedCNY != "210.00" {
 		t.Fatalf("expected custom direct-spend card RedotPay in its own route row (1 / 210.00), got %+v", byRoute["RedotPay"])
 	}
-	if formatRatFixed(sumRealized, 2) != ws.Overview.RealizedCNY {
-		t.Fatalf("routeStats realized sum (%s) != overview realized (%s)", formatRatFixed(sumRealized, 2), ws.Overview.RealizedCNY)
+	if FormatRatFixed(sumRealized, 2) != ws.Overview.RealizedCNY {
+		t.Fatalf("routeStats realized sum (%s) != overview realized (%s)", FormatRatFixed(sumRealized, 2), ws.Overview.RealizedCNY)
 	}
 }
 
@@ -1299,9 +1299,9 @@ func TestVerifyCostConservation_EpsilonBoundaryAndAlerts(t *testing.T) {
 
 	// Exact boundary: |diff| == 1e-6 -> balanced, no conservation alert
 	atBoundary := verifyCostConservation(makePnL("100.000001", "100.000000"), nil, nil, nil, nil)
-	if !atBoundary.balanced || formatRatFixed(atBoundary.diffCNY, 6) != "0.000001" || len(atBoundary.alerts) != 0 {
+	if !atBoundary.balanced || FormatRatFixed(atBoundary.diffCNY, 6) != "0.000001" || len(atBoundary.alerts) != 0 {
 		t.Fatalf("expected balanced at 1e-6 boundary with 0 alerts, got balanced=%v diff=%s alerts=%+v",
-			atBoundary.balanced, formatRatFixed(atBoundary.diffCNY, 6), atBoundary.alerts)
+			atBoundary.balanced, FormatRatFixed(atBoundary.diffCNY, 6), atBoundary.alerts)
 	}
 
 	// Slightly beyond boundary: |diff| == 2e-6 -> unbalanced, emits conservation alert first
@@ -1320,9 +1320,9 @@ func TestVerifyCostConservation_EpsilonBoundaryAndAlerts(t *testing.T) {
 		},
 		[]*usdtWork{{usage: OfframpUSDTUsage{SeqNo: 4}, checkCode: OfframpCheckError, checkStatus: "请核对渠道"}},
 	)
-	if overBoundary.balanced || formatRatFixed(overBoundary.diffCNY, 6) != "0.000002" {
+	if overBoundary.balanced || FormatRatFixed(overBoundary.diffCNY, 6) != "0.000002" {
 		t.Fatalf("expected unbalanced diff 0.000002, got balanced=%v diff=%s",
-			overBoundary.balanced, formatRatFixed(overBoundary.diffCNY, 6))
+			overBoundary.balanced, FormatRatFixed(overBoundary.diffCNY, 6))
 	}
 	wantSources := []string{"conservation", "cost_period", "batch", "hkd_usage", "usdt_usage"}
 	if len(overBoundary.alerts) != len(wantSources) {

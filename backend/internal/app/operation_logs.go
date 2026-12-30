@@ -103,20 +103,56 @@ func formatCNYAmountText(raw string) string {
 	return domain.FormatCNYDisplay(cents)
 }
 
-func formatTxAuditSummary(verb string, tx domain.Transaction) string {
-	catLabel := strings.TrimSpace(tx.CategoryEmoji + tx.CategoryName)
-	metaParts := make([]string, 0, 3)
-	if amtCents, err := domain.ParseCNYCents(tx.AmountCNY); err == nil {
-		if feePart := formatFeeBreakdownPart(amtCents, tx.FeeCNY); feePart != "" {
-			metaParts = append(metaParts, feePart)
+func formatEntryMetaParts(amountCNY, feeCNY, accountName string, foreignAmount, foreignCurrency *string) []string {
+	parts := make([]string, 0, 3)
+	if amtCents, err := domain.ParseCNYCents(amountCNY); err == nil {
+		if feePart := formatFeeBreakdownPart(amtCents, feeCNY); feePart != "" {
+			parts = append(parts, feePart)
 		}
 	}
-	if tx.AccountName != "" {
-		metaParts = append(metaParts, tx.AccountName)
+	if accountName != "" {
+		parts = append(parts, accountName)
 	}
-	if tx.ForeignAmount != nil && tx.ForeignCurrency != nil {
-		metaParts = append(metaParts, fmt.Sprintf("%s %s", *tx.ForeignAmount, *tx.ForeignCurrency))
+	if foreignAmount != nil && foreignCurrency != nil {
+		parts = append(parts, fmt.Sprintf("%s %s", *foreignAmount, *foreignCurrency))
 	}
+	return parts
+}
+
+func buildEntryAuditSnapshot(
+	occurredAt time.Time,
+	loc *time.Location,
+	catEmoji, catName, amountCNY, feeCNY, accountName, note string,
+	foreignAmount, foreignCurrency *string,
+) map[string]any {
+	if loc == nil {
+		loc = time.UTC
+	}
+	snap := map[string]any{
+		"occurredAt": occurredAt.In(loc).Format("2006-01-02 15:04:05"),
+		"category":   strings.TrimSpace(catEmoji + catName),
+		"amountCny":  amountCNY,
+		"account":    accountName,
+	}
+	if feeCents, err := domain.ParseCNYCents(feeCNY); err == nil && feeCents > 0 {
+		snap["feeCny"] = domain.FormatCNYCents(feeCents)
+		if amtCents, err2 := domain.ParseCNYCents(amountCNY); err2 == nil {
+			snap["actualCny"] = domain.FormatCNYCents(amtCents - feeCents)
+		}
+	}
+	if note != "" {
+		snap["note"] = note
+	}
+	if foreignAmount != nil && foreignCurrency != nil {
+		snap["foreignAmount"] = *foreignAmount
+		snap["foreignCurrency"] = *foreignCurrency
+	}
+	return snap
+}
+
+func formatTxAuditSummary(verb string, tx domain.Transaction) string {
+	catLabel := strings.TrimSpace(tx.CategoryEmoji + tx.CategoryName)
+	metaParts := formatEntryMetaParts(tx.AmountCNY, tx.FeeCNY, tx.AccountName, tx.ForeignAmount, tx.ForeignCurrency)
 	line := fmt.Sprintf("%s%s：%s %s", verb, directionLabelCN(tx.Direction), catLabel, formatCNYAmountText(tx.AmountCNY))
 	if len(metaParts) > 0 {
 		line += fmt.Sprintf("（%s）", strings.Join(metaParts, " / "))
@@ -128,50 +164,22 @@ func formatTxAuditSummary(verb string, tx domain.Transaction) string {
 }
 
 func txAuditSnapshot(tx domain.Transaction, loc *time.Location) map[string]any {
-	if loc == nil {
-		loc = time.UTC
-	}
-	snap := map[string]any{
-		"occurredAt": tx.OccurredAt.In(loc).Format("2006-01-02 15:04:05"),
-		"direction":  string(tx.Direction),
-		"category":   strings.TrimSpace(tx.CategoryEmoji + tx.CategoryName),
-		"amountCny":  tx.AmountCNY,
-		"account":    tx.AccountName,
-	}
-	if feeCents, err := domain.ParseCNYCents(tx.FeeCNY); err == nil && feeCents > 0 {
-		snap["feeCny"] = domain.FormatCNYCents(feeCents)
-		if amtCents, err2 := domain.ParseCNYCents(tx.AmountCNY); err2 == nil {
-			snap["actualCny"] = domain.FormatCNYCents(amtCents - feeCents)
-		}
-	}
-	if tx.Note != "" {
-		snap["note"] = tx.Note
-	}
+	snap := buildEntryAuditSnapshot(
+		tx.OccurredAt, loc, tx.CategoryEmoji, tx.CategoryName,
+		tx.AmountCNY, tx.FeeCNY, tx.AccountName, tx.Note,
+		tx.ForeignAmount, tx.ForeignCurrency,
+	)
+	snap["direction"] = string(tx.Direction)
 	if tx.SourceType == domain.SourceRecurring {
 		snap["recurringRuleId"] = tx.RecurringRuleID
 		snap["recurringMonth"] = tx.RecurringMonth
-	}
-	if tx.ForeignAmount != nil && tx.ForeignCurrency != nil {
-		snap["foreignAmount"] = *tx.ForeignAmount
-		snap["foreignCurrency"] = *tx.ForeignCurrency
 	}
 	return snap
 }
 
 func formatTripExpenseAuditSummary(verb string, tripName string, exp domain.TripExpense) string {
 	catLabel := strings.TrimSpace(exp.CategoryEmoji + exp.CategoryName)
-	metaParts := make([]string, 0, 3)
-	if amtCents, err := domain.ParseCNYCents(exp.AmountCNY); err == nil {
-		if feePart := formatFeeBreakdownPart(amtCents, exp.FeeCNY); feePart != "" {
-			metaParts = append(metaParts, feePart)
-		}
-	}
-	if exp.AccountName != "" {
-		metaParts = append(metaParts, exp.AccountName)
-	}
-	if exp.ForeignAmount != nil && exp.ForeignCurrency != nil {
-		metaParts = append(metaParts, fmt.Sprintf("%s %s", *exp.ForeignAmount, *exp.ForeignCurrency))
-	}
+	metaParts := formatEntryMetaParts(exp.AmountCNY, exp.FeeCNY, exp.AccountName, exp.ForeignAmount, exp.ForeignCurrency)
 	prefix := fmt.Sprintf("%s旅行明细", verb)
 	if strings.TrimSpace(tripName) != "" {
 		prefix = fmt.Sprintf("%s旅行明细「%s」", verb, tripName)
@@ -187,29 +195,12 @@ func formatTripExpenseAuditSummary(verb string, tripName string, exp domain.Trip
 }
 
 func tripExpenseAuditSnapshot(tripName string, exp domain.TripExpense, loc *time.Location) map[string]any {
-	if loc == nil {
-		loc = time.UTC
-	}
-	snap := map[string]any{
-		"tripId":     exp.TripID,
-		"tripName":   tripName,
-		"occurredAt": exp.OccurredAt.In(loc).Format("2006-01-02 15:04:05"),
-		"category":   strings.TrimSpace(exp.CategoryEmoji + exp.CategoryName),
-		"amountCny":  exp.AmountCNY,
-		"account":    exp.AccountName,
-	}
-	if feeCents, err := domain.ParseCNYCents(exp.FeeCNY); err == nil && feeCents > 0 {
-		snap["feeCny"] = domain.FormatCNYCents(feeCents)
-		if amtCents, err2 := domain.ParseCNYCents(exp.AmountCNY); err2 == nil {
-			snap["actualCny"] = domain.FormatCNYCents(amtCents - feeCents)
-		}
-	}
-	if exp.Note != "" {
-		snap["note"] = exp.Note
-	}
-	if exp.ForeignAmount != nil && exp.ForeignCurrency != nil {
-		snap["foreignAmount"] = *exp.ForeignAmount
-		snap["foreignCurrency"] = *exp.ForeignCurrency
-	}
+	snap := buildEntryAuditSnapshot(
+		exp.OccurredAt, loc, exp.CategoryEmoji, exp.CategoryName,
+		exp.AmountCNY, exp.FeeCNY, exp.AccountName, exp.Note,
+		exp.ForeignAmount, exp.ForeignCurrency,
+	)
+	snap["tripId"] = exp.TripID
+	snap["tripName"] = tripName
 	return snap
 }

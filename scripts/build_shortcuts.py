@@ -24,12 +24,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from lib.shortcut_dsl import (  # noqa: E402
-    DEFAULT_INPUT_CLASSES,
-    SHARED_CONFIG_PATH,
-    WORKFLOW_CLIENT_VERSION,
-    WORKFLOW_MIN_CLIENT_VERSION,
     ShortcutBuilder,
-    _utf16_len,
     attachment,
     dict_text_item,
     out_ref,
@@ -51,27 +46,6 @@ DATE_REGEX = (
     r"\d{4}[-年/]\d{1,2}[-月/]\d{1,2}日?\s?\d{2}:\d{2}(?::\d{2})?"
     r"|\d{4}[-/]\d{1,2}[-/]\d{1,2}"
 )
-
-__all__ = [
-    "AMOUNT_REGEX",
-    "DATE_REGEX",
-    "DEFAULT_INPUT_CLASSES",
-    "SHARED_CONFIG_PATH",
-    "SHORTCUT_SPECS",
-    "WORKFLOW_CLIENT_VERSION",
-    "WORKFLOW_MIN_CLIENT_VERSION",
-    "ShortcutBuilder",
-    "_utf16_len",
-    "attachment",
-    "build_auto_record_shortcut",
-    "build_trip_control_shortcut",
-    "dict_text_item",
-    "generate_shortcuts",
-    "out_ref",
-    "token_string",
-    "var_ref",
-    "wf_dict_value",
-]
 
 
 def build_auto_record_shortcut() -> dict[str, Any]:

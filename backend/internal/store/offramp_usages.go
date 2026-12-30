@@ -61,10 +61,6 @@ func scanOfframpHKDUsage(row rowScanner) (domain.OfframpHKDUsage, error) {
 	return u, nil
 }
 
-func (s *Store) ListOfframpHKDUsages(ctx context.Context) ([]domain.OfframpHKDUsage, error) {
-	return listOfframpHKDUsagesQ(ctx, s.db)
-}
-
 func listOfframpHKDUsagesQ(ctx context.Context, q querier) ([]domain.OfframpHKDUsage, error) {
 	rows, err := queryRows(ctx, q, `SELECT `+offrampHKDUsageCols+` FROM offramp_hkd_usages ORDER BY seq_no ASC, id ASC`)
 	if err != nil {
@@ -150,7 +146,7 @@ func insertOfframpHKDUsageTx(ctx context.Context, tx *sql.Tx, in OfframpHKDUsage
 	if in.MarkLedgerSynced {
 		syncedAt = time.Now().UTC()
 	}
-	feeCNY := normalizedUsageFeeCNY(in.FeeCNY)
+	feeCNY := defaultZeroCNY(in.FeeCNY)
 	var err error
 	out, err = scanOfframpHKDUsage(tx.QueryRowContext(
 		ctx,
@@ -162,7 +158,7 @@ func insertOfframpHKDUsageTx(ctx context.Context, tx *sql.Tx, in OfframpHKDUsage
 RETURNING `+offrampHKDUsageCols,
 		seqNo, string(in.EntryMode), in.PeriodInput, string(in.UsageType), in.ChannelCode,
 		nullableStringArg(in.UsedHKD), nullableStringArg(in.SpendCNY), feeCNY, nullableStringArg(in.FXReceivedCNY),
-		nullableStringArg(in.LockedCashbackRate), in.PinnedBatchCode, nullableIntArg(in.LedgerTxCount),
+		nullableStringArg(in.LockedCashbackRate), in.PinnedBatchCode, in.LedgerTxCount,
 		syncedAt, in.Note, in.AuditNote,
 	))
 	if err != nil {
@@ -207,41 +203,29 @@ func (s *Store) BatchCreateOfframpHKDUsages(ctx context.Context, inputs []Offram
 func (s *Store) UpdateOfframpHKDUsage(ctx context.Context, id int64, in OfframpHKDUsageInput) (domain.OfframpHKDUsage, error) {
 	var out domain.OfframpHKDUsage
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		var syncedAtSQL string
-		feeCNY := normalizedUsageFeeCNY(in.FeeCNY)
-		args := []any{
-			string(in.EntryMode), in.PeriodInput, string(in.UsageType), in.ChannelCode,
-			nullableStringArg(in.UsedHKD), nullableStringArg(in.SpendCNY), feeCNY, nullableStringArg(in.FXReceivedCNY),
-			nullableStringArg(in.LockedCashbackRate), in.PinnedBatchCode, nullableIntArg(in.LedgerTxCount),
-			in.Note, in.AuditNote,
-		}
+		syncedAtSQL := "ledger_synced_at"
 		if in.MarkLedgerSynced {
 			syncedAtSQL = "NOW()"
-		} else {
-			syncedAtSQL = "ledger_synced_at"
 		}
-		var query string
+		var seqArg *int
 		if in.SeqNo != nil && *in.SeqNo > 0 {
-			args = append(args, *in.SeqNo, id)
-			query = fmt.Sprintf(`UPDATE offramp_hkd_usages
+			seqArg = in.SeqNo
+		}
+		query := fmt.Sprintf(`UPDATE offramp_hkd_usages
 SET entry_mode = $1, period_input = $2, usage_type = $3, channel_code = $4,
     used_hkd = $5, spend_cny = $6, fee_cny = $7, fx_received_cny = $8, locked_cashback_rate = $9,
     pinned_batch_code = $10, ledger_tx_count = $11, ledger_synced_at = %s,
-    note = $12, audit_note = $13, seq_no = $14, updated_at = NOW()
+    note = $12, audit_note = $13, seq_no = COALESCE($14, seq_no), updated_at = NOW()
 WHERE id = $15
 RETURNING `+offrampHKDUsageCols, syncedAtSQL)
-		} else {
-			args = append(args, id)
-			query = fmt.Sprintf(`UPDATE offramp_hkd_usages
-SET entry_mode = $1, period_input = $2, usage_type = $3, channel_code = $4,
-    used_hkd = $5, spend_cny = $6, fee_cny = $7, fx_received_cny = $8, locked_cashback_rate = $9,
-    pinned_batch_code = $10, ledger_tx_count = $11, ledger_synced_at = %s,
-    note = $12, audit_note = $13, updated_at = NOW()
-WHERE id = $14
-RETURNING `+offrampHKDUsageCols, syncedAtSQL)
-		}
 		var err error
-		out, err = scanOfframpHKDUsage(tx.QueryRowContext(ctx, query, args...))
+		out, err = scanOfframpHKDUsage(tx.QueryRowContext(
+			ctx, query,
+			string(in.EntryMode), in.PeriodInput, string(in.UsageType), in.ChannelCode,
+			nullableStringArg(in.UsedHKD), nullableStringArg(in.SpendCNY), defaultZeroCNY(in.FeeCNY), nullableStringArg(in.FXReceivedCNY),
+			nullableStringArg(in.LockedCashbackRate), in.PinnedBatchCode, in.LedgerTxCount,
+			in.Note, in.AuditNote, seqArg, id,
+		))
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: HKD 去向记录不存在", domain.ErrNotFound)
 		}
@@ -323,10 +307,6 @@ func scanOfframpUSDTUsage(row rowScanner) (domain.OfframpUSDTUsage, error) {
 	return u, nil
 }
 
-func (s *Store) ListOfframpUSDTUsages(ctx context.Context) ([]domain.OfframpUSDTUsage, error) {
-	return listOfframpUSDTUsagesQ(ctx, s.db)
-}
-
 func listOfframpUSDTUsagesQ(ctx context.Context, q querier) ([]domain.OfframpUSDTUsage, error) {
 	rows, err := queryRows(ctx, q, `SELECT `+offrampUSDTUsageCols+` FROM offramp_usdt_usages ORDER BY seq_no ASC, id ASC`)
 	if err != nil {
@@ -375,7 +355,7 @@ func insertOfframpUSDTUsageTx(ctx context.Context, tx *sql.Tx, in OfframpUSDTUsa
 	if in.MarkLedgerSynced {
 		syncedAt = time.Now().UTC()
 	}
-	feeCNY := normalizedUsageFeeCNY(in.FeeCNY)
+	feeCNY := defaultZeroCNY(in.FeeCNY)
 	var err error
 	out, err = scanOfframpUSDTUsage(tx.QueryRowContext(
 		ctx,
@@ -385,7 +365,7 @@ func insertOfframpUSDTUsageTx(ctx context.Context, tx *sql.Tx, in OfframpUSDTUsa
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING `+offrampUSDTUsageCols,
 		seqNo, in.PeriodInput, in.ChannelCode, in.SpendCNY, feeCNY, in.GrossUSDC,
-		nullableStringArg(in.LockedCashbackRate), nullableIntArg(in.LedgerTxCount), syncedAt, in.Note,
+		nullableStringArg(in.LockedCashbackRate), in.LedgerTxCount, syncedAt, in.Note,
 	))
 	if err != nil {
 		return out, mapPGError(err, "USDT 去向流水号冲突")
@@ -426,38 +406,22 @@ func (s *Store) UpdateOfframpUSDTUsage(ctx context.Context, id int64, in Offramp
 	if in.MarkLedgerSynced {
 		syncedExpr = "NOW()"
 	}
-	var (
-		out domain.OfframpUSDTUsage
-		err error
-	)
-	feeCNY := normalizedUsageFeeCNY(in.FeeCNY)
+	var seqArg *int
 	if in.SeqNo != nil && *in.SeqNo > 0 {
-		out, err = scanOfframpUSDTUsage(s.queryRowContext(
-			ctx,
-			fmt.Sprintf(`UPDATE offramp_usdt_usages
-SET period_input = ?, channel_code = ?, spend_cny = ?, fee_cny = ?, gross_usdc = ?,
-    locked_cashback_rate = ?, ledger_tx_count = ?, ledger_synced_at = %s,
-    note = ?, seq_no = ?, updated_at = NOW()
-WHERE id = ?
-RETURNING `+offrampUSDTUsageCols, syncedExpr),
-			in.PeriodInput, in.ChannelCode, in.SpendCNY, feeCNY, in.GrossUSDC,
-			nullableStringArg(in.LockedCashbackRate), nullableIntArg(in.LedgerTxCount),
-			in.Note, *in.SeqNo, id,
-		))
-	} else {
-		out, err = scanOfframpUSDTUsage(s.queryRowContext(
-			ctx,
-			fmt.Sprintf(`UPDATE offramp_usdt_usages
-SET period_input = ?, channel_code = ?, spend_cny = ?, fee_cny = ?, gross_usdc = ?,
-    locked_cashback_rate = ?, ledger_tx_count = ?, ledger_synced_at = %s,
-    note = ?, updated_at = NOW()
-WHERE id = ?
-RETURNING `+offrampUSDTUsageCols, syncedExpr),
-			in.PeriodInput, in.ChannelCode, in.SpendCNY, feeCNY, in.GrossUSDC,
-			nullableStringArg(in.LockedCashbackRate), nullableIntArg(in.LedgerTxCount),
-			in.Note, id,
-		))
+		seqArg = in.SeqNo
 	}
+	out, err := scanOfframpUSDTUsage(s.queryRowContext(
+		ctx,
+		fmt.Sprintf(`UPDATE offramp_usdt_usages
+SET period_input = ?, channel_code = ?, spend_cny = ?, fee_cny = ?, gross_usdc = ?,
+    locked_cashback_rate = ?, ledger_tx_count = ?, ledger_synced_at = %s,
+    note = ?, seq_no = COALESCE(?, seq_no), updated_at = NOW()
+WHERE id = ?
+RETURNING `+offrampUSDTUsageCols, syncedExpr),
+		in.PeriodInput, in.ChannelCode, in.SpendCNY, defaultZeroCNY(in.FeeCNY), in.GrossUSDC,
+		nullableStringArg(in.LockedCashbackRate), in.LedgerTxCount,
+		in.Note, seqArg, id,
+	))
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, fmt.Errorf("%w: USDT 去向记录不存在", domain.ErrNotFound)
 	}
@@ -501,10 +465,6 @@ func scanOfframpRecon(row rowScanner) (domain.OfframpCashbackReconciliation, err
 	r.RedeemedTokenQty = nullStrPtr(token)
 	r.ImportKey = nullStrPtr(importKey)
 	return r, nil
-}
-
-func (s *Store) ListOfframpReconciliations(ctx context.Context) ([]domain.OfframpCashbackReconciliation, error) {
-	return listOfframpReconciliationsQ(ctx, s.db)
 }
 
 func listOfframpReconciliationsQ(ctx context.Context, q querier) ([]domain.OfframpCashbackReconciliation, error) {

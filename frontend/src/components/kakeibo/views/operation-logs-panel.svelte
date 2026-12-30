@@ -12,7 +12,7 @@
   } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
-  import { Badge } from "@/components/ui/badge";
+  import { Badge, type BadgeVariant } from "@/components/ui/badge";
   import Pagination from "@/components/kakeibo/pagination.svelte";
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
@@ -30,8 +30,6 @@
   import { cn } from "@/lib/utils";
 
   const PAGE_SIZE = 50;
-
-  type BadgeVariant = "default" | "secondary" | "destructive" | "outline" | "success" | "warning" | "info";
 
   const SOURCE_OPTIONS: { value: string; label: string }[] = [
     { value: "all", label: "全部来源" },

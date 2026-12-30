@@ -204,8 +204,6 @@
 
   --overlay-strong: oklch(10% 0.014 245 / 0.78);
 
-  --surface-subtle: var(--color-paper-2);
-  --surface-strong: var(--color-paper-3);
   --surface-hover: oklch(24.5% 0.015 245);
   --selection: oklch(30% 0.045 350);
   --selection-foreground: oklch(96% 0.006 245);

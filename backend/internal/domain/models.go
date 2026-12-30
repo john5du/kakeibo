@@ -23,7 +23,6 @@ const (
 type TransactionSourceType string
 
 const (
-	SourceNormal         TransactionSourceType = "normal"
 	SourceRecurring      TransactionSourceType = "recurring"
 	SourceTripSettlement TransactionSourceType = "trip_settlement"
 )

@@ -190,8 +190,10 @@ func prepareHKDUsages(
 				if rr, ok := parseRatOpt(chRules[w.tierIdx-1].Rate); ok {
 					w.cashbackRate = rr
 				}
-			} else if u.ChannelCode != "" {
-				w.cashbackRate = resolveHKDCashbackRate(chRules, w.settlementDate)
+			} else if w.settlementDate == "" && len(chRules) > 0 {
+				if rr, ok := parseRatOpt(chRules[len(chRules)-1].Rate); ok {
+					w.cashbackRate = rr
+				}
 			}
 			if w.usedHKD != nil && w.cashbackRate != nil {
 				w.cashbackHKD = truncRat(ratMul(w.usedHKD, w.cashbackRate), 2)
@@ -255,7 +257,7 @@ func prepareHKDUsages(
 			w.dataCheckCode, w.dataCheck = OfframpCheckError, "请清空换汇到账"
 		case u.UsageType == OfframpHKDFXToCNY && hasSpendCNY:
 			w.dataCheckCode, w.dataCheck = OfframpCheckError, "请清空消费金额"
-		case w.usedHKD == nil || w.usedHKD.Sign() <= 0 || !hasMaxDecimals(w.usedHKD, 2):
+		case w.usedHKD == nil || w.usedHKD.Sign() <= 0 || !HasMaxDecimals(w.usedHKD, 2):
 			w.dataCheckCode, w.dataCheck = OfframpCheckError, "请检查扣款数量"
 		case w.realizedCNY == nil || w.realizedCNY.Sign() <= 0:
 			w.dataCheckCode, w.dataCheck = OfframpCheckError, "请补实际人民币金额"
@@ -279,26 +281,6 @@ func prepareHKDUsages(
 	}
 
 	return hkdWorks, pendingAuditBatches
-}
-
-func resolveHKDCashbackRate(chRules []OfframpCashbackRule, settlementDate string) *big.Rat {
-	lookupDate := settlementDate
-	if lookupDate == "" {
-		lookupDate = "9999-12-31"
-	}
-	var matched *OfframpCashbackRule
-	for idx := range chRules {
-		if chRules[idx].EffectiveDate <= lookupDate {
-			matched = &chRules[idx]
-		}
-	}
-	if matched == nil {
-		return nil
-	}
-	if rr, ok := parseRatOpt(matched.Rate); ok {
-		return rr
-	}
-	return nil
 }
 
 func validatePinnedLegs(
@@ -549,11 +531,11 @@ func accumulateHKDAllocations(allAllocs []allocInternal, hkdWorks []*hkdWork) al
 			BatchCode:        a.batch.batch.BatchCode,
 			BatchID:          a.batch.batch.ID,
 			AllocatedHKD:     formatRatTrimmed(a.allocatedHKD, 2, 4),
-			UnitCostCNY:      formatRatFixed(a.unitCost, 6),
-			AllocatedCostCNY: formatRatFixed(a.costCNY, 2),
-			RealizedCNY:      formatRatFixed(a.realizedCNY, 2),
-			PnLCNY:           formatRatFixed(a.pnlCNY, 2),
-			CashbackHKD:      formatRatFixed(a.cashbackHKD, 2),
+			UnitCostCNY:      FormatRatFixed(a.unitCost, 6),
+			AllocatedCostCNY: FormatRatFixed(a.costCNY, 2),
+			RealizedCNY:      FormatRatFixed(a.realizedCNY, 2),
+			PnLCNY:           FormatRatFixed(a.pnlCNY, 2),
+			CashbackHKD:      FormatRatFixed(a.cashbackHKD, 2),
 			Mode:             a.mode,
 			SplitCount:       a.splitCount,
 			LegIndex:         a.legIndex,

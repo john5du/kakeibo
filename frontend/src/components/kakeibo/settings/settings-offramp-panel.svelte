@@ -189,7 +189,43 @@
       savingAllowance = false;
     }
   }
+  function confirmDeleteRule(rule: OfframpCashbackRule) {
+    requestConfirm(
+      `删除「${rule.channelCode}」${rule.effectiveDate} 的返现规则？`,
+      "删除后未锁定返现率的历史记录将按剩余规则重新核算。",
+      async () => {
+        await deleteOfframpCashbackRule(rule.id);
+        emitToast({ level: "success", message: "已删除返现规则" });
+      }
+    );
+  }
 </script>
+
+{#snippet cashbackRuleRow(r: OfframpCashbackRule, options: { showChannel?: boolean; isCurrent?: boolean; compactIcon?: boolean; wrapperClass?: string } = {})}
+  <div class={options.wrapperClass ?? "flex items-center justify-between gap-2 px-4 py-2 text-xs"}>
+    <div class={options.showChannel ? "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5" : "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5"}>
+      {#if options.showChannel}
+        <span class="font-mono font-medium text-foreground">{r.channelCode}</span>
+      {/if}
+      <span class="num font-mono text-muted-foreground">{r.effectiveDate}</span>
+      <span class="num font-mono font-medium text-foreground">{formatCashbackRatePct(r.rate)}</span>
+      {#if options.isCurrent}
+        <Badge variant="success" class="px-1.5 py-0 text-[10px]">当前</Badge>
+      {/if}
+      {#if r.note}
+        <span class="truncate font-body text-muted-foreground" title={r.note}>{r.note}</span>
+      {/if}
+    </div>
+    <div class="inline-flex shrink-0 items-center gap-0.5">
+      <Button type="button" variant="ghost" size="icon-sm" onclick={() => openEditRule(r)} aria-label="编辑返现规则">
+        <Pencil class={options.compactIcon === false ? "size-3.5" : "size-3"} aria-hidden="true" />
+      </Button>
+      <Button type="button" variant="ghost" size="icon-sm" onclick={() => confirmDeleteRule(r)} aria-label="删除返现规则">
+        <Trash2 class={options.compactIcon === false ? "size-3.5 text-destructive-muted" : "size-3 text-destructive-muted"} aria-hidden="true" />
+      </Button>
+    </div>
+  </div>
+{/snippet}
 
 {#if loading && !workspace}
   <div role="status" aria-label="正在加载出金设置" class="space-y-6">
@@ -362,38 +398,9 @@
 
                     <!-- Card Footer: Rate History Timeline -->
                     {#if rules.length === 1}
-                      {const only = $derived(rules[0])}
-                      <div class="flex items-center justify-between gap-2 border-t border-border bg-paper-2/60 px-4 py-2 text-xs">
-                        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span class="num font-mono text-muted-foreground">{only.effectiveDate}</span>
-                          <span class="num font-mono font-medium text-foreground">{formatCashbackRatePct(only.rate)}</span>
-                          {#if only.note}
-                            <span class="truncate font-body text-muted-foreground" title={only.note}>{only.note}</span>
-                          {/if}
-                        </div>
-                        <div class="inline-flex shrink-0 items-center gap-0.5">
-                          <Button type="button" variant="ghost" size="icon-sm" onclick={() => openEditRule(only)} aria-label="编辑返现规则">
-                            <Pencil class="size-3" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            onclick={() =>
-                              requestConfirm(
-                                `删除「${only.channelCode}」${only.effectiveDate} 的返现规则？`,
-                                "删除后未锁定返现率的历史记录将按剩余规则重新核算。",
-                                async () => {
-                                  await deleteOfframpCashbackRule(only.id);
-                                  emitToast({ level: "success", message: "已删除返现规则" });
-                                }
-                              )}
-                            aria-label="删除返现规则"
-                          >
-                            <Trash2 class="size-3 text-destructive-muted" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </div>
+                      {@render cashbackRuleRow(rules[0], {
+                        wrapperClass: "flex items-center justify-between gap-2 border-t border-border bg-paper-2/60 px-4 py-2 text-xs"
+                      })}
                     {:else if rules.length > 1}
                       <div class="border-t border-border bg-paper-2/60">
                         <button
@@ -415,40 +422,7 @@
                         {#if isExpanded}
                           <div class="divide-y divide-border border-t border-border">
                             {#each rules as r (r.id)}
-                              <div class="flex items-center justify-between gap-2 px-4 py-2 text-xs">
-                                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                                  <span class="num font-mono text-muted-foreground">{r.effectiveDate}</span>
-                                  <span class="num font-mono font-medium text-foreground">{formatCashbackRatePct(r.rate)}</span>
-                                  {#if activeRule?.id === r.id}
-                                    <Badge variant="success" class="px-1.5 py-0 text-[10px]">当前</Badge>
-                                  {/if}
-                                  {#if r.note}
-                                    <span class="truncate font-body text-muted-foreground" title={r.note}>{r.note}</span>
-                                  {/if}
-                                </div>
-                                <div class="inline-flex shrink-0 items-center gap-0.5">
-                                  <Button type="button" variant="ghost" size="icon-sm" onclick={() => openEditRule(r)} aria-label="编辑返现规则">
-                                    <Pencil class="size-3" aria-hidden="true" />
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    onclick={() =>
-                                      requestConfirm(
-                                        `删除「${r.channelCode}」${r.effectiveDate} 的返现规则？`,
-                                        "删除后未锁定返现率的历史记录将按剩余规则重新核算。",
-                                        async () => {
-                                          await deleteOfframpCashbackRule(r.id);
-                                          emitToast({ level: "success", message: "已删除返现规则" });
-                                        }
-                                      )}
-                                    aria-label="删除返现规则"
-                                  >
-                                    <Trash2 class="size-3 text-destructive-muted" aria-hidden="true" />
-                                  </Button>
-                                </div>
-                              </div>
+                              {@render cashbackRuleRow(r, { isCurrent: activeRule?.id === r.id })}
                             {/each}
                           </div>
                         {/if}
@@ -467,38 +441,7 @@
                 </div>
                 <div class="divide-y divide-border">
                   {#each orphanRules as r (r.id)}
-                    <div class="flex items-center justify-between gap-2 px-4 py-2 text-xs">
-                      <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                        <span class="font-mono font-medium text-foreground">{r.channelCode}</span>
-                        <span class="num font-mono text-muted-foreground">{r.effectiveDate}</span>
-                        <span class="num font-mono font-medium text-foreground">{formatCashbackRatePct(r.rate)}</span>
-                        {#if r.note}
-                          <span class="truncate font-body text-muted-foreground" title={r.note}>{r.note}</span>
-                        {/if}
-                      </div>
-                      <div class="inline-flex shrink-0 items-center gap-0.5">
-                        <Button type="button" variant="ghost" size="icon-sm" onclick={() => openEditRule(r)} aria-label="编辑返现规则">
-                          <Pencil class="size-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          onclick={() =>
-                            requestConfirm(
-                              `删除「${r.channelCode}」${r.effectiveDate} 的返现规则？`,
-                              "删除后未锁定返现率的历史记录将按剩余规则重新核算。",
-                              async () => {
-                                await deleteOfframpCashbackRule(r.id);
-                                emitToast({ level: "success", message: "已删除返现规则" });
-                              }
-                            )}
-                          aria-label="删除返现规则"
-                        >
-                          <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </div>
+                    {@render cashbackRuleRow(r, { showChannel: true, compactIcon: false })}
                   {/each}
                 </div>
               </div>
@@ -526,7 +469,6 @@
   title={confirmTitle}
   description={confirmDesc}
   confirmLabel="确认删除"
-  variant="destructive"
   busy={confirmBusy}
   onConfirm={runConfirm}
 />

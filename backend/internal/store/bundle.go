@@ -34,7 +34,7 @@ func (s *Store) ImportBundle(ctx context.Context, req domain.ImportBundleRequest
 
 		// 1. Upsert categories from bundle
 		for _, in := range req.Categories {
-			dir, err := parseDirectionStrict(in.Direction)
+			dir, err := domain.ParseDirection(in.Direction, true)
 			if err != nil {
 				return err
 			}
@@ -43,10 +43,10 @@ func (s *Store) ImportBundle(ctx context.Context, req domain.ImportBundleRequest
 			if name == "" {
 				continue
 			}
-			if _, ok := findCategoryInList(catList, dir, emoji+name); ok {
+			if _, ok := domain.MatchCategory(catList, dir, emoji+name, false); ok {
 				continue
 			}
-			if _, ok := findCategoryInList(catList, dir, name); ok {
+			if _, ok := domain.MatchCategory(catList, dir, name, false); ok {
 				continue
 			}
 			sortOrder := in.SortOrder
@@ -129,14 +129,14 @@ RETURNING `+accountColumns,
 			if cleaned == "" {
 				return domain.Category{}, fmt.Errorf("%w: missing category name", domain.ErrBadRequest)
 			}
-			if found, ok := findCategoryInList(catList, dir, cleaned); ok {
+			if found, ok := domain.MatchCategory(catList, dir, cleaned, false); ok {
 				return found, nil
 			}
 			emoji, plain := splitLeadingEmojiAndName(cleaned)
 			if plain == "" {
 				plain = cleaned
 			}
-			if found, ok := findCategoryInList(catList, dir, plain); ok {
+			if found, ok := domain.MatchCategory(catList, dir, plain, false); ok {
 				return found, nil
 			}
 			sortOrder := nextCategorySortTx(catList, dir)
@@ -224,7 +224,7 @@ WHERE id = 1`,
 
 		// 4. Import normal transactions (idempotent via idempotency_key)
 		for idx, item := range req.Transactions {
-			dir, err := parseDirectionStrict(item.Direction)
+			dir, err := domain.ParseDirection(item.Direction, true)
 			if err != nil {
 				return fmt.Errorf("transactions[%d]: %w", idx, err)
 			}
@@ -636,10 +636,6 @@ func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezon
 	return out, err
 }
 
-func findCategoryInList(list []domain.Category, dir domain.Direction, raw string) (domain.Category, bool) {
-	return domain.MatchCategory(list, dir, raw, false)
-}
-
 func findAccountInList(list []domain.Account, raw string) (domain.Account, bool) {
 	cleaned := domain.CleanText(raw)
 	if cleaned == "" {
@@ -671,10 +667,6 @@ func nextAccountSortTx(list []domain.Account) int {
 		}
 	}
 	return maxOrder + 10
-}
-
-func parseDirectionStrict(raw string) (domain.Direction, error) {
-	return domain.ParseDirection(raw, true)
 }
 
 func parseOptionalForeign(amountRaw string, currencyRaw string) (any, any, error) {

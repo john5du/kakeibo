@@ -25,7 +25,7 @@
   {disabled}
   {...rest}
   class={cn(
-    "ui-switch focus-ring inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-pill disabled:cursor-not-allowed disabled:opacity-55",
+    "focus-ring inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-pill disabled:cursor-not-allowed disabled:opacity-55",
     className
   )}
   onclick={(event) => {

@@ -10,7 +10,7 @@ import (
 )
 
 func TestValidateExactDecimalBoundsAndPrecision(t *testing.T) {
-	got, err := validateExactDecimal("1,234.50", 12, 2, true, false, "金额")
+	got, err := validateExactDecimal("1,234.50", 12, 2, true, "金额")
 	if err != nil || got != "1234.50" {
 		t.Fatalf("expected 1234.50, got %q (err=%v)", got, err)
 	}
@@ -28,7 +28,7 @@ func TestValidateExactDecimalBoundsAndPrecision(t *testing.T) {
 		{"invalid_grouping", "1,23.45", 12, 2, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := validateExactDecimal(tc.raw, tc.ints, tc.dec, tc.zero, false, "金额"); !errors.Is(err, domain.ErrBadRequest) {
+			if _, err := validateExactDecimal(tc.raw, tc.ints, tc.dec, tc.zero, "金额"); !errors.Is(err, domain.ErrBadRequest) {
 				t.Fatalf("expected ErrBadRequest for %q, got %v", tc.raw, err)
 			}
 		})

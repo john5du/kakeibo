@@ -150,14 +150,6 @@ def to_decimal(val: Any) -> Decimal | None:
     return parse_decimal_raw(val, allow_trailing_dot=False)
 
 
-def fmt_dec(val: Any, scale: int) -> str | None:
-    d = to_decimal(val)
-    if d is None:
-        return None
-    q = Decimal("1").scaleb(-scale)
-    return f"{d.quantize(q, rounding=ROUND_HALF_UP):.{scale}f}"
-
-
 def fmt_date(val: Any) -> str:
     if val is None:
         return ""
@@ -774,11 +766,6 @@ def evaluate_parity(expected: dict[str, Any], actual_overview: dict[str, Any]) -
     if compared == 0:
         mismatches.append("no expected summary metrics available to compare (0 compared)")
     return mismatches, compared, total
-
-
-def compare_parity(expected: dict[str, Any], actual_overview: dict[str, Any]) -> list[str]:
-    mismatches, _, _ = evaluate_parity(expected, actual_overview)
-    return mismatches
 
 
 def main(argv: list[str] | None = None) -> int:

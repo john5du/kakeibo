@@ -86,8 +86,6 @@ func finalizeBatchMetrics(
 
 		// Closure status
 		switch {
-		case bw.poolCheckCode == OfframpCheckNone:
-			bw.closureCode, bw.closureStatus = OfframpClosureNone, ""
 		case bw.poolCheckCode == OfframpCheckInTransit:
 			bw.closureCode, bw.closureStatus = OfframpClosureInTransit, "在途"
 		case bw.poolCheckCode == OfframpCheckVoid:
@@ -118,7 +116,7 @@ func finalizeBatchMetrics(
 
 		// Batch check status
 		switch {
-		case bw.poolCheckCode == OfframpCheckNone || bw.poolCheckCode == OfframpCheckVoid:
+		case bw.poolCheckCode == OfframpCheckVoid:
 			bw.checkCode, bw.checkStatus = OfframpCheckNone, ""
 		case bw.poolCheckCode != OfframpCheckOK && bw.poolCheckCode != OfframpCheckInTransit:
 			bw.checkCode, bw.checkStatus = bw.poolCheckCode, bw.poolCheck
@@ -326,28 +324,28 @@ func summarizeOfframpPnL(
 			Label:    "USDT 统一原池",
 			Quantity: formatRatTrimmed(holdingUSDT, 2, 4),
 			Currency: "USDT",
-			CostCNY:  formatRatFixed(holdingCostCNY, 2),
+			CostCNY:  FormatRatFixed(holdingCostCNY, 2),
 		},
 		{
 			Key:      "direct_spend",
 			Label:    "直刷累计净用（已扣）",
 			Quantity: formatRatTrimmed(totalDirectOutUSDT, 2, 3),
 			Currency: "USDT/USDC",
-			CostCNY:  formatRatFixed(totalDirectCostCNY, 2),
+			CostCNY:  FormatRatFixed(totalDirectCostCNY, 2),
 		},
 		{
 			Key:      "hkd_pool",
 			Label:    "HKD 池（已入账）",
 			Quantity: formatRatTrimmed(hkdPoolRemHKD, 2, 4),
 			Currency: "HKD",
-			CostCNY:  formatRatFixed(hkdPoolRemCost, 2),
+			CostCNY:  FormatRatFixed(hkdPoolRemCost, 2),
 		},
 		{
 			Key:      "in_transit",
 			Label:    "在途出金（起始数量）",
 			Quantity: formatRatTrimmed(inTransitUSDT, 2, 3),
 			Currency: "USDT",
-			CostCNY:  formatRatFixed(inTransitCost, 2),
+			CostCNY:  FormatRatFixed(inTransitCost, 2),
 		},
 	}
 
@@ -361,8 +359,6 @@ func summarizeOfframpPnL(
 		poolAvgCost:             poolAvgCost,
 		histBuyAvg:              histBuyAvg,
 		totalDirectOutUSDT:      totalDirectOutUSDT,
-		totalDirectRealCNY:      totalDirectRealCNY,
-		totalDirectCostCNY:      totalDirectCostCNY,
 		totalDirectCashbackUSDC: totalDirectCashbackUSDC,
 		totalBatchOutUSDT:       totalBatchOutUSDT,
 		hkdPoolRemHKD:           hkdPoolRemHKD,
@@ -466,7 +462,7 @@ func buildRealizedBreakdown(
 		var exFeePct *string
 		if fee.Sign() > 0 {
 			exDiff := ratAdd(diff, fee)
-			s := formatRatFixed(exDiff, 2)
+			s := FormatRatFixed(exDiff, 2)
 			exFeeDiff = &s
 			if cost.Sign() > 0 {
 				exFeePct = formatPctPtr(ratDiv(exDiff, cost))
@@ -482,11 +478,11 @@ func buildRealizedBreakdown(
 			Label:            label,
 			Currency:         cur,
 			NetQuantity:      qtyPtr,
-			RealizedCNY:      formatRatFixed(real, 2),
-			RealizedCostCNY:  formatRatFixed(cost, 2),
-			CostDiffCNY:      formatRatFixed(diff, 2),
+			RealizedCNY:      FormatRatFixed(real, 2),
+			RealizedCostCNY:  FormatRatFixed(cost, 2),
+			CostDiffCNY:      FormatRatFixed(diff, 2),
 			CostDiffPct:      formatPctPtr(ratio),
-			FeeCNY:           formatRatFixed(fee, 2),
+			FeeCNY:           FormatRatFixed(fee, 2),
 			ExFeeCostDiffCNY: exFeeDiff,
 			ExFeeCostDiffPct: exFeePct,
 			Count:            count,
@@ -565,7 +561,7 @@ func buildRouteStats(batchWorks []*batchWork, usdtWorks []*usdtWork) []OfframpRo
 			if bw.realizedCNY != nil {
 				a.closedRealCNY = ratAdd(a.closedRealCNY, bw.realizedCNY)
 			}
-		} else if bw.closureCode != OfframpClosureNone && bw.closureCode != OfframpClosureVoid {
+		} else if bw.closureCode != OfframpClosureVoid {
 			a.openCount++
 		}
 		if bw.spendCrossCount > 0 {
@@ -652,9 +648,9 @@ func buildRouteStats(batchWorks []*batchWork, usdtWorks []*usdtWork) []OfframpRo
 			Count:                merged.count,
 			TotalUSDT:            formatRatTrimmed(merged.totalUSDT, 2, 3),
 			ClosedUSDT:           formatRatTrimmed(merged.closedUSDT, 2, 3),
-			RealizedCNY:          formatRatFixed(merged.realizedCNY, 2),
+			RealizedCNY:          FormatRatFixed(merged.realizedCNY, 2),
 			ClosedRate:           formatRatFixedPtr(clRate, 6),
-			CostDiffCNY:          formatRatFixed(merged.costDiffCNY, 2),
+			CostDiffCNY:          FormatRatFixed(merged.costDiffCNY, 2),
 			CostDiffPct:          formatPctPtr(ratio),
 			ClosedCount:          merged.closedCount,
 			OpenCount:            merged.openCount,
@@ -765,35 +761,35 @@ func buildOfframpWorkspace(
 	overview := OfframpOverview{
 		PoolAvgCostCNYPerUSDT: formatRatFixedPtr(pnl.poolAvgCost, 6),
 		HoldingUSDT:           formatRatTrimmed(pnl.holdingUSDT, 2, 4),
-		HoldingCostCNY:        formatRatFixed(pnl.holdingCostCNY, 2),
-		RealizedCostDiffCNY:   formatRatFixed(pnl.realizedCostDiffCNY, 2),
+		HoldingCostCNY:        FormatRatFixed(pnl.holdingCostCNY, 2),
+		RealizedCostDiffCNY:   FormatRatFixed(pnl.realizedCostDiffCNY, 2),
 		RealizedCostDiffPct:   formatPctPtr(pnl.realizedCostDiffRatio),
-		MonthlyAllowanceCNY:   formatRatFixed(pnl.monthlyAllowance, 2),
+		MonthlyAllowanceCNY:   FormatRatFixed(pnl.monthlyAllowance, 2),
 		ValidBuyMonths:        pnl.validBuyMonths,
-		TotalAllowanceCNY:     formatRatFixed(pnl.totalAllowance, 2),
-		RemainingAllowanceCNY: formatRatFixed(pnl.remainingAllowance, 2),
+		TotalAllowanceCNY:     FormatRatFixed(pnl.totalAllowance, 2),
+		RemainingAllowanceCNY: FormatRatFixed(pnl.remainingAllowance, 2),
 		HistoricalBuyAvg:      formatRatFixedPtr(pnl.histBuyAvg, 6),
-		TotalInvestedCNY:      formatRatFixed(pnl.totalInvestedCNY, 2),
+		TotalInvestedCNY:      FormatRatFixed(pnl.totalInvestedCNY, 2),
 		TotalPurchasedUSDT:    formatRatTrimmed(pnl.totalPurchasedUSDT, 2, 4),
 		TotalBatchOutUSDT:     formatRatTrimmed(pnl.totalBatchOutUSDT, 2, 4),
 		TotalDirectOutUSDT:    formatRatTrimmed(pnl.totalDirectOutUSDT, 2, 3),
 		LatestPeriodCode:      pnl.latestPeriodCode,
-		TotalCashbackHKD:         formatRatFixed(pnl.totalCashbackHKD, 2),
-		TotalCashbackUSDC:        formatRatFixed(pnl.totalDirectCashbackUSDC, 2),
-		TotalPaymentFeeCNY:       formatRatFixed(pnl.totalPaymentFeeCNY, 2),
-		TotalHKDPaymentFeeCNY:    formatRatFixed(pnl.totalHKDPaymentFeeCNY, 2),
-		TotalUSDTPaymentFeeCNY:   formatRatFixed(pnl.totalUSDTPaymentFeeCNY, 2),
-		ExFeeRealizedCNY:         formatRatFixed(pnl.exFeeRealizedCNY, 2),
-		ExFeeRealizedCostDiffCNY: formatRatFixed(pnl.exFeeRealizedCostDiffCNY, 2),
+		TotalCashbackHKD:         FormatRatFixed(pnl.totalCashbackHKD, 2),
+		TotalCashbackUSDC:        FormatRatFixed(pnl.totalDirectCashbackUSDC, 2),
+		TotalPaymentFeeCNY:       FormatRatFixed(pnl.totalPaymentFeeCNY, 2),
+		TotalHKDPaymentFeeCNY:    FormatRatFixed(pnl.totalHKDPaymentFeeCNY, 2),
+		TotalUSDTPaymentFeeCNY:   FormatRatFixed(pnl.totalUSDTPaymentFeeCNY, 2),
+		ExFeeRealizedCNY:         FormatRatFixed(pnl.exFeeRealizedCNY, 2),
+		ExFeeRealizedCostDiffCNY: FormatRatFixed(pnl.exFeeRealizedCostDiffCNY, 2),
 		ExFeeRealizedCostDiffPct: formatPctPtr(pnl.exFeeRealizedCostDiffRatio),
-		RealizedCNY:              formatRatFixed(pnl.totalRealizedCNY, 2),
-		TotalRealizedCostCNY:  formatRatFixed(pnl.totalRealizedCostCNY, 2),
+		RealizedCNY:              FormatRatFixed(pnl.totalRealizedCNY, 2),
+		TotalRealizedCostCNY:  FormatRatFixed(pnl.totalRealizedCostCNY, 2),
 		ClosedOfframpRate:     formatRatFixedPtr(pnl.closedOfframpRate, 6),
 		HKDPoolRemainingHKD:   formatRatTrimmed(pnl.hkdPoolRemHKD, 2, 4),
-		HKDPoolRemainingCost:  formatRatFixed(pnl.hkdPoolRemCost, 2),
+		HKDPoolRemainingCost:  FormatRatFixed(pnl.hkdPoolRemCost, 2),
 		InTransitUSDT:         formatRatTrimmed(pnl.inTransitUSDT, 2, 3),
-		InTransitCostCNY:      formatRatFixed(pnl.inTransitCost, 2),
-		ConservationDiffCNY:   formatRatFixed(conservation.diffCNY, 6),
+		InTransitCostCNY:      FormatRatFixed(pnl.inTransitCost, 2),
+		ConservationDiffCNY:   FormatRatFixed(conservation.diffCNY, 6),
 		ConservationBalanced:  conservation.balanced,
 		PendingAlertCount:     len(conservation.alerts),
 		OpenBatchCount:        pnl.openBatchCount,
@@ -826,7 +822,7 @@ func materializeCostPeriods(periodWorks []*periodWork) []ComputedCostPeriod {
 		out[i] = ComputedCostPeriod{
 			OfframpCostPeriod:     pw.period,
 			MonthBuyAvg:           formatRatFixedPtr(pw.monthBuyAvg, 6),
-			CumInvestedCNY:        formatRatFixed(pw.cumInvestedCNY, 2),
+			CumInvestedCNY:        FormatRatFixed(pw.cumInvestedCNY, 2),
 			CumPurchasedUSDT:      formatRatTrimmed(pw.cumPurchasedUSDT, 2, 4),
 			CumBuyAvg:             formatRatFixedPtr(pw.cumBuyAvg, 6),
 			BatchOutUSDT:          formatRatTrimmed(pw.batchOutUSDT, 2, 4),
@@ -834,7 +830,7 @@ func materializeCostPeriods(periodWorks []*periodWork) []ComputedCostPeriod {
 			BatchOutCostCNY:       formatRatFixedPtr(pw.batchOutCostCNY, 2),
 			PeriodAutoAvg:         formatRatFixedPtr(pw.periodAutoAvg, 6),
 			DirectOutUSDT:         formatRatTrimmed(pw.directOutUSDT, 2, 3),
-			DirectOutCostCNY:      formatRatFixed(pw.directOutCostCNY, 2),
+			DirectOutCostCNY:      FormatRatFixed(pw.directOutCostCNY, 2),
 			EndingUSDT:            formatRatTrimmedPtr(pw.endingUSDT, 2, 4),
 			EndingCostCNY:         formatRatFixedPtr(pw.endingCostCNY, 2),
 			EndingAvgCost:         formatRatFixedPtr(pw.endingAvgCost, 6),
@@ -1008,8 +1004,8 @@ func computeCashbackReconciliations(recons []OfframpCashbackReconciliation) []Co
 		}
 		out[i] = ComputedReconciliation{
 			OfframpCashbackReconciliation: rec,
-			DiffUSD:                       formatRatFixed(diff, 2),
-			DiffFromBaselineUSD:           formatRatFixed(deltaBase, 2),
+			DiffUSD:                       FormatRatFixed(diff, 2),
+			DiffFromBaselineUSD:           FormatRatFixed(deltaBase, 2),
 			AvgRedeemPriceUSDC:            formatRatFixedPtr(avgPrice, 6),
 		}
 	}

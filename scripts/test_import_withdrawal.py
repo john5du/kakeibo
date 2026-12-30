@@ -189,7 +189,7 @@ class TestImportWithdrawal(unittest.TestCase):
         self.assertEqual(payload["usdtUsages"][0]["ledgerTxCount"], 12)
         self.assertEqual(payload["usdtUsages"][0]["lockedCashbackRate"], "0.030000")
         self.assertEqual(len(payload["reconciliations"]), 1)
-        self.assertEqual(mod.compare_parity(expected, expected), [])
+        self.assertEqual(mod.evaluate_parity(expected, expected)[0], [])
 
     def test_parse_synthetic_workbook_object(self) -> None:
         wb = _FakeWorkbook()
@@ -243,7 +243,6 @@ class TestImportWithdrawal(unittest.TestCase):
         self.assertEqual(compared, 0)
         self.assertEqual(total, len(mod.SUMMARY_METRIC_SPECS))
         self.assertTrue(mismatches)
-        self.assertTrue(mod.compare_parity(empty_expected, {}))
 
     def test_missing_source_seq_no_is_omitted_and_uses_stable_import_key(self) -> None:
         wb = _FakeWorkbook()

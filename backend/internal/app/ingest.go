@@ -164,7 +164,7 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 	if err := s.requireStore(); err != nil {
 		return IngestTransactionResult{}, err
 	}
-	dir, err := parseDirection(req.Direction, true)
+	dir, err := domain.ParseDirection(req.Direction, true)
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
@@ -204,7 +204,7 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
-	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	foreignAmt, foreignCur, err := domain.ParseOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
@@ -366,16 +366,7 @@ func formatFeeBreakdownPart(totalCents int64, feeRaw string) string {
 func formatTransactionShortLine(tx domain.Transaction) string {
 	cents, _ := domain.ParseCNYCents(tx.AmountCNY)
 	catLabel := tx.CategoryEmoji + tx.CategoryName
-	parts := make([]string, 0, 3)
-	if feePart := formatFeeBreakdownPart(cents, tx.FeeCNY); feePart != "" {
-		parts = append(parts, feePart)
-	}
-	if tx.AccountName != "" {
-		parts = append(parts, tx.AccountName)
-	}
-	if tx.ForeignAmount != nil && tx.ForeignCurrency != nil {
-		parts = append(parts, fmt.Sprintf("%s %s", *tx.ForeignAmount, *tx.ForeignCurrency))
-	}
+	parts := formatEntryMetaParts(tx.AmountCNY, tx.FeeCNY, tx.AccountName, tx.ForeignAmount, tx.ForeignCurrency)
 	if len(parts) > 0 {
 		return fmt.Sprintf("已记账：%s %s（%s）", catLabel, domain.FormatCNYDisplay(cents), strings.Join(parts, " / "))
 	}
@@ -386,16 +377,7 @@ func buildTripExpenseIngestSummary(trip domain.TripSummary, exp domain.TripExpen
 	expCents, _ := domain.ParseCNYCents(exp.AmountCNY)
 	tripTotalCents, _ := domain.ParseCNYCents(trip.TotalCNY)
 	catLabel := exp.CategoryEmoji + exp.CategoryName
-	parts := make([]string, 0, 3)
-	if feePart := formatFeeBreakdownPart(expCents, exp.FeeCNY); feePart != "" {
-		parts = append(parts, feePart)
-	}
-	if exp.AccountName != "" {
-		parts = append(parts, exp.AccountName)
-	}
-	if exp.ForeignAmount != nil && exp.ForeignCurrency != nil {
-		parts = append(parts, fmt.Sprintf("%s %s", *exp.ForeignAmount, *exp.ForeignCurrency))
-	}
+	parts := formatEntryMetaParts(exp.AmountCNY, exp.FeeCNY, exp.AccountName, exp.ForeignAmount, exp.ForeignCurrency)
 	return fmt.Sprintf(
 		"已记入旅行「%s」：%s %s（%s）｜本次旅行累计 %s",
 		trip.Name,

@@ -1,6 +1,6 @@
-export type ServiceWorkerStatus = "unsupported" | "insecure" | "dev" | "registering" | "ready" | "error";
+type ServiceWorkerStatus = "unsupported" | "insecure" | "dev" | "registering" | "ready" | "error";
 
-export interface BeforeInstallPromptEvent extends Event {
+interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
   readonly userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
   prompt: () => Promise<void>;

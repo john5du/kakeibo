@@ -41,7 +41,7 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 	}
 
 	if req.MonthlyFXLossAllowanceCNY != nil && req.MonthlyFXLossAllowanceCNY.String() != "" {
-		v, err := validateExactDecimal(req.MonthlyFXLossAllowanceCNY.String(), 10, 2, true, false, "每月汇损额度")
+		v, err := validateExactDecimal(req.MonthlyFXLossAllowanceCNY.String(), 10, 2, true, "每月汇损额度")
 		if err != nil {
 			return domain.OfframpImportResult{}, err
 		}

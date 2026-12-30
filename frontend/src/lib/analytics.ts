@@ -84,10 +84,7 @@ function sortPositiveCategories(items: CategoryAggregate[]): PositiveCategoryRow
 export interface ParetoEntry {
   item: CategoryAggregate;
   rank: number;
-  amountCents: number;
   amount: number;
-  sharePct: number;
-  cumulativeCents: number;
   cumulativePct: number;
   cumulativePctText: string;
 }
@@ -134,10 +131,7 @@ export function buildParetoSeries(items: CategoryAggregate[]): ParetoSeries {
     return {
       item: row.item,
       rank: index + 1,
-      amountCents: row.amountCents,
       amount: row.amountCents / 100,
-      sharePct: (row.amountCents / totalCents) * 100,
-      cumulativeCents: runningCents,
       cumulativePct,
       cumulativePctText
     };
@@ -157,8 +151,7 @@ export function niceAmountScale(maxAmount: number, targetSteps = 4) {
   const scale = scaleLinear().domain([0, safeMax]).nice(targetSteps);
   const ticks = scale.ticks(targetSteps);
   const max = scale.domain()[1];
-  const step = ticks.length >= 2 ? ticks[1] - ticks[0] : max;
-  return { step, count: Math.max(1, ticks.length - 1), max, ticks };
+  return { max, ticks };
 }
 
 export function paretoAxisLabel(
@@ -186,11 +179,9 @@ export function paretoAxisLabel(
 export interface RoseSlice {
   item: CategoryAggregate;
   rank: number;
-  amountCents: number;
   startAngle: number;
   endAngle: number;
   midAngle: number;
-  innerRadius: number;
   outerRadius: number;
   path: string;
   capPath: string;
@@ -300,11 +291,9 @@ export function buildRoseSlices(
     return {
       item: data.item,
       rank: index + 1,
-      amountCents: data.amountCents,
       startAngle,
       endAngle,
       midAngle,
-      innerRadius,
       outerRadius,
       path: describeRingSectorPath(drawInner, outerRadius, startAngle, endAngle),
       capPath: describeArcPath(capRadius, startAngle + capInset, endAngle - capInset)
@@ -318,13 +307,16 @@ function truncateRoseName(name: string, maxChars: number): string {
   return `${chars.slice(0, Math.max(1, maxChars - 1)).join("")}…`;
 }
 
-function formatRosePercent(percentage: string, compact: boolean): string {
-  if (!compact) return `${percentage}%`;
+export function formatCompactPercent(percentage: string): string {
   const val = decimalToNumber(percentage);
   if (!Number.isFinite(val)) return `${percentage}%`;
   if (val >= 10) return `${Math.round(val)}%`;
   if (val >= 0.1) return `${val.toFixed(1)}%`;
   return val > 0 ? "<0.1%" : "0%";
+}
+
+function formatRosePercent(percentage: string, compact: boolean): string {
+  return compact ? formatCompactPercent(percentage) : `${percentage}%`;
 }
 
 /**
@@ -452,7 +444,6 @@ export function buildRoseCallouts(
 export interface TreemapTile {
   item: CategoryAggregate;
   rank: number;
-  amountCents: number;
   share: number;
   x: number;
   y: number;
@@ -510,7 +501,6 @@ export function buildTreemapTiles(
       return {
         item: data.item,
         rank: data.rank,
-        amountCents: data.amountCents,
         share: data.amountCents / totalCents,
         x: leaf.x0,
         y: leaf.y0,

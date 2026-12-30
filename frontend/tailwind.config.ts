@@ -9,17 +9,14 @@ const config: Config = {
     extend: {
       fontFamily: {
         display: ["var(--font-display)"],
-        sans: ["var(--font-sans)"],
         body: ["var(--font-body)"],
         mono: ["var(--font-mono)"]
       },
       borderRadius: {
-        card: "var(--radius-card)",
         pill: "var(--radius-pill)"
       },
       colors: {
         paper: {
-          DEFAULT: "var(--color-paper)",
           2: "var(--color-paper-2)",
           3: "var(--color-paper-3)"
         },
@@ -29,7 +26,6 @@ const config: Config = {
         selection: { DEFAULT: "var(--selection)", foreground: "var(--selection-foreground)" },
         border: "var(--border)",
         input: "var(--input)",
-        ring: "var(--ring)",
         background: "var(--background)",
         foreground: "var(--foreground)",
         primary: {

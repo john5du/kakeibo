@@ -5,7 +5,7 @@ import {
 } from "d3-sankey";
 import { area as d3Area, curveBumpX } from "d3-shape";
 import { relaxVerticalPositions } from "@/lib/analytics";
-import { decimalToNumber, formatCentsToDecimal, parseDecimalToCents } from "@/lib/format";
+import { decimalToNumber, parseDecimalToCents } from "@/lib/format";
 import type {
   OfframpChannel,
   OfframpTab,
@@ -61,10 +61,8 @@ export interface FlowLink {
   costDiffPct: number | null;
   qty: number | null;
   qtyCurrency: string;
-  count: number;
   color: string;
   isSkipColumn: boolean;
-  isHolding: boolean;
 }
 
 export interface FlowGraph {
@@ -74,10 +72,8 @@ export interface FlowGraph {
   totalCostCents: number;
   realizedCostCents: number;
   holdingCostCents: number;
-  realizedCnyCents: number;
   realizedCostDiffCents: number;
   realizedCostDiffPct: number | null;
-  conservationBalanced: boolean;
   nodes: FlowNode[];
   links: FlowLink[];
   nodeById: Record<string, FlowNode>;
@@ -102,12 +98,8 @@ export interface LayoutNode {
 export interface LayoutLink {
   link: FlowLink;
   path: string;
-  sx: number;
   sy0: number;
-  sy1: number;
-  tx: number;
   ty0: number;
-  ty1: number;
 }
 
 export interface FlowLayout {
@@ -197,10 +189,8 @@ interface LinkAccum {
   hasRealized: boolean;
   qty: number;
   qtyCurrency: string;
-  count: number;
   color: string;
   isSkipColumn: boolean;
-  isHolding: boolean;
 }
 
 interface DestAccum {
@@ -319,10 +309,8 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       totalCostCents: 0,
       realizedCostCents: 0,
       holdingCostCents: 0,
-      realizedCnyCents: 0,
       realizedCostDiffCents: 0,
       realizedCostDiffPct: null,
-      conservationBalanced: workspace.overview.conservationBalanced,
       nodes: [],
       links: [],
       nodeById: {},
@@ -367,10 +355,8 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
     realizedCostCents?: number | null;
     qty?: number;
     qtyCurrency: string;
-    count?: number;
     color: string;
     isSkipColumn?: boolean;
-    isHolding?: boolean;
   }) => {
     if (params.costCents <= 0) return;
     const id = `${params.sourceId}->${params.targetId}`;
@@ -383,10 +369,8 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       hasRealized: false,
       qty: 0,
       qtyCurrency: params.qtyCurrency,
-      count: 0,
       color: params.color,
-      isSkipColumn: Boolean(params.isSkipColumn),
-      isHolding: Boolean(params.isHolding)
+      isSkipColumn: Boolean(params.isSkipColumn)
     };
     existing.costCents += params.costCents;
     if (params.realizedCents !== undefined && params.realizedCents !== null) {
@@ -397,7 +381,6 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
     if (params.qty && Number.isFinite(params.qty)) {
       existing.qty += params.qty;
     }
-    existing.count += params.count ?? 0;
     linkMap.set(id, existing);
   };
 
@@ -461,7 +444,6 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       realizedCents,
       qty: netUsdc,
       qtyCurrency: "USDC",
-      count: 1,
       color
     });
   }
@@ -498,8 +480,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       qty: number,
       qtyCurrency: string,
       count: number,
-      linkColor: string,
-      isHolding: boolean
+      linkColor: string
     ) => {
       if (costCents <= 0) return;
       batchOutPiecesCents += costCents;
@@ -520,9 +501,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
         realizedCents,
         qty,
         qtyCurrency,
-        count,
-        color: linkColor,
-        isHolding
+        color: linkColor
       });
     };
 
@@ -539,7 +518,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
           targetTab: "batches",
           sortBucket: 4
         });
-        recordPiece(dest, batchTotalCents, null, startUsdt, "USDT", 1, dest.color, true);
+        recordPiece(dest, batchTotalCents, null, startUsdt, "USDT", 1, dest.color);
       }
     } else if (b.routeType === "direct_cny" && isOkStatus(b.poolCheckStatusCode, b.poolCheckStatus)) {
       const costCents = Math.max(0, toCents(b.realizedCostCny ?? b.batchTotalCostCny));
@@ -556,7 +535,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
           targetTab: "batches",
           sortBucket: 2
         });
-        recordPiece(dest, costCents, realizedCents, startUsdt, "USDT", 1, rColor, false);
+        recordPiece(dest, costCents, realizedCents, startUsdt, "USDT", 1, rColor);
       }
     } else if (b.poolCurrency === "HKD") {
       for (const a of b.allocations) {
@@ -578,7 +557,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
             targetTab: "usages",
             sortBucket: 1
           });
-          recordPiece(dest, costCents, realizedCents, hkd, "HKD", 1, rColor, false);
+          recordPiece(dest, costCents, realizedCents, hkd, "HKD", 1, rColor);
         } else if (a.usageType === "fx_to_cny") {
           const dest = ensureDest({
             id: "dest:hkd_fx",
@@ -591,7 +570,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
             targetTab: "usages",
             sortBucket: 2
           });
-          recordPiece(dest, costCents, realizedCents, hkd, "HKD", 1, rColor, false);
+          recordPiece(dest, costCents, realizedCents, hkd, "HKD", 1, rColor);
         }
       }
 
@@ -609,7 +588,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
           targetTab: "batches",
           sortBucket: 3
         });
-        recordPiece(dest, remCostCents, null, remHkd, "HKD", 1, dest.color, true);
+        recordPiece(dest, remCostCents, null, remHkd, "HKD", 1, dest.color);
       }
     } else if (batchTotalCents > 0) {
       // Non-void batch with cost deducted from USDT pool but missing arrival / error status
@@ -624,7 +603,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
         targetTab: "batches",
         sortBucket: 5
       });
-      recordPiece(dest, batchTotalCents, null, startUsdt, "USDT", 1, dest.color, true);
+      recordPiece(dest, batchTotalCents, null, startUsdt, "USDT", 1, dest.color);
     }
 
     if (batchOutPiecesCents <= 0) continue;
@@ -679,10 +658,8 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       costCents: holdingUsdtCostCents,
       qty: holdingUsdtQty,
       qtyCurrency: "USDT",
-      count: 1,
       color: dest.color,
-      isSkipColumn: true,
-      isHolding: true
+      isSkipColumn: true
     });
   }
 
@@ -695,7 +672,6 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       costCents: b.costCents,
       qty: b.usdt,
       qtyCurrency: "USDT",
-      count: b.count,
       color: "var(--chart-swatch-2)"
     });
   }
@@ -718,7 +694,6 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       realizedCostCents: r.hasRealized ? r.realizedCostCents : null,
       qty: r.qty,
       qtyCurrency: r.qtyCurrency,
-      count: r.count,
       color: r.color
     });
   }
@@ -745,8 +720,7 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       costCents: unexplainedGapCents,
       qtyCurrency: "",
       color: dest.color,
-      isSkipColumn: true,
-      isHolding: true
+      isSkipColumn: true
     });
   }
 
@@ -896,10 +870,8 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
       costDiffPct: diffCents !== null ? diffPctOf(diffCents, acc.realizedCostCents) : null,
       qty: acc.qty > 0 ? acc.qty : null,
       qtyCurrency: acc.qtyCurrency,
-      count: acc.count,
       color: acc.color,
-      isSkipColumn: acc.isSkipColumn,
-      isHolding: acc.isHolding
+      isSkipColumn: acc.isSkipColumn
     };
     links.push(link);
     linkById[id] = link;
@@ -913,7 +885,6 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
         : "按月买入";
 
   const realizedCostCents = Math.max(0, toCents(workspace.overview.totalRealizedCostCny));
-  const realizedCnyCents = Math.max(0, toCents(workspace.overview.realizedCny));
   const holdingCostCents = Math.max(0, totalCostCents - realizedCostCents);
   const realizedCostDiffCents = toCents(workspace.overview.realizedCostDiffCny);
   const realizedCostDiffPct =
@@ -929,10 +900,8 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
     totalCostCents,
     realizedCostCents,
     holdingCostCents,
-    realizedCnyCents,
     realizedCostDiffCents,
     realizedCostDiffPct,
-    conservationBalanced: workspace.overview.conservationBalanced,
     nodes,
     links,
     nodeById,
@@ -1307,12 +1276,8 @@ export function layoutOfframpFlow(
         [sx, ss.y0, ss.y1],
         [tx, ts.y0, ts.y1]
       ]) ?? "",
-      sx,
       sy0: ss.y0,
-      sy1: ss.y1,
-      tx,
-      ty0: ts.y0,
-      ty1: ts.y1
+      ty0: ts.y0
     };
   });
 
@@ -1399,9 +1364,4 @@ export function computeFlowHighlight(
   }
 
   return { nodeIds, linkIds };
-}
-
-/** Convenience helper to format integer cents as a 2-decimal string for formatCNY/formatSignedCNY. */
-export function centsToDecimalString(cents: number): string {
-  return formatCentsToDecimal(cents);
 }

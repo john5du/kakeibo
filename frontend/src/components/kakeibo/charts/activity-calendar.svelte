@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { firstWeekdayOfMonth } from "@/lib/entry";
   import { decimalToNumber, formatCNY } from "@/lib/format";
   import type { MonthlyAnalytics } from "@/lib/types";
 
@@ -11,7 +12,7 @@
   let income = $state(false);
   const field = $derived(income ? "incomeCny" : "expenseCny");
   const peak = $derived(Math.max(...data.days.map((day) => decimalToNumber(day[field]))));
-  const firstColumn = $derived(new Date(Date.UTC(data.year, data.month - 1, 1)).getUTCDay() || 7);
+  const firstColumn = $derived(firstWeekdayOfMonth(data.year, data.month) + 1);
   const active = $derived(data.days[period - 1]);
 
   function level(value: string) {

@@ -28,17 +28,13 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		w.Header().Set("Access-Control-Expose-Headers", "Content-Disposition, Content-Length, Content-Type")
 
-		if r.Method == http.MethodOptions {
-			if !allowCORS {
-				writeError(w, http.StatusForbidden, "cross-origin request rejected")
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
+		if !allowCORS {
+			writeError(w, http.StatusForbidden, "cross-origin request rejected")
 			return
 		}
 
-		if !allowCORS {
-			writeError(w, http.StatusForbidden, "cross-origin request rejected")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -55,9 +51,6 @@ func isMutatingMethod(method string) bool {
 }
 
 func (s *Server) originAllowed(origin string, host string) bool {
-	if origin == "" {
-		return true
-	}
 	parsed, err := url.Parse(origin)
 	if err != nil || parsed.Host == "" {
 		return false

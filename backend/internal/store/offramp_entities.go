@@ -37,10 +37,6 @@ func scanOfframpChannel(row rowScanner) (domain.OfframpChannel, error) {
 	return item, nil
 }
 
-func (s *Store) ListOfframpChannels(ctx context.Context) ([]domain.OfframpChannel, error) {
-	return listOfframpChannelsQ(ctx, s.db)
-}
-
 func listOfframpChannelsQ(ctx context.Context, q querier) ([]domain.OfframpChannel, error) {
 	rows, err := queryRows(ctx, q, offrampChannelSelect+` ORDER BY c.sort_order ASC, c.id ASC`)
 	if err != nil {
@@ -212,44 +208,29 @@ func countChannelReferencesTx(ctx context.Context, tx *sql.Tx, channelCode strin
 
 // --- Cashback Rules ---
 
-func (s *Store) ListOfframpCashbackRules(ctx context.Context) ([]domain.OfframpCashbackRule, error) {
-	return listOfframpCashbackRulesQ(ctx, s.db)
-}
-
 func listOfframpCashbackRulesQ(ctx context.Context, q querier) ([]domain.OfframpCashbackRule, error) {
-	rows, err := queryRows(
-		ctx,
-		q,
-		`SELECT id, channel_code, to_char(effective_date, 'YYYY-MM-DD'), rate::text, note, created_at
-FROM offramp_cashback_rules
-ORDER BY channel_code ASC, effective_date ASC, id ASC`,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("list cashback rules: %w", err)
-	}
-	defer rows.Close()
-	items := []domain.OfframpCashbackRule{}
-	for rows.Next() {
-		var r domain.OfframpCashbackRule
-		if err := rows.Scan(&r.ID, &r.ChannelCode, &r.EffectiveDate, &r.Rate, &r.Note, &r.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, r)
-	}
-	return items, rows.Err()
+	return listOfframpCashbackRulesByChannelQ(ctx, q, "")
 }
 
 func (s *Store) ListOfframpCashbackRulesByChannel(ctx context.Context, channelCode string) ([]domain.OfframpCashbackRule, error) {
-	rows, err := s.queryContext(
-		ctx,
-		`SELECT id, channel_code, to_char(effective_date, 'YYYY-MM-DD'), rate::text, note, created_at
-FROM offramp_cashback_rules
-WHERE channel_code = ?
-ORDER BY effective_date ASC, id ASC`,
-		channelCode,
-	)
+	return listOfframpCashbackRulesByChannelQ(ctx, s.db, channelCode)
+}
+
+func listOfframpCashbackRulesByChannelQ(ctx context.Context, q querier, channelCode string) ([]domain.OfframpCashbackRule, error) {
+	query := `SELECT id, channel_code, to_char(effective_date, 'YYYY-MM-DD'), rate::text, note, created_at
+FROM offramp_cashback_rules`
+	var args []any
+	if channelCode != "" {
+		query += ` WHERE channel_code = ?`
+		args = append(args, channelCode)
+	}
+	query += ` ORDER BY channel_code ASC, effective_date ASC, id ASC`
+	rows, err := queryRows(ctx, q, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list cashback rules for channel %s: %w", channelCode, err)
+		if channelCode != "" {
+			return nil, fmt.Errorf("list cashback rules for channel %s: %w", channelCode, err)
+		}
+		return nil, fmt.Errorf("list cashback rules: %w", err)
 	}
 	defer rows.Close()
 	items := []domain.OfframpCashbackRule{}
@@ -335,10 +316,6 @@ func scanOfframpCostPeriod(row rowScanner) (domain.OfframpCostPeriod, error) {
 }
 
 const offrampCostPeriodCols = `id, period_code, invested_cny::text, purchased_usdt::text, manual_out_cost::text, note, created_at, updated_at`
-
-func (s *Store) ListOfframpCostPeriods(ctx context.Context) ([]domain.OfframpCostPeriod, error) {
-	return listOfframpCostPeriodsQ(ctx, s.db)
-}
 
 func listOfframpCostPeriodsQ(ctx context.Context, q querier) ([]domain.OfframpCostPeriod, error) {
 	rows, err := queryRows(ctx, q, `SELECT `+offrampCostPeriodCols+` FROM offramp_cost_periods ORDER BY period_code ASC`)
@@ -463,10 +440,6 @@ func scanOfframpBatch(row rowScanner) (domain.OfframpBatch, error) {
 	b.WiseFee = nullStrPtr(wFee)
 	b.EffectivePoolDate = nullStrPtr(effPoolDate)
 	return b, nil
-}
-
-func (s *Store) ListOfframpBatches(ctx context.Context) ([]domain.OfframpBatch, error) {
-	return listOfframpBatchesQ(ctx, s.db)
 }
 
 func listOfframpBatchesQ(ctx context.Context, q querier) ([]domain.OfframpBatch, error) {

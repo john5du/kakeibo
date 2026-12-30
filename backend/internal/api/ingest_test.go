@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -234,16 +235,16 @@ func TestIngestOptionsDynamicAccountsAndCategories(t *testing.T) {
 		if opts.BaseCurrency != "CNY" {
 			t.Fatalf("%s: expected baseCurrency CNY, got %q", tc.name, opts.BaseCurrency)
 		}
-		if !containsString(opts.ExpenseCategories, customCat.Emoji+customCat.Name) {
+		if !slices.Contains(opts.ExpenseCategories, customCat.Emoji+customCat.Name) {
 			t.Fatalf("%s: expected custom expense category in %v", tc.name, opts.ExpenseCategories)
 		}
-		if containsString(opts.IncomeCategories, inactiveCat.Emoji+inactiveCat.Name) {
+		if slices.Contains(opts.IncomeCategories, inactiveCat.Emoji+inactiveCat.Name) {
 			t.Fatalf("%s: inactive income category must be excluded: %v", tc.name, opts.IncomeCategories)
 		}
-		if !containsString(opts.Accounts, fxAcc.Name) || !containsString(opts.Accounts, hkAcc.Name) {
+		if !slices.Contains(opts.Accounts, fxAcc.Name) || !slices.Contains(opts.Accounts, hkAcc.Name) {
 			t.Fatalf("%s: expected custom accounts in %v", tc.name, opts.Accounts)
 		}
-		if containsString(opts.Accounts, inactiveAcc.Name) {
+		if slices.Contains(opts.Accounts, inactiveAcc.Name) {
 			t.Fatalf("%s: inactive account must be excluded: %v", tc.name, opts.Accounts)
 		}
 		if opts.ForeignCurrencies[fxAcc.Name] != "USD" || opts.ForeignCurrencies[hkAcc.Name] != "HKD" {
@@ -256,13 +257,4 @@ func TestIngestOptionsDynamicAccountsAndCategories(t *testing.T) {
 			t.Fatalf("%s: inactive foreign account must not appear in foreignCurrencies: %+v", tc.name, opts.ForeignCurrencies)
 		}
 	}
-}
-
-func containsString(items []string, target string) bool {
-	for _, item := range items {
-		if item == target {
-			return true
-		}
-	}
-	return false
 }

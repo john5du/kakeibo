@@ -361,8 +361,8 @@ RETURNING id`),
 		defaultZeroCNY(in.FeeCNY),
 		in.AccountID,
 		in.Note,
-		nullableString(in.ForeignAmount),
-		nullableString(in.ForeignCurrency),
+		nullableStringArg(in.ForeignAmount),
+		nullableStringArg(in.ForeignCurrency),
 		idempotencyKey,
 	).Scan(&id)
 	return id, err
@@ -427,8 +427,8 @@ WHERE id = ? AND source_type IN ('normal', 'recurring')`,
 		defaultZeroCNY(in.FeeCNY),
 		in.AccountID,
 		in.Note,
-		nullableString(in.ForeignAmount),
-		nullableString(in.ForeignCurrency),
+		nullableStringArg(in.ForeignAmount),
+		nullableStringArg(in.ForeignCurrency),
 		id,
 	)
 	if err != nil {
@@ -524,16 +524,10 @@ WHERE direction = ? AND occurred_at >= ? AND occurred_at < ?`,
 	return domain.ParseCNYCents(totalText)
 }
 
-func nullableString(ptr *string) any {
-	if ptr == nil || *ptr == "" {
-		return nil
-	}
-	return *ptr
-}
-
 func defaultZeroCNY(raw string) string {
-	if strings.TrimSpace(raw) == "" {
+	cleaned := strings.TrimSpace(raw)
+	if cleaned == "" {
 		return "0.00"
 	}
-	return raw
+	return cleaned
 }

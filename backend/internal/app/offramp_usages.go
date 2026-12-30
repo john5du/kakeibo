@@ -133,7 +133,7 @@ func validateHKDUsageInput(req SaveOfframpHKDUsageRequest) (store.OfframpHKDUsag
 		if v == nil || v.String() == "" {
 			return nil, nil
 		}
-		res, err := validateExactDecimal(v.String(), maxIntDigits, scale, false, false, label)
+		res, err := validateExactDecimal(v.String(), maxIntDigits, scale, false, label)
 		if err != nil {
 			return nil, err
 		}
@@ -150,7 +150,7 @@ func validateHKDUsageInput(req SaveOfframpHKDUsageRequest) (store.OfframpHKDUsag
 	}
 	feeCNY := "0.00"
 	if req.FeeCNY != nil && req.FeeCNY.String() != "" {
-		f, err := validateExactDecimal(req.FeeCNY.String(), 12, 2, true, false, "支付手续费 CNY")
+		f, err := validateExactDecimal(req.FeeCNY.String(), 12, 2, true, "支付手续费 CNY")
 		if err != nil {
 			return store.OfframpHKDUsageInput{}, err
 		}
@@ -180,7 +180,7 @@ func validateHKDUsageInput(req SaveOfframpHKDUsageRequest) (store.OfframpHKDUsag
 		if bc == "" {
 			return store.OfframpHKDUsageInput{}, fmt.Errorf("%w: 原批次拆分的批次号不能为空", domain.ErrBadRequest)
 		}
-		amt, err := validateExactDecimal(sp.AllocatedHKD.String(), 12, 2, false, false, "分摊 HKD")
+		amt, err := validateExactDecimal(sp.AllocatedHKD.String(), 12, 2, false, "分摊 HKD")
 		if err != nil {
 			return store.OfframpHKDUsageInput{}, err
 		}
@@ -316,19 +316,19 @@ func validateUSDTUsageInput(req SaveOfframpUSDTUsageRequest) (store.OfframpUSDTU
 	if channelCode == "" {
 		channelCode = domain.OfframpDefaultUSDTChannel
 	}
-	spendCNY, err := validateExactDecimal(req.SpendCNY.String(), 12, 2, false, false, "消费 CNY")
+	spendCNY, err := validateExactDecimal(req.SpendCNY.String(), 12, 2, false, "消费 CNY")
 	if err != nil {
 		return store.OfframpUSDTUsageInput{}, err
 	}
 	feeCNY := "0.00"
 	if req.FeeCNY != nil && req.FeeCNY.String() != "" {
-		f, err := validateExactDecimal(req.FeeCNY.String(), 12, 2, true, false, "支付手续费 CNY")
+		f, err := validateExactDecimal(req.FeeCNY.String(), 12, 2, true, "支付手续费 CNY")
 		if err != nil {
 			return store.OfframpUSDTUsageInput{}, err
 		}
 		feeCNY = f
 	}
-	grossUSDC, err := validateExactDecimal(req.GrossUSDC.String(), 11, 3, false, false, "扣除 USDC")
+	grossUSDC, err := validateExactDecimal(req.GrossUSDC.String(), 11, 3, false, "扣除 USDC")
 	if err != nil {
 		return store.OfframpUSDTUsageInput{}, err
 	}
@@ -420,21 +420,21 @@ func validateReconciliationInput(req SaveOfframpReconciliationRequest) (store.Of
 	if err != nil {
 		return store.OfframpReconciliationInput{}, err
 	}
-	appTotal, err := validateExactDecimal(req.AppTotalCashbackUSD.String(), 12, 2, true, false, "App 累计返现(USD)")
+	appTotal, err := validateExactDecimal(req.AppTotalCashbackUSD.String(), 12, 2, true, "App 累计返现(USD)")
 	if err != nil {
 		return store.OfframpReconciliationInput{}, err
 	}
-	redeemed, err := validateExactDecimal(req.RedeemedUSDC.String(), 12, 2, true, false, "累计兑换实得 USDC")
+	redeemed, err := validateExactDecimal(req.RedeemedUSDC.String(), 12, 2, true, "累计兑换实得 USDC")
 	if err != nil {
 		return store.OfframpReconciliationInput{}, err
 	}
-	unredeemed, err := validateExactDecimal(req.UnredeemedUSD.String(), 12, 2, true, false, "未兑换折合金额(USD)")
+	unredeemed, err := validateExactDecimal(req.UnredeemedUSD.String(), 12, 2, true, "未兑换折合金额(USD)")
 	if err != nil {
 		return store.OfframpReconciliationInput{}, err
 	}
 	var tokenQty *string
 	if req.RedeemedTokenQty != nil && req.RedeemedTokenQty.String() != "" {
-		t, err := validateExactDecimal(req.RedeemedTokenQty.String(), 12, 4, true, false, "累计已兑换代币数量")
+		t, err := validateExactDecimal(req.RedeemedTokenQty.String(), 12, 4, true, "累计已兑换代币数量")
 		if err != nil {
 			return store.OfframpReconciliationInput{}, err
 		}

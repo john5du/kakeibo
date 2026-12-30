@@ -18,11 +18,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 
-	if s.service == nil {
-		statusCode = http.StatusServiceUnavailable
-		healthStatus = "unavailable"
-		dbStatus = "unavailable"
-	} else if err := s.service.Ping(pingCtx); err != nil {
+	if s.service == nil || s.service.Ping(pingCtx) != nil {
 		statusCode = http.StatusServiceUnavailable
 		healthStatus = "unavailable"
 		dbStatus = "unavailable"

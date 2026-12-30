@@ -11,6 +11,7 @@ import unittest
 from typing import Any
 
 import build_shortcuts as bs
+from lib.shortcut_dsl import SHARED_CONFIG_PATH
 
 
 def _collect_token_strings(obj: Any) -> list[dict[str, Any]]:
@@ -53,7 +54,7 @@ def _validate_workflow(test: unittest.TestCase, workflow: dict[str, Any]) -> Non
         if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.documentpicker.open"
     ]
     test.assertEqual(len(open_actions), 1)
-    test.assertEqual(open_actions[0]["WFGetFilePath"], bs.SHARED_CONFIG_PATH)
+    test.assertEqual(open_actions[0]["WFGetFilePath"], SHARED_CONFIG_PATH)
     test.assertIs(open_actions[0]["WFFileErrorIfNotFound"], False)
 
     save_actions = [
@@ -63,7 +64,7 @@ def _validate_workflow(test: unittest.TestCase, workflow: dict[str, Any]) -> Non
     ]
     test.assertEqual(len(save_actions), 1)
     test.assertIs(save_actions[0]["WFAskWhereToSave"], False)
-    test.assertEqual(save_actions[0]["WFFileDestinationPath"], bs.SHARED_CONFIG_PATH)
+    test.assertEqual(save_actions[0]["WFFileDestinationPath"], SHARED_CONFIG_PATH)
     test.assertIs(save_actions[0]["WFSaveFileOverwrite"], True)
 
     rename_actions = [
@@ -72,7 +73,7 @@ def _validate_workflow(test: unittest.TestCase, workflow: dict[str, Any]) -> Non
         if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.setitemname"
     ]
     test.assertEqual(len(rename_actions), 1)
-    test.assertEqual(rename_actions[0]["WFName"], bs.SHARED_CONFIG_PATH)
+    test.assertEqual(rename_actions[0]["WFName"], SHARED_CONFIG_PATH)
     test.assertIs(rename_actions[0]["WFDontIncludeFileExtension"], True)
 
     dict_actions = [
@@ -223,7 +224,7 @@ class BuildShortcutsTest(unittest.TestCase):
 
         auto_paths = config_paths(auto_wf)
         trip_paths = config_paths(trip_wf)
-        self.assertEqual(auto_paths, (bs.SHARED_CONFIG_PATH, bs.SHARED_CONFIG_PATH))
+        self.assertEqual(auto_paths, (SHARED_CONFIG_PATH, SHARED_CONFIG_PATH))
         self.assertEqual(trip_paths, auto_paths)
 
     def test_trip_control_shortcut_structure(self) -> None:

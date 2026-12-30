@@ -50,7 +50,6 @@ const (
 type OfframpClosureStatusCode string
 
 const (
-	OfframpClosureNone          OfframpClosureStatusCode = ""
 	OfframpClosureClosed        OfframpClosureStatusCode = "closed"
 	OfframpClosurePartial       OfframpClosureStatusCode = "partial"
 	OfframpClosureNotStarted    OfframpClosureStatusCode = "not_started"

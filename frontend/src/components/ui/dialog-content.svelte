@@ -36,13 +36,11 @@
     class="overlay-scrim-strong fixed inset-0 z-[400] data-[state=open]:animate-fade-in-fast data-[state=closed]:animate-fade-out-fast"
   />
   <DialogPrimitive.Content
-    data-dialog-content="true"
-    data-dialog-size={size}
     class={cn(dialogContentBaseClassName, dialogSizeClassName[size], className)}
     {...rest}
   >
     {@render children?.()}
-    <DialogPrimitive.Close data-slot="close" class={dialogCloseClassName}>
+    <DialogPrimitive.Close class={dialogCloseClassName}>
       <X class="h-4 w-4" aria-hidden="true" />
       <span class="sr-only">关闭</span>
     </DialogPrimitive.Close>

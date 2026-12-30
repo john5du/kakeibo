@@ -56,37 +56,51 @@ func (d FlexibleDecimal) String() string {
 // strings (including Chinese labels and zero-width characters) for iOS Shortcuts.
 type FlexibleBool bool
 
-func (b *FlexibleBool) UnmarshalJSON(data []byte) error {
+func parseBoolOrTripToken(data []byte, allowAuto bool) (IngestTripMode, bool) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		*b = false
-		return nil
+		return IngestTripModeFalse, true
 	}
 	switch string(trimmed) {
 	case "true", "1":
-		*b = true
-		return nil
+		return IngestTripModeTrue, true
 	case "false", "0":
-		*b = false
-		return nil
+		return IngestTripModeFalse, true
 	}
 	if trimmed[0] == '"' {
 		var s string
 		if err := json.Unmarshal(trimmed, &s); err != nil {
-			return err
+			return "", false
 		}
 		switch strings.ToLower(CleanText(s)) {
 		case "", "false", "0", "no", "off", "否", "普通", "主账", "主账本":
-			*b = false
-			return nil
+			return IngestTripModeFalse, true
 		case "true", "1", "yes", "on", "是", "旅行", "旅行账本", "旅行消费":
-			*b = true
-			return nil
-		default:
-			return fmt.Errorf("invalid boolean value %q", s)
+			return IngestTripModeTrue, true
+		case "auto", "自动", "智能":
+			if allowAuto {
+				return IngestTripModeAuto, true
+			}
 		}
 	}
-	return fmt.Errorf("invalid boolean value %q", string(trimmed))
+	return "", false
+}
+
+func (b *FlexibleBool) UnmarshalJSON(data []byte) error {
+	mode, ok := parseBoolOrTripToken(data, false)
+	if !ok {
+		trimmed := bytes.TrimSpace(data)
+		if len(trimmed) > 0 && trimmed[0] == '"' {
+			var s string
+			if err := json.Unmarshal(trimmed, &s); err != nil {
+				return err
+			}
+			return fmt.Errorf("invalid boolean value %q", s)
+		}
+		return fmt.Errorf("invalid boolean value %q", string(trimmed))
+	}
+	*b = FlexibleBool(mode == IngestTripModeTrue)
+	return nil
 }
 
 func (b FlexibleBool) Bool() bool {
@@ -113,39 +127,20 @@ func (m IngestTripMode) Canonical() IngestTripMode {
 }
 
 func (m *IngestTripMode) UnmarshalJSON(data []byte) error {
-	trimmed := bytes.TrimSpace(data)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		*m = IngestTripModeFalse
-		return nil
-	}
-	switch string(trimmed) {
-	case "true", "1":
-		*m = IngestTripModeTrue
-		return nil
-	case "false", "0":
-		*m = IngestTripModeFalse
-		return nil
-	}
-	if trimmed[0] == '"' {
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
-			return err
-		}
-		switch strings.ToLower(CleanText(s)) {
-		case "", "false", "0", "no", "off", "否", "普通", "主账", "主账本":
-			*m = IngestTripModeFalse
-			return nil
-		case "true", "1", "yes", "on", "是", "旅行", "旅行账本", "旅行消费":
-			*m = IngestTripModeTrue
-			return nil
-		case "auto", "自动", "智能":
-			*m = IngestTripModeAuto
-			return nil
-		default:
+	mode, ok := parseBoolOrTripToken(data, true)
+	if !ok {
+		trimmed := bytes.TrimSpace(data)
+		if len(trimmed) > 0 && trimmed[0] == '"' {
+			var s string
+			if err := json.Unmarshal(trimmed, &s); err != nil {
+				return err
+			}
 			return fmt.Errorf("invalid isTrip value %q", s)
 		}
+		return fmt.Errorf("invalid isTrip value %q", string(trimmed))
 	}
-	return fmt.Errorf("invalid isTrip value %q", string(trimmed))
+	*m = mode
+	return nil
 }
 
 func isJSONNumberToken(s string) bool {
@@ -272,34 +267,15 @@ func ParseScaledDecimal(raw string, scale int, maxAbs int64) (int64, error) {
 	case '+':
 		s = s[1:]
 	}
-	if s == "" {
-		return 0, fmt.Errorf("%w: invalid amount %q", ErrBadRequest, raw)
-	}
 
 	intPart := s
 	fracPart := ""
 	if dot := strings.IndexByte(s, '.'); dot >= 0 {
 		intPart = s[:dot]
 		fracPart = s[dot+1:]
-		if strings.ContainsRune(fracPart, '.') {
-			return 0, fmt.Errorf("%w: invalid amount %q", ErrBadRequest, raw)
-		}
-	}
-	if intPart == "" && fracPart == "" {
-		return 0, fmt.Errorf("%w: invalid amount %q", ErrBadRequest, raw)
 	}
 	if intPart == "" {
 		intPart = "0"
-	}
-	for _, r := range intPart {
-		if r < '0' || r > '9' {
-			return 0, fmt.Errorf("%w: invalid amount %q", ErrBadRequest, raw)
-		}
-	}
-	for _, r := range fracPart {
-		if r < '0' || r > '9' {
-			return 0, fmt.Errorf("%w: invalid amount %q", ErrBadRequest, raw)
-		}
 	}
 
 	// Trim trailing zeros beyond scale so e.g. "12.3400" works cleanly at scale=2.

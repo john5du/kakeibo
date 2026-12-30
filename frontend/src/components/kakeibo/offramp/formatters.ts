@@ -1,3 +1,4 @@
+import type { BadgeVariant } from "@/components/ui/badge";
 import { decimalToNumber, formatCNY } from "@/lib/format";
 import type {
   OfframpAlert,
@@ -12,8 +13,6 @@ import type {
   OfframpUSDTUsage,
   OfframpWorkspace
 } from "@/lib/types";
-
-export type BadgeVariant = "default" | "secondary" | "destructive" | "outline" | "success" | "warning" | "info";
 
 export const ROUTE_SOURCE_OPTIONS = ["GBP路", "EUR路", "ether.fi", "其他"] as const;
 

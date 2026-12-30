@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { buildTreemapTiles } from "@/lib/analytics";
-  import { decimalToNumber, formatCNY } from "@/lib/format";
+  import { buildTreemapTiles, formatCompactPercent } from "@/lib/analytics";
+  import { formatCNY } from "@/lib/format";
   import type { CategoryAggregate } from "@/lib/types";
 
   let { title, items, highlightedId = $bindable(null), onSelect }: {
@@ -17,14 +17,6 @@
   const tiles = $derived(buildTreemapTiles(items, { width, height }));
   const topTile = $derived(tiles[0] ?? null);
   const active = $derived(tiles.find((tile) => tile.item.categoryId === highlightedId) ?? null);
-
-  function compactPercent(percentage: string): string {
-    const val = decimalToNumber(percentage);
-    if (!Number.isFinite(val)) return `${percentage}%`;
-    if (val >= 10) return `${Math.round(val)}%`;
-    if (val >= 0.1) return `${val.toFixed(1)}%`;
-    return val > 0 ? "<0.1%" : "0%";
-  }
 
   function tileBox(tile: (typeof tiles)[number]) {
     const gx = Math.min(1, tile.width / 4);
@@ -174,7 +166,7 @@
                   {tile.item.name}
                 </span>
                 <span class="num truncate text-[10px] leading-tight text-muted-foreground">
-                  {box.width >= 60 ? `${tile.item.percentage}%` : compactPercent(tile.item.percentage)}
+                  {box.width >= 60 ? `${tile.item.percentage}%` : formatCompactPercent(tile.item.percentage)}
                 </span>
               </div>
             {:else if box.tier === "strip"}
@@ -183,7 +175,7 @@
                   {tile.item.name}
                 </span>
                 <span class="num shrink-0 text-[10px] leading-none text-muted-foreground">
-                  {compactPercent(tile.item.percentage)}
+                  {formatCompactPercent(tile.item.percentage)}
                 </span>
               </div>
             {/if}

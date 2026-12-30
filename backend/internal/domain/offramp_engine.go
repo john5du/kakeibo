@@ -297,8 +297,6 @@ type offrampPnLSummary struct {
 	poolAvgCost             *big.Rat
 	histBuyAvg              *big.Rat
 	totalDirectOutUSDT      *big.Rat
-	totalDirectRealCNY      *big.Rat
-	totalDirectCostCNY      *big.Rat
 	totalDirectCashbackUSDC *big.Rat
 	totalBatchOutUSDT       *big.Rat
 	hkdPoolRemHKD           *big.Rat

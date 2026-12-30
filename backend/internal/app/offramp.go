@@ -194,7 +194,7 @@ func (s *Service) UpdateOfframpSettings(ctx context.Context, req UpdateOfframpSe
 	if err := s.requireStore(); err != nil {
 		return domain.OfframpSettings{}, err
 	}
-	val, err := validateExactDecimal(req.MonthlyFXLossAllowanceCNY.String(), 10, 2, true, false, "每月汇损额度")
+	val, err := validateExactDecimal(req.MonthlyFXLossAllowanceCNY.String(), 10, 2, true, "每月汇损额度")
 	if err != nil {
 		return domain.OfframpSettings{}, err
 	}

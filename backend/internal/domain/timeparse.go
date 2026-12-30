@@ -116,15 +116,12 @@ func splitFusedDayHour(year, month int, digits string) (day int, hour int, ok bo
 		h2, _ := strconv.Atoi(digits[2:])
 		cand2 := d2 >= 1 && d2 <= maxDay && h2 >= 0 && h2 <= 23
 
-		if cand1 && !cand2 {
+		if cand1 {
+			// Prefer 2-digit hour (standard HH:mm formatting such as "09" or "16") when both match.
 			return d1, h1, true
 		}
-		if cand2 && !cand1 {
+		if cand2 {
 			return d2, h2, true
-		}
-		if cand1 && cand2 {
-			// Prefer 2-digit hour (standard HH:mm formatting such as "09" or "16").
-			return d1, h1, true
 		}
 		return 0, 0, false
 	case 2:

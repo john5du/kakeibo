@@ -85,9 +85,9 @@ func pow10Big(scale int) *big.Int {
 	return p
 }
 
-// RoundRatHalfUp rounds r to the given decimal scale using standard half-away-from-zero
+// roundRatHalfUp rounds r to the given decimal scale using standard half-away-from-zero
 // rounding (matching Excel's ROUND function).
-func RoundRatHalfUp(r *big.Rat, scale int) *big.Rat {
+func roundRatHalfUp(r *big.Rat, scale int) *big.Rat {
 	if r == nil || r.Sign() == 0 {
 		return new(big.Rat)
 	}
@@ -110,12 +110,8 @@ func RoundRatHalfUp(r *big.Rat, scale int) *big.Rat {
 	return res
 }
 
-func roundRatHalfUp(r *big.Rat, scale int) *big.Rat {
-	return RoundRatHalfUp(r, scale)
-}
-
-// TruncRat truncates r toward zero to the given decimal scale (matching Excel's TRUNC).
-func TruncRat(r *big.Rat, scale int) *big.Rat {
+// truncRat truncates r toward zero to the given decimal scale (matching Excel's TRUNC).
+func truncRat(r *big.Rat, scale int) *big.Rat {
 	if r == nil || r.Sign() == 0 {
 		return new(big.Rat)
 	}
@@ -132,16 +128,12 @@ func TruncRat(r *big.Rat, scale int) *big.Rat {
 	return res
 }
 
-func truncRat(r *big.Rat, scale int) *big.Rat {
-	return TruncRat(r, scale)
-}
-
 // FormatRatFixed formats r using half-away-from-zero rounding to exactly scale decimal places.
 func FormatRatFixed(r *big.Rat, scale int) string {
 	if r == nil {
 		return ""
 	}
-	rounded := RoundRatHalfUp(r, scale)
+	rounded := roundRatHalfUp(r, scale)
 	if rounded.Sign() == 0 {
 		if scale == 0 {
 			return "0"
@@ -168,12 +160,8 @@ func FormatRatFixed(r *big.Rat, scale int) string {
 	return fmt.Sprintf("%s%s.%s", sign, intPart.String(), fracStr)
 }
 
-func formatRatFixed(r *big.Rat, scale int) string {
-	return FormatRatFixed(r, scale)
-}
-
-// FormatRatFixedPtr formats a nullable rational to a fixed decimal string pointer.
-func FormatRatFixedPtr(r *big.Rat, scale int) *string {
+// formatRatFixedPtr formats a nullable rational to a fixed decimal string pointer.
+func formatRatFixedPtr(r *big.Rat, scale int) *string {
 	if r == nil {
 		return nil
 	}
@@ -181,12 +169,8 @@ func FormatRatFixedPtr(r *big.Rat, scale int) *string {
 	return &s
 }
 
-func formatRatFixedPtr(r *big.Rat, scale int) *string {
-	return FormatRatFixedPtr(r, scale)
-}
-
-// FormatRatTrimmed formats r to at most maxScale decimals, trimming trailing zeros down to minScale.
-func FormatRatTrimmed(r *big.Rat, minScale, maxScale int) string {
+// formatRatTrimmed formats r to at most maxScale decimals, trimming trailing zeros down to minScale.
+func formatRatTrimmed(r *big.Rat, minScale, maxScale int) string {
 	s := FormatRatFixed(r, maxScale)
 	dot := strings.IndexByte(s, '.')
 	if dot < 0 {
@@ -203,43 +187,27 @@ func FormatRatTrimmed(r *big.Rat, minScale, maxScale int) string {
 	return intPart + "." + frac
 }
 
-func formatRatTrimmed(r *big.Rat, minScale, maxScale int) string {
-	return FormatRatTrimmed(r, minScale, maxScale)
-}
-
-// FormatRatTrimmedPtr formats a nullable rational with trimmed trailing zeros.
-func FormatRatTrimmedPtr(r *big.Rat, minScale, maxScale int) *string {
+// formatRatTrimmedPtr formats a nullable rational with trimmed trailing zeros.
+func formatRatTrimmedPtr(r *big.Rat, minScale, maxScale int) *string {
 	if r == nil {
 		return nil
 	}
-	s := FormatRatTrimmed(r, minScale, maxScale)
+	s := formatRatTrimmed(r, minScale, maxScale)
 	return &s
 }
 
-func formatRatTrimmedPtr(r *big.Rat, minScale, maxScale int) *string {
-	return FormatRatTrimmedPtr(r, minScale, maxScale)
-}
-
-// FormatPctPtr converts a decimal ratio (e.g. -0.018201) to percentage string ("-1.82").
-func FormatPctPtr(ratio *big.Rat) *string {
+// formatPctPtr converts a decimal ratio (e.g. -0.018201) to percentage string ("-1.82").
+func formatPctPtr(ratio *big.Rat) *string {
 	if ratio == nil {
 		return nil
 	}
 	pct := ratMul(ratio, ratHundred)
-	return FormatRatFixedPtr(pct, 2)
+	return formatRatFixedPtr(pct, 2)
 }
 
-func formatPctPtr(ratio *big.Rat) *string {
-	return FormatPctPtr(ratio)
-}
-
-// HasMaxDecimals checks if r equals RoundRatHalfUp(r, scale) exactly.
+// HasMaxDecimals checks if r equals roundRatHalfUp(r, scale) exactly.
 func HasMaxDecimals(r *big.Rat, scale int) bool {
-	return r.Cmp(RoundRatHalfUp(r, scale)) == 0
-}
-
-func hasMaxDecimals(r *big.Rat, scale int) bool {
-	return HasMaxDecimals(r, scale)
+	return r.Cmp(roundRatHalfUp(r, scale)) == 0
 }
 
 // WithinMaxIntDigits reports whether |r| < 10^maxIntDigits.

@@ -1,8 +1,5 @@
-<script lang="ts">
-  import type { Snippet } from "svelte";
-  import type { HTMLAttributes } from "svelte/elements";
+<script module lang="ts">
   import { cva, type VariantProps } from "class-variance-authority";
-  import { cn } from "@/lib/utils";
 
   const badgeVariants = cva(
     "surface-transition inline-flex max-w-full items-center [overflow-wrap:anywhere] rounded-pill border px-2 py-0.5 font-body text-xs font-medium leading-tight",
@@ -23,6 +20,14 @@
       }
     }
   );
+
+  export type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
+</script>
+
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import type { HTMLAttributes } from "svelte/elements";
+  import { cn } from "@/lib/utils";
 
   type Props = HTMLAttributes<HTMLDivElement> &
     VariantProps<typeof badgeVariants> & { children?: Snippet };

@@ -9,21 +9,15 @@
     title,
     description,
     confirmLabel = "确认",
-    cancelLabel = "取消",
-    variant = "destructive",
     busy = false,
-    onConfirm,
-    onCancel
+    onConfirm
   }: {
     open?: boolean;
     title: string;
     description: string;
     confirmLabel?: string;
-    cancelLabel?: string;
-    variant?: "destructive" | "default";
     busy?: boolean;
     onConfirm: () => void | Promise<void>;
-    onCancel?: () => void;
   } = $props();
 
   async function handleConfirm() {
@@ -34,9 +28,6 @@
   function handleOpenChange(next: boolean) {
     if (!next && busy) return;
     open = next;
-    if (!next) {
-      onCancel?.();
-    }
   }
 </script>
 
@@ -63,9 +54,9 @@
           disabled={busy}
           onclick={() => handleOpenChange(false)}
         >
-          {cancelLabel}
+          取消
         </Button>
-        <Button type="button" {variant} disabled={busy} onclick={handleConfirm}>
+        <Button type="button" variant="destructive" disabled={busy} onclick={handleConfirm}>
           {#if busy}
             <Spinner class="size-4" />
           {/if}

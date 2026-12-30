@@ -153,7 +153,6 @@ if [ -z "${DATABASE_URL:-}" ]; then
   fi
   export DATABASE_URL="postgres://kakeibo:kakeibo@127.0.0.1:5433/kakeibo?sslmode=disable"
 fi
-export TEST_POSTGRES_DSN="${TEST_POSTGRES_DSN:-$DATABASE_URL}"
 log_step "Postgres configured"
 
 if [ ! -d "$frontend_dir" ]; then

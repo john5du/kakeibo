@@ -157,21 +157,29 @@ func (s *Server) handleOfframpBatches(w http.ResponseWriter, r *http.Request) {
 	)
 }
 
-func (s *Server) handleOfframpHKDUsagesBatch(w http.ResponseWriter, r *http.Request) {
+func handleOfframpBatchCreate[Req any, Resp any](
+	w http.ResponseWriter,
+	r *http.Request,
+	createFn func(context.Context, Req) ([]Resp, error),
+) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	var req app.BatchCreateOfframpHKDUsagesRequest
+	var req Req
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	created, err := s.service.BatchCreateOfframpHKDUsages(r.Context(), req)
+	created, err := createFn(r.Context(), req)
 	if err != nil {
 		writeAppError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"items": created})
+}
+
+func (s *Server) handleOfframpHKDUsagesBatch(w http.ResponseWriter, r *http.Request) {
+	handleOfframpBatchCreate(w, r, s.service.BatchCreateOfframpHKDUsages)
 }
 
 func (s *Server) handleOfframpHKDUsages(w http.ResponseWriter, r *http.Request) {
@@ -183,20 +191,7 @@ func (s *Server) handleOfframpHKDUsages(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleOfframpUSDTUsagesBatch(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	var req app.BatchCreateOfframpUSDTUsagesRequest
-	if !decodeJSONBody(w, r, &req) {
-		return
-	}
-	created, err := s.service.BatchCreateOfframpUSDTUsages(r.Context(), req)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"items": created})
+	handleOfframpBatchCreate(w, r, s.service.BatchCreateOfframpUSDTUsages)
 }
 
 func (s *Server) handleOfframpUSDTUsages(w http.ResponseWriter, r *http.Request) {

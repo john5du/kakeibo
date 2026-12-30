@@ -4,20 +4,17 @@
 
   type Props = Omit<HTMLTextareaAttributes, "value"> & {
     value?: string;
-    ref?: HTMLTextAreaElement | null;
   };
 
   let {
     class: className,
     value = $bindable(""),
-    ref = $bindable<HTMLTextAreaElement | null>(null),
     rows = 3,
     ...rest
   }: Props = $props();
 </script>
 
 <textarea
-  bind:this={ref}
   bind:value
   {rows}
   {...rest}

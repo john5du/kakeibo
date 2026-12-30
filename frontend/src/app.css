@@ -3,7 +3,6 @@
 @import "tailwindcss" source(none);
 @import "./tokens.css";
 @import "./base.css" layer(base);
-@custom-variant dark (&:where(.dark, .dark *, [data-mode="dark"], [data-mode="dark"] *));
 
 @custom-variant short-screen (@media (height < 30rem));
 

@@ -21,7 +21,7 @@ func validateDateOnly(raw string, label string) (string, error) {
 	return cleaned, nil
 }
 
-func validateExactDecimal(raw string, maxIntDigits int, maxScale int, allowZero bool, allowNegative bool, label string) (string, error) {
+func validateExactDecimal(raw string, maxIntDigits int, maxScale int, allowZero bool, label string) (string, error) {
 	cleaned := domain.CleanText(raw)
 	if cleaned == "" {
 		return "", fmt.Errorf("%w: %s不能为空", domain.ErrBadRequest, label)
@@ -30,7 +30,7 @@ func validateExactDecimal(raw string, maxIntDigits int, maxScale int, allowZero 
 	if err != nil {
 		return "", fmt.Errorf("%w: %s格式无效（请检查数字与千分位分隔符）", domain.ErrBadRequest, label)
 	}
-	if !allowNegative && r.Sign() < 0 {
+	if r.Sign() < 0 {
 		return "", fmt.Errorf("%w: %s不能为负数", domain.ErrBadRequest, label)
 	}
 	if !allowZero && r.Sign() == 0 {

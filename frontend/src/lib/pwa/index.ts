@@ -1,1 +1,1 @@
-export { usePWA, type ServiceWorkerStatus } from "./store.svelte";
+export { usePWA } from "./store.svelte";

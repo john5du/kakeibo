@@ -27,7 +27,7 @@ export function normalizePrecacheUrls(assetPaths: string[]): string[] {
   return [...seen].sort();
 }
 
-export function computeBuildHash(seed: string): string {
+function computeBuildHash(seed: string): string {
   return createHash("sha256").update(seed).digest("hex").slice(0, 12);
 }
 

@@ -211,7 +211,7 @@ func (s *Service) CreateCategory(ctx context.Context, req CreateCategoryRequest)
 	if err := s.requireStore(); err != nil {
 		return domain.Category{}, err
 	}
-	dir, err := parseDirection(req.Direction, false)
+	dir, err := domain.ParseDirection(req.Direction, false)
 	if err != nil {
 		return domain.Category{}, err
 	}
@@ -365,7 +365,7 @@ func (s *Service) ReorderCategories(ctx context.Context, req ReorderCategoriesRe
 	if err := s.requireStore(); err != nil {
 		return err
 	}
-	dir, err := parseDirection(req.Direction, false)
+	dir, err := domain.ParseDirection(req.Direction, false)
 	if err != nil {
 		return err
 	}
@@ -727,14 +727,6 @@ func activationNote(wasActive, isActive bool, pausedRules int64) string {
 		note += fmt.Sprintf("，已暂停 %d 条自动记账规则", pausedRules)
 	}
 	return note
-}
-
-func parseDirection(raw string, defaultExpense bool) (domain.Direction, error) {
-	return domain.ParseDirection(raw, defaultExpense)
-}
-
-func validateOptionalForeign(amountRaw string, currencyRaw string, fallbackCurrency string) (*string, *string, error) {
-	return domain.ParseOptionalForeign(amountRaw, currencyRaw, fallbackCurrency)
 }
 
 func validateAccountFeeConfig(enabled bool, rateRaw string, thresholdRaw string) (string, string, error) {

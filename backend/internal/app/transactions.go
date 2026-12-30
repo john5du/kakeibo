@@ -17,7 +17,7 @@ import (
 
 func (s *Service) normalizeTransactionFilter(filter domain.TransactionFilter) (domain.TransactionFilter, error) {
 	if filter.Direction != "" {
-		dir, err := parseDirection(filter.Direction, false)
+		dir, err := domain.ParseDirection(filter.Direction, false)
 		if err != nil {
 			return domain.TransactionFilter{}, err
 		}
@@ -78,7 +78,7 @@ type CreateTripExpenseRecordResult struct {
 // category, account and optional foreign currency validation path.
 func (s *Service) transactionFields(ctx context.Context, req TransactionFields) (store.TransactionInput, error) {
 	var in store.TransactionInput
-	dir, err := parseDirection(req.Direction, false)
+	dir, err := domain.ParseDirection(req.Direction, false)
 	if err != nil {
 		return in, err
 	}
@@ -107,7 +107,7 @@ func (s *Service) transactionFields(ctx context.Context, req TransactionFields) 
 	if err != nil {
 		return in, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
 	}
-	foreignAmt, foreignCur, err := validateOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	foreignAmt, foreignCur, err := domain.ParseOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
 	if err != nil {
 		return in, err
 	}
@@ -172,7 +172,7 @@ func (s *Service) CreateActiveTripExpense(ctx context.Context, req CreateTransac
 		}
 	}
 
-	dir, err := parseDirection(req.Direction, true)
+	dir, err := domain.ParseDirection(req.Direction, true)
 	if err != nil {
 		return CreateTripExpenseRecordResult{}, false, err
 	}
@@ -292,7 +292,7 @@ func (s *Service) NoteSuggestions(ctx context.Context, query string, direction s
 		return nil, err
 	}
 	if direction != "" {
-		dir, err := parseDirection(direction, false)
+		dir, err := domain.ParseDirection(direction, false)
 		if err != nil {
 			return nil, err
 		}

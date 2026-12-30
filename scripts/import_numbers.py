@@ -88,7 +88,6 @@ TRIP_EXPENSE_HEADER_ALIASES = {"trip_name": TRIP_NAME_ALIASES, **TX_HEADER_ALIAS
 
 TRIP_SUMMARY_HEADER_ALIASES: dict[str, set[str]] = {
     "trip_name": TRIP_NAME_ALIASES,
-    "status": {"状态", "结账状态", "是否结账", "status"},
     "note": {"备注", "说明", "note"},
 }
 
@@ -143,12 +142,10 @@ def split_fused_day_hour(year: int, month: int, digits: str) -> tuple[int, int] 
         c1 = 1 <= d1 <= max_day and 0 <= h1 <= 23
         d2, h2 = int(digits[:2]), int(digits[2:])
         c2 = 1 <= d2 <= max_day and 0 <= h2 <= 23
-        if c1 and not c2:
+        if c1:
             return (d1, h1)
-        if c2 and not c1:
+        if c2:
             return (d2, h2)
-        if c1 and c2:
-            return (d1, h1)
         return None
     if len(digits) == 2:
         d, h = int(digits[:1]), int(digits[1:])
@@ -710,7 +707,6 @@ CANONICAL_TRIP_EXP_FIELDS = [("trip_name", "旅行名称"), ("occurred_at", "日
 
 CANONICAL_TRIP_SUM_FIELDS = [
     ("trip_name", "旅行名称"),
-    ("status", "状态"),
     ("note", "备注"),
 ]
 

@@ -269,17 +269,17 @@ func validateCostPeriodInput(req SaveOfframpCostPeriodRequest) (store.OfframpCos
 	if !costPeriodCodePattern.MatchString(code) {
 		return store.OfframpCostPeriodInput{}, fmt.Errorf("%w: 成本期次格式须为 COST-YYYYMM（如 COST-202612）", domain.ErrBadRequest)
 	}
-	invested, err := validateExactDecimal(req.InvestedCNY.String(), 12, 2, true, false, "投入 CNY")
+	invested, err := validateExactDecimal(req.InvestedCNY.String(), 12, 2, true, "投入 CNY")
 	if err != nil {
 		return store.OfframpCostPeriodInput{}, err
 	}
-	purchased, err := validateExactDecimal(req.PurchasedUSDT.String(), 10, 4, true, false, "入池 USDT")
+	purchased, err := validateExactDecimal(req.PurchasedUSDT.String(), 10, 4, true, "入池 USDT")
 	if err != nil {
 		return store.OfframpCostPeriodInput{}, err
 	}
 	var manualCost *string
 	if req.ManualOutCost != nil && req.ManualOutCost.String() != "" {
-		v, err := validateExactDecimal(req.ManualOutCost.String(), 8, 6, false, false, "手动转出成本")
+		v, err := validateExactDecimal(req.ManualOutCost.String(), 8, 6, false, "手动转出成本")
 		if err != nil {
 			return store.OfframpCostPeriodInput{}, err
 		}
@@ -391,7 +391,7 @@ func validateBatchInput(req SaveOfframpBatchRequest, defaultKrakenCurrency strin
 	if err != nil {
 		return store.OfframpBatchInput{}, err
 	}
-	startUSDT, err := validateExactDecimal(req.StartUSDT.String(), 10, 4, false, false, "起始 USDT")
+	startUSDT, err := validateExactDecimal(req.StartUSDT.String(), 10, 4, false, "起始 USDT")
 	if err != nil {
 		return store.OfframpBatchInput{}, err
 	}
@@ -407,7 +407,7 @@ func validateBatchInput(req SaveOfframpBatchRequest, defaultKrakenCurrency strin
 		if v == nil || v.String() == "" {
 			return nil, nil
 		}
-		res, err := validateExactDecimal(v.String(), maxIntDigits, scale, true, false, label)
+		res, err := validateExactDecimal(v.String(), maxIntDigits, scale, true, label)
 		if err != nil {
 			return nil, err
 		}
