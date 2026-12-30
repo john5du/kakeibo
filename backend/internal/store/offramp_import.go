@@ -257,11 +257,11 @@ ON CONFLICT (batch_code) DO UPDATE
 					ctx,
 					`UPDATE offramp_hkd_usages
 SET seq_no = $1, entry_mode = $2, period_input = $3, usage_type = $4, channel_code = $5,
-    used_hkd = $6, spend_cny = $7, fx_received_cny = $8, locked_cashback_rate = $9,
-    pinned_batch_code = $10, ledger_tx_count = $11, note = $12, audit_note = $13, updated_at = NOW()
-WHERE id = $14`,
+    used_hkd = $6, spend_cny = $7, fee_cny = $8, fx_received_cny = $9, locked_cashback_rate = $10,
+    pinned_batch_code = $11, ledger_tx_count = $12, note = $13, audit_note = $14, updated_at = NOW()
+WHERE id = $15`,
 					targetSeq, string(u.EntryMode), u.PeriodInput, string(u.UsageType), u.ChannelCode,
-					nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), nullableStringArg(u.FXReceivedCNY),
+					nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), normalizedUsageFeeCNY(u.FeeCNY), nullableStringArg(u.FXReceivedCNY),
 					nullableStringArg(u.LockedCashbackRate), u.PinnedBatchCode, nullableIntArg(u.LedgerTxCount),
 					u.Note, u.AuditNote, existingID,
 				); err != nil {
@@ -309,12 +309,12 @@ WHERE id = $14`,
 				ctx,
 				`INSERT INTO offramp_hkd_usages (
   seq_no, entry_mode, period_input, usage_type, channel_code,
-  used_hkd, spend_cny, fx_received_cny, locked_cashback_rate,
+  used_hkd, spend_cny, fee_cny, fx_received_cny, locked_cashback_rate,
   pinned_batch_code, ledger_tx_count, import_source, import_key, note, audit_note
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 RETURNING id`,
 				seqNo, string(u.EntryMode), u.PeriodInput, string(u.UsageType), u.ChannelCode,
-				nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), nullableStringArg(u.FXReceivedCNY),
+				nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), normalizedUsageFeeCNY(u.FeeCNY), nullableStringArg(u.FXReceivedCNY),
 				nullableStringArg(u.LockedCashbackRate), u.PinnedBatchCode, nullableIntArg(u.LedgerTxCount),
 				importSource, importKey, u.Note, u.AuditNote,
 			).Scan(&usageID); err != nil {
@@ -381,10 +381,10 @@ RETURNING id`,
 				if _, err := tx.ExecContext(
 					ctx,
 					`UPDATE offramp_usdt_usages
-SET seq_no = $1, period_input = $2, channel_code = $3, spend_cny = $4, gross_usdc = $5,
-    locked_cashback_rate = $6, ledger_tx_count = $7, note = $8, updated_at = NOW()
-WHERE id = $9`,
-					targetSeq, u.PeriodInput, u.ChannelCode, u.SpendCNY, u.GrossUSDC,
+SET seq_no = $1, period_input = $2, channel_code = $3, spend_cny = $4, fee_cny = $5, gross_usdc = $6,
+    locked_cashback_rate = $7, ledger_tx_count = $8, note = $9, updated_at = NOW()
+WHERE id = $10`,
+					targetSeq, u.PeriodInput, u.ChannelCode, u.SpendCNY, normalizedUsageFeeCNY(u.FeeCNY), u.GrossUSDC,
 					nullableStringArg(u.LockedCashbackRate), nullableIntArg(u.LedgerTxCount), u.Note, existingID,
 				); err != nil {
 					return mapPGError(err, "更新已导入 USDT 去向失败")
@@ -427,10 +427,10 @@ WHERE id = $9`,
 			if _, err := tx.ExecContext(
 				ctx,
 				`INSERT INTO offramp_usdt_usages (
-  seq_no, period_input, channel_code, spend_cny, gross_usdc,
+  seq_no, period_input, channel_code, spend_cny, fee_cny, gross_usdc,
   locked_cashback_rate, ledger_tx_count, import_source, import_key, note
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-				seqNo, u.PeriodInput, u.ChannelCode, u.SpendCNY, u.GrossUSDC,
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				seqNo, u.PeriodInput, u.ChannelCode, u.SpendCNY, normalizedUsageFeeCNY(u.FeeCNY), u.GrossUSDC,
 				nullableStringArg(u.LockedCashbackRate), nullableIntArg(u.LedgerTxCount),
 				importSource, importKey, u.Note,
 			); err != nil {
@@ -537,6 +537,9 @@ func fingerprintHKDUsage(u OfframpHKDUsageInput) string {
 		strValOrEmpty(u.UsedHKD), strValOrEmpty(u.SpendCNY), strValOrEmpty(u.FXReceivedCNY),
 		strValOrEmpty(u.LockedCashbackRate), u.PinnedBatchCode, u.Note, u.AuditNote,
 	}
+	if fee := normalizedUsageFeeCNY(u.FeeCNY); fee != "0.00" {
+		parts = append(parts, "fee="+fee)
+	}
 	for _, sp := range u.PinnedSplits {
 		parts = append(parts, sp.BatchCode+"="+sp.AllocatedHKD)
 	}
@@ -544,10 +547,14 @@ func fingerprintHKDUsage(u OfframpHKDUsageInput) string {
 }
 
 func fingerprintUSDTUsage(u OfframpUSDTUsageInput) string {
-	return fingerprintParts(
+	parts := []string{
 		u.PeriodInput, u.ChannelCode, u.SpendCNY, u.GrossUSDC,
 		strValOrEmpty(u.LockedCashbackRate), u.Note,
-	)
+	}
+	if fee := normalizedUsageFeeCNY(u.FeeCNY); fee != "0.00" {
+		parts = append(parts, "fee="+fee)
+	}
+	return fingerprintParts(parts...)
 }
 
 func fingerprintReconciliation(rec OfframpReconciliationInput) string {
@@ -558,6 +565,14 @@ func fingerprintReconciliation(rec OfframpReconciliationInput) string {
 }
 
 // --- Small SQL helpers ---
+
+func normalizedUsageFeeCNY(raw string) string {
+	cleaned := strings.TrimSpace(raw)
+	if cleaned == "" {
+		return "0.00"
+	}
+	return cleaned
+}
 
 func nullStrPtr(ns sql.NullString) *string {
 	if !ns.Valid {

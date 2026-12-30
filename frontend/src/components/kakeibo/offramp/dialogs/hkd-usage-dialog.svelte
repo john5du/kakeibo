@@ -20,7 +20,7 @@
     HKD_USAGE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
   import { batchCreateOfframpHKDUsages, saveOfframpHKDUsage } from "@/lib/api";
-  import { ledgerToday } from "@/lib/format";
+  import { formatCNY, formatCentsToDecimal, ledgerToday, parseDecimalToCents } from "@/lib/format";
   import { formatSyncSegmentNote } from "@/lib/offramp-sync";
   import { emitToast } from "@/lib/toast";
   import type {
@@ -59,6 +59,7 @@
   let channelCode = $state("HSBC");
   let usedHkd = $state("");
   let spendCny = $state("");
+  let feeCny = $state("");
   let fxReceivedCny = $state("");
   let lockedCashbackRate = $state("");
   let pinnedBatchCode = $state("");
@@ -73,6 +74,15 @@
   let lastAutoNote = "";
 
   const selectedChannel = $derived(hkdChannels.find((c) => c.code === channelCode) ?? null);
+  const grossSpendPreview = $derived.by(() => {
+    if (usageType !== "card_spend") return null;
+    const spendCents = parseDecimalToCents(spendCny);
+    const feeCents = feeCny.trim() ? parseDecimalToCents(feeCny) : 0;
+    if (spendCents === null || spendCents <= 0 || feeCents === null || feeCents <= 0) {
+      return null;
+    }
+    return formatCentsToDecimal(spendCents + feeCents);
+  });
 
   $effect(() => {
     if (!open) return;
@@ -89,6 +99,7 @@
       channelCode = editing.channelCode || (hkdChannels[0]?.code ?? "HSBC");
       usedHkd = editing.usedHkd ?? "";
       spendCny = editing.spendCny ?? "";
+      feeCny = (parseDecimalToCents(editing.feeCny ?? "0") ?? 0) > 0 ? editing.feeCny : "";
       fxReceivedCny = editing.fxReceivedCny ?? "";
       lockedCashbackRate = editing.lockedCashbackRate
         ? String(Number((Number(editing.lockedCashbackRate) * 100).toFixed(4)))
@@ -109,6 +120,7 @@
       channelCode = hkdChannels[0]?.code ?? "HSBC";
       usedHkd = "";
       spendCny = "";
+      feeCny = "";
       fxReceivedCny = "";
       lockedCashbackRate = "";
       pinnedBatchCode = "";
@@ -123,6 +135,7 @@
     periodInput = segment.periodInput;
     usedHkd = segment.matchedForeignTotal;
     spendCny = segment.matchedCnyTotal;
+    feeCny = (parseDecimalToCents(segment.matchedFeeCnyTotal ?? "0") ?? 0) > 0 ? (segment.matchedFeeCnyTotal ?? "") : "";
     ledgerTxCount = segment.matchedCount;
     markLedgerSynced = true;
     const nextAutoNote = formatSyncSegmentNote(segment, preview.hasMultipleSegments);
@@ -153,6 +166,7 @@
         channelCode,
         usedHkd: seg.matchedForeignTotal,
         spendCny: seg.matchedCnyTotal,
+        feeCny: seg.matchedFeeCnyTotal ?? "0.00",
         fxReceivedCny: null,
         lockedCashbackRate: lockedRatePayload,
         pinnedBatchCode: "",
@@ -203,6 +217,7 @@
           channelCode: usageType === "card_spend" ? channelCode : "",
           usedHkd: usedHkd.trim() || null,
           spendCny: usageType === "card_spend" ? spendCny.trim() || null : null,
+          feeCny: usageType === "card_spend" ? feeCny.trim() || "0.00" : "0.00",
           fxReceivedCny: usageType === "card_spend" ? null : fxReceivedCny.trim() || null,
           lockedCashbackRate: usageType === "card_spend" ? lockedRatePayload : null,
           pinnedBatchCode: entryMode === "pinned" || entryMode === "pending_audit" ? pinnedBatchCode.trim() : "",
@@ -350,7 +365,7 @@
 
           {#if usageType === "card_spend"}
             <div class="space-y-1.5">
-              <label for="hk-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY</label>
+              <label for="hk-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY（已扣手续费）</label>
               <Input
                 id="hk-cny"
                 type="text"
@@ -376,6 +391,29 @@
             </div>
           {/if}
         </div>
+
+        {#if usageType === "card_spend"}
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
+            <div class="space-y-1.5">
+              <label for="hk-fee" class="block font-body text-sm font-medium text-foreground">支付手续费 CNY（选填）</label>
+              <Input
+                id="hk-fee"
+                type="text"
+                inputmode="decimal"
+                placeholder="0.00"
+                bind:value={feeCny}
+                class="num"
+              />
+            </div>
+            <div class="pb-1.5 font-body text-xs text-muted-foreground">
+              {#if grossSpendPreview}
+                含费实付总额 <span class="num font-mono font-medium text-foreground">{formatCNY(grossSpendPreview)}</span>，用于对照展示不含手续费的汇率与成本差。
+              {:else}
+                默认 0；填写后可在资金去向对照查看不含手续费的汇率与成本差。
+              {/if}
+            </div>
+          </div>
+        {/if}
 
         {#if entryMode === "pinned" || entryMode === "pending_audit"}
           <div class="space-y-3 border border-border bg-surface-subtle/40 p-3.5">

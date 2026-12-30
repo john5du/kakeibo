@@ -15,7 +15,7 @@
   import Textarea from "@/components/ui/textarea.svelte";
   import LedgerSyncPanel from "@/components/kakeibo/offramp/dialogs/ledger-sync-panel.svelte";
   import { batchCreateOfframpUSDTUsages, saveOfframpUSDTUsage } from "@/lib/api";
-  import { ledgerToday } from "@/lib/format";
+  import { formatCNY, formatCentsToDecimal, ledgerToday, parseDecimalToCents } from "@/lib/format";
   import { formatSyncSegmentNote } from "@/lib/offramp-sync";
   import { emitToast } from "@/lib/toast";
   import type {
@@ -45,6 +45,7 @@
   let periodInput = $state("");
   let channelCode = $state("ether.fi");
   let spendCny = $state("");
+  let feeCny = $state("");
   let grossUsdc = $state("");
   let lockedCashbackRate = $state("");
   let ledgerTxCount = $state<number | null>(null);
@@ -56,6 +57,14 @@
   let lastAutoNote = "";
 
   const selectedChannel = $derived(usdtChannels.find((c) => c.code === channelCode) ?? null);
+  const grossSpendPreview = $derived.by(() => {
+    const spendCents = parseDecimalToCents(spendCny);
+    const feeCents = feeCny.trim() ? parseDecimalToCents(feeCny) : 0;
+    if (spendCents === null || spendCents <= 0 || feeCents === null || feeCents <= 0) {
+      return null;
+    }
+    return formatCentsToDecimal(spendCents + feeCents);
+  });
 
   $effect(() => {
     if (!open) return;
@@ -69,6 +78,7 @@
       periodInput = editing.periodInput;
       channelCode = editing.channelCode;
       spendCny = editing.spendCny;
+      feeCny = (parseDecimalToCents(editing.feeCny ?? "0") ?? 0) > 0 ? editing.feeCny : "";
       grossUsdc = editing.grossUsdc;
       lockedCashbackRate = editing.lockedCashbackRate
         ? String(Number((Number(editing.lockedCashbackRate) * 100).toFixed(4)))
@@ -80,6 +90,7 @@
       periodInput = `${today.year}-${String(today.month).padStart(2, "0")}`;
       channelCode = usdtChannels[0]?.code ?? "ether.fi";
       spendCny = "";
+      feeCny = "";
       grossUsdc = "";
       lockedCashbackRate = "";
       ledgerTxCount = null;
@@ -94,6 +105,7 @@
   ) {
     periodInput = segment.periodInput;
     spendCny = segment.matchedCnyTotal;
+    feeCny = (parseDecimalToCents(segment.matchedFeeCnyTotal ?? "0") ?? 0) > 0 ? (segment.matchedFeeCnyTotal ?? "") : "";
     grossUsdc = segment.matchedForeignTotal;
     ledgerTxCount = segment.matchedCount;
     markLedgerSynced = true;
@@ -120,6 +132,7 @@
         periodInput: seg.periodInput,
         channelCode,
         spendCny: seg.matchedCnyTotal,
+        feeCny: seg.matchedFeeCnyTotal ?? "0.00",
         grossUsdc: seg.matchedForeignTotal,
         lockedCashbackRate: lockedRatePayload,
         ledgerTxCount: seg.matchedCount,
@@ -151,6 +164,7 @@
           periodInput: periodInput.trim(),
           channelCode,
           spendCny: spendCny.trim(),
+          feeCny: feeCny.trim() || "0.00",
           grossUsdc: grossUsdc.trim(),
           lockedCashbackRate: ratePct ? `${ratePct}%` : null,
           ledgerTxCount,
@@ -254,8 +268,22 @@
             <Input id="us-usdc" type="text" inputmode="decimal" placeholder="0.000" bind:value={grossUsdc} class="num" required />
           </div>
           <div class="space-y-1.5">
-            <label for="us-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY</label>
+            <label for="us-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY（已扣手续费）</label>
             <Input id="us-cny" type="text" inputmode="decimal" placeholder="0.00" bind:value={spendCny} class="num" required />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
+          <div class="space-y-1.5">
+            <label for="us-fee" class="block font-body text-sm font-medium text-foreground">支付手续费 CNY（选填）</label>
+            <Input id="us-fee" type="text" inputmode="decimal" placeholder="0.00" bind:value={feeCny} class="num" />
+          </div>
+          <div class="pb-1.5 font-body text-xs text-muted-foreground">
+            {#if grossSpendPreview}
+              含费实付总额 <span class="num font-mono font-medium text-foreground">{formatCNY(grossSpendPreview)}</span>，用于对照展示不含手续费的汇率与成本差。
+            {:else}
+              默认 0；填写后可在资金去向对照查看不含手续费的汇率与成本差。
+            {/if}
           </div>
         </div>
 

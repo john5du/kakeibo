@@ -118,28 +118,33 @@ type offrampNormalizedInput struct {
 }
 
 type usdtWork struct {
-	usage           OfframpUSDTUsage
-	consumeDate     string
-	monthKey        string
-	isMonthOnly     bool
-	pricingCode     string
-	consumeCostCode string
-	spendCNY        *big.Rat
-	grossUSDC       *big.Rat
-	rate            *big.Rat
-	rateLocked      bool
-	tierIdx         int
-	cashbackUSDC    *big.Rat
-	netUSDC         *big.Rat
-	inputCheckCode  OfframpCheckStatusCode
-	inputCheck      string
-	checkCode       OfframpCheckStatusCode
-	checkStatus     string
-	prevUnitCost    *big.Rat
-	netCostCNY      *big.Rat
-	costDiffCNY     *big.Rat
-	costDiffRatio   *big.Rat
-	effectiveRate   *big.Rat
+	usage              OfframpUSDTUsage
+	consumeDate        string
+	monthKey           string
+	isMonthOnly        bool
+	pricingCode        string
+	consumeCostCode    string
+	spendCNY           *big.Rat
+	feeCNY             *big.Rat
+	grossSpendCNY      *big.Rat
+	grossUSDC          *big.Rat
+	rate               *big.Rat
+	rateLocked         bool
+	tierIdx            int
+	cashbackUSDC       *big.Rat
+	netUSDC            *big.Rat
+	inputCheckCode     OfframpCheckStatusCode
+	inputCheck         string
+	checkCode          OfframpCheckStatusCode
+	checkStatus        string
+	prevUnitCost       *big.Rat
+	netCostCNY         *big.Rat
+	costDiffCNY        *big.Rat
+	costDiffRatio      *big.Rat
+	exFeeCostDiffCNY   *big.Rat
+	exFeeCostDiffRatio *big.Rat
+	effectiveRate      *big.Rat
+	exFeeEffectiveRate *big.Rat
 }
 
 type periodWork struct {
@@ -217,32 +222,37 @@ type pinnedLeg struct {
 }
 
 type hkdWork struct {
-	usage             OfframpHKDUsage
-	usageCode         string
-	settlementDate    string
-	monthKey          string
-	isMonthOnly       bool
-	tierIdx           int
-	usedHKD           *big.Rat
-	realizedCNY       *big.Rat
-	cashbackRate      *big.Rat
-	rateLocked        bool
-	cashbackHKD       *big.Rat
-	netUsedHKD        *big.Rat
-	pinnedLegs        []pinnedLeg
-	pinnedValid       bool
-	dataCheckCode     OfframpCheckStatusCode
-	dataCheck         string
-	checkCode         OfframpCheckStatusCode
-	checkStatus       string
-	allocs            []ComputedAllocation
-	allocatedCostCNY  *big.Rat
-	costDiffCNY       *big.Rat
-	costDiffRatio     *big.Rat
-	effRateHKDPerCNY  *big.Rat
-	effRateCNYPerHKD  *big.Rat
-	costRateHKDPerCNY *big.Rat
-	costRateCNYPerHKD *big.Rat
+	usage                 OfframpHKDUsage
+	usageCode             string
+	settlementDate        string
+	monthKey              string
+	isMonthOnly           bool
+	tierIdx               int
+	usedHKD               *big.Rat
+	realizedCNY           *big.Rat
+	feeCNY                *big.Rat
+	grossSpendCNY         *big.Rat
+	cashbackRate          *big.Rat
+	rateLocked            bool
+	cashbackHKD           *big.Rat
+	netUsedHKD            *big.Rat
+	pinnedLegs            []pinnedLeg
+	pinnedValid           bool
+	dataCheckCode         OfframpCheckStatusCode
+	dataCheck             string
+	checkCode             OfframpCheckStatusCode
+	checkStatus           string
+	allocs                []ComputedAllocation
+	allocatedCostCNY      *big.Rat
+	costDiffCNY           *big.Rat
+	costDiffRatio         *big.Rat
+	exFeeCostDiffCNY      *big.Rat
+	exFeeCostDiffRatio    *big.Rat
+	effRateHKDPerCNY      *big.Rat
+	effRateCNYPerHKD      *big.Rat
+	exFeeEffRateCNYPerHKD *big.Rat
+	costRateHKDPerCNY     *big.Rat
+	costRateCNYPerHKD     *big.Rat
 }
 
 type allocInternal struct {
@@ -305,8 +315,14 @@ type offrampPnLSummary struct {
 	monthlyAllowance        *big.Rat
 	totalAllowance          *big.Rat
 	remainingAllowance      *big.Rat
-	totalCashbackHKD        *big.Rat
-	spendCrossUsages        int
+	totalCashbackHKD           *big.Rat
+	totalHKDPaymentFeeCNY      *big.Rat
+	totalUSDTPaymentFeeCNY     *big.Rat
+	totalPaymentFeeCNY         *big.Rat
+	exFeeRealizedCNY           *big.Rat
+	exFeeRealizedCostDiffCNY   *big.Rat
+	exFeeRealizedCostDiffRatio *big.Rat
+	spendCrossUsages           int
 	fxCrossUsages           int
 	pools                   []OfframpPoolRow
 	realizedBreakdown       []OfframpRealizedRow

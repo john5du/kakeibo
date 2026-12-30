@@ -245,6 +245,8 @@ docker exec -i kakeibo-postgres pg_restore -U kakeibo -d kakeibo --clean --if-ex
 
 ### 版本升级
 
+数据库迁移 v11 为出金 HKD 去向与 USDT 直刷表增加可选支付手续费字段（`fee_cny`，默认 `0`），用于保存消费同步带来的支付手续费并在「资金去向」与「总览看板」对照展示不含手续费的汇率、成本差与累计手续费，历史记录原样保留。
+
 数据库迁移 v10 为账户增加可选交易手续费规则（`fee_enabled`、`fee_rate`、`fee_threshold_cny`），升级后已有账户默认不启用手续费，历史流水不受影响。
 
 数据库迁移 v9 为出金导入记录增加来源与幂等键字段（`import_source`、`import_key`），用于支持重复导入时的来源溯源与幂等校验，已有出金记录原样保留。

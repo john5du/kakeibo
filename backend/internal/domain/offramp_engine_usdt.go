@@ -20,7 +20,7 @@ func prepareUSDTUsages(
 	segmentCounts := make(map[string]int)
 
 	for i, u := range usdtUsages {
-		w := &usdtWork{usage: u}
+		w := &usdtWork{usage: u, feeCNY: new(big.Rat)}
 		usdtWorks[i] = w
 
 		dateStr, mKey, isMonthOnly, okDate := ParsePeriodOrDate(u.PeriodInput)
@@ -34,6 +34,12 @@ func prepareUSDTUsages(
 
 		if r, ok := parseRatOpt(u.SpendCNY); ok {
 			w.spendCNY = r
+		}
+		if r, ok := parseRatOpt(u.FeeCNY); ok && r.Sign() > 0 {
+			w.feeCNY = r
+		}
+		if w.spendCNY != nil && w.feeCNY.Sign() > 0 {
+			w.grossSpendCNY = ratAdd(w.spendCNY, w.feeCNY)
 		}
 		if r, ok := parseRatOpt(u.GrossUSDC); ok {
 			w.grossUSDC = r
@@ -66,6 +72,9 @@ func prepareUSDTUsages(
 			w.netUSDC = roundRatHalfUp(ratSub(w.grossUSDC, w.cashbackUSDC), 3)
 			if w.spendCNY != nil && w.netUSDC.Sign() > 0 {
 				w.effectiveRate = ratDiv(w.spendCNY, w.netUSDC)
+			}
+			if w.grossSpendCNY != nil && w.netUSDC.Sign() > 0 {
+				w.exFeeEffectiveRate = ratDiv(w.grossSpendCNY, w.netUSDC)
 			}
 		}
 	}
@@ -152,6 +161,12 @@ func finalizeUSDTUsages(usdtWorks []*usdtWork, periodByCode map[string]*periodWo
 		w.costDiffCNY = ratSub(w.spendCNY, w.netCostCNY)
 		if w.netCostCNY.Sign() > 0 {
 			w.costDiffRatio = ratDiv(w.costDiffCNY, w.netCostCNY)
+		}
+		if w.grossSpendCNY != nil {
+			w.exFeeCostDiffCNY = ratSub(w.grossSpendCNY, w.netCostCNY)
+			if w.netCostCNY.Sign() > 0 {
+				w.exFeeCostDiffRatio = ratDiv(w.exFeeCostDiffCNY, w.netCostCNY)
+			}
 		}
 	}
 }

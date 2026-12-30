@@ -150,6 +150,7 @@ func prepareHKDUsages(
 		w := &hkdWork{
 			usage:     u,
 			usageCode: fmt.Sprintf("HK-%04d", u.SeqNo),
+			feeCNY:    new(big.Rat),
 			allocs:    []ComputedAllocation{},
 		}
 		hkdWorks[i] = w
@@ -167,6 +168,12 @@ func prepareHKDUsages(
 		case OfframpHKDCardSpend:
 			if r, ok := parseRatPtr(u.SpendCNY); ok {
 				w.realizedCNY = r
+			}
+			if r, ok := parseRatOpt(u.FeeCNY); ok && r.Sign() > 0 {
+				w.feeCNY = r
+			}
+			if w.realizedCNY != nil && w.feeCNY.Sign() > 0 {
+				w.grossSpendCNY = ratAdd(w.realizedCNY, w.feeCNY)
 			}
 			chRules := rulesByChannel[u.ChannelCode]
 			if w.settlementDate != "" && u.ChannelCode != "" {
@@ -203,6 +210,9 @@ func prepareHKDUsages(
 		if w.netUsedHKD != nil && w.realizedCNY != nil && w.realizedCNY.Sign() > 0 && w.netUsedHKD.Sign() > 0 {
 			w.effRateHKDPerCNY = ratDiv(w.netUsedHKD, w.realizedCNY)
 			w.effRateCNYPerHKD = ratDiv(w.realizedCNY, w.netUsedHKD)
+		}
+		if w.netUsedHKD != nil && w.grossSpendCNY != nil && w.grossSpendCNY.Sign() > 0 && w.netUsedHKD.Sign() > 0 {
+			w.exFeeEffRateCNYPerHKD = ratDiv(w.grossSpendCNY, w.netUsedHKD)
 		}
 
 		if u.UsageType == OfframpHKDCardSpend &&
@@ -585,6 +595,12 @@ func accumulateHKDAllocations(allAllocs []allocInternal, hkdWorks []*hkdWork) al
 			if cost.Sign() > 0 {
 				w.costDiffRatio = ratDiv(w.costDiffCNY, cost)
 				w.costRateHKDPerCNY = ratDiv(w.netUsedHKD, cost)
+			}
+			if w.grossSpendCNY != nil {
+				w.exFeeCostDiffCNY = ratSub(w.grossSpendCNY, cost)
+				if cost.Sign() > 0 {
+					w.exFeeCostDiffRatio = ratDiv(w.exFeeCostDiffCNY, cost)
+				}
 			}
 			if w.netUsedHKD.Sign() > 0 {
 				w.costRateCNYPerHKD = ratDiv(cost, w.netUsedHKD)

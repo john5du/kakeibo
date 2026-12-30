@@ -20,6 +20,7 @@ type SaveOfframpHKDUsageRequest struct {
 	ChannelCode        string                            `json:"channelCode"`
 	UsedHKD            *domain.FlexibleDecimal           `json:"usedHkd"`
 	SpendCNY           *domain.FlexibleDecimal           `json:"spendCny"`
+	FeeCNY             *domain.FlexibleDecimal           `json:"feeCny"`
 	FXReceivedCNY      *domain.FlexibleDecimal           `json:"fxReceivedCny"`
 	LockedCashbackRate *domain.FlexibleDecimal           `json:"lockedCashbackRate"`
 	PinnedBatchCode    string                            `json:"pinnedBatchCode"`
@@ -147,6 +148,17 @@ func validateHKDUsageInput(req SaveOfframpHKDUsageRequest) (store.OfframpHKDUsag
 	if err != nil {
 		return store.OfframpHKDUsageInput{}, err
 	}
+	feeCNY := "0.00"
+	if req.FeeCNY != nil && req.FeeCNY.String() != "" {
+		f, err := validateExactDecimal(req.FeeCNY.String(), 12, 2, true, false, "支付手续费 CNY")
+		if err != nil {
+			return store.OfframpHKDUsageInput{}, err
+		}
+		if usageType != domain.OfframpHKDCardSpend && f != "0.00" {
+			return store.OfframpHKDUsageInput{}, fmt.Errorf("%w: 仅刷卡消费支持填写支付手续费", domain.ErrBadRequest)
+		}
+		feeCNY = f
+	}
 	fxCNY, err := optPosDec(req.FXReceivedCNY, 12, 2, "换汇 CNY 到账")
 	if err != nil {
 		return store.OfframpHKDUsageInput{}, err
@@ -186,6 +198,7 @@ func validateHKDUsageInput(req SaveOfframpHKDUsageRequest) (store.OfframpHKDUsag
 		ChannelCode:        channelCode,
 		UsedHKD:            usedHKD,
 		SpendCNY:           spendCNY,
+		FeeCNY:             feeCNY,
 		FXReceivedCNY:      fxCNY,
 		LockedCashbackRate: lockedRate,
 		PinnedBatchCode:    domain.CleanText(req.PinnedBatchCode),
@@ -204,6 +217,7 @@ type SaveOfframpUSDTUsageRequest struct {
 	PeriodInput        string                  `json:"periodInput"`
 	ChannelCode        string                  `json:"channelCode"`
 	SpendCNY           domain.FlexibleDecimal  `json:"spendCny"`
+	FeeCNY             *domain.FlexibleDecimal `json:"feeCny"`
 	GrossUSDC          domain.FlexibleDecimal  `json:"grossUsdc"`
 	LockedCashbackRate *domain.FlexibleDecimal `json:"lockedCashbackRate"`
 	LedgerTxCount      *int                    `json:"ledgerTxCount"`
@@ -306,6 +320,14 @@ func validateUSDTUsageInput(req SaveOfframpUSDTUsageRequest) (store.OfframpUSDTU
 	if err != nil {
 		return store.OfframpUSDTUsageInput{}, err
 	}
+	feeCNY := "0.00"
+	if req.FeeCNY != nil && req.FeeCNY.String() != "" {
+		f, err := validateExactDecimal(req.FeeCNY.String(), 12, 2, true, false, "支付手续费 CNY")
+		if err != nil {
+			return store.OfframpUSDTUsageInput{}, err
+		}
+		feeCNY = f
+	}
 	grossUSDC, err := validateExactDecimal(req.GrossUSDC.String(), 11, 3, false, false, "扣除 USDC")
 	if err != nil {
 		return store.OfframpUSDTUsageInput{}, err
@@ -323,6 +345,7 @@ func validateUSDTUsageInput(req SaveOfframpUSDTUsageRequest) (store.OfframpUSDTU
 		PeriodInput:        periodInput,
 		ChannelCode:        channelCode,
 		SpendCNY:           spendCNY,
+		FeeCNY:             feeCNY,
 		GrossUSDC:          grossUSDC,
 		LockedCashbackRate: lockedRate,
 		LedgerTxCount:      req.LedgerTxCount,

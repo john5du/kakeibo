@@ -196,6 +196,7 @@ func summarizeOfframpPnL(
 	totalDirectRealCNY := new(big.Rat)
 	totalDirectCostCNY := new(big.Rat)
 	totalDirectCashbackUSDC := new(big.Rat)
+	totalUSDTPaymentFeeCNY := new(big.Rat)
 	okDirectCount := 0
 	for _, w := range usdtWorks {
 		if w.checkCode == OfframpCheckOK {
@@ -205,6 +206,9 @@ func summarizeOfframpPnL(
 			totalDirectCostCNY = ratAdd(totalDirectCostCNY, w.netCostCNY)
 			if w.cashbackUSDC != nil {
 				totalDirectCashbackUSDC = ratAdd(totalDirectCashbackUSDC, w.cashbackUSDC)
+			}
+			if w.feeCNY != nil && w.feeCNY.Sign() > 0 {
+				totalUSDTPaymentFeeCNY = ratAdd(totalUSDTPaymentFeeCNY, w.feeCNY)
 			}
 		}
 	}
@@ -290,12 +294,13 @@ func summarizeOfframpPnL(
 	lossDrag := ratMin(ratZero, realizedCostDiffCNY)
 	remainingAllowance := roundRatHalfUp(ratAdd(totalAllowance, lossDrag), 2)
 
-	realizedBreakdown, totalCashbackHKD, spendCrossUsages, fxCrossUsages := buildRealizedBreakdown(
+	realizedBreakdown, totalCashbackHKD, totalHKDPaymentFeeCNY, spendCrossUsages, fxCrossUsages := buildRealizedBreakdown(
 		allAllocs,
 		hkdWorks,
 		totalDirectOutUSDT,
 		totalDirectRealCNY,
 		totalDirectCostCNY,
+		totalUSDTPaymentFeeCNY,
 		okDirectCount,
 		directCNYBatchUSDT,
 		directCNYBatchReal,
@@ -304,6 +309,14 @@ func summarizeOfframpPnL(
 		totalRealizedCNY,
 		totalRealizedCostCNY,
 	)
+
+	totalPaymentFeeCNY := ratAdd(totalHKDPaymentFeeCNY, totalUSDTPaymentFeeCNY)
+	exFeeRealizedCNY := ratAdd(totalRealizedCNY, totalPaymentFeeCNY)
+	exFeeRealizedCostDiffCNY := ratAdd(realizedCostDiffCNY, totalPaymentFeeCNY)
+	var exFeeRealizedCostDiffRatio *big.Rat
+	if totalRealizedCostCNY.Sign() > 0 {
+		exFeeRealizedCostDiffRatio = ratDiv(exFeeRealizedCostDiffCNY, totalRealizedCostCNY)
+	}
 
 	routeStats := buildRouteStats(batchWorks, usdtWorks)
 
@@ -366,8 +379,14 @@ func summarizeOfframpPnL(
 		monthlyAllowance:        monthlyAllowance,
 		totalAllowance:          totalAllowance,
 		remainingAllowance:      remainingAllowance,
-		totalCashbackHKD:        totalCashbackHKD,
-		spendCrossUsages:        spendCrossUsages,
+		totalCashbackHKD:           totalCashbackHKD,
+		totalHKDPaymentFeeCNY:      totalHKDPaymentFeeCNY,
+		totalUSDTPaymentFeeCNY:     totalUSDTPaymentFeeCNY,
+		totalPaymentFeeCNY:         totalPaymentFeeCNY,
+		exFeeRealizedCNY:           exFeeRealizedCNY,
+		exFeeRealizedCostDiffCNY:   exFeeRealizedCostDiffCNY,
+		exFeeRealizedCostDiffRatio: exFeeRealizedCostDiffRatio,
+		spendCrossUsages:           spendCrossUsages,
 		fxCrossUsages:           fxCrossUsages,
 		pools:                   pools,
 		realizedBreakdown:       realizedBreakdown,
@@ -381,6 +400,7 @@ func buildRealizedBreakdown(
 	totalDirectOutUSDT *big.Rat,
 	totalDirectRealCNY *big.Rat,
 	totalDirectCostCNY *big.Rat,
+	totalUSDTPaymentFeeCNY *big.Rat,
 	okDirectCount int,
 	directCNYBatchUSDT *big.Rat,
 	directCNYBatchReal *big.Rat,
@@ -388,10 +408,11 @@ func buildRealizedBreakdown(
 	directCNYBatchCount int,
 	totalRealizedCNY *big.Rat,
 	totalRealizedCostCNY *big.Rat,
-) ([]OfframpRealizedRow, *big.Rat, int, int) {
+) ([]OfframpRealizedRow, *big.Rat, *big.Rat, int, int) {
 	hkdSpendQty := new(big.Rat)
 	hkdSpendReal := new(big.Rat)
 	hkdSpendCost := new(big.Rat)
+	hkdSpendFee := new(big.Rat)
 	hkdFXQty := new(big.Rat)
 	hkdFXReal := new(big.Rat)
 	hkdFXCost := new(big.Rat)
@@ -417,6 +438,9 @@ func buildRealizedBreakdown(
 		if w.checkCode == OfframpCheckOK {
 			if w.usage.UsageType == OfframpHKDCardSpend {
 				hkdSpendCount++
+				if w.feeCNY != nil && w.feeCNY.Sign() > 0 {
+					hkdSpendFee = ratAdd(hkdSpendFee, w.feeCNY)
+				}
 				if len(w.allocs) > 1 {
 					spendCrossUsages++
 				}
@@ -429,11 +453,24 @@ func buildRealizedBreakdown(
 		}
 	}
 
-	makeRealizedRow := func(key, label, cur string, qty *big.Rat, qtyMaxScale int, real, cost *big.Rat, count int) OfframpRealizedRow {
+	makeRealizedRow := func(key, label, cur string, qty *big.Rat, qtyMaxScale int, real, cost, fee *big.Rat, count int) OfframpRealizedRow {
 		diff := ratSub(real, cost)
 		var ratio *big.Rat
 		if cost.Sign() > 0 {
 			ratio = ratDiv(diff, cost)
+		}
+		if fee == nil {
+			fee = ratZero
+		}
+		var exFeeDiff *string
+		var exFeePct *string
+		if fee.Sign() > 0 {
+			exDiff := ratAdd(diff, fee)
+			s := formatRatFixed(exDiff, 2)
+			exFeeDiff = &s
+			if cost.Sign() > 0 {
+				exFeePct = formatPctPtr(ratDiv(exDiff, cost))
+			}
 		}
 		var qtyPtr *string
 		if qty != nil {
@@ -441,27 +478,31 @@ func buildRealizedBreakdown(
 			qtyPtr = &s
 		}
 		return OfframpRealizedRow{
-			Key:             key,
-			Label:           label,
-			Currency:        cur,
-			NetQuantity:     qtyPtr,
-			RealizedCNY:     formatRatFixed(real, 2),
-			RealizedCostCNY: formatRatFixed(cost, 2),
-			CostDiffCNY:     formatRatFixed(diff, 2),
-			CostDiffPct:     formatPctPtr(ratio),
-			Count:           count,
+			Key:              key,
+			Label:            label,
+			Currency:         cur,
+			NetQuantity:      qtyPtr,
+			RealizedCNY:      formatRatFixed(real, 2),
+			RealizedCostCNY:  formatRatFixed(cost, 2),
+			CostDiffCNY:      formatRatFixed(diff, 2),
+			CostDiffPct:      formatPctPtr(ratio),
+			FeeCNY:           formatRatFixed(fee, 2),
+			ExFeeCostDiffCNY: exFeeDiff,
+			ExFeeCostDiffPct: exFeePct,
+			Count:            count,
 		}
 	}
 
+	totalFee := ratAdd(hkdSpendFee, totalUSDTPaymentFeeCNY)
 	rows := []OfframpRealizedRow{
-		makeRealizedRow("hkd_spend", "HKD 消费", "HKD", hkdSpendQty, 2, hkdSpendReal, hkdSpendCost, hkdSpendCount),
-		makeRealizedRow("hkd_fx", "HKD 换汇", "HKD", hkdFXQty, 2, hkdFXReal, hkdFXCost, hkdFXCount),
-		makeRealizedRow("etherfi_spend", OfframpDefaultUSDTChannel+" 消费", "USDT/USDC", totalDirectOutUSDT, 3, totalDirectRealCNY, totalDirectCostCNY, okDirectCount),
-		makeRealizedRow("direct_cny", "直出 CNY", "USDT", directCNYBatchUSDT, 3, directCNYBatchReal, directCNYBatchCost, directCNYBatchCount),
-		makeRealizedRow("total", "合计", "", nil, 2, totalRealizedCNY, totalRealizedCostCNY, hkdSpendCount+hkdFXCount+okDirectCount+directCNYBatchCount),
+		makeRealizedRow("hkd_spend", "HKD 消费", "HKD", hkdSpendQty, 2, hkdSpendReal, hkdSpendCost, hkdSpendFee, hkdSpendCount),
+		makeRealizedRow("hkd_fx", "HKD 换汇", "HKD", hkdFXQty, 2, hkdFXReal, hkdFXCost, ratZero, hkdFXCount),
+		makeRealizedRow("etherfi_spend", OfframpDefaultUSDTChannel+" 消费", "USDT/USDC", totalDirectOutUSDT, 3, totalDirectRealCNY, totalDirectCostCNY, totalUSDTPaymentFeeCNY, okDirectCount),
+		makeRealizedRow("direct_cny", "直出 CNY", "USDT", directCNYBatchUSDT, 3, directCNYBatchReal, directCNYBatchCost, ratZero, directCNYBatchCount),
+		makeRealizedRow("total", "合计", "", nil, 2, totalRealizedCNY, totalRealizedCostCNY, totalFee, hkdSpendCount+hkdFXCount+okDirectCount+directCNYBatchCount),
 	}
 
-	return rows, totalCashbackHKD, spendCrossUsages, fxCrossUsages
+	return rows, totalCashbackHKD, hkdSpendFee, spendCrossUsages, fxCrossUsages
 }
 
 func buildRouteStats(batchWorks []*batchWork, usdtWorks []*usdtWork) []OfframpRouteStat {
@@ -737,9 +778,15 @@ func buildOfframpWorkspace(
 		TotalBatchOutUSDT:     formatRatTrimmed(pnl.totalBatchOutUSDT, 2, 4),
 		TotalDirectOutUSDT:    formatRatTrimmed(pnl.totalDirectOutUSDT, 2, 3),
 		LatestPeriodCode:      pnl.latestPeriodCode,
-		TotalCashbackHKD:      formatRatFixed(pnl.totalCashbackHKD, 2),
-		TotalCashbackUSDC:     formatRatFixed(pnl.totalDirectCashbackUSDC, 2),
-		RealizedCNY:           formatRatFixed(pnl.totalRealizedCNY, 2),
+		TotalCashbackHKD:         formatRatFixed(pnl.totalCashbackHKD, 2),
+		TotalCashbackUSDC:        formatRatFixed(pnl.totalDirectCashbackUSDC, 2),
+		TotalPaymentFeeCNY:       formatRatFixed(pnl.totalPaymentFeeCNY, 2),
+		TotalHKDPaymentFeeCNY:    formatRatFixed(pnl.totalHKDPaymentFeeCNY, 2),
+		TotalUSDTPaymentFeeCNY:   formatRatFixed(pnl.totalUSDTPaymentFeeCNY, 2),
+		ExFeeRealizedCNY:         formatRatFixed(pnl.exFeeRealizedCNY, 2),
+		ExFeeRealizedCostDiffCNY: formatRatFixed(pnl.exFeeRealizedCostDiffCNY, 2),
+		ExFeeRealizedCostDiffPct: formatPctPtr(pnl.exFeeRealizedCostDiffRatio),
+		RealizedCNY:              formatRatFixed(pnl.totalRealizedCNY, 2),
 		TotalRealizedCostCNY:  formatRatFixed(pnl.totalRealizedCostCNY, 2),
 		ClosedOfframpRate:     formatRatFixedPtr(pnl.closedOfframpRate, 6),
 		HKDPoolRemainingHKD:   formatRatTrimmed(pnl.hkdPoolRemHKD, 2, 4),
@@ -868,31 +915,39 @@ func materializeHKDUsages(hkdWorks []*hkdWork) []ComputedHKDUsage {
 	out := make([]ComputedHKDUsage, len(hkdWorks))
 	for i, w := range hkdWorks {
 		needsAttn := isAlertableCheckCode(w.checkCode)
-		if w.usage.PinnedSplits == nil {
-			w.usage.PinnedSplits = []OfframpHKDPinnedSplit{}
+		usage := w.usage
+		if usage.PinnedSplits == nil {
+			usage.PinnedSplits = []OfframpHKDPinnedSplit{}
+		}
+		if strings.TrimSpace(usage.FeeCNY) == "" {
+			usage.FeeCNY = "0.00"
 		}
 		out[i] = ComputedHKDUsage{
-			OfframpHKDUsage:        w.usage,
-			UsageCode:              w.usageCode,
-			SettlementDate:         w.settlementDate,
-			MonthKey:               w.monthKey,
-			AppliedCashbackRate:    formatRatFixedPtr(w.cashbackRate, 4),
-			IsCashbackRateLocked:   w.rateLocked,
-			CashbackHKD:            formatRatFixedPtr(w.cashbackHKD, 2),
-			NetUsedHKD:             formatRatFixedPtr(w.netUsedHKD, 2),
-			RealizedCNY:            formatRatFixedPtr(w.realizedCNY, 2),
-			AllocatedCostCNY:       formatRatFixedPtr(w.allocatedCostCNY, 2),
-			CostDiffCNY:            formatRatFixedPtr(w.costDiffCNY, 2),
-			CostDiffPct:            formatPctPtr(w.costDiffRatio),
-			EffectiveRateHKDPerCNY: formatRatFixedPtr(w.effRateHKDPerCNY, 6),
-			EffectiveRateCNYPerHKD: formatRatFixedPtr(w.effRateCNYPerHKD, 6),
-			CostRateHKDPerCNY:      formatRatFixedPtr(w.costRateHKDPerCNY, 6),
-			CostRateCNYPerHKD:      formatRatFixedPtr(w.costRateCNYPerHKD, 6),
-			SplitCount:             len(w.allocs),
-			CheckStatusCode:        w.checkCode,
-			CheckStatus:            w.checkStatus,
-			NeedsAttention:         needsAttn,
-			Allocations:            w.allocs,
+			OfframpHKDUsage:             usage,
+			UsageCode:                   w.usageCode,
+			SettlementDate:              w.settlementDate,
+			MonthKey:                    w.monthKey,
+			AppliedCashbackRate:         formatRatFixedPtr(w.cashbackRate, 4),
+			IsCashbackRateLocked:        w.rateLocked,
+			CashbackHKD:                 formatRatFixedPtr(w.cashbackHKD, 2),
+			NetUsedHKD:                  formatRatFixedPtr(w.netUsedHKD, 2),
+			RealizedCNY:                 formatRatFixedPtr(w.realizedCNY, 2),
+			GrossSpendCNY:               formatRatFixedPtr(w.grossSpendCNY, 2),
+			AllocatedCostCNY:            formatRatFixedPtr(w.allocatedCostCNY, 2),
+			CostDiffCNY:                 formatRatFixedPtr(w.costDiffCNY, 2),
+			CostDiffPct:                 formatPctPtr(w.costDiffRatio),
+			ExFeeCostDiffCNY:            formatRatFixedPtr(w.exFeeCostDiffCNY, 2),
+			ExFeeCostDiffPct:            formatPctPtr(w.exFeeCostDiffRatio),
+			EffectiveRateHKDPerCNY:      formatRatFixedPtr(w.effRateHKDPerCNY, 6),
+			EffectiveRateCNYPerHKD:      formatRatFixedPtr(w.effRateCNYPerHKD, 6),
+			ExFeeEffectiveRateCNYPerHKD: formatRatFixedPtr(w.exFeeEffRateCNYPerHKD, 6),
+			CostRateHKDPerCNY:           formatRatFixedPtr(w.costRateHKDPerCNY, 6),
+			CostRateCNYPerHKD:           formatRatFixedPtr(w.costRateCNYPerHKD, 6),
+			SplitCount:                  len(w.allocs),
+			CheckStatusCode:             w.checkCode,
+			CheckStatus:                 w.checkStatus,
+			NeedsAttention:              needsAttn,
+			Allocations:                 w.allocs,
 		}
 	}
 	return out
@@ -901,24 +956,32 @@ func materializeHKDUsages(hkdWorks []*hkdWork) []ComputedHKDUsage {
 func materializeUSDTUsages(usdtWorks []*usdtWork) []ComputedUSDTUsage {
 	out := make([]ComputedUSDTUsage, len(usdtWorks))
 	for i, w := range usdtWorks {
+		usage := w.usage
+		if strings.TrimSpace(usage.FeeCNY) == "" {
+			usage.FeeCNY = "0.00"
+		}
 		out[i] = ComputedUSDTUsage{
-			OfframpUSDTUsage:     w.usage,
-			UsageCode:            fmt.Sprintf("US-%04d", w.usage.SeqNo),
-			PricingPeriodCode:    w.pricingCode,
-			ConsumeDate:          w.consumeDate,
-			MonthKey:             w.monthKey,
-			AppliedCashbackRate:  formatRatFixedPtr(w.rate, 4),
-			IsCashbackRateLocked: w.rateLocked,
-			CashbackUSDC:         formatRatFixedPtr(w.cashbackUSDC, 2),
-			NetUSDC:              formatRatTrimmedPtr(w.netUSDC, 2, 3),
-			EffectiveRateCNY:     formatRatFixedPtr(w.effectiveRate, 6),
-			PrevMonthUnitCost:    formatRatFixedPtr(w.prevUnitCost, 6),
-			NetCostCNY:           formatRatFixedPtr(w.netCostCNY, 2),
-			CostDiffCNY:          formatRatFixedPtr(w.costDiffCNY, 2),
-			CostDiffPct:          formatPctPtr(w.costDiffRatio),
-			CheckStatusCode:      w.checkCode,
-			CheckStatus:          w.checkStatus,
-			NeedsAttention:       isAlertableCheckCode(w.checkCode),
+			OfframpUSDTUsage:      usage,
+			UsageCode:             fmt.Sprintf("US-%04d", w.usage.SeqNo),
+			PricingPeriodCode:     w.pricingCode,
+			ConsumeDate:           w.consumeDate,
+			MonthKey:              w.monthKey,
+			AppliedCashbackRate:   formatRatFixedPtr(w.rate, 4),
+			IsCashbackRateLocked:  w.rateLocked,
+			CashbackUSDC:          formatRatFixedPtr(w.cashbackUSDC, 2),
+			NetUSDC:               formatRatTrimmedPtr(w.netUSDC, 2, 3),
+			GrossSpendCNY:         formatRatFixedPtr(w.grossSpendCNY, 2),
+			EffectiveRateCNY:      formatRatFixedPtr(w.effectiveRate, 6),
+			ExFeeEffectiveRateCNY: formatRatFixedPtr(w.exFeeEffectiveRate, 6),
+			PrevMonthUnitCost:     formatRatFixedPtr(w.prevUnitCost, 6),
+			NetCostCNY:            formatRatFixedPtr(w.netCostCNY, 2),
+			CostDiffCNY:           formatRatFixedPtr(w.costDiffCNY, 2),
+			CostDiffPct:           formatPctPtr(w.costDiffRatio),
+			ExFeeCostDiffCNY:      formatRatFixedPtr(w.exFeeCostDiffCNY, 2),
+			ExFeeCostDiffPct:      formatPctPtr(w.exFeeCostDiffRatio),
+			CheckStatusCode:       w.checkCode,
+			CheckStatus:           w.checkStatus,
+			NeedsAttention:        isAlertableCheckCode(w.checkCode),
 		}
 	}
 	return out

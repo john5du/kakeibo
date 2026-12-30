@@ -1421,3 +1421,131 @@ func TestComputeCashbackReconciliations_IsolatedByChannel(t *testing.T) {
 		}
 	}
 }
+
+func TestComputeOfframpWorkspace_PaymentFeeExFeeComparisonAndOverview(t *testing.T) {
+	raw := OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+		Channels: []OfframpChannel{
+			{ID: 1, Code: "HSBC", Name: "HSBC", UsageScope: OfframpScopeHKD, Currency: "HKD", SortOrder: 10, IsActive: true},
+			{ID: 2, Code: "ether.fi", Name: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC", SortOrder: 20, IsActive: true},
+		},
+		CashbackRules: []OfframpCashbackRule{
+			{ID: 1, ChannelCode: "HSBC", EffectiveDate: "2000-01-01", Rate: "0.000000"},
+			{ID: 2, ChannelCode: "ether.fi", EffectiveDate: "2026-09-01", Rate: "0.030000"},
+		},
+		CostPeriods: []OfframpCostPeriod{
+			{ID: 1, PeriodCode: "COST-202609", InvestedCNY: "7200.00", PurchasedUSDT: "1000.0000"}, // avg 7.20
+			{ID: 2, PeriodCode: "COST-202610", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+		},
+		Batches: []OfframpBatch{
+			{
+				ID: 1, BatchCode: "WD-20260910-01", WithdrawalDate: "2026-09-10",
+				RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+				StartUSDT: "100.0000", CostPeriodCode: "COST-202609", // cost 720.00
+				WiseArrivalAmount: strPtr("800.0000"), WiseFee: strPtr("0.0000"), // pool unit cost = 0.90 CNY/HKD
+			},
+		},
+		HKDUsages: []OfframpHKDUsage{
+			// 200 HKD @ cost 0.90 = 180.00 CNY; net spend 175.00 + fee 5.25 = gross 180.25
+			// canonical diff = -5.00; ex-fee diff = +0.25; ex-fee rate = 180.25 / 200 = 0.901250
+			{
+				ID: 1, SeqNo: 1, EntryMode: OfframpEntryAuto, PeriodInput: "2026-10",
+				UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC",
+				UsedHKD: strPtr("200.00"), SpendCNY: strPtr("175.00"), FeeCNY: "5.25",
+			},
+			// Pending audit card spend with fee: must NOT count in overview fee totals
+			{
+				ID: 2, SeqNo: 2, EntryMode: OfframpEntryPendingAudit, PeriodInput: "2026-10",
+				UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC",
+				UsedHKD: strPtr("100.00"), SpendCNY: strPtr("88.00"), FeeCNY: "2.64",
+			},
+			// FX to CNY: never carries fee comparison
+			{
+				ID: 3, SeqNo: 3, EntryMode: OfframpEntryAuto, PeriodInput: "2026-10-15",
+				UsageType: OfframpHKDFXToCNY, UsedHKD: strPtr("100.00"), FXReceivedCNY: strPtr("91.00"), FeeCNY: "0.00",
+			},
+		},
+		USDTUsages: []OfframpUSDTUsage{
+			// Gross 100.000 USDC @ 3% cashback = 3.00 -> net 97.000 USDC
+			// Cost = 97.000 * 7.20 = 698.40; net spend 690.00 + fee 20.70 = gross 710.70
+			// canonical diff = -8.40; ex-fee diff = +12.30; ex-fee rate = 710.70 / 97 = 7.326804
+			{
+				ID: 1, SeqNo: 1, PeriodInput: "2026-10", ChannelCode: "ether.fi",
+				SpendCNY: "690.00", FeeCNY: "20.70", GrossUSDC: "100.000",
+			},
+		},
+	}
+
+	ws := ComputeOfframpWorkspace(raw)
+
+	// Conservation must stay strictly 0.000000
+	if !ws.Overview.ConservationBalanced || ws.Overview.ConservationDiffCNY != "0.000000" {
+		t.Fatalf("expected balanced conservation, got balanced=%v diff=%s", ws.Overview.ConservationBalanced, ws.Overview.ConservationDiffCNY)
+	}
+
+	// HKD card spend ex-fee metrics
+	hkd0 := ws.HKDUsages[0]
+	if hkd0.FeeCNY != "5.25" || hkd0.GrossSpendCNY == nil || *hkd0.GrossSpendCNY != "180.25" {
+		t.Fatalf("unexpected HKD grossSpendCny: %+v", hkd0)
+	}
+	if hkd0.ExFeeEffectiveRateCNYPerHKD == nil || *hkd0.ExFeeEffectiveRateCNYPerHKD != "0.901250" {
+		t.Fatalf("expected HKD exFee rate 0.901250, got %v", hkd0.ExFeeEffectiveRateCNYPerHKD)
+	}
+	if hkd0.CostDiffCNY == nil || *hkd0.CostDiffCNY != "-5.00" {
+		t.Fatalf("expected canonical HKD costDiff -5.00, got %v", hkd0.CostDiffCNY)
+	}
+	if hkd0.ExFeeCostDiffCNY == nil || *hkd0.ExFeeCostDiffCNY != "0.25" {
+		t.Fatalf("expected HKD exFeeCostDiff 0.25, got %v", hkd0.ExFeeCostDiffCNY)
+	}
+	// FX row has no ex-fee comparison
+	if ws.HKDUsages[2].GrossSpendCNY != nil || ws.HKDUsages[2].ExFeeCostDiffCNY != nil {
+		t.Fatalf("expected nil ex-fee fields on fx_to_cny, got %+v", ws.HKDUsages[2])
+	}
+
+	// USDT direct spend ex-fee metrics
+	usdt0 := ws.USDTUsages[0]
+	if usdt0.FeeCNY != "20.70" || usdt0.GrossSpendCNY == nil || *usdt0.GrossSpendCNY != "710.70" {
+		t.Fatalf("unexpected USDT grossSpendCny: %+v", usdt0)
+	}
+	if usdt0.ExFeeEffectiveRateCNY == nil || *usdt0.ExFeeEffectiveRateCNY != "7.326804" {
+		t.Fatalf("expected USDT exFee rate 7.326804, got %v", usdt0.ExFeeEffectiveRateCNY)
+	}
+	if usdt0.CostDiffCNY == nil || *usdt0.CostDiffCNY != "-8.40" {
+		t.Fatalf("expected canonical USDT costDiff -8.40, got %v", usdt0.CostDiffCNY)
+	}
+	if usdt0.ExFeeCostDiffCNY == nil || *usdt0.ExFeeCostDiffCNY != "12.30" {
+		t.Fatalf("expected USDT exFeeCostDiff 12.30, got %v", usdt0.ExFeeCostDiffCNY)
+	}
+
+	// Overview totals: only OK rows count -> HKD fee 5.25 + USDT fee 20.70 = 25.95
+	// Canonical realized = 175 + 91 + 690 = 956.00; cost = 180 + 90 + 698.40 = 968.40; diff = -12.40
+	// Ex-fee realized = 981.95; ex-fee diff = -12.40 + 25.95 = +13.55
+	if ws.Overview.TotalHKDPaymentFeeCNY != "5.25" || ws.Overview.TotalUSDTPaymentFeeCNY != "20.70" || ws.Overview.TotalPaymentFeeCNY != "25.95" {
+		t.Fatalf("unexpected overview fee totals: hkd=%s usdt=%s total=%s",
+			ws.Overview.TotalHKDPaymentFeeCNY, ws.Overview.TotalUSDTPaymentFeeCNY, ws.Overview.TotalPaymentFeeCNY)
+	}
+	if ws.Overview.RealizedCNY != "956.00" || ws.Overview.RealizedCostDiffCNY != "-12.40" {
+		t.Fatalf("canonical overview changed unexpectedly: realized=%s diff=%s", ws.Overview.RealizedCNY, ws.Overview.RealizedCostDiffCNY)
+	}
+	if ws.Overview.ExFeeRealizedCNY != "981.95" || ws.Overview.ExFeeRealizedCostDiffCNY != "13.55" {
+		t.Fatalf("unexpected overview ex-fee totals: realized=%s diff=%s", ws.Overview.ExFeeRealizedCNY, ws.Overview.ExFeeRealizedCostDiffCNY)
+	}
+
+	// Breakdown rows carry per-bucket fee and ex-fee diff
+	byKey := make(map[string]OfframpRealizedRow, len(ws.Overview.RealizedBreakdown))
+	for _, row := range ws.Overview.RealizedBreakdown {
+		byKey[row.Key] = row
+	}
+	if byKey["hkd_spend"].FeeCNY != "5.25" || byKey["hkd_spend"].ExFeeCostDiffCNY == nil || *byKey["hkd_spend"].ExFeeCostDiffCNY != "0.25" {
+		t.Fatalf("unexpected hkd_spend breakdown fee: %+v", byKey["hkd_spend"])
+	}
+	if byKey["hkd_fx"].FeeCNY != "0.00" || byKey["hkd_fx"].ExFeeCostDiffCNY != nil {
+		t.Fatalf("unexpected hkd_fx breakdown fee: %+v", byKey["hkd_fx"])
+	}
+	if byKey["etherfi_spend"].FeeCNY != "20.70" || byKey["etherfi_spend"].ExFeeCostDiffCNY == nil || *byKey["etherfi_spend"].ExFeeCostDiffCNY != "12.30" {
+		t.Fatalf("unexpected etherfi_spend breakdown fee: %+v", byKey["etherfi_spend"])
+	}
+	if byKey["total"].FeeCNY != "25.95" || byKey["total"].ExFeeCostDiffCNY == nil || *byKey["total"].ExFeeCostDiffCNY != "13.55" {
+		t.Fatalf("unexpected total breakdown fee: %+v", byKey["total"])
+	}
+}

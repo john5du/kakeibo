@@ -11,7 +11,7 @@
     formatSignedPct,
     pnlTextClass
   } from "@/components/kakeibo/offramp/formatters";
-  import { decimalToNumber, formatCNY } from "@/lib/format";
+  import { decimalToNumber, formatCNY, parseDecimalToCents } from "@/lib/format";
   import type { ComputedBatch, OfframpAlert, OfframpTab, OfframpWorkspace } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -26,6 +26,7 @@
   } = $props();
 
   const ov = $derived(workspace.overview);
+  const hasTotalPaymentFee = $derived((parseDecimalToCents(ov.totalPaymentFeeCny ?? "0") ?? 0) > 0);
 
   const priorityBatches = $derived(
     workspace.batches
@@ -152,6 +153,19 @@
           已实现 <span class="num text-foreground">{formatCNY(ov.realizedCny)}</span> / 结转成本
           <span class="num text-foreground">{formatCNY(ov.totalRealizedCostCny)}</span>
         </p>
+        {#if hasTotalPaymentFee}
+          <p class="font-body text-xs text-muted-foreground">
+            不含手续费
+            <span class={cn("num font-mono font-medium", pnlTextClass(ov.exFeeRealizedCostDiffCny))}>
+              {formatSignedCNY(ov.exFeeRealizedCostDiffCny)}
+            </span>{#if ov.exFeeRealizedCostDiffPct}
+              <span class={cn("num font-mono", pnlTextClass(ov.exFeeRealizedCostDiffPct))}>
+                ({formatSignedPct(ov.exFeeRealizedCostDiffPct)})
+              </span>
+            {/if}
+            · 费 <span class="num font-mono text-warning-muted">{formatCNY(ov.totalPaymentFeeCny)}</span>
+          </p>
+        {/if}
       </div>
     </div>
 
@@ -195,6 +209,7 @@
         <div class="flex flex-wrap items-center gap-3 text-muted-foreground">
           <span>闭环出金汇率 <span class="num text-foreground">{formatRate(ov.closedOfframpRate, 4)}</span></span>
           <span>累计返现 <span class="num text-foreground">{formatQty(ov.totalCashbackHkd, 2)} HKD</span> / <span class="num text-foreground">{formatQty(ov.totalCashbackUsdc, 2)} USDC</span></span>
+          <span>支付手续费 <span class={cn("num", hasTotalPaymentFee ? "font-medium text-warning-muted" : "text-foreground")}>{formatCNY(ov.totalPaymentFeeCny)}</span></span>
         </div>
       </div>
     </div>
@@ -346,27 +361,59 @@
                 已实现 <span class="text-foreground">{formatCNY(row.realizedCny)}</span> / 成本 {formatCNY(row.realizedCostCny)}
               </span>
             </div>
+
+            {#if (parseDecimalToCents(row.feeCny ?? "0") ?? 0) > 0 && row.exFeeCostDiffCny}
+              <div class="flex flex-wrap items-baseline justify-between gap-2 font-body text-[11px] text-muted-foreground">
+                <span>含支付手续费 <span class="num font-mono text-warning-muted">{formatCNY(row.feeCny)}</span></span>
+                <span class="num font-mono">
+                  不含手续费
+                  <span class={cn("font-medium", pnlTextClass(row.exFeeCostDiffCny))}>
+                    {formatSignedCNY(row.exFeeCostDiffCny)}
+                  </span>{#if row.exFeeCostDiffPct}
+                    <span class={pnlTextClass(row.exFeeCostDiffPct)}> ({formatSignedPct(row.exFeeCostDiffPct)})</span>
+                  {/if}
+                </span>
+              </div>
+            {/if}
           </div>
         {/each}
       </div>
 
       {#if breakdownTotal}
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle/50 px-4 py-3 sm:px-6">
-          <div class="flex items-baseline gap-2">
-            <span class="font-display text-sm font-semibold text-foreground">{breakdownTotal.label}</span>
-            <span class="num font-mono text-xs text-muted-foreground">({breakdownTotal.count} 笔)</span>
+        <div class="border-t border-border bg-surface-subtle/50 px-4 py-3 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-baseline gap-2">
+              <span class="font-display text-sm font-semibold text-foreground">{breakdownTotal.label}</span>
+              <span class="num font-mono text-xs text-muted-foreground">({breakdownTotal.count} 笔)</span>
+            </div>
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-right">
+              <span class="num font-mono text-xs text-muted-foreground">
+                已实现 <span class="text-foreground">{formatCNY(breakdownTotal.realizedCny)}</span> / 成本 {formatCNY(breakdownTotal.realizedCostCny)}
+              </span>
+              <span class={cn("num font-mono text-sm font-semibold", pnlTextClass(breakdownTotal.costDiffCny))}>
+                {formatSignedCNY(breakdownTotal.costDiffCny)}
+                {#if breakdownTotal.costDiffPct}
+                  <span class="ml-1 text-xs font-normal">{formatSignedPct(breakdownTotal.costDiffPct)}</span>
+                {/if}
+              </span>
+            </div>
           </div>
-          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-right">
-            <span class="num font-mono text-xs text-muted-foreground">
-              已实现 <span class="text-foreground">{formatCNY(breakdownTotal.realizedCny)}</span> / 成本 {formatCNY(breakdownTotal.realizedCostCny)}
-            </span>
-            <span class={cn("num font-mono text-sm font-semibold", pnlTextClass(breakdownTotal.costDiffCny))}>
-              {formatSignedCNY(breakdownTotal.costDiffCny)}
-              {#if breakdownTotal.costDiffPct}
-                <span class="ml-1 text-xs font-normal">{formatSignedPct(breakdownTotal.costDiffPct)}</span>
-              {/if}
-            </span>
-          </div>
+
+          {#if (parseDecimalToCents(breakdownTotal.feeCny ?? "0") ?? 0) > 0 && breakdownTotal.exFeeCostDiffCny}
+            <div class="mt-2 flex flex-wrap items-baseline justify-between gap-2 border-t border-dashed border-border/80 pt-2 text-xs text-muted-foreground">
+              <span class="font-body">
+                累计支付手续费 <span class="num font-mono font-medium text-warning-muted">{formatCNY(breakdownTotal.feeCny)}</span>
+              </span>
+              <span class="num font-mono">
+                不含手续费成本差
+                <span class={cn("font-medium", pnlTextClass(breakdownTotal.exFeeCostDiffCny))}>
+                  {formatSignedCNY(breakdownTotal.exFeeCostDiffCny)}
+                </span>{#if breakdownTotal.exFeeCostDiffPct}
+                  <span class={pnlTextClass(breakdownTotal.exFeeCostDiffPct)}> ({formatSignedPct(breakdownTotal.exFeeCostDiffPct)})</span>
+                {/if}
+              </span>
+            </div>
+          {/if}
         </div>
       {/if}
     </div>

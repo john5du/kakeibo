@@ -415,6 +415,16 @@ ALTER TABLE recurring_rules
     CHECK (fee_cny >= 0 AND (fee_cny = 0 OR (fee_cny < amount_cny AND direction = 'expense')));
 `
 
+const migrationV11OfframpUsageFees = `
+ALTER TABLE offramp_hkd_usages
+  ADD COLUMN IF NOT EXISTS fee_cny NUMERIC(14, 2) NOT NULL DEFAULT 0
+    CHECK (fee_cny >= 0 AND (fee_cny = 0 OR usage_type = 'card_spend'));
+
+ALTER TABLE offramp_usdt_usages
+  ADD COLUMN IF NOT EXISTS fee_cny NUMERIC(14, 2) NOT NULL DEFAULT 0
+    CHECK (fee_cny >= 0);
+`
+
 type seedCategory struct {
 	direction string
 	name      string
@@ -524,6 +534,13 @@ var migrations = []migration{
 		name:    "account_fees",
 		apply: func(ctx context.Context, tx *sql.Tx) error {
 			return execDDLScript(ctx, tx, migrationV10AccountFees)
+		},
+	},
+	{
+		version: 11,
+		name:    "offramp_usage_fees",
+		apply: func(ctx context.Context, tx *sql.Tx) error {
+			return execDDLScript(ctx, tx, migrationV11OfframpUsageFees)
 		},
 	},
 }

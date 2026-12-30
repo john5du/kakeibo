@@ -830,4 +830,70 @@ func TestOfframpAPI_ReviewRegressions(t *testing.T) {
 			t.Fatalf("unexpected created HKD batch: %+v", okHKD.Items)
 		}
 	})
+
+	t.Run("PaymentFeePersistenceAndExFeeComparison", func(t *testing.T) {
+		h := newTestHarness(t)
+
+		// Seed cost periods + HKD batch
+		decodeResponse[domain.OfframpCostPeriod](t, h.doJSON(http.MethodPost, "/api/v1/offramp/cost-periods", testAdminToken, map[string]any{
+			"periodCode": "COST-202609", "investedCny": "7200.00", "purchasedUsdt": "1000.00",
+		}), http.StatusCreated)
+		decodeResponse[domain.OfframpCostPeriod](t, h.doJSON(http.MethodPost, "/api/v1/offramp/cost-periods", testAdminToken, map[string]any{
+			"periodCode": "COST-202610", "investedCny": "0.00", "purchasedUsdt": "0.00",
+		}), http.StatusCreated)
+		decodeResponse[domain.OfframpBatch](t, h.doJSON(http.MethodPost, "/api/v1/offramp/batches", testAdminToken, map[string]any{
+			"batchCode": "WD-20260910-01", "withdrawalDate": "2026-09-10", "routeSource": "GBP路",
+			"routeType": "to_hkd", "recordStatus": "hkd_only", "startUsdt": "100.00",
+			"costPeriodCode": "COST-202609", "wiseArrivalAmount": "800.00", "wiseFee": "0.00",
+		}), http.StatusCreated)
+
+		// Reject non-zero fee on fx_to_cny
+		badFX := h.doJSON(http.MethodPost, "/api/v1/offramp/hkd-usages", testAdminToken, map[string]any{
+			"entryMode": "auto", "periodInput": "2026-10-15", "usageType": "fx_to_cny",
+			"usedHkd": "100.00", "fxReceivedCny": "91.00", "feeCny": "3.00",
+		})
+		if badFX.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for non-zero feeCny on fx_to_cny, got %d: %s", badFX.Code, badFX.Body.String())
+		}
+
+		// Create HKD card_spend with feeCny
+		hkd := decodeResponse[domain.OfframpHKDUsage](t, h.doJSON(http.MethodPost, "/api/v1/offramp/hkd-usages", testAdminToken, map[string]any{
+			"entryMode": "auto", "periodInput": "2026-10", "usageType": "card_spend",
+			"channelCode": "BOCHK", "usedHkd": "200.00", "spendCny": "175.00", "feeCny": "5.25",
+		}), http.StatusCreated)
+		if hkd.FeeCNY != "5.25" {
+			t.Fatalf("expected persisted HKD feeCny 5.25, got %q", hkd.FeeCNY)
+		}
+
+		// Create USDT direct spend with feeCny, then update feeCny
+		usdt := decodeResponse[domain.OfframpUSDTUsage](t, h.doJSON(http.MethodPost, "/api/v1/offramp/usdt-usages", testAdminToken, map[string]any{
+			"periodInput": "2026-10", "channelCode": "ether.fi",
+			"spendCny": "690.00", "feeCny": "10.00", "grossUsdc": "100.000",
+		}), http.StatusCreated)
+		if usdt.FeeCNY != "10.00" {
+			t.Fatalf("expected persisted USDT feeCny 10.00, got %q", usdt.FeeCNY)
+		}
+		usdtUpdated := decodeResponse[domain.OfframpUSDTUsage](t, h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/offramp/usdt-usages/%d", usdt.ID), testAdminToken, map[string]any{
+			"periodInput": "2026-10", "channelCode": "ether.fi",
+			"spendCny": "690.00", "feeCny": "20.70", "grossUsdc": "100.000",
+		}), http.StatusOK)
+		if usdtUpdated.FeeCNY != "20.70" {
+			t.Fatalf("expected updated USDT feeCny 20.70, got %q", usdtUpdated.FeeCNY)
+		}
+
+		// Workspace returns ex-fee fields and overview payment fee totals
+		ws := decodeResponse[domain.OfframpWorkspace](t, h.doJSON(http.MethodGet, "/api/v1/offramp/workspace", testAdminToken, nil), http.StatusOK)
+		if ws.Overview.TotalPaymentFeeCNY != "25.95" || ws.Overview.TotalHKDPaymentFeeCNY != "5.25" || ws.Overview.TotalUSDTPaymentFeeCNY != "20.70" {
+			t.Fatalf("unexpected overview payment fees: %+v", ws.Overview)
+		}
+		if ws.Overview.ExFeeRealizedCostDiffCNY != "12.55" {
+			t.Fatalf("expected overview exFeeRealizedCostDiffCny 12.55, got %s", ws.Overview.ExFeeRealizedCostDiffCNY)
+		}
+		if ws.HKDUsages[0].GrossSpendCNY == nil || *ws.HKDUsages[0].GrossSpendCNY != "180.25" {
+			t.Fatalf("unexpected workspace HKD grossSpendCny: %+v", ws.HKDUsages[0])
+		}
+		if ws.USDTUsages[0].GrossSpendCNY == nil || *ws.USDTUsages[0].GrossSpendCNY != "710.70" {
+			t.Fatalf("unexpected workspace USDT grossSpendCny: %+v", ws.USDTUsages[0])
+		}
+	})
 }

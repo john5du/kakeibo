@@ -23,7 +23,7 @@ func lockOfframpSeqTx(ctx context.Context, tx *sql.Tx, key string) error {
 // --- HKD Usages ---
 
 const offrampHKDUsageCols = `id, seq_no, entry_mode, period_input, usage_type, channel_code,
-  used_hkd::text, spend_cny::text, fx_received_cny::text, locked_cashback_rate::text,
+  used_hkd::text, spend_cny::text, fee_cny::text, fx_received_cny::text, locked_cashback_rate::text,
   pinned_batch_code, ledger_tx_count, ledger_synced_at, import_source, import_key, note, audit_note, created_at, updated_at`
 
 func scanOfframpHKDUsage(row rowScanner) (domain.OfframpHKDUsage, error) {
@@ -37,7 +37,7 @@ func scanOfframpHKDUsage(row rowScanner) (domain.OfframpHKDUsage, error) {
 	)
 	if err := row.Scan(
 		&u.ID, &u.SeqNo, &entryMode, &u.PeriodInput, &usageType, &u.ChannelCode,
-		&usedHKD, &spendCNY, &fxCNY, &lockedRate,
+		&usedHKD, &spendCNY, &u.FeeCNY, &fxCNY, &lockedRate,
 		&u.PinnedBatchCode, &txCount, &syncedAt, &u.ImportSource, &importKey, &u.Note, &u.AuditNote, &u.CreatedAt, &u.UpdatedAt,
 	); err != nil {
 		return u, err
@@ -122,6 +122,7 @@ type OfframpHKDUsageInput struct {
 	ChannelCode        string
 	UsedHKD            *string
 	SpendCNY           *string
+	FeeCNY             string
 	FXReceivedCNY      *string
 	LockedCashbackRate *string
 	PinnedBatchCode    string
@@ -149,17 +150,18 @@ func insertOfframpHKDUsageTx(ctx context.Context, tx *sql.Tx, in OfframpHKDUsage
 	if in.MarkLedgerSynced {
 		syncedAt = time.Now().UTC()
 	}
+	feeCNY := normalizedUsageFeeCNY(in.FeeCNY)
 	var err error
 	out, err = scanOfframpHKDUsage(tx.QueryRowContext(
 		ctx,
 		`INSERT INTO offramp_hkd_usages (
   seq_no, entry_mode, period_input, usage_type, channel_code,
-  used_hkd, spend_cny, fx_received_cny, locked_cashback_rate,
+  used_hkd, spend_cny, fee_cny, fx_received_cny, locked_cashback_rate,
   pinned_batch_code, ledger_tx_count, ledger_synced_at, note, audit_note
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING `+offrampHKDUsageCols,
 		seqNo, string(in.EntryMode), in.PeriodInput, string(in.UsageType), in.ChannelCode,
-		nullableStringArg(in.UsedHKD), nullableStringArg(in.SpendCNY), nullableStringArg(in.FXReceivedCNY),
+		nullableStringArg(in.UsedHKD), nullableStringArg(in.SpendCNY), feeCNY, nullableStringArg(in.FXReceivedCNY),
 		nullableStringArg(in.LockedCashbackRate), in.PinnedBatchCode, nullableIntArg(in.LedgerTxCount),
 		syncedAt, in.Note, in.AuditNote,
 	))
@@ -206,9 +208,10 @@ func (s *Store) UpdateOfframpHKDUsage(ctx context.Context, id int64, in OfframpH
 	var out domain.OfframpHKDUsage
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		var syncedAtSQL string
+		feeCNY := normalizedUsageFeeCNY(in.FeeCNY)
 		args := []any{
 			string(in.EntryMode), in.PeriodInput, string(in.UsageType), in.ChannelCode,
-			nullableStringArg(in.UsedHKD), nullableStringArg(in.SpendCNY), nullableStringArg(in.FXReceivedCNY),
+			nullableStringArg(in.UsedHKD), nullableStringArg(in.SpendCNY), feeCNY, nullableStringArg(in.FXReceivedCNY),
 			nullableStringArg(in.LockedCashbackRate), in.PinnedBatchCode, nullableIntArg(in.LedgerTxCount),
 			in.Note, in.AuditNote,
 		}
@@ -222,19 +225,19 @@ func (s *Store) UpdateOfframpHKDUsage(ctx context.Context, id int64, in OfframpH
 			args = append(args, *in.SeqNo, id)
 			query = fmt.Sprintf(`UPDATE offramp_hkd_usages
 SET entry_mode = $1, period_input = $2, usage_type = $3, channel_code = $4,
-    used_hkd = $5, spend_cny = $6, fx_received_cny = $7, locked_cashback_rate = $8,
-    pinned_batch_code = $9, ledger_tx_count = $10, ledger_synced_at = %s,
-    note = $11, audit_note = $12, seq_no = $13, updated_at = NOW()
-WHERE id = $14
+    used_hkd = $5, spend_cny = $6, fee_cny = $7, fx_received_cny = $8, locked_cashback_rate = $9,
+    pinned_batch_code = $10, ledger_tx_count = $11, ledger_synced_at = %s,
+    note = $12, audit_note = $13, seq_no = $14, updated_at = NOW()
+WHERE id = $15
 RETURNING `+offrampHKDUsageCols, syncedAtSQL)
 		} else {
 			args = append(args, id)
 			query = fmt.Sprintf(`UPDATE offramp_hkd_usages
 SET entry_mode = $1, period_input = $2, usage_type = $3, channel_code = $4,
-    used_hkd = $5, spend_cny = $6, fx_received_cny = $7, locked_cashback_rate = $8,
-    pinned_batch_code = $9, ledger_tx_count = $10, ledger_synced_at = %s,
-    note = $11, audit_note = $12, updated_at = NOW()
-WHERE id = $13
+    used_hkd = $5, spend_cny = $6, fee_cny = $7, fx_received_cny = $8, locked_cashback_rate = $9,
+    pinned_batch_code = $10, ledger_tx_count = $11, ledger_synced_at = %s,
+    note = $12, audit_note = $13, updated_at = NOW()
+WHERE id = $14
 RETURNING `+offrampHKDUsageCols, syncedAtSQL)
 		}
 		var err error
@@ -290,7 +293,7 @@ RETURNING id, usage_id, batch_code, allocated_hkd::text, sort_order`,
 
 // --- USDT Usages ---
 
-const offrampUSDTUsageCols = `id, seq_no, period_input, channel_code, spend_cny::text, gross_usdc::text,
+const offrampUSDTUsageCols = `id, seq_no, period_input, channel_code, spend_cny::text, fee_cny::text, gross_usdc::text,
   locked_cashback_rate::text, ledger_tx_count, ledger_synced_at, import_source, import_key, note, created_at, updated_at`
 
 func scanOfframpUSDTUsage(row rowScanner) (domain.OfframpUSDTUsage, error) {
@@ -302,7 +305,7 @@ func scanOfframpUSDTUsage(row rowScanner) (domain.OfframpUSDTUsage, error) {
 		importKey  sql.NullString
 	)
 	if err := row.Scan(
-		&u.ID, &u.SeqNo, &u.PeriodInput, &u.ChannelCode, &u.SpendCNY, &u.GrossUSDC,
+		&u.ID, &u.SeqNo, &u.PeriodInput, &u.ChannelCode, &u.SpendCNY, &u.FeeCNY, &u.GrossUSDC,
 		&lockedRate, &txCount, &syncedAt, &u.ImportSource, &importKey, &u.Note, &u.CreatedAt, &u.UpdatedAt,
 	); err != nil {
 		return u, err
@@ -347,6 +350,7 @@ type OfframpUSDTUsageInput struct {
 	PeriodInput        string
 	ChannelCode        string
 	SpendCNY           string
+	FeeCNY             string
 	GrossUSDC          string
 	LockedCashbackRate *string
 	LedgerTxCount      *int
@@ -371,15 +375,16 @@ func insertOfframpUSDTUsageTx(ctx context.Context, tx *sql.Tx, in OfframpUSDTUsa
 	if in.MarkLedgerSynced {
 		syncedAt = time.Now().UTC()
 	}
+	feeCNY := normalizedUsageFeeCNY(in.FeeCNY)
 	var err error
 	out, err = scanOfframpUSDTUsage(tx.QueryRowContext(
 		ctx,
 		`INSERT INTO offramp_usdt_usages (
-  seq_no, period_input, channel_code, spend_cny, gross_usdc,
+  seq_no, period_input, channel_code, spend_cny, fee_cny, gross_usdc,
   locked_cashback_rate, ledger_tx_count, ledger_synced_at, note
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING `+offrampUSDTUsageCols,
-		seqNo, in.PeriodInput, in.ChannelCode, in.SpendCNY, in.GrossUSDC,
+		seqNo, in.PeriodInput, in.ChannelCode, in.SpendCNY, feeCNY, in.GrossUSDC,
 		nullableStringArg(in.LockedCashbackRate), nullableIntArg(in.LedgerTxCount), syncedAt, in.Note,
 	))
 	if err != nil {
@@ -425,16 +430,17 @@ func (s *Store) UpdateOfframpUSDTUsage(ctx context.Context, id int64, in Offramp
 		out domain.OfframpUSDTUsage
 		err error
 	)
+	feeCNY := normalizedUsageFeeCNY(in.FeeCNY)
 	if in.SeqNo != nil && *in.SeqNo > 0 {
 		out, err = scanOfframpUSDTUsage(s.queryRowContext(
 			ctx,
 			fmt.Sprintf(`UPDATE offramp_usdt_usages
-SET period_input = ?, channel_code = ?, spend_cny = ?, gross_usdc = ?,
+SET period_input = ?, channel_code = ?, spend_cny = ?, fee_cny = ?, gross_usdc = ?,
     locked_cashback_rate = ?, ledger_tx_count = ?, ledger_synced_at = %s,
     note = ?, seq_no = ?, updated_at = NOW()
 WHERE id = ?
 RETURNING `+offrampUSDTUsageCols, syncedExpr),
-			in.PeriodInput, in.ChannelCode, in.SpendCNY, in.GrossUSDC,
+			in.PeriodInput, in.ChannelCode, in.SpendCNY, feeCNY, in.GrossUSDC,
 			nullableStringArg(in.LockedCashbackRate), nullableIntArg(in.LedgerTxCount),
 			in.Note, *in.SeqNo, id,
 		))
@@ -442,12 +448,12 @@ RETURNING `+offrampUSDTUsageCols, syncedExpr),
 		out, err = scanOfframpUSDTUsage(s.queryRowContext(
 			ctx,
 			fmt.Sprintf(`UPDATE offramp_usdt_usages
-SET period_input = ?, channel_code = ?, spend_cny = ?, gross_usdc = ?,
+SET period_input = ?, channel_code = ?, spend_cny = ?, fee_cny = ?, gross_usdc = ?,
     locked_cashback_rate = ?, ledger_tx_count = ?, ledger_synced_at = %s,
     note = ?, updated_at = NOW()
 WHERE id = ?
 RETURNING `+offrampUSDTUsageCols, syncedExpr),
-			in.PeriodInput, in.ChannelCode, in.SpendCNY, in.GrossUSDC,
+			in.PeriodInput, in.ChannelCode, in.SpendCNY, feeCNY, in.GrossUSDC,
 			nullableStringArg(in.LockedCashbackRate), nullableIntArg(in.LedgerTxCount),
 			in.Note, id,
 		))

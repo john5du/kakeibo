@@ -23,7 +23,7 @@
     HKD_USAGE_TYPE_LABELS,
     pnlTextClass
   } from "@/components/kakeibo/offramp/formatters";
-  import { decimalToNumber, formatCNY } from "@/lib/format";
+  import { decimalToNumber, formatCNY, parseDecimalToCents } from "@/lib/format";
   import type {
     ComputedAllocation,
     ComputedHKDUsage,
@@ -57,6 +57,11 @@
   } = $props();
 
   let hkdFilter = $state<"all" | "card_spend" | "fx_to_cny" | "attention">("all");
+  let showExFeeCompare = $state(true);
+
+  function hasPaymentFee(feeCny?: string | null): boolean {
+    return (parseDecimalToCents(feeCny ?? "0") ?? 0) > 0;
+  }
 
   let allocDialogOpen = $state(false);
   let allocUsageId = $state<number | null>(null);
@@ -85,6 +90,8 @@
 
   const reversedUSDT = $derived([...usdtUsages].reverse());
   const reversedAllocs = $derived([...allocations].reverse());
+  const hkdFeeCount = $derived(filteredHKD.filter((u) => hasPaymentFee(u.feeCny)).length);
+  const usdtFeeCount = $derived(reversedUSDT.filter((u) => hasPaymentFee(u.feeCny)).length);
 
   const filteredAuditAllocs = $derived.by(() => {
     switch (auditModeFilter) {
@@ -102,6 +109,86 @@
     allocDialogOpen = true;
   }
 </script>
+
+{#snippet exFeeToggle(count: number)}
+  <label class="inline-flex cursor-pointer items-center gap-1.5 border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none">
+    <input
+      type="checkbox"
+      bind:checked={showExFeeCompare}
+      class="size-3.5 accent-[var(--color-accent)]"
+    />
+    <span>不含手续费对照</span>
+    {#if count > 0}
+      <span class="num font-mono text-[11px] text-muted-foreground">({count})</span>
+    {/if}
+  </label>
+{/snippet}
+
+{#snippet exFeeCompareStrip(params: {
+  feeCny: string;
+  grossSpendCny: string;
+  exFeeRate?: string | null;
+  exFeeCostDiffCny?: string | null;
+  exFeeCostDiffPct?: string | null;
+  spacerClass: string;
+})}
+  <div class="border-t border-dashed border-border/80 bg-surface-subtle/35 px-4 py-2 sm:px-6">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs md:hidden">
+      <span class="font-body text-muted-foreground">
+        不含手续费 <span class="num font-mono text-warning-muted">(费 {formatCNY(params.feeCny)})</span>
+      </span>
+      <div class="num flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 font-mono">
+        <span class="text-foreground">实付 {formatCNY(params.grossSpendCny)}</span>
+        <span class="text-muted-foreground">
+          汇率 <span class="text-foreground">{formatRate(params.exFeeRate, 4)}</span>
+        </span>
+        {#if params.exFeeCostDiffCny}
+          <span class={pnlTextClass(params.exFeeCostDiffCny)}>
+            {formatSignedCNY(params.exFeeCostDiffCny)}{#if params.exFeeCostDiffPct} ({formatSignedPct(params.exFeeCostDiffPct)}){/if}
+          </span>
+        {/if}
+      </div>
+    </div>
+
+    <div class="hidden items-center justify-between gap-4 md:flex lg:justify-end">
+      <div class="grid grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] items-start gap-x-4 text-right xl:gap-x-5">
+        <div>
+          <p class="font-body text-xs whitespace-nowrap text-muted-foreground">不含手续费</p>
+          <p class="num font-mono text-[11px] whitespace-nowrap text-warning-muted">
+            支付手续费 {formatCNY(params.feeCny)}
+          </p>
+        </div>
+        <div>
+          <p class="num font-mono text-xs whitespace-nowrap text-foreground">
+            {formatCNY(params.grossSpendCny)}
+          </p>
+          <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">含费实付总额</p>
+        </div>
+        <div>
+          <p class="num font-mono text-xs whitespace-nowrap text-foreground">
+            {formatRate(params.exFeeRate, 4)}
+          </p>
+          <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">不含费汇率</p>
+        </div>
+        <div>
+          {#if params.exFeeCostDiffCny}
+            <p class={cn("num font-mono text-xs font-medium whitespace-nowrap", pnlTextClass(params.exFeeCostDiffCny))}>
+              {formatSignedCNY(params.exFeeCostDiffCny)}
+            </p>
+            {#if params.exFeeCostDiffPct}
+              <p class={cn("num font-mono text-[11px] whitespace-nowrap", pnlTextClass(params.exFeeCostDiffPct))}>
+                {formatSignedPct(params.exFeeCostDiffPct)}
+              </p>
+            {/if}
+          {:else}
+            <p class="num font-mono text-xs whitespace-nowrap text-muted-foreground">—</p>
+          {/if}
+        </div>
+      </div>
+      <div class={cn("shrink-0", params.spacerClass)} aria-hidden="true"></div>
+    </div>
+  </div>
+{/snippet}
 
 <div class="space-y-4">
   <!-- Sub-view Switcher -->
@@ -164,24 +251,28 @@
           </p>
         </div>
 
-        <div class="inline-flex border border-border bg-surface-subtle p-0.5 text-xs">
-          {#each [
-            { id: "all", label: "全部" },
-            { id: "card_spend", label: "刷卡消费" },
-            { id: "fx_to_cny", label: "换汇 / 计划" },
-            { id: "attention", label: `待核 (${attentionCount})` }
-          ] as f (f.id)}
-            <button
-              type="button"
-              onclick={() => (hkdFilter = f.id as typeof hkdFilter)}
-              class={cn(
-                "focus-ring-inset px-2.5 py-1 font-display font-medium transition-colors",
-                hkdFilter === f.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {f.label}
-            </button>
-          {/each}
+        <div class="flex flex-wrap items-center gap-2">
+          {@render exFeeToggle(hkdFeeCount)}
+
+          <div class="inline-flex border border-border bg-surface-subtle p-0.5 text-xs">
+            {#each [
+              { id: "all", label: "全部" },
+              { id: "card_spend", label: "刷卡消费" },
+              { id: "fx_to_cny", label: "换汇 / 计划" },
+              { id: "attention", label: `待核 (${attentionCount})` }
+            ] as f (f.id)}
+              <button
+                type="button"
+                onclick={() => (hkdFilter = f.id as typeof hkdFilter)}
+                class={cn(
+                  "focus-ring-inset px-2.5 py-1 font-display font-medium transition-colors",
+                  hkdFilter === f.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {f.label}
+              </button>
+            {/each}
+          </div>
         </div>
       </div>
 
@@ -223,6 +314,9 @@
                     {/if}
                     {#if u.allocations.length > 0}
                       <span>分摊 <span class="num text-foreground">{u.allocations.length}</span> 批</span>
+                    {/if}
+                    {#if !showExFeeCompare && hasPaymentFee(u.feeCny)}
+                      <span>手续费 <span class="num font-mono text-warning-muted">{formatCNY(u.feeCny)}</span></span>
                     {/if}
                   </div>
                   {#if u.note || u.auditNote}
@@ -303,6 +397,17 @@
                   </div>
                 </div>
               </div>
+
+              {#if showExFeeCompare && hasPaymentFee(u.feeCny) && u.grossSpendCny}
+                {@render exFeeCompareStrip({
+                  feeCny: u.feeCny,
+                  grossSpendCny: u.grossSpendCny,
+                  exFeeRate: u.exFeeEffectiveRateCnyPerHkd,
+                  exFeeCostDiffCny: u.exFeeCostDiffCny,
+                  exFeeCostDiffPct: u.exFeeCostDiffPct,
+                  spacerClass: "w-[7.25rem]"
+                })}
+              {/if}
             </div>
           {/each}
         </div>
@@ -311,11 +416,15 @@
   {:else}
     <!-- 2. USDT Direct-Spend Usages -->
     <div class="almanac-sheet overflow-hidden">
-      <div class="almanac-rule-firm px-4 py-3 sm:px-6">
-        <h2 class="font-display text-base font-semibold">USDT 直刷</h2>
-        <p class="font-body text-xs text-muted-foreground">
-          直接扣减 USDT 原池库存，按消费月上月末原池均价结转成本。
-        </p>
+      <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div class="space-y-0.5">
+          <h2 class="font-display text-base font-semibold">USDT 直刷</h2>
+          <p class="font-body text-xs text-muted-foreground">
+            直接扣减 USDT 原池库存，按消费月上月末原池均价结转成本。
+          </p>
+        </div>
+
+        {@render exFeeToggle(usdtFeeCount)}
       </div>
 
       {#if reversedUSDT.length === 0}
@@ -344,6 +453,9 @@
                     <span>取价 <span class="num font-mono text-foreground">{u.pricingPeriodCode}</span></span>
                     {#if u.ledgerTxCount}
                       <span>账本 <span class="num text-foreground">{u.ledgerTxCount}</span> 笔</span>
+                    {/if}
+                    {#if !showExFeeCompare && hasPaymentFee(u.feeCny)}
+                      <span>手续费 <span class="num font-mono text-warning-muted">{formatCNY(u.feeCny)}</span></span>
                     {/if}
                   </div>
                   {#if u.note}
@@ -409,6 +521,17 @@
                   </div>
                 </div>
               </div>
+
+              {#if showExFeeCompare && hasPaymentFee(u.feeCny) && u.grossSpendCny}
+                {@render exFeeCompareStrip({
+                  feeCny: u.feeCny,
+                  grossSpendCny: u.grossSpendCny,
+                  exFeeRate: u.exFeeEffectiveRateCny,
+                  exFeeCostDiffCny: u.exFeeCostDiffCny,
+                  exFeeCostDiffPct: u.exFeeCostDiffPct,
+                  spacerClass: "w-[4.75rem]"
+                })}
+              {/if}
             </div>
           {/each}
         </div>
@@ -470,6 +593,23 @@
             {/if}
           </div>
         </div>
+
+        {#if hasPaymentFee(allocUsage.feeCny) && allocUsage.grossSpendCny}
+          <div class="flex flex-wrap items-baseline justify-between gap-2 border border-dashed border-border bg-surface-subtle/35 px-3.5 py-2 text-xs">
+            <span class="font-body text-muted-foreground">
+              不含手续费对照（支付手续费 <span class="num font-mono text-warning-muted">{formatCNY(allocUsage.feeCny)}</span>）
+            </span>
+            <div class="num flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono">
+              <span class="text-muted-foreground">实付 <span class="text-foreground">{formatCNY(allocUsage.grossSpendCny)}</span></span>
+              <span class="text-muted-foreground">汇率 <span class="text-foreground">{formatRate(allocUsage.exFeeEffectiveRateCnyPerHkd, 4)}</span></span>
+              {#if allocUsage.exFeeCostDiffCny}
+                <span class={cn("font-medium", pnlTextClass(allocUsage.exFeeCostDiffCny))}>
+                  {formatSignedCNY(allocUsage.exFeeCostDiffCny)}{#if allocUsage.exFeeCostDiffPct} ({formatSignedPct(allocUsage.exFeeCostDiffPct)}){/if}
+                </span>
+              {/if}
+            </div>
+          </div>
+        {/if}
 
         {#if allocUsage.allocations.length === 0}
           <p class="py-8 text-center font-body text-sm text-muted-foreground">暂无关联出金批次。</p>

@@ -5,7 +5,7 @@
 ## 1. 核心定位与账务边界
 
 - **与日常记账隔离**：买入 USDT、出金换汇、资金池流转与汇损差额属于资金调拨与持仓成本核算域，**不写入 `transactions` 表**，不影响主账本「年度 / 月度 / 流水」收支统计。
-- **与消费流水单向联动**：外币刷卡消费（如 HSBC / ZA / BOCHK / ether.fi）保留独立去向记录，支持绑定 Kakeibo `accounts` 后按自然月或自定义日期范围一键从 **`transactions`（非旅行结账支出）+ `trip_expenses`（旅行明细支出）** 聚合消费 CNY、外币原额与笔数，填入表单并允许手工微调（应对退款、跨月入账差或历史未录入月份）。若原流水记录了支付手续费（`fee_cny`），出金流水同步自动按**实际交易价（`amount_cny - fee_cny`）**汇总消费 CNY，使支付手续费归入走 U 出金的摩擦/汇损核算。
+- **与消费流水单向联动**：外币刷卡消费（如 HSBC / ZA / BOCHK / ether.fi）保留独立去向记录，支持绑定 Kakeibo `accounts` 后按自然月或自定义日期范围一键从 **`transactions`（非旅行结账支出）+ `trip_expenses`（旅行明细支出）** 聚合消费 CNY、外币原额与笔数，填入表单并允许手工微调（应对退款、跨月入账差或历史未录入月份）。若原流水记录了支付手续费（`fee_cny`），出金流水同步自动按**实际交易价（`amount_cny - fee_cny`）**汇总消费 CNY，使支付手续费归入走 U 出金的摩擦/汇损核算；同时将聚合的 `fee_cny` 持久化至去向记录（可手工微调），用于在「资金去向」中按行对照展示**不含手续费的含费实付总额、有效汇率与成本差**（支持一键开关切换），并在「总览看板」统计累计支付手续费及不含手续费成本差（不影响主口径与成本守恒）。
 - **精确算术与确定性重算**：数据库全量采用 `NUMERIC` 精确十进制类型；后端重算引擎采用 Go `math/big.Rat` 精确有理数核算，消除浮点漂移，确保全局成本守恒恒等式差额严格为 `0.00`。
 - **隐私守则**：严禁将任何个人真实表格（`*.xlsx` / `*.csv`）或导出数据提交至 Git；历史数据迁移脚本仅通过命令行参数读取外部路径。
 
@@ -55,6 +55,7 @@
 - **统一负数亏损口径**：全模块所有环节（出金批次、HKD 去向、USDT 去向、用途拆解）统一采用：
   - `costDiffCNY = realizedCNY - realizedCostCNY`
   - `costDiffRatio = costDiffCNY / realizedCostCNY`（**负值表示汇损/亏损，正值表示汇兑收益**）。
+  - 对含支付手续费（`fee_cny > 0`）的刷卡消费去向，额外派生不含手续费对照指标：`grossSpendCNY = spend_cny + fee_cny`、`exFeeEffectiveRate = grossSpendCNY / netQty`、`exFeeCostDiffCNY = grossSpendCNY - realizedCostCNY`（总览同步汇总 `totalPaymentFeeCNY` 与 `exFeeRealizedCostDiffCNY`）。
 - **成本守恒恒等式**（任意时刻差额应为 `0.00`）：
   - `累计投入CNY = USDT原池期末成本 + HKD池剩余成本 + 在途出金成本 + 累计已结转成本`
 - **汇损额度管理**：`累计汇损额度 = 有效买入月数（投入与入池均 > 0）× 每月额度`（默认 200 元），`剩余汇损额度 = 累计汇损额度 + MIN(0, 已实现成本差CNY)`。

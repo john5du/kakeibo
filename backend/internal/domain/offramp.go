@@ -170,6 +170,7 @@ type OfframpHKDUsage struct {
 	ChannelCode        string                  `json:"channelCode"`
 	UsedHKD            *string                 `json:"usedHkd,omitempty"`
 	SpendCNY           *string                 `json:"spendCny,omitempty"`
+	FeeCNY             string                  `json:"feeCny"`
 	FXReceivedCNY      *string                 `json:"fxReceivedCny,omitempty"`
 	LockedCashbackRate *string                 `json:"lockedCashbackRate,omitempty"`
 	PinnedBatchCode    string                  `json:"pinnedBatchCode"`
@@ -190,6 +191,7 @@ type OfframpUSDTUsage struct {
 	PeriodInput        string     `json:"periodInput"` // YYYY-MM or YYYY-MM-DD
 	ChannelCode        string     `json:"channelCode"`
 	SpendCNY           string     `json:"spendCny"`
+	FeeCNY             string     `json:"feeCny"`
 	GrossUSDC          string     `json:"grossUsdc"`
 	LockedCashbackRate *string    `json:"lockedCashbackRate,omitempty"`
 	LedgerTxCount      *int       `json:"ledgerTxCount,omitempty"`
@@ -315,43 +317,51 @@ type ComputedBatch struct {
 
 type ComputedHKDUsage struct {
 	OfframpHKDUsage
-	UsageCode              string               `json:"usageCode"` // HK-0001
-	SettlementDate         string               `json:"settlementDate"`
-	MonthKey               string               `json:"monthKey"` // YYYY-MM
-	AppliedCashbackRate    *string              `json:"appliedCashbackRate,omitempty"`
-	IsCashbackRateLocked   bool                 `json:"isCashbackRateLocked"`
-	CashbackHKD            *string              `json:"cashbackHkd,omitempty"`
-	NetUsedHKD             *string              `json:"netUsedHkd,omitempty"`
-	RealizedCNY            *string              `json:"realizedCny,omitempty"`
-	AllocatedCostCNY       *string              `json:"allocatedCostCny,omitempty"`
-	CostDiffCNY            *string              `json:"costDiffCny,omitempty"`
-	CostDiffPct            *string              `json:"costDiffPct,omitempty"` // Unified: negative = loss
-	EffectiveRateHKDPerCNY *string              `json:"effectiveRateHkdPerCny,omitempty"`
-	EffectiveRateCNYPerHKD *string              `json:"effectiveRateCnyPerHkd,omitempty"`
-	CostRateHKDPerCNY      *string              `json:"costRateHkdPerCny,omitempty"`
-	CostRateCNYPerHKD      *string              `json:"costRateCnyPerHkd,omitempty"`
-	SplitCount             int                    `json:"splitCount"`
-	CheckStatusCode        OfframpCheckStatusCode `json:"checkStatusCode"`
-	CheckStatus            string                 `json:"checkStatus"`
-	NeedsAttention         bool                   `json:"needsAttention"`
-	Allocations            []ComputedAllocation `json:"allocations"`
+	UsageCode                   string                 `json:"usageCode"` // HK-0001
+	SettlementDate              string                 `json:"settlementDate"`
+	MonthKey                    string                 `json:"monthKey"` // YYYY-MM
+	AppliedCashbackRate         *string                `json:"appliedCashbackRate,omitempty"`
+	IsCashbackRateLocked        bool                   `json:"isCashbackRateLocked"`
+	CashbackHKD                 *string                `json:"cashbackHkd,omitempty"`
+	NetUsedHKD                  *string                `json:"netUsedHkd,omitempty"`
+	RealizedCNY                 *string                `json:"realizedCny,omitempty"`
+	GrossSpendCNY               *string                `json:"grossSpendCny,omitempty"`
+	AllocatedCostCNY            *string                `json:"allocatedCostCny,omitempty"`
+	CostDiffCNY                 *string                `json:"costDiffCny,omitempty"`
+	CostDiffPct                 *string                `json:"costDiffPct,omitempty"` // Unified: negative = loss
+	ExFeeCostDiffCNY            *string                `json:"exFeeCostDiffCny,omitempty"`
+	ExFeeCostDiffPct            *string                `json:"exFeeCostDiffPct,omitempty"`
+	EffectiveRateHKDPerCNY      *string                `json:"effectiveRateHkdPerCny,omitempty"`
+	EffectiveRateCNYPerHKD      *string                `json:"effectiveRateCnyPerHkd,omitempty"`
+	ExFeeEffectiveRateCNYPerHKD *string                `json:"exFeeEffectiveRateCnyPerHkd,omitempty"`
+	CostRateHKDPerCNY           *string                `json:"costRateHkdPerCny,omitempty"`
+	CostRateCNYPerHKD           *string                `json:"costRateCnyPerHkd,omitempty"`
+	SplitCount                  int                    `json:"splitCount"`
+	CheckStatusCode             OfframpCheckStatusCode `json:"checkStatusCode"`
+	CheckStatus                 string                 `json:"checkStatus"`
+	NeedsAttention              bool                   `json:"needsAttention"`
+	Allocations                 []ComputedAllocation   `json:"allocations"`
 }
 
 type ComputedUSDTUsage struct {
 	OfframpUSDTUsage
-	UsageCode            string  `json:"usageCode"`         // US-0001
-	PricingPeriodCode    string  `json:"pricingPeriodCode"` // COST-YYYYMM (prev month)
-	ConsumeDate          string  `json:"consumeDate"`       // YYYY-MM-DD
-	MonthKey             string  `json:"monthKey"`          // YYYY-MM
-	AppliedCashbackRate  *string `json:"appliedCashbackRate,omitempty"`
-	IsCashbackRateLocked bool    `json:"isCashbackRateLocked"`
-	CashbackUSDC         *string `json:"cashbackUsdc,omitempty"`
-	NetUSDC              *string `json:"netUsdc,omitempty"`
-	EffectiveRateCNY     *string `json:"effectiveRateCny,omitempty"`
-	PrevMonthUnitCost    *string `json:"prevMonthUnitCost,omitempty"`
-	NetCostCNY           *string `json:"netCostCny,omitempty"`
-	CostDiffCNY          *string `json:"costDiffCny,omitempty"`
+	UsageCode            string                 `json:"usageCode"`         // US-0001
+	PricingPeriodCode    string                 `json:"pricingPeriodCode"` // COST-YYYYMM (prev month)
+	ConsumeDate          string                 `json:"consumeDate"`       // YYYY-MM-DD
+	MonthKey             string                 `json:"monthKey"`          // YYYY-MM
+	AppliedCashbackRate  *string                `json:"appliedCashbackRate,omitempty"`
+	IsCashbackRateLocked bool                   `json:"isCashbackRateLocked"`
+	CashbackUSDC         *string                `json:"cashbackUsdc,omitempty"`
+	NetUSDC              *string                `json:"netUsdc,omitempty"`
+	GrossSpendCNY        *string                `json:"grossSpendCny,omitempty"`
+	EffectiveRateCNY     *string                `json:"effectiveRateCny,omitempty"`
+	ExFeeEffectiveRateCNY *string               `json:"exFeeEffectiveRateCny,omitempty"`
+	PrevMonthUnitCost    *string                `json:"prevMonthUnitCost,omitempty"`
+	NetCostCNY           *string                `json:"netCostCny,omitempty"`
+	CostDiffCNY          *string                `json:"costDiffCny,omitempty"`
 	CostDiffPct          *string                `json:"costDiffPct,omitempty"` // Unified: negative = loss
+	ExFeeCostDiffCNY     *string                `json:"exFeeCostDiffCny,omitempty"`
+	ExFeeCostDiffPct     *string                `json:"exFeeCostDiffPct,omitempty"`
 	CheckStatusCode      OfframpCheckStatusCode `json:"checkStatusCode"`
 	CheckStatus          string                 `json:"checkStatus"`
 	NeedsAttention       bool                   `json:"needsAttention"`
@@ -373,15 +383,18 @@ type OfframpPoolRow struct {
 }
 
 type OfframpRealizedRow struct {
-	Key             string  `json:"key"`
-	Label           string  `json:"label"`
-	Currency        string  `json:"currency"`
-	NetQuantity     *string `json:"netQuantity,omitempty"`
-	RealizedCNY     string  `json:"realizedCny"`
-	RealizedCostCNY string  `json:"realizedCostCny"`
-	CostDiffCNY     string  `json:"costDiffCny"`
-	CostDiffPct     *string `json:"costDiffPct,omitempty"`
-	Count           int     `json:"count"`
+	Key              string  `json:"key"`
+	Label            string  `json:"label"`
+	Currency         string  `json:"currency"`
+	NetQuantity      *string `json:"netQuantity,omitempty"`
+	RealizedCNY      string  `json:"realizedCny"`
+	RealizedCostCNY  string  `json:"realizedCostCny"`
+	CostDiffCNY      string  `json:"costDiffCny"`
+	CostDiffPct      *string `json:"costDiffPct,omitempty"`
+	FeeCNY           string  `json:"feeCny"`
+	ExFeeCostDiffCNY *string `json:"exFeeCostDiffCny,omitempty"`
+	ExFeeCostDiffPct *string `json:"exFeeCostDiffPct,omitempty"`
+	Count            int     `json:"count"`
 }
 
 type OfframpRouteStat struct {
@@ -429,9 +442,15 @@ type OfframpOverview struct {
 	TotalBatchOutUSDT      string  `json:"totalBatchOutUsdt"`
 	TotalDirectOutUSDT     string  `json:"totalDirectOutUsdt"`
 	LatestPeriodCode       string  `json:"latestPeriodCode"`
-	TotalCashbackHKD       string  `json:"totalCashbackHkd"`
-	TotalCashbackUSDC      string  `json:"totalCashbackUsdc"`
-	RealizedCNY            string  `json:"realizedCny"`
+	TotalCashbackHKD         string  `json:"totalCashbackHkd"`
+	TotalCashbackUSDC        string  `json:"totalCashbackUsdc"`
+	TotalPaymentFeeCNY       string  `json:"totalPaymentFeeCny"`
+	TotalHKDPaymentFeeCNY    string  `json:"totalHkdPaymentFeeCny"`
+	TotalUSDTPaymentFeeCNY   string  `json:"totalUsdtPaymentFeeCny"`
+	ExFeeRealizedCNY         string  `json:"exFeeRealizedCny"`
+	ExFeeRealizedCostDiffCNY string  `json:"exFeeRealizedCostDiffCny"`
+	ExFeeRealizedCostDiffPct *string `json:"exFeeRealizedCostDiffPct,omitempty"`
+	RealizedCNY              string  `json:"realizedCny"`
 	TotalRealizedCostCNY   string  `json:"totalRealizedCostCny"`
 	ClosedOfframpRate      *string `json:"closedOfframpRate,omitempty"`
 	HKDPoolRemainingHKD    string  `json:"hkdPoolRemainingHkd"`
@@ -585,6 +604,7 @@ type OfframpImportHKDUsage struct {
 	ChannelCode        string                     `json:"channelCode"`
 	UsedHKD            *FlexibleDecimal           `json:"usedHkd,omitempty"`
 	SpendCNY           *FlexibleDecimal           `json:"spendCny,omitempty"`
+	FeeCNY             *FlexibleDecimal           `json:"feeCny,omitempty"`
 	FXReceivedCNY      *FlexibleDecimal           `json:"fxReceivedCny,omitempty"`
 	LockedCashbackRate *FlexibleDecimal           `json:"lockedCashbackRate,omitempty"`
 	PinnedBatchCode    string                     `json:"pinnedBatchCode"`
@@ -600,6 +620,7 @@ type OfframpImportUSDTUsage struct {
 	PeriodInput        string           `json:"periodInput"`
 	ChannelCode        string           `json:"channelCode"`
 	SpendCNY           FlexibleDecimal  `json:"spendCny"`
+	FeeCNY             *FlexibleDecimal `json:"feeCny,omitempty"`
 	GrossUSDC          FlexibleDecimal  `json:"grossUsdc"`
 	LockedCashbackRate *FlexibleDecimal `json:"lockedCashbackRate,omitempty"`
 	LedgerTxCount      *int             `json:"ledgerTxCount,omitempty"`

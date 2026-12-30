@@ -189,6 +189,7 @@ export interface OfframpHKDUsage {
   channelCode: string;
   usedHkd?: string | null;
   spendCny?: string | null;
+  feeCny: string;
   fxReceivedCny?: string | null;
   lockedCashbackRate?: string | null;
   pinnedBatchCode: string;
@@ -210,11 +211,15 @@ export interface ComputedHKDUsage extends OfframpHKDUsage {
   cashbackHkd?: string | null;
   netUsedHkd?: string | null;
   realizedCny?: string | null;
+  grossSpendCny?: string | null;
   allocatedCostCny?: string | null;
   costDiffCny?: string | null;
   costDiffPct?: string | null;
+  exFeeCostDiffCny?: string | null;
+  exFeeCostDiffPct?: string | null;
   effectiveRateHkdPerCny?: string | null;
   effectiveRateCnyPerHkd?: string | null;
+  exFeeEffectiveRateCnyPerHkd?: string | null;
   costRateHkdPerCny?: string | null;
   costRateCnyPerHkd?: string | null;
   splitCount: number;
@@ -230,6 +235,7 @@ export interface OfframpUSDTUsage {
   periodInput: string;
   channelCode: string;
   spendCny: string;
+  feeCny: string;
   grossUsdc: string;
   lockedCashbackRate?: string | null;
   ledgerTxCount?: number | null;
@@ -248,11 +254,15 @@ export interface ComputedUSDTUsage extends OfframpUSDTUsage {
   isCashbackRateLocked: boolean;
   cashbackUsdc?: string | null;
   netUsdc?: string | null;
+  grossSpendCny?: string | null;
   effectiveRateCny?: string | null;
+  exFeeEffectiveRateCny?: string | null;
   prevMonthUnitCost?: string | null;
   netCostCny?: string | null;
   costDiffCny?: string | null;
   costDiffPct?: string | null;
+  exFeeCostDiffCny?: string | null;
+  exFeeCostDiffPct?: string | null;
   checkStatusCode?: OfframpCheckStatusCode;
   checkStatus: string;
   needsAttention: boolean;
@@ -294,6 +304,9 @@ export interface OfframpRealizedRow {
   realizedCostCny: string;
   costDiffCny: string;
   costDiffPct?: string | null;
+  feeCny: string;
+  exFeeCostDiffCny?: string | null;
+  exFeeCostDiffPct?: string | null;
   count: number;
 }
 
@@ -339,6 +352,12 @@ export interface OfframpOverview {
   latestPeriodCode: string;
   totalCashbackHkd: string;
   totalCashbackUsdc: string;
+  totalPaymentFeeCny: string;
+  totalHkdPaymentFeeCny: string;
+  totalUsdtPaymentFeeCny: string;
+  exFeeRealizedCny: string;
+  exFeeRealizedCostDiffCny: string;
+  exFeeRealizedCostDiffPct?: string | null;
   realizedCny: string;
   totalRealizedCostCny: string;
   closedOfframpRate?: string | null;
@@ -482,6 +501,7 @@ export interface SaveOfframpHKDUsagePayload {
   channelCode: string;
   usedHkd?: string | null;
   spendCny?: string | null;
+  feeCny?: string | null;
   fxReceivedCny?: string | null;
   lockedCashbackRate?: string | null;
   pinnedBatchCode: string;
@@ -497,6 +517,7 @@ export interface SaveOfframpUSDTUsagePayload {
   periodInput: string;
   channelCode: string;
   spendCny: string;
+  feeCny?: string | null;
   grossUsdc: string;
   lockedCashbackRate?: string | null;
   ledgerTxCount?: number | null;
