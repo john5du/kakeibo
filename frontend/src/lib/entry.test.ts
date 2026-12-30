@@ -17,7 +17,15 @@ import {
 import type { Account, RecurringRule } from "@/lib/types";
 
 const card: Account = {
-  id: 2, name: "外币卡", defaultCurrency: "HKD", sortOrder: 20, isActive: true, createdAt: ""
+  id: 2,
+  name: "外币卡",
+  defaultCurrency: "HKD",
+  feeEnabled: false,
+  feeRate: "0.000000",
+  feeThresholdCny: "0.00",
+  sortOrder: 20,
+  isActive: true,
+  createdAt: ""
 };
 
 test("only the original disabled account remains available during edits", () => {
@@ -39,13 +47,18 @@ test("new entries use the account currency, edits preserve empty or custom forei
     dayOfMonth: 1, timeOfDay: "12:30", isActive: true, note: " 月费 "
   };
   expect(entryDraft(rule, undefined, card).showForeign).toBe(false);
-  const draft = entryDraft({ ...rule, foreignAmount: " 1.2345 ", foreignCurrency: "nzd" });
+  expect(entryDraft(rule, undefined, card).feeAuto).toBe(false);
+  const draft = entryDraft({ ...rule, foreignAmount: " 1.2345 ", foreignCurrency: "nzd", feeCny: "2.50" });
+  expect(draft.feeEnabled).toBe(true);
+  expect(draft.feeCny).toBe("2.50");
   expect(entryPayload(draft)).toEqual({
-    categoryId: 4, accountId: card.id, amountCny: "19.85", note: "月费",
+    categoryId: 4, accountId: card.id, amountCny: "19.85", feeCny: "2.50", note: "月费",
     foreignAmount: "1.2345", foreignCurrency: "NZD"
   });
+  expect(entryPayload(draft, "income").feeCny).toBe("0.00");
   draft.showForeign = false;
-  expect(entryPayload(draft)).toMatchObject({ foreignAmount: "", foreignCurrency: "" });
+  draft.feeEnabled = false;
+  expect(entryPayload(draft)).toMatchObject({ foreignAmount: "", foreignCurrency: "", feeCny: "0.00" });
 });
 
 test("currency options combine presets, account preferences and historical currencies", () => {

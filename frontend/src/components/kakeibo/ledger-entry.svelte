@@ -2,7 +2,7 @@
   import { CalendarClock, ChevronRight, Compass, Pencil, Trash2 } from "@lucide/svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
-  import { formatCNY, formatForeign, formatImpliedRate, formatShortDateTime } from "@/lib/format";
+  import { formatCNY, formatForeign, formatImpliedRate, formatShortDateTime, splitTransactionFee } from "@/lib/format";
   import type { Transaction, TripExpense } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -17,6 +17,15 @@
   const direction = $derived("direction" in entry ? entry.direction : null);
   const label = $derived(direction ? "流水" : "旅行明细");
   const amount = $derived(formatCNY(entry.amountCny, { signed: direction === "income" }));
+  const feeSplit = $derived(splitTransactionFee(entry.amountCny, entry.feeCny));
+  const foreignTooltip = $derived.by(() => {
+    if (!entry.foreignAmount || !entry.foreignCurrency) return undefined;
+    const totalRate = formatImpliedRate(entry.amountCny, entry.foreignAmount, entry.foreignCurrency);
+    if (!totalRate) return undefined;
+    if (!feeSplit?.hasFee) return totalRate;
+    const actualRate = formatImpliedRate(feeSplit.actualCny, entry.foreignAmount, entry.foreignCurrency);
+    return actualRate ? `${totalRate}（按实际交易价 ${actualRate}）` : totalRate;
+  });
 </script>
 
 <div class="entry surface-transition relative grid items-center gap-x-3 px-4 py-2.5 text-sm hover:bg-surface-subtle/45 sm:gap-x-4 sm:px-6 sm:py-3">
@@ -51,8 +60,13 @@
     <span class={cn(direction === "income" && "text-success-muted")}>
       {direction === "expense" ? `-${amount}` : amount}
     </span>
+    {#if feeSplit?.hasFee}
+      <div class="text-xs font-normal leading-snug text-muted-foreground sm:whitespace-nowrap">
+        {formatCNY(feeSplit.actualCny)} + 手续费 {formatCNY(feeSplit.feeCny)}
+      </div>
+    {/if}
     {#if entry.foreignAmount && entry.foreignCurrency}
-      <div class="text-xs font-normal text-info-muted" title={formatImpliedRate(entry.amountCny, entry.foreignAmount, entry.foreignCurrency) ?? undefined}>
+      <div class="text-xs font-normal text-info-muted" title={foreignTooltip}>
         {formatForeign(entry.foreignAmount, entry.foreignCurrency)}
       </div>
     {/if}

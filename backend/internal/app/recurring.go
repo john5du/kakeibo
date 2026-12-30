@@ -38,7 +38,7 @@ func (s *Service) SaveRecurringRule(ctx context.Context, id int64, req Recurring
 	saved, err := s.store.SaveRecurringRule(ctx, domain.RecurringRule{
 		ID: id, MonthlySchedule: req.MonthlySchedule,
 		Direction: fields.Direction, CategoryID: fields.CategoryID,
-		AccountID: *fields.AccountID, AmountCNY: fields.AmountCNY, Note: fields.Note,
+		AccountID: *fields.AccountID, AmountCNY: fields.AmountCNY, FeeCNY: fields.FeeCNY, Note: fields.Note,
 		ForeignAmount: fields.ForeignAmount, ForeignCurrency: fields.ForeignCurrency,
 		IsActive: req.IsActive == nil || *req.IsActive,
 	}, now)

@@ -147,6 +147,7 @@ type TripExpenseRequest struct {
 	OccurredAt      string                 `json:"occurredAt"`
 	CategoryID      int64                  `json:"categoryId"`
 	AmountCNY       domain.FlexibleDecimal `json:"amountCny"`
+	FeeCNY          domain.FlexibleDecimal `json:"feeCny"`
 	AccountID       int64                  `json:"accountId"`
 	Note            string                 `json:"note"`
 	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
@@ -167,6 +168,10 @@ func (s *Service) tripExpenseFields(ctx context.Context, req TripExpenseRequest)
 	if err != nil || cents <= 0 {
 		return store.TripExpenseInput{}, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
 	}
+	feeCNY, err := validateOptionalFee(req.FeeCNY.String(), domain.DirectionExpense, cents)
+	if err != nil {
+		return store.TripExpenseInput{}, err
+	}
 	cat, err := s.store.GetCategoryByID(ctx, req.CategoryID)
 	if err != nil {
 		return store.TripExpenseInput{}, fmt.Errorf("%w: 支出分类不存在", domain.ErrBadRequest)
@@ -186,6 +191,7 @@ func (s *Service) tripExpenseFields(ctx context.Context, req TripExpenseRequest)
 		OccurredAt:      occurredAt,
 		CategoryID:      cat.ID,
 		AmountCNY:       domain.FormatCNYCents(cents),
+		FeeCNY:          feeCNY,
 		AccountID:       acc.ID,
 		Note:            domain.CleanText(req.Note),
 		ForeignAmount:   foreignAmt,

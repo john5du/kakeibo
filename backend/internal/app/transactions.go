@@ -46,6 +46,7 @@ type TransactionFields struct {
 	Direction       string                 `json:"direction"`
 	CategoryID      int64                  `json:"categoryId"`
 	AmountCNY       domain.FlexibleDecimal `json:"amountCny"`
+	FeeCNY          domain.FlexibleDecimal `json:"feeCny"`
 	AccountID       *int64                 `json:"accountId"`
 	Note            string                 `json:"note"`
 	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
@@ -77,6 +78,10 @@ func (s *Service) transactionFields(ctx context.Context, req TransactionFields) 
 	if err != nil || cents <= 0 {
 		return in, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
 	}
+	feeCNY, err := validateOptionalFee(req.FeeCNY.String(), dir, cents)
+	if err != nil {
+		return in, err
+	}
 	if req.CategoryID <= 0 {
 		return in, fmt.Errorf("%w: 请选择分类", domain.ErrBadRequest)
 	}
@@ -100,7 +105,7 @@ func (s *Service) transactionFields(ctx context.Context, req TransactionFields) 
 	}
 	return store.TransactionInput{
 		Direction: dir, CategoryID: cat.ID, AccountID: &acc.ID,
-		AmountCNY: domain.FormatCNYCents(cents), Note: domain.CleanText(req.Note),
+		AmountCNY: domain.FormatCNYCents(cents), FeeCNY: feeCNY, Note: domain.CleanText(req.Note),
 		ForeignAmount: foreignAmt, ForeignCurrency: foreignCur,
 	}, nil
 }
@@ -187,6 +192,7 @@ func (s *Service) CreateActiveTripExpense(ctx context.Context, req CreateTransac
 			OccurredAt:      req.OccurredAt,
 			CategoryID:      req.CategoryID,
 			AmountCNY:       req.AmountCNY,
+			FeeCNY:          req.FeeCNY,
 			AccountID:       *req.AccountID,
 			Note:            req.Note,
 			ForeignAmount:   req.ForeignAmount,
@@ -382,7 +388,7 @@ func (s *Service) ExportTransactionsCSV(ctx context.Context, filter domain.Trans
 
 	w := csv.NewWriter(&buf)
 	if err := w.Write([]string{
-		"ID", "交易时间", "收支类型", "分类", "金额(CNY)", "账户", "来源", "关联旅行", "备注", "原币金额", "原币币种",
+		"ID", "交易时间", "收支类型", "分类", "金额(CNY)", "实际交易价(CNY)", "手续费(CNY)", "账户", "来源", "关联旅行", "备注", "原币金额", "原币币种",
 	}); err != nil {
 		return nil, "", err
 	}
@@ -406,6 +412,17 @@ func (s *Service) ExportTransactionsCSV(ctx context.Context, filter domain.Trans
 		if item.ForeignCurrency != nil {
 			foreignCur = *item.ForeignCurrency
 		}
+		feeStr := item.FeeCNY
+		if feeStr == "" {
+			feeStr = "0.00"
+		}
+		actualStr := item.AmountCNY
+		if amtCents, err1 := domain.ParseCNYCents(item.AmountCNY); err1 == nil {
+			if feeCents, err2 := domain.ParseCNYCents(feeStr); err2 == nil && feeCents >= 0 {
+				actualStr = domain.FormatCNYCents(amtCents - feeCents)
+				feeStr = domain.FormatCNYCents(feeCents)
+			}
+		}
 		catLabel := strings.TrimSpace(item.CategoryEmoji + item.CategoryName)
 		if err := w.Write([]string{
 			strconv.FormatInt(item.ID, 10),
@@ -413,6 +430,8 @@ func (s *Service) ExportTransactionsCSV(ctx context.Context, filter domain.Trans
 			dirLabel,
 			catLabel,
 			item.AmountCNY,
+			actualStr,
+			feeStr,
 			item.AccountName,
 			srcLabel,
 			item.TripName,

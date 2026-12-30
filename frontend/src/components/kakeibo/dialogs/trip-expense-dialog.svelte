@@ -51,7 +51,13 @@
   let formError = $state<string | null>(null);
   let validateAmounts = $state(false);
   const amountError = $derived(
-    validateAmounts ? entryAmountError(draft.amountCny, draft.showForeign ? draft.foreignAmount : "") : null
+    validateAmounts
+      ? entryAmountError(
+          draft.amountCny,
+          draft.showForeign ? draft.foreignAmount : "",
+          draft.feeEnabled ? draft.feeCny : ""
+        )
+      : null
   );
 
   const expenseCategories = $derived(
@@ -78,10 +84,16 @@
 
     validateAmounts = true;
     if (amountError) {
-      document.getElementById(amountError.field === "cny" ? "trip-exp-amount" : "trip-exp-foreign")?.focus();
+      const targetId =
+        amountError.field === "cny"
+          ? "trip-exp-amount"
+          : amountError.field === "fee"
+            ? "trip-exp-fee"
+            : "trip-exp-foreign";
+      document.getElementById(targetId)?.focus();
       return;
     }
-    const entry = entryPayload(draft);
+    const entry = entryPayload(draft, "expense");
     if (!entry.categoryId) {
       formError = "请选择支出分类。";
       return;
@@ -168,9 +180,12 @@
           bind:draft
           {availableAccounts}
           currencyChoices={foreignCurrencies(accounts, draft.foreignCurrency)}
+          direction="expense"
           invalid={amountError?.field === "foreign"}
+          feeInvalid={amountError?.field === "fee"}
           isTrip
           noteId="trip-exp-note"
+          feeId="trip-exp-fee"
           foreignId="trip-exp-foreign"
           errorId="trip-exp-error"
         />

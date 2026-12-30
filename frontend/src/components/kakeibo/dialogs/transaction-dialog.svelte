@@ -88,7 +88,13 @@
   let formError = $state<string | null>(null);
   let validateAmounts = $state(false);
   const amountError = $derived(
-    validateAmounts ? entryAmountError(draft.amountCny, draft.showForeign ? draft.foreignAmount : "") : null
+    validateAmounts
+      ? entryAmountError(
+          draft.amountCny,
+          draft.showForeign ? draft.foreignAmount : "",
+          direction === "expense" && draft.feeEnabled ? draft.feeCny : ""
+        )
+      : null
   );
 
   const isTripMode = $derived(!recurring && !editing && isTrip);
@@ -205,10 +211,17 @@
 
     validateAmounts = true;
     if (amountError) {
-      document.getElementById(amountError.field === "cny" ? "tx-amount" : "tx-foreign-amount")?.focus();
+      const targetId =
+        amountError.field === "cny"
+          ? "tx-amount"
+          : amountError.field === "fee"
+            ? "tx-fee-amount"
+            : "tx-foreign-amount";
+      document.getElementById(targetId)?.focus();
       return;
     }
-    const entry = entryPayload(draft);
+    const effectiveDirection: Direction = isTripMode ? "expense" : direction;
+    const entry = entryPayload(draft, effectiveDirection);
     if (!entry.categoryId) {
       formError = isTripMode ? "请选择支出分类。" : "请选择分类。";
       return;
@@ -230,7 +243,7 @@
       return;
     }
 
-    const fields = { ...entry, direction: isTripMode ? ("expense" as const) : direction };
+    const fields = { ...entry, direction: effectiveDirection };
 
     submitting = true;
     try {
@@ -447,11 +460,14 @@
           bind:draft
           {availableAccounts}
           currencyChoices={foreignCurrencies(accounts, draft.foreignCurrency)}
+          direction={isTripMode ? "expense" : direction}
           invalid={amountError?.field === "foreign"}
+          feeInvalid={amountError?.field === "fee"}
           isTrip={isTripMode}
           recurring={Boolean(recurring)}
           {suggestions}
           noteId="tx-note"
+          feeId="tx-fee-amount"
           foreignId="tx-foreign-amount"
           errorId="tx-error"
         />

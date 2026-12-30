@@ -50,6 +50,9 @@ export interface Account {
   id: number;
   name: string;
   defaultCurrency: string;
+  feeEnabled: boolean;
+  feeRate: string;
+  feeThresholdCny: string;
   sortOrder: number;
   isActive: boolean;
   createdAt: string;
@@ -140,6 +143,7 @@ export interface Transaction {
   categoryEmoji?: string;
   categoryColor?: string;
   amountCny: string;
+  feeCny?: string;
   accountId?: number | null;
   accountName?: string;
   sourceType: TransactionSourceType;
@@ -204,6 +208,7 @@ export interface TransactionPayload {
   direction: Direction;
   categoryId: number;
   amountCny: string;
+  feeCny?: string;
   accountId: number;
   note: string;
   foreignAmount?: string;
@@ -278,6 +283,7 @@ export interface TripExpense {
   categoryEmoji?: string;
   categoryColor?: string;
   amountCny: string;
+  feeCny?: string;
   accountId: number;
   accountName?: string;
   note: string;
@@ -376,11 +382,17 @@ export interface UpdateCategoryPayload {
 export interface CreateAccountPayload {
   name: string;
   defaultCurrency: string;
+  feeEnabled?: boolean;
+  feeRate?: string;
+  feeThresholdCny?: string;
 }
 
 export interface UpdateAccountPayload {
   name?: string;
   defaultCurrency?: string;
+  feeEnabled?: boolean;
+  feeRate?: string;
+  feeThresholdCny?: string;
   isActive?: boolean;
 }
 
@@ -731,6 +743,8 @@ export interface OfframpLedgerSyncItem {
   categoryName: string;
   categoryEmoji: string;
   amountCny: string;
+  feeCny?: string;
+  netCny?: string;
   foreignAmount?: string | null;
   foreignCurrency?: string | null;
   note: string;
@@ -747,6 +761,7 @@ export interface OfframpLedgerSyncSegment {
   mainLedgerCount: number;
   tripExpenseCount: number;
   matchedCnyTotal: string;
+  matchedFeeCnyTotal?: string;
   matchedForeignTotal: string;
   items: OfframpLedgerSyncItem[];
 }
@@ -763,6 +778,7 @@ export interface OfframpLedgerSyncPreview {
   mainLedgerCount: number;
   tripExpenseCount: number;
   matchedCnyTotal: string;
+  matchedFeeCnyTotal?: string;
   matchedForeignTotal: string;
   unmatchedCount: number;
   unmatchedCnyTotal: string;

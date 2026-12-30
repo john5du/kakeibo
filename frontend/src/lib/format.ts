@@ -80,15 +80,158 @@ export function parseDecimalToForeignUnits(raw: string): number | null {
   return parseDecimalUnits(raw, 4);
 }
 
-/** Validate the two monetary fields shared by the main ledger and travel entries. */
-export function entryAmountError(cny: string, foreign = "") {
-  if ((parseDecimalToCents(cny) ?? 0) <= 0) {
-    return { field: "cny", message: "人民币金额须大于 0，最多保留两位小数。" };
+/** Validate the monetary fields shared by the main ledger and travel entries. */
+export function entryAmountError(cny: string, foreign = "", fee = "") {
+  const cnyCents = parseDecimalToCents(cny);
+  if ((cnyCents ?? 0) <= 0) {
+    return { field: "cny" as const, message: "人民币金额须大于 0，最多保留两位小数。" };
+  }
+  if (fee.trim()) {
+    const feeCents = parseDecimalToCents(fee);
+    if (feeCents === null || feeCents < 0) {
+      return { field: "fee" as const, message: "手续费须为非负数字，最多保留两位小数。" };
+    }
+    if (feeCents >= (cnyCents ?? 0)) {
+      return { field: "fee" as const, message: "手续费必须小于总金额。" };
+    }
   }
   if (foreign.trim() && (parseDecimalToForeignUnits(foreign) ?? 0) <= 0) {
-    return { field: "foreign", message: "原币金额须大于 0，最多保留四位小数。" };
+    return { field: "foreign" as const, message: "原币金额须大于 0，最多保留四位小数。" };
   }
   return null;
+}
+
+const FEE_RATE_SCALE = 1_000_000;
+
+/**
+ * Parse a fee rate expressed either as a decimal fraction (e.g. "0.03") or
+ * percentage (e.g. "3%", "1.5%") into exact millionths in [0, 999999].
+ */
+export function parseFeeRateToScaled(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+  const isPct = trimmed.endsWith("%");
+  const numPart = isPct ? trimmed.slice(0, -1).trim() : trimmed;
+  const cleaned = normalizeDecimal(numPart);
+  if (!cleaned || cleaned.startsWith("-")) return null;
+  const unsigned = cleaned.replace(/^\+/, "");
+  const [whole, fraction = ""] = unsigned.split(".");
+  const maxFrac = isPct ? 4 : 6;
+  const trimmedFrac = fraction.replace(/0+$/, "");
+  if (trimmedFrac.length > maxFrac) return null;
+  const padded = trimmedFrac.padEnd(maxFrac, "0");
+  const digits = whole + padded;
+  const scaled = Number(digits);
+  if (!Number.isSafeInteger(scaled) || scaled < 0 || scaled >= FEE_RATE_SCALE) {
+    return null;
+  }
+  return scaled;
+}
+
+/** Format a stored decimal fee rate (e.g. "0.030000") as a compact percentage ("3%", "1.5%"). */
+export function formatFeeRatePercent(raw: string | null | undefined): string {
+  const scaled = parseFeeRateToScaled(raw ?? "");
+  if (!scaled || scaled <= 0) return "0%";
+  const whole = Math.floor(scaled / 10_000);
+  const frac = scaled % 10_000;
+  if (frac === 0) return `${whole}%`;
+  const fracStr = String(frac).padStart(4, "0").replace(/0+$/, "");
+  return `${whole}.${fracStr}%`;
+}
+
+/** Convert a stored decimal fee rate ("0.030000") to an input string in percent ("3", "1.5"). */
+export function feeRateToPercentInput(raw: string | null | undefined): string {
+  const scaled = parseFeeRateToScaled(raw ?? "");
+  if (!scaled || scaled <= 0) return "";
+  const whole = Math.floor(scaled / 10_000);
+  const frac = scaled % 10_000;
+  if (frac === 0) return String(whole);
+  const fracStr = String(frac).padStart(4, "0").replace(/0+$/, "");
+  return `${whole}.${fracStr}`;
+}
+
+/** Compact badge summary for an account's fee rule (e.g. ">¥200 收 3%" or "手续费 3%"). */
+export function formatAccountFeeBadge(account?: {
+  feeEnabled?: boolean;
+  feeRate?: string;
+  feeThresholdCny?: string;
+} | null): string | null {
+  if (!account?.feeEnabled) return null;
+  const scaled = parseFeeRateToScaled(account.feeRate ?? "");
+  if (!scaled || scaled <= 0) return null;
+  const rateText = formatFeeRatePercent(account.feeRate);
+  const thresholdCents = parseDecimalToCents(account.feeThresholdCny ?? "0") ?? 0;
+  if (thresholdCents > 0) {
+    const thresholdLabel =
+      thresholdCents % 100 === 0
+        ? `¥${Math.floor(thresholdCents / 100).toLocaleString("en-US")}`
+        : formatCNY(formatCentsToDecimal(thresholdCents));
+    return `>${thresholdLabel} 收 ${rateText}`;
+  }
+  return `手续费 ${rateText}`;
+}
+
+/**
+ * Exact reverse fee split matching backend domain.CalculateAccountFeeCents:
+ *   actual = roundHalfUp(total / (1 + rate))
+ *   if actual > threshold -> fee = total - actual
+ *   else -> fee = 0, actual = total
+ */
+export function calculateAccountFeeCents(
+  totalCents: number,
+  config?: { feeEnabled?: boolean; feeRate?: string; feeThresholdCny?: string } | null
+): { feeCents: number; actualCents: number } {
+  if (!config?.feeEnabled || !Number.isSafeInteger(totalCents) || totalCents <= 0) {
+    return { feeCents: 0, actualCents: Math.max(0, Math.trunc(totalCents || 0)) };
+  }
+  const rateScaled = parseFeeRateToScaled(config.feeRate ?? "");
+  if (!rateScaled || rateScaled <= 0) {
+    return { feeCents: 0, actualCents: totalCents };
+  }
+  const thresholdCents = config.feeThresholdCny?.trim()
+    ? (parseDecimalToCents(config.feeThresholdCny) ?? -1)
+    : 0;
+  if (thresholdCents < 0) {
+    return { feeCents: 0, actualCents: totalCents };
+  }
+
+  const scale = BigInt(FEE_RATE_SCALE);
+  const denom = scale + BigInt(rateScaled);
+  const actualBig = (2n * BigInt(totalCents) * scale + denom) / (2n * denom);
+  const actualCents = Number(actualBig);
+
+  if (actualCents <= thresholdCents || actualCents <= 0) {
+    return { feeCents: 0, actualCents: totalCents };
+  }
+  const feeCents = totalCents - actualCents;
+  if (feeCents <= 0) {
+    return { feeCents: 0, actualCents: totalCents };
+  }
+  return { feeCents, actualCents };
+}
+
+/** Split a transaction's total CNY and fee CNY into exact principal + fee values. */
+export function splitTransactionFee(amountCny: string, feeCny?: string | null): {
+  totalCents: number;
+  feeCents: number;
+  actualCents: number;
+  hasFee: boolean;
+  actualCny: string;
+  feeCny: string;
+} | null {
+  const totalCents = parseDecimalToCents(amountCny);
+  if (totalCents === null || totalCents < 0) return null;
+  const feeCents = feeCny?.trim() ? parseDecimalToCents(feeCny) : 0;
+  if (feeCents === null || feeCents < 0 || (feeCents > 0 && feeCents >= totalCents)) return null;
+  const actualCents = totalCents - feeCents;
+  return {
+    totalCents,
+    feeCents,
+    actualCents,
+    hasFee: feeCents > 0 && actualCents > 0,
+    actualCny: formatCentsToDecimal(actualCents),
+    feeCny: formatCentsToDecimal(feeCents)
+  };
 }
 
 /**

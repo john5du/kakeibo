@@ -105,7 +105,12 @@ func formatCNYAmountText(raw string) string {
 
 func formatTxAuditSummary(verb string, tx domain.Transaction) string {
 	catLabel := strings.TrimSpace(tx.CategoryEmoji + tx.CategoryName)
-	metaParts := make([]string, 0, 2)
+	metaParts := make([]string, 0, 3)
+	if amtCents, err := domain.ParseCNYCents(tx.AmountCNY); err == nil {
+		if feePart := formatFeeBreakdownPart(amtCents, tx.FeeCNY); feePart != "" {
+			metaParts = append(metaParts, feePart)
+		}
+	}
 	if tx.AccountName != "" {
 		metaParts = append(metaParts, tx.AccountName)
 	}
@@ -133,6 +138,12 @@ func txAuditSnapshot(tx domain.Transaction, loc *time.Location) map[string]any {
 		"amountCny":  tx.AmountCNY,
 		"account":    tx.AccountName,
 	}
+	if feeCents, err := domain.ParseCNYCents(tx.FeeCNY); err == nil && feeCents > 0 {
+		snap["feeCny"] = domain.FormatCNYCents(feeCents)
+		if amtCents, err2 := domain.ParseCNYCents(tx.AmountCNY); err2 == nil {
+			snap["actualCny"] = domain.FormatCNYCents(amtCents - feeCents)
+		}
+	}
 	if tx.Note != "" {
 		snap["note"] = tx.Note
 	}
@@ -149,7 +160,12 @@ func txAuditSnapshot(tx domain.Transaction, loc *time.Location) map[string]any {
 
 func formatTripExpenseAuditSummary(verb string, tripName string, exp domain.TripExpense) string {
 	catLabel := strings.TrimSpace(exp.CategoryEmoji + exp.CategoryName)
-	metaParts := make([]string, 0, 2)
+	metaParts := make([]string, 0, 3)
+	if amtCents, err := domain.ParseCNYCents(exp.AmountCNY); err == nil {
+		if feePart := formatFeeBreakdownPart(amtCents, exp.FeeCNY); feePart != "" {
+			metaParts = append(metaParts, feePart)
+		}
+	}
 	if exp.AccountName != "" {
 		metaParts = append(metaParts, exp.AccountName)
 	}
@@ -181,6 +197,12 @@ func tripExpenseAuditSnapshot(tripName string, exp domain.TripExpense, loc *time
 		"category":   strings.TrimSpace(exp.CategoryEmoji + exp.CategoryName),
 		"amountCny":  exp.AmountCNY,
 		"account":    exp.AccountName,
+	}
+	if feeCents, err := domain.ParseCNYCents(exp.FeeCNY); err == nil && feeCents > 0 {
+		snap["feeCny"] = domain.FormatCNYCents(feeCents)
+		if amtCents, err2 := domain.ParseCNYCents(exp.AmountCNY); err2 == nil {
+			snap["actualCny"] = domain.FormatCNYCents(amtCents - feeCents)
+		}
 	}
 	if exp.Note != "" {
 		snap["note"] = exp.Note

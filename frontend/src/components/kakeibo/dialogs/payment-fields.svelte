@@ -1,38 +1,71 @@
 <script lang="ts">
-  import { Globe, Sparkles } from "@lucide/svelte";
+  import { untrack } from "svelte";
+  import { Globe, Percent, Sparkles } from "@lucide/svelte";
 
+  import { Badge } from "@/components/ui/badge";
   import { Input } from "@/components/ui/input";
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+  import Switch from "@/components/ui/switch.svelte";
   import { preferredForeignCurrency, type EntryDraft } from "@/lib/entry";
-  import { entryAmountError, formatImpliedRate } from "@/lib/format";
-  import type { Account, NoteSuggestion } from "@/lib/types";
+  import {
+    calculateAccountFeeCents,
+    entryAmountError,
+    formatAccountFeeBadge,
+    formatCentsToDecimal,
+    formatCNY,
+    formatImpliedRate,
+    parseDecimalToCents,
+    splitTransactionFee
+  } from "@/lib/format";
+  import type { Account, Direction, NoteSuggestion } from "@/lib/types";
 
   let {
     draft = $bindable(),
     availableAccounts,
     currencyChoices,
+    direction = "expense",
     isTrip,
     recurring = false,
     suggestions = [],
     invalid,
+    feeInvalid = false,
     noteId,
+    feeId = "entry-fee-amount",
     foreignId,
     errorId
   }: {
     draft: EntryDraft;
     availableAccounts: Account[];
     currencyChoices: string[];
+    direction?: Direction;
     isTrip: boolean;
     recurring?: boolean;
     suggestions?: NoteSuggestion[];
     invalid: boolean;
+    feeInvalid?: boolean;
     noteId: string;
+    feeId?: string;
     foreignId: string;
     errorId: string;
   } = $props();
 
+  const isExpense = $derived(direction === "expense");
   const selectedAccount = $derived(
     availableAccounts.find((a) => String(a.id) === draft.accountId)
+  );
+  const selectedFeeBadge = $derived(formatAccountFeeBadge(selectedAccount));
+
+  const amountCents = $derived(parseDecimalToCents(draft.amountCny));
+  const currentFeeCents = $derived(
+    draft.feeEnabled && draft.feeCny.trim() ? parseDecimalToCents(draft.feeCny) : 0
+  );
+  const ruleFee = $derived(
+    isExpense && amountCents && amountCents > 0 && selectedAccount?.feeEnabled
+      ? calculateAccountFeeCents(amountCents, selectedAccount)
+      : null
+  );
+  const currentFeeSplit = $derived(
+    isExpense && draft.feeEnabled ? splitTransactionFee(draft.amountCny, draft.feeCny) : null
   );
 
   const impliedRate = $derived(
@@ -40,14 +73,68 @@
       ? formatImpliedRate(draft.amountCny, draft.foreignAmount, draft.foreignCurrency)
       : null
   );
+  const actualImpliedRate = $derived(
+    impliedRate && currentFeeSplit?.hasFee
+      ? formatImpliedRate(currentFeeSplit.actualCny, draft.foreignAmount, draft.foreignCurrency)
+      : null
+  );
+
+  // Auto-calculate fee from the selected account rule for new entries (until manually overridden).
+  $effect(() => {
+    if (!isExpense) {
+      untrack(() => {
+        if (draft.feeEnabled || draft.feeCny) {
+          draft.feeEnabled = false;
+          draft.feeCny = "";
+        }
+      });
+      return;
+    }
+    if (!draft.feeAuto) return;
+    const nextFee = ruleFee?.feeCents ?? 0;
+    untrack(() => {
+      if (nextFee > 0) {
+        const formatted = formatCentsToDecimal(nextFee);
+        draft.feeEnabled = true;
+        if (draft.feeCny !== formatted) {
+          draft.feeCny = formatted;
+        }
+      } else {
+        draft.feeEnabled = false;
+        if (draft.feeCny !== "") {
+          draft.feeCny = "";
+        }
+      }
+    });
+  });
 
   function handleAccountChange(nextId: string) {
     draft.accountId = nextId;
-    const currency = preferredForeignCurrency(selectedAccount);
+    const nextAcc = availableAccounts.find((a) => String(a.id) === nextId);
+    const currency = preferredForeignCurrency(nextAcc);
     if (currency) {
       draft.showForeign = true;
       draft.foreignCurrency = currency;
     }
+  }
+
+  function handleFeeToggle(checked: boolean) {
+    draft.feeAuto = false;
+    draft.feeEnabled = checked;
+    if (checked) {
+      if (!draft.feeCny.trim() && ruleFee && ruleFee.feeCents > 0) {
+        draft.feeCny = formatCentsToDecimal(ruleFee.feeCents);
+      }
+    } else {
+      draft.feeCny = "";
+    }
+  }
+
+  function applyAccountRuleFee() {
+    if (!ruleFee || ruleFee.feeCents <= 0) return;
+    draft.feeAuto = true;
+    draft.feeEnabled = true;
+    draft.feeCny = formatCentsToDecimal(ruleFee.feeCents);
   }
 </script>
 
@@ -65,12 +152,17 @@
     }))}
   >
     <SelectTrigger aria-label={isTrip ? "选择支付账户" : "选择账户"}>
-      <span>
+      <span class="flex min-w-0 items-center gap-1.5 truncate">
         {#if selectedAccount}
-          {selectedAccount.name}
-          <span class="ml-1.5 font-mono text-xs text-muted-foreground">
+          <span class="truncate">{selectedAccount.name}</span>
+          <span class="shrink-0 font-mono text-xs text-muted-foreground">
             {selectedAccount.defaultCurrency}
           </span>
+          {#if selectedFeeBadge}
+            <span class="num shrink-0 font-mono text-xs text-warning-muted">
+              · {selectedFeeBadge}
+            </span>
+          {/if}
         {:else}
           {availableAccounts.length ? "请选择账户" : "暂无可用账户"}
         {/if}
@@ -86,8 +178,11 @@
                 <span class="ml-1 text-xs text-muted-foreground">（已停用）</span>
               {/if}
             </span>
-            <span class="font-mono text-xs text-muted-foreground">
-              {acc.defaultCurrency}
+            <span class="flex shrink-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
+              {#if formatAccountFeeBadge(acc)}
+                <span class="num text-warning-muted">{formatAccountFeeBadge(acc)}</span>
+              {/if}
+              <span>{acc.defaultCurrency}</span>
             </span>
           </span>
         </SelectItem>
@@ -98,6 +193,113 @@
     <p class="text-sm text-muted-foreground">请先在设置中启用或新增账户。</p>
   {/if}
 </div>
+
+{#if isExpense}
+  {#if selectedAccount?.feeEnabled || draft.feeEnabled}
+    <div class="space-y-2.5 border border-border bg-surface-subtle/50 px-3 py-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+          <Percent class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span class="font-body text-sm font-medium text-foreground">交易手续费</span>
+          {#if selectedFeeBadge}
+            <Badge variant="warning" class="num px-1.5 font-mono">{selectedFeeBadge}</Badge>
+          {/if}
+        </div>
+        <Switch
+          checked={draft.feeEnabled}
+          onCheckedChange={handleFeeToggle}
+          aria-label="本次交易含手续费"
+        />
+      </div>
+
+      {#if draft.feeEnabled}
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] sm:items-center">
+          <div class="relative">
+            <span
+              class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-muted-foreground"
+              aria-hidden="true"
+            >
+              ¥
+            </span>
+            <Input
+              id={feeId}
+              aria-label="手续费金额（CNY）"
+              aria-invalid={feeInvalid}
+              aria-describedby={feeInvalid ? errorId : undefined}
+              type="text"
+              inputmode="decimal"
+              placeholder="0.00"
+              value={draft.feeCny}
+              oninput={(event) => {
+                draft.feeAuto = false;
+                draft.feeCny = event.currentTarget.value;
+              }}
+              size="sm"
+              class="num pl-6 font-mono"
+            />
+          </div>
+
+          <div class="min-w-0 space-y-0.5 text-xs">
+            {#if currentFeeSplit?.hasFee}
+              <p class="font-body text-foreground">
+                实际交易 <span class="num font-mono font-medium">{formatCNY(currentFeeSplit.actualCny)}</span>
+                + 手续费 <span class="num font-mono font-medium">{formatCNY(currentFeeSplit.feeCny)}</span>
+              </p>
+            {:else if amountCents && amountCents > 0}
+              <p class="font-body text-muted-foreground">
+                填写本次包含的手续费（须小于 {formatCNY(formatCentsToDecimal(amountCents))}）
+              </p>
+            {:else}
+              <p class="font-body text-muted-foreground">输入金额后自动拆分实际交易价与手续费</p>
+            {/if}
+
+            {#if !draft.feeAuto && ruleFee && ruleFee.feeCents > 0 && currentFeeCents !== ruleFee.feeCents}
+              <button
+                type="button"
+                onclick={applyAccountRuleFee}
+                class="focus-ring font-display text-xs text-primary-signal underline underline-offset-4"
+              >
+                按规则重算（{formatCNY(formatCentsToDecimal(ruleFee.feeCents))}）
+              </button>
+            {/if}
+          </div>
+        </div>
+      {:else if selectedAccount?.feeEnabled}
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          {#if ruleFee && ruleFee.feeCents > 0}
+            <span>已关闭本次手续费</span>
+            <button
+              type="button"
+              onclick={applyAccountRuleFee}
+              class="focus-ring font-display text-xs text-primary-signal underline underline-offset-4"
+            >
+              按规则启用（{formatCNY(formatCentsToDecimal(ruleFee.feeCents))}）
+            </button>
+          {:else if amountCents && amountCents > 0}
+            <span>当前金额未超过起收阈值，免收手续费</span>
+          {:else}
+            <span>输入超过阈值的实付总额后，将自动反推实际交易价与手续费</span>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {:else}
+    <div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+      <span class="inline-flex items-center gap-1.5 font-body text-sm font-medium text-foreground">
+        <Percent class="size-3.5 text-muted-foreground" aria-hidden="true" />
+        交易手续费（选填）
+      </span>
+      <button
+        type="button"
+        aria-expanded={false}
+        onclick={() => handleFeeToggle(true)}
+        class="focus-ring whitespace-nowrap px-2 py-0.5 font-display text-sm text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground hover:decoration-primary-signal pointer-coarse:-my-1.5"
+      >
+        手动填写
+      </button>
+    </div>
+  {/if}
+{/if}
 
 <div class="space-y-1.5">
   <label for={noteId} class="block font-body text-sm font-medium text-foreground">
@@ -191,6 +393,9 @@
     {#if impliedRate}
       <p class="mt-2 font-body text-sm text-info-muted">
         隐含汇率：<span class="num font-mono text-xs">{impliedRate}</span>
+        {#if actualImpliedRate}
+          <span class="ml-1 text-xs text-muted-foreground">（按实际交易价 <span class="num font-mono">{actualImpliedRate}</span>）</span>
+        {/if}
       </p>
     {/if}
   {/if}

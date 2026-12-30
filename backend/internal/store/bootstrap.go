@@ -283,11 +283,21 @@ func (s *Store) ReorderCategories(ctx context.Context, direction domain.Directio
 	})
 }
 
-const accountColumns = `id, name, default_currency, sort_order, is_active, created_at`
+const accountColumns = `id, name, default_currency, fee_enabled, fee_rate::numeric(8, 6)::text, fee_threshold_cny::numeric(12, 2)::text, sort_order, is_active, created_at`
 
 func scanAccount(row rowScanner) (domain.Account, error) {
 	var a domain.Account
-	err := row.Scan(&a.ID, &a.Name, &a.DefaultCurrency, &a.SortOrder, &a.IsActive, &a.CreatedAt)
+	err := row.Scan(
+		&a.ID,
+		&a.Name,
+		&a.DefaultCurrency,
+		&a.FeeEnabled,
+		&a.FeeRate,
+		&a.FeeThresholdCNY,
+		&a.SortOrder,
+		&a.IsActive,
+		&a.CreatedAt,
+	)
 	return a, err
 }
 
@@ -341,6 +351,9 @@ WHERE id = ?`,
 type CreateAccountInput struct {
 	Name            string
 	DefaultCurrency string
+	FeeEnabled      bool
+	FeeRate         string
+	FeeThresholdCNY string
 	SortOrder       *int
 	IsActive        bool
 }
@@ -357,13 +370,22 @@ func (s *Store) CreateAccount(ctx context.Context, in CreateAccountInput) (domai
 		sortOrder = maxOrder + 10
 	}
 
+	feeRate := in.FeeRate
+	if feeRate == "" {
+		feeRate = "0.000000"
+	}
+	feeThreshold := defaultZeroCNY(in.FeeThresholdCNY)
+
 	a, err := scanAccount(s.queryRowContext(
 		ctx,
-		`INSERT INTO accounts (name, default_currency, sort_order, is_active)
-VALUES (?, ?, ?, ?)
+		`INSERT INTO accounts (name, default_currency, fee_enabled, fee_rate, fee_threshold_cny, sort_order, is_active)
+VALUES (?, ?, ?, ?::numeric(8, 6), ?::numeric(12, 2), ?, ?)
 RETURNING `+accountColumns,
 		in.Name,
 		in.DefaultCurrency,
+		in.FeeEnabled,
+		feeRate,
+		feeThreshold,
 		sortOrder,
 		in.IsActive,
 	))
@@ -376,22 +398,34 @@ RETURNING `+accountColumns,
 type UpdateAccountInput struct {
 	Name            string
 	DefaultCurrency string
+	FeeEnabled      bool
+	FeeRate         string
+	FeeThresholdCNY string
 	SortOrder       int
 	IsActive        bool
 }
 
 func (s *Store) UpdateAccount(ctx context.Context, id int64, in UpdateAccountInput) (domain.Account, error) {
+	feeRate := in.FeeRate
+	if feeRate == "" {
+		feeRate = "0.000000"
+	}
+	feeThreshold := defaultZeroCNY(in.FeeThresholdCNY)
+
 	var a domain.Account
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		a, err = scanAccount(tx.QueryRowContext(
 			ctx,
 			rebind(`UPDATE accounts
-SET name = ?, default_currency = ?, sort_order = ?, is_active = ?
+SET name = ?, default_currency = ?, fee_enabled = ?, fee_rate = ?::numeric(8, 6), fee_threshold_cny = ?::numeric(12, 2), sort_order = ?, is_active = ?
 WHERE id = ?
 RETURNING `+accountColumns),
 			in.Name,
 			in.DefaultCurrency,
+			in.FeeEnabled,
+			feeRate,
+			feeThreshold,
 			in.SortOrder,
 			in.IsActive,
 			id,

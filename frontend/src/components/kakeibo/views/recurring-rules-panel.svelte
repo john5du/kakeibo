@@ -9,7 +9,7 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import Switch from "@/components/ui/switch.svelte";
   import { deleteRecurringRule, fetchRecurringRules, saveRecurringRule } from "@/lib/api";
-  import { formatCNY, formatForeign, formatFullDateTime, ledgerTimezoneLabel } from "@/lib/format";
+  import { formatCNY, formatForeign, formatFullDateTime, ledgerTimezoneLabel, splitTransactionFee } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import type { Account, Category, RecurringRule } from "@/lib/types";
   import { cn } from "@/lib/utils";
@@ -30,7 +30,8 @@
     const account = accounts.find((a) => a.id === rule.accountId);
     const label = rule.note || category?.name || "自动记账";
     const unavailable = !category?.isActive || !account?.isActive;
-    return { rule, category, account, label, unavailable };
+    const feeSplit = splitTransactionFee(rule.amountCny, rule.feeCny);
+    return { rule, category, account, label, unavailable, feeSplit };
   }));
   const activeCount = $derived(rows.filter(({ rule }) => rule.isActive).length);
 
@@ -130,7 +131,7 @@
     </div>
   {:else}
     <ul class="divide-y divide-border">
-      {#each rows as { rule, category, account, label, unavailable } (rule.id)}
+      {#each rows as { rule, category, account, label, unavailable, feeSplit } (rule.id)}
         <li
           class={cn(
             "rule-row surface-transition px-4 py-3.5 text-sm hover:bg-surface-subtle/40 sm:px-5 sm:py-4",
@@ -166,6 +167,11 @@
               >
                 {rule.direction === "expense" ? "−" : "+"}{formatCNY(rule.amountCny)}
               </div>
+              {#if feeSplit?.hasFee}
+                <div class="text-xs text-muted-foreground">
+                  {formatCNY(feeSplit.actualCny)} + 手续费 {formatCNY(feeSplit.feeCny)}
+                </div>
+              {/if}
               {#if rule.foreignAmount && rule.foreignCurrency}
                 <div class={cn("text-xs", rule.isActive ? "text-info-muted" : "text-muted-foreground")}>
                   {formatForeign(rule.foreignAmount, rule.foreignCurrency)}

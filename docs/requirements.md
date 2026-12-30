@@ -99,13 +99,13 @@ flowchart LR
 ### 3.3 交易流水（主账本明细）
 - **流水展示**
   - 默认按交易时间倒序、**按月份自动分组**（分组头展示该月收入、支出、结余小计与笔数）。
-  - 单条展示：日期时间（`MM-DD HH:mm`）、分类（Emoji + 名称）、备注、账户标签、外币原币副标与隐含汇率（如有 `USD` / `HKD` 等）、CNY 金额（收支配色）。
+  - 单条展示：日期时间（`MM-DD HH:mm`）、分类（Emoji + 名称）、备注、账户标签、CNY 金额（收支配色；含手续费时附带 `实际交易价 + 手续费` 明细）、外币原币副标与隐含汇率（如有 `USD` / `HKD` 等）。
   - 自动记账与旅行结账流水带来源徽标；点击「旅行结账」徽标可直达对应旅行详情页。
 - **多维筛选与搜索**
   - 支持时间范围（年 / 月 / 自定义起止日期）、收支类型、流水来源（普通 / 自动记账 / 旅行结账）、分类、账户、币种（全部 / 仅外币 / 指定币种）、备注关键词搜索，并与 URL 查询参数同步。
   - 筛选区实时展示当前查询条件下的总收入、总支出、净额与笔数。
 - **记一笔 / 编辑 / 删除**
-  - 字段：`交易时间`（自定义日期与 24 小时制时间选择，精确到分钟，默认当前时间）、`收支类型`（支出/收入）、`记入旅行`（默认关闭，开启后锁定支出并自动记入当前唯一激活中的旅行，无激活旅行则记账失败）、`类别`（按收支联动）、`CNY 金额`（正数，最多 2 位小数）、`账户`、`备注`（支持历史高频备注联想，如 `🅿️`、`⛽️`、`话费`、`电费` 等）、`对手金额`与`对手币种`（当选外币偏好账户时快捷展开预设币种，选填）。
+  - 字段：`交易时间`（自定义日期与 24 小时制时间选择，精确到分钟，默认当前时间）、`收支类型`（支出/收入）、`记入旅行`（默认关闭，开启后锁定支出并自动记入当前唯一激活中的旅行，无激活旅行则记账失败）、`类别`（按收支联动）、`CNY 金额`（正数，最多 2 位小数；启用手续费规则的账户支出时输入实付总额自动反推实际交易价与手续费，并支持手动开关/微调）、`账户`、`备注`（支持历史高频备注联想，如 `🅿️`、`⛽️`、`话费`、`电费` 等）、`对手金额`与`对手币种`（当选外币偏好账户时快捷展开预设币种，选填）。
   - 「旅行结账」生成的流水受保护，禁止直接在流水页删除或修改金额，提示前往对应旅行页执行「同步更新主账金额」或「撤销结账」。
 
 ### 3.4 专项旅行账本（含同行分摊与结账流）
@@ -176,7 +176,7 @@ flowchart LR
 - **分类管理**：维护支出与收入分类的增、改、排序、停用/启用与删除（已被引用的分类提示改用逻辑停用；停用分类自动暂停关联的自动记账规则）。
   - 预置默认支出分类（9 类）：`🍽️餐饮`、`🛍️购物`、`🏠住宿`、`🎮娱乐`、`🚌交通`、`⛰️风景`、`🏥医疗`、`👔服饰`、`📦其他支出`。
   - 预置默认收入分类（5 类）：`💵工资`、`💻兼职副业`、`📊投资理财`、`🧧红包`、`📩其他收入`。
-- **账户管理**：维护账户名称、默认外币偏好（如 `CNY` / `USD` / `HKD`）、排序、停用/启用与删除（停用账户自动暂停关联的自动记账规则）。默认预置 `微信`、`支付宝`、`银行卡`。
+- **账户管理**：维护账户名称、默认外币偏好（如 `CNY` / `USD` / `HKD`）、可选交易手续费配置（开关、手续费比例与 CNY 起收阈值，支出超过阈值时自动按实付总额反推实际交易价与手续费）、排序、停用/启用与删除（停用账户自动暂停关联的自动记账规则）。默认预置 `微信`、`支付宝`、`银行卡`。
 - **自动记账**：管理每月自动记账规则（详见 3.5）。
 - **快捷指令**：管理只写 `API Token`（创建时明文展示一次、支持一键复制、查看最近使用时间、吊销或直接删除），提供预签名 `.shortcut` 模板下载与 `curl` 测试命令。
 - **操作日志**：自动记录网页端、自动记账、快捷指令及批量导入的账本变更与 Token 生命周期操作；快捷指令来源记录对应 Token 的名称与前缀快照（即使 Token 后续被删除仍保留历史快照），支持按来源、模块、日期与关键词筛选和分页查阅。
@@ -218,6 +218,9 @@ erDiagram
         bigint id PK
         text name UK
         text default_currency "CNY | USD | HKD"
+        boolean fee_enabled "是否启用交易手续费"
+        numeric fee_rate "手续费比例 NUMERIC(8,6)"
+        numeric fee_threshold_cny "起收阈值 NUMERIC(12,2)"
         int sort_order
         boolean is_active
         timestamptz created_at
@@ -243,6 +246,7 @@ erDiagram
         text direction "expense | income"
         bigint category_id FK
         numeric amount_cny "NUMERIC(12,2)"
+        numeric fee_cny "含手续费明细 NUMERIC(12,2)"
         bigint account_id FK
         text note
         numeric foreign_amount "NUMERIC(12,4)"
@@ -256,7 +260,8 @@ erDiagram
         timestamptz occurred_at
         text direction "expense | income"
         bigint category_id FK
-        numeric amount_cny "NUMERIC(12,2)"
+        numeric amount_cny "含手续费实付总额 NUMERIC(12,2)"
+        numeric fee_cny "手续费 NUMERIC(12,2)"
         bigint account_id FK "旅行结账可空"
         text source_type "normal | recurring | trip_settlement"
         bigint recurring_rule_id FK "删除规则后置空"
@@ -275,7 +280,8 @@ erDiagram
         bigint trip_id FK
         timestamptz occurred_at
         bigint category_id FK
-        numeric amount_cny "NUMERIC(12,2)"
+        numeric amount_cny "含手续费实付总额 NUMERIC(12,2)"
+        numeric fee_cny "手续费 NUMERIC(12,2)"
         bigint account_id FK
         text note
         numeric foreign_amount "NUMERIC(12,4)"

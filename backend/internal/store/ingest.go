@@ -111,7 +111,7 @@ SELECT EXISTS (SELECT 1 FROM transactions WHERE idempotency_key = $1)
 		if receipt.TripID != 0 {
 			receipt.ExpenseID, err = insertTripExpense(ctx, tx, receipt.TripID, TripExpenseInput{
 				OccurredAt: in.OccurredAt, CategoryID: in.CategoryID,
-				AmountCNY: in.AmountCNY, AccountID: *in.AccountID, Note: in.Note,
+				AmountCNY: in.AmountCNY, FeeCNY: in.FeeCNY, AccountID: *in.AccountID, Note: in.Note,
 				ForeignAmount: in.ForeignAmount, ForeignCurrency: in.ForeignCurrency,
 			}, "")
 		} else {

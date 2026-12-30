@@ -89,14 +89,31 @@ RETURNING `+categoryColumns,
 			if sortOrder <= 0 {
 				sortOrder = nextAccountSortTx(accList)
 			}
+			rateScaled, err := domain.ParseFeeRateScaled(in.FeeRate.String())
+			if err != nil {
+				return fmt.Errorf("accounts[%s]: %w", name, err)
+			}
+			if in.FeeEnabled && rateScaled <= 0 {
+				return fmt.Errorf("accounts[%s]: %w: 启用手续费时比例必须大于 0", name, domain.ErrBadRequest)
+			}
+			var thresholdCents int64
+			if raw := in.FeeThresholdCNY.String(); raw != "" {
+				thresholdCents, err = domain.ParseCNYCents(raw)
+				if err != nil || thresholdCents < 0 {
+					return fmt.Errorf("accounts[%s]: %w: 无效的手续费阈值 %q", name, domain.ErrBadRequest, raw)
+				}
+			}
 			created, err := scanAccount(tx.QueryRowContext(
 				ctx,
-				`INSERT INTO accounts (name, default_currency, sort_order, is_active)
-VALUES ($1, $2, $3, TRUE)
+				`INSERT INTO accounts (name, default_currency, fee_enabled, fee_rate, fee_threshold_cny, sort_order, is_active)
+VALUES ($1, $2, $3, $4::numeric(8, 6), $5::numeric(12, 2), $6, TRUE)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
 RETURNING `+accountColumns,
 				name,
 				cur,
+				in.FeeEnabled,
+				domain.FormatFeeRateScaled(rateScaled),
+				domain.FormatCNYCents(thresholdCents),
 				sortOrder,
 			))
 			if err != nil {
@@ -219,6 +236,10 @@ WHERE id = 1`,
 			if err != nil || amtCents <= 0 {
 				return fmt.Errorf("transactions[%d]: %w: invalid amountCny %q", idx, domain.ErrBadRequest, item.AmountCNY.String())
 			}
+			feeStr, err := parseOptionalFee(item.FeeCNY.String(), dir, amtCents)
+			if err != nil {
+				return fmt.Errorf("transactions[%d]: %w", idx, err)
+			}
 			cat, err := resolveOrCreateCategory(dir, item.Category)
 			if err != nil {
 				return fmt.Errorf("transactions[%d]: %w", idx, err)
@@ -242,15 +263,16 @@ WHERE id = 1`,
 			res, err := tx.ExecContext(
 				ctx,
 				`INSERT INTO transactions (
-  occurred_at, direction, category_id, amount_cny, account_id,
+  occurred_at, direction, category_id, amount_cny, fee_cny, account_id,
   source_type, trip_id, note, foreign_amount, foreign_currency, idempotency_key
 )
-VALUES ($1, $2, $3, $4::numeric(12, 2), $5, 'normal', NULL, $6, $7::numeric(12, 4), $8, $9)
+VALUES ($1, $2, $3, $4::numeric(12, 2), $5::numeric(12, 2), $6, 'normal', NULL, $7, $8::numeric(12, 4), $9, $10)
 ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 				occurredAt,
 				string(dir),
 				cat.ID,
 				domain.FormatCNYCents(amtCents),
+				feeStr,
 				acc.ID,
 				domain.CleanText(item.Note),
 				foreignAmtArg,
@@ -322,6 +344,10 @@ ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 				if err != nil || amtCents <= 0 {
 					return fmt.Errorf("trips[%d].expenses[%d]: %w: invalid amountCny %q", tIdx, eIdx, domain.ErrBadRequest, exp.AmountCNY.String())
 				}
+				feeStr, err := parseOptionalFee(exp.FeeCNY.String(), domain.DirectionExpense, amtCents)
+				if err != nil {
+					return fmt.Errorf("trips[%d].expenses[%d]: %w", tIdx, eIdx, err)
+				}
 				cat, err := resolveOrCreateCategory(domain.DirectionExpense, exp.Category)
 				if err != nil {
 					return fmt.Errorf("trips[%d].expenses[%d]: %w", tIdx, eIdx, err)
@@ -343,15 +369,16 @@ ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 				res, err := tx.ExecContext(
 					ctx,
 					`INSERT INTO trip_expenses (
-  trip_id, occurred_at, category_id, amount_cny, account_id,
+  trip_id, occurred_at, category_id, amount_cny, fee_cny, account_id,
   note, foreign_amount, foreign_currency, idempotency_key
 )
-VALUES ($1, $2, $3, $4::numeric(12, 2), $5, $6, $7::numeric(12, 4), $8, $9)
+VALUES ($1, $2, $3, $4::numeric(12, 2), $5::numeric(12, 2), $6, $7, $8::numeric(12, 4), $9, $10)
 ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 					tripID,
 					occurredAt,
 					cat.ID,
 					domain.FormatCNYCents(amtCents),
+					feeStr,
 					acc.ID,
 					domain.CleanText(exp.Note),
 					foreignAmtArg,
@@ -695,6 +722,26 @@ func parseOptionalForeign(amountRaw string, currencyRaw string) (any, any, error
 		return nil, nil, fmt.Errorf("%w: invalid foreignAmount %q", domain.ErrBadRequest, amountRaw)
 	}
 	return domain.FormatForeignUnits(units), curClean, nil
+}
+
+func parseOptionalFee(raw string, dir domain.Direction, amountCents int64) (string, error) {
+	cleaned := domain.CleanText(raw)
+	if cleaned == "" {
+		return "0.00", nil
+	}
+	feeCents, err := domain.ParseCNYCents(cleaned)
+	if err != nil || feeCents < 0 {
+		return "", fmt.Errorf("%w: invalid feeCny %q", domain.ErrBadRequest, raw)
+	}
+	if feeCents > 0 {
+		if dir != domain.DirectionExpense {
+			return "", fmt.Errorf("%w: income cannot have feeCny", domain.ErrBadRequest)
+		}
+		if feeCents >= amountCents {
+			return "", fmt.Errorf("%w: feeCny must be less than amountCny", domain.ErrBadRequest)
+		}
+	}
+	return domain.FormatCNYCents(feeCents), nil
 }
 
 func splitLeadingEmojiAndName(raw string) (emoji string, name string) {

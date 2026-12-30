@@ -12,14 +12,14 @@ import (
 
 const recurringColumns = `
   id, day_of_month, time_of_day, direction, category_id, amount_cny::text,
-  account_id, note, foreign_amount::text, foreign_currency, next_month,
+  fee_cny::numeric(12, 2)::text, account_id, note, foreign_amount::text, foreign_currency, next_month,
   COALESCE(to_char(last_month, 'YYYY-MM'), '')`
 
 func scanRecurringRule(row rowScanner, loc *time.Location) (domain.RecurringRule, error) {
 	var r domain.RecurringRule
 	var month sql.NullTime
 	err := row.Scan(&r.ID, &r.DayOfMonth, &r.TimeOfDay, &r.Direction, &r.CategoryID,
-		&r.AmountCNY, &r.AccountID, &r.Note, &r.ForeignAmount, &r.ForeignCurrency,
+		&r.AmountCNY, &r.FeeCNY, &r.AccountID, &r.Note, &r.ForeignAmount, &r.ForeignCurrency,
 		&month, &r.LastRunMonth)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, fmt.Errorf("%w: 自动记账规则不存在", domain.ErrNotFound)
@@ -78,19 +78,19 @@ WHERE c.id = $1 AND a.id = $2 FOR SHARE`, r.CategoryID, r.AccountID, r.Direction
 		}
 
 		args := []any{r.DayOfMonth, r.TimeOfDay, r.Direction, r.CategoryID, r.AmountCNY,
-			r.AccountID, r.Note, r.ForeignAmount, r.ForeignCurrency, firstMonth}
+			defaultZeroCNY(r.FeeCNY), r.AccountID, r.Note, r.ForeignAmount, r.ForeignCurrency, firstMonth}
 		query := `INSERT INTO recurring_rules (
   day_of_month, time_of_day, direction, category_id, amount_cny,
-  account_id, note, foreign_amount, foreign_currency, next_month
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
+  fee_cny, account_id, note, foreign_amount, foreign_currency, next_month
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`
 		if r.ID != 0 {
 			args = append(args, r.ID)
 			query = `UPDATE recurring_rules
 SET day_of_month = $1, time_of_day = $2, direction = $3, category_id = $4,
-    amount_cny = $5, account_id = $6, note = $7, foreign_amount = $8, foreign_currency = $9,
-    next_month = CASE WHEN $10::date IS NULL THEN NULL
-                      ELSE GREATEST($10::date, (last_month + INTERVAL '1 month')::date) END
-WHERE id = $11`
+    amount_cny = $5, fee_cny = $6, account_id = $7, note = $8, foreign_amount = $9, foreign_currency = $10,
+    next_month = CASE WHEN $11::date IS NULL THEN NULL
+                      ELSE GREATEST($11::date, (last_month + INTERVAL '1 month')::date) END
+WHERE id = $12`
 		}
 		saved, err = scanRecurringRule(tx.QueryRowContext(ctx, query+" RETURNING "+recurringColumns, args...), now.Location())
 		return err
@@ -150,10 +150,10 @@ WITH due AS (
   RETURNING *
 )
 INSERT INTO transactions (
-  occurred_at, direction, category_id, amount_cny, account_id, note,
+  occurred_at, direction, category_id, amount_cny, fee_cny, account_id, note,
   foreign_amount, foreign_currency, source_type, recurring_rule_id, recurring_month
 )
-SELECT $5, direction, category_id, amount_cny, account_id, note,
+SELECT $5, direction, category_id, amount_cny, fee_cny, account_id, note,
        foreign_amount, foreign_currency, 'recurring', id, last_month
 FROM due
 RETURNING id`, item.RuleID, item.Month, item.DayOfMonth, item.TimeOfDay, item.At).Scan(&id)

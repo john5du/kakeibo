@@ -16,6 +16,7 @@ type RecurringRule struct {
 	Direction       Direction  `json:"direction"`
 	CategoryID      int64      `json:"categoryId"`
 	AmountCNY       string     `json:"amountCny"`
+	FeeCNY          string     `json:"feeCny"`
 	AccountID       int64      `json:"accountId"`
 	Note            string     `json:"note"`
 	ForeignAmount   *string    `json:"foreignAmount,omitempty"`

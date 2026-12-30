@@ -53,6 +53,9 @@ type Account struct {
 	ID                   int64     `json:"id"`
 	Name                 string    `json:"name"`
 	DefaultCurrency      string    `json:"defaultCurrency"`
+	FeeEnabled           bool      `json:"feeEnabled"`
+	FeeRate              string    `json:"feeRate"`
+	FeeThresholdCNY      string    `json:"feeThresholdCny"`
 	SortOrder            int       `json:"sortOrder"`
 	IsActive             bool      `json:"isActive"`
 	CreatedAt            time.Time `json:"createdAt"`
@@ -115,6 +118,7 @@ type Transaction struct {
 	CategoryEmoji   string                `json:"categoryEmoji,omitempty"`
 	CategoryColor   string                `json:"categoryColor,omitempty"`
 	AmountCNY       string                `json:"amountCny"`
+	FeeCNY          string                `json:"feeCny"`
 	AccountID       *int64                `json:"accountId,omitempty"`
 	AccountName     string                `json:"accountName,omitempty"`
 	SourceType      TransactionSourceType `json:"sourceType"`
@@ -183,6 +187,7 @@ type TripExpense struct {
 	CategoryEmoji   string    `json:"categoryEmoji,omitempty"`
 	CategoryColor   string    `json:"categoryColor,omitempty"`
 	AmountCNY       string    `json:"amountCny"`
+	FeeCNY          string    `json:"feeCny"`
 	AccountID       int64     `json:"accountId"`
 	AccountName     string    `json:"accountName,omitempty"`
 	Note            string    `json:"note"`
@@ -373,9 +378,12 @@ type ImportCategoryInput struct {
 }
 
 type ImportAccountInput struct {
-	Name            string `json:"name"`
-	DefaultCurrency string `json:"defaultCurrency,omitempty"`
-	SortOrder       int    `json:"sortOrder,omitempty"`
+	Name            string          `json:"name"`
+	DefaultCurrency string          `json:"defaultCurrency,omitempty"`
+	FeeEnabled      bool            `json:"feeEnabled,omitempty"`
+	FeeRate         FlexibleDecimal `json:"feeRate,omitempty"`
+	FeeThresholdCNY FlexibleDecimal `json:"feeThresholdCny,omitempty"`
+	SortOrder       int             `json:"sortOrder,omitempty"`
 }
 
 type ImportTransactionInput struct {
@@ -383,6 +391,7 @@ type ImportTransactionInput struct {
 	Direction       string          `json:"direction"`
 	Category        string          `json:"category"`
 	AmountCNY       FlexibleDecimal `json:"amountCny"`
+	FeeCNY          FlexibleDecimal `json:"feeCny,omitempty"`
 	Account         string          `json:"account"`
 	Note            string          `json:"note,omitempty"`
 	ForeignAmount   FlexibleDecimal `json:"foreignAmount,omitempty"`
@@ -394,6 +403,7 @@ type ImportTripExpenseInput struct {
 	OccurredAt      string          `json:"occurredAt"`
 	Category        string          `json:"category"`
 	AmountCNY       FlexibleDecimal `json:"amountCny"`
+	FeeCNY          FlexibleDecimal `json:"feeCny,omitempty"`
 	Account         string          `json:"account"`
 	Note            string          `json:"note,omitempty"`
 	ForeignAmount   FlexibleDecimal `json:"foreignAmount,omitempty"`

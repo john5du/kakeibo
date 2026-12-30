@@ -1,4 +1,5 @@
-import type { Account, Category, RecurringRule, Transaction, TripExpense } from "@/lib/types";
+import { parseDecimalToCents } from "@/lib/format";
+import type { Account, Category, Direction, RecurringRule, Transaction, TripExpense } from "@/lib/types";
 
 const FOREIGN_CURRENCIES = ["USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
 export const CURRENCY_OPTIONS = ["CNY", ...FOREIGN_CURRENCIES];
@@ -30,10 +31,14 @@ export function entryDraft(
 ) {
   // An edited entry may intentionally have no foreign amount on a foreign account.
   const defaultCurrency = entry ? undefined : preferredForeignCurrency(firstAccount);
+  const existingFeeCents = entry?.feeCny ? (parseDecimalToCents(entry.feeCny) ?? 0) : 0;
   return {
     categoryId: String(entry?.categoryId ?? firstCategory?.id ?? ""),
     accountId: String((entry ? entry.accountId : firstAccount?.id) ?? ""),
     amountCny: entry?.amountCny ?? "",
+    feeEnabled: existingFeeCents > 0,
+    feeCny: existingFeeCents > 0 ? (entry?.feeCny ?? "") : "",
+    feeAuto: !entry,
     note: entry?.note ?? "",
     showForeign: entry ? Boolean(entry.foreignAmount && entry.foreignCurrency) : Boolean(defaultCurrency),
     foreignAmount: entry?.foreignAmount ?? "",
@@ -43,11 +48,15 @@ export function entryDraft(
 
 export type EntryDraft = ReturnType<typeof entryDraft>;
 
-export function entryPayload(draft: EntryDraft) {
+export function entryPayload(draft: EntryDraft, direction: Direction = "expense") {
   const foreignAmount = draft.showForeign ? draft.foreignAmount.trim() : "";
+  const feeCny = direction === "expense" && draft.feeEnabled && draft.feeCny.trim()
+    ? draft.feeCny.trim()
+    : "0.00";
   return {
     categoryId: Number(draft.categoryId),
     amountCny: draft.amountCny.trim(),
+    feeCny,
     accountId: Number(draft.accountId),
     note: draft.note.trim(),
     foreignAmount,

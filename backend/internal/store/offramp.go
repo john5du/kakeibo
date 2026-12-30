@@ -1252,8 +1252,8 @@ func (s *Store) PreviewOfframpLedgerSync(ctx context.Context, p OfframpLedgerSyn
 	// 1. Main ledger expenses (exclude trip_settlement so trip expenses are never double-counted)
 	txRows, err := s.queryContext(
 		ctx,
-		`SELECT t.id, t.occurred_at, c.name, c.emoji, t.amount_cny::text,
-  t.foreign_amount::text, t.foreign_currency, t.note
+		`SELECT t.id, t.occurred_at, c.name, c.emoji, t.amount_cny::numeric(12, 2)::text,
+  t.fee_cny::numeric(12, 2)::text, t.foreign_amount::text, t.foreign_currency, t.note
 FROM transactions t
 JOIN categories c ON c.id = t.category_id
 WHERE t.direction = 'expense'
@@ -1270,13 +1270,13 @@ ORDER BY t.occurred_at ASC, t.id ASC`,
 	defer txRows.Close()
 	for txRows.Next() {
 		var (
-			id             int64
-			occurredAt     time.Time
-			catName, emoji string
-			amtCNY, note   string
-			fAmt, fCur     sql.NullString
+			id                   int64
+			occurredAt           time.Time
+			catName, emoji       string
+			amtCNY, feeCNY, note string
+			fAmt, fCur           sql.NullString
 		)
-		if err := txRows.Scan(&id, &occurredAt, &catName, &emoji, &amtCNY, &fAmt, &fCur, &note); err != nil {
+		if err := txRows.Scan(&id, &occurredAt, &catName, &emoji, &amtCNY, &feeCNY, &fAmt, &fCur, &note); err != nil {
 			return domain.OfframpLedgerSyncPreview{}, err
 		}
 		rawItems = append(rawItems, rawItem{
@@ -1289,6 +1289,7 @@ ORDER BY t.occurred_at ASC, t.id ASC`,
 				CategoryName:    catName,
 				CategoryEmoji:   emoji,
 				AmountCNY:       amtCNY,
+				FeeCNY:          feeCNY,
 				ForeignAmount:   nullStrPtr(fAmt),
 				ForeignCurrency: nullStrPtr(fCur),
 				Note:            note,
@@ -1304,7 +1305,7 @@ ORDER BY t.occurred_at ASC, t.id ASC`,
 		tripRows, err := s.queryContext(
 			ctx,
 			`SELECT te.id, te.trip_id, tr.name, te.occurred_at, c.name, c.emoji,
-  te.amount_cny::text, te.foreign_amount::text, te.foreign_currency, te.note
+  te.amount_cny::numeric(12, 2)::text, te.fee_cny::numeric(12, 2)::text, te.foreign_amount::text, te.foreign_currency, te.note
 FROM trip_expenses te
 JOIN trips tr ON tr.id = te.trip_id
 JOIN categories c ON c.id = te.category_id
@@ -1320,14 +1321,14 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 		defer tripRows.Close()
 		for tripRows.Next() {
 			var (
-				id, tripID     int64
-				tripName       string
-				occurredAt     time.Time
-				catName, emoji string
-				amtCNY, note   string
-				fAmt, fCur     sql.NullString
+				id, tripID           int64
+				tripName             string
+				occurredAt           time.Time
+				catName, emoji       string
+				amtCNY, feeCNY, note string
+				fAmt, fCur           sql.NullString
 			)
-			if err := tripRows.Scan(&id, &tripID, &tripName, &occurredAt, &catName, &emoji, &amtCNY, &fAmt, &fCur, &note); err != nil {
+			if err := tripRows.Scan(&id, &tripID, &tripName, &occurredAt, &catName, &emoji, &amtCNY, &feeCNY, &fAmt, &fCur, &note); err != nil {
 				return domain.OfframpLedgerSyncPreview{}, err
 			}
 			tid := tripID
@@ -1343,6 +1344,7 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 					CategoryName:    catName,
 					CategoryEmoji:   emoji,
 					AmountCNY:       amtCNY,
+					FeeCNY:          feeCNY,
 					ForeignAmount:   nullStrPtr(fAmt),
 					ForeignCurrency: nullStrPtr(fCur),
 					Note:            note,
@@ -1409,12 +1411,16 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 	type matchedEntry struct {
 		localDate  string
 		item       domain.OfframpLedgerSyncItem
-		cnyRat     *big.Rat
+		netRat     *big.Rat
+		feeRat     *big.Rat
 		foreignRat *big.Rat
 	}
 	var matchedEntries []matchedEntry
 
+	// Offramp sync uses actual trade price (amount_cny - fee_cny) so payment-channel
+	// fees count toward off-ramping friction / FX loss rather than realized goods value.
 	matchedCNY := new(big.Rat)
+	matchedFeeCNY := new(big.Rat)
 	matchedForeign := new(big.Rat)
 	unmatchedCNY := new(big.Rat)
 
@@ -1424,6 +1430,16 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 		if cnyRat == nil {
 			cnyRat = new(big.Rat)
 		}
+		feeRat, _ := new(big.Rat).SetString(it.FeeCNY)
+		if feeRat == nil || feeRat.Sign() < 0 {
+			feeRat = new(big.Rat)
+		}
+		netRat := new(big.Rat).Sub(cnyRat, feeRat)
+		if netRat.Sign() < 0 {
+			netRat = new(big.Rat)
+		}
+		it.FeeCNY = formatRatFixedStore(feeRat, 2)
+		it.NetCNY = formatRatFixedStore(netRat, 2)
 
 		matched := false
 		var foreignRat *big.Rat
@@ -1445,18 +1461,20 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 			} else {
 				preview.TripExpenseCount++
 			}
-			matchedCNY.Add(matchedCNY, cnyRat)
+			matchedCNY.Add(matchedCNY, netRat)
+			matchedFeeCNY.Add(matchedFeeCNY, feeRat)
 			matchedForeign.Add(matchedForeign, foreignRat)
 			matchedEntries = append(matchedEntries, matchedEntry{
 				localDate:  r.localDate,
 				item:       it,
-				cnyRat:     cnyRat,
+				netRat:     netRat,
+				feeRat:     feeRat,
 				foreignRat: foreignRat,
 			})
 		} else {
 			preview.UnmatchedItems = append(preview.UnmatchedItems, it)
 			preview.UnmatchedCount++
-			unmatchedCNY.Add(unmatchedCNY, cnyRat)
+			unmatchedCNY.Add(unmatchedCNY, netRat)
 		}
 	}
 
@@ -1465,6 +1483,7 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 		scale = 2
 	}
 	preview.MatchedCNYTotal = formatRatFixedStore(matchedCNY, 2)
+	preview.MatchedFeeCNYTotal = formatRatFixedStore(matchedFeeCNY, 2)
 	preview.MatchedForeignTotal = formatRatTrimmedStore(matchedForeign, 2, scale)
 	preview.UnmatchedCNYTotal = formatRatFixedStore(unmatchedCNY, 2)
 
@@ -1485,6 +1504,7 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 	distinctRateKeys := make(map[string]bool)
 	for _, sr := range activeSubRanges {
 		segCNY := new(big.Rat)
+		segFeeCNY := new(big.Rat)
 		segForeign := new(big.Rat)
 		segMain := 0
 		segTrip := 0
@@ -1492,7 +1512,8 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 		for _, me := range matchedEntries {
 			if me.localDate >= sr.start && me.localDate <= sr.end {
 				segItems = append(segItems, me.item)
-				segCNY.Add(segCNY, me.cnyRat)
+				segCNY.Add(segCNY, me.netRat)
+				segFeeCNY.Add(segFeeCNY, me.feeRat)
 				segForeign.Add(segForeign, me.foreignRat)
 				if me.item.Source == "transaction" {
 					segMain++
@@ -1534,6 +1555,7 @@ ORDER BY te.occurred_at ASC, te.id ASC`,
 			MainLedgerCount:     segMain,
 			TripExpenseCount:    segTrip,
 			MatchedCNYTotal:     formatRatFixedStore(segCNY, 2),
+			MatchedFeeCNYTotal:  formatRatFixedStore(segFeeCNY, 2),
 			MatchedForeignTotal: formatRatTrimmedStore(segForeign, 2, scale),
 			Items:               segItems,
 		})

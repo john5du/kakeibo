@@ -21,6 +21,7 @@ SELECT
   c.emoji,
   c.color,
   t.amount_cny::numeric(12, 2)::text,
+  t.fee_cny::numeric(12, 2)::text,
   t.account_id,
   COALESCE(a.name, ''),
   t.source_type,
@@ -59,6 +60,7 @@ func scanTransaction(scanner rowScanner) (domain.Transaction, error) {
 		&tx.CategoryEmoji,
 		&tx.CategoryColor,
 		&tx.AmountCNY,
+		&tx.FeeCNY,
 		&tx.AccountID,
 		&tx.AccountName,
 		&tx.SourceType,
@@ -331,6 +333,7 @@ type TransactionInput struct {
 	Direction       domain.Direction
 	CategoryID      int64
 	AmountCNY       string
+	FeeCNY          string
 	AccountID       *int64
 	Note            string
 	ForeignAmount   *string
@@ -342,15 +345,16 @@ func insertTransaction(ctx context.Context, q querier, in TransactionInput, idem
 	err := q.QueryRowContext(
 		ctx,
 		rebind(`INSERT INTO transactions (
-  occurred_at, direction, category_id, amount_cny, account_id,
+  occurred_at, direction, category_id, amount_cny, fee_cny, account_id,
   source_type, trip_id, note, foreign_amount, foreign_currency, idempotency_key
 )
-VALUES (?, ?, ?, ?::numeric(12, 2), ?, 'normal', NULL, ?, ?::numeric(12, 4), ?, NULLIF(?, ''))
+VALUES (?, ?, ?, ?::numeric(12, 2), ?::numeric(12, 2), ?, 'normal', NULL, ?, ?::numeric(12, 4), ?, NULLIF(?, ''))
 RETURNING id`),
 		in.OccurredAt,
 		string(in.Direction),
 		in.CategoryID,
 		in.AmountCNY,
+		defaultZeroCNY(in.FeeCNY),
 		in.AccountID,
 		in.Note,
 		nullableString(in.ForeignAmount),
@@ -405,6 +409,7 @@ SET occurred_at = ?,
     direction = ?,
     category_id = ?,
     amount_cny = ?::numeric(12, 2),
+    fee_cny = ?::numeric(12, 2),
     account_id = ?,
     note = ?,
     foreign_amount = ?::numeric(12, 4),
@@ -415,6 +420,7 @@ WHERE id = ? AND source_type IN ('normal', 'recurring')`,
 		string(in.Direction),
 		in.CategoryID,
 		in.AmountCNY,
+		defaultZeroCNY(in.FeeCNY),
 		in.AccountID,
 		in.Note,
 		nullableString(in.ForeignAmount),
@@ -519,4 +525,11 @@ func nullableString(ptr *string) any {
 		return nil
 	}
 	return *ptr
+}
+
+func defaultZeroCNY(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return "0.00"
+	}
+	return raw
 }

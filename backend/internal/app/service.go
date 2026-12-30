@@ -399,10 +399,13 @@ func (s *Service) ListAccounts(ctx context.Context, includeInactive bool) ([]dom
 }
 
 type CreateAccountRequest struct {
-	Name            string `json:"name"`
-	DefaultCurrency string `json:"defaultCurrency"`
-	SortOrder       *int   `json:"sortOrder"`
-	IsActive        *bool  `json:"isActive"`
+	Name            string                  `json:"name"`
+	DefaultCurrency string                  `json:"defaultCurrency"`
+	FeeEnabled      *bool                   `json:"feeEnabled"`
+	FeeRate         *domain.FlexibleDecimal `json:"feeRate"`
+	FeeThresholdCNY *domain.FlexibleDecimal `json:"feeThresholdCny"`
+	SortOrder       *int                    `json:"sortOrder"`
+	IsActive        *bool                   `json:"isActive"`
 }
 
 func (s *Service) CreateAccount(ctx context.Context, req CreateAccountRequest) (domain.Account, error) {
@@ -421,9 +424,26 @@ func (s *Service) CreateAccount(ctx context.Context, req CreateAccountRequest) (
 	if req.IsActive != nil {
 		isActive = *req.IsActive
 	}
+	feeEnabled := req.FeeEnabled != nil && *req.FeeEnabled
+	rateRaw := ""
+	if req.FeeRate != nil {
+		rateRaw = req.FeeRate.String()
+	}
+	thresholdRaw := ""
+	if req.FeeThresholdCNY != nil {
+		thresholdRaw = req.FeeThresholdCNY.String()
+	}
+	feeRate, feeThreshold, err := validateAccountFeeConfig(feeEnabled, rateRaw, thresholdRaw)
+	if err != nil {
+		return domain.Account{}, err
+	}
+
 	created, err := s.store.CreateAccount(ctx, store.CreateAccountInput{
 		Name:            name,
 		DefaultCurrency: cur,
+		FeeEnabled:      feeEnabled,
+		FeeRate:         feeRate,
+		FeeThresholdCNY: feeThreshold,
 		SortOrder:       req.SortOrder,
 		IsActive:        isActive,
 	})
@@ -435,10 +455,13 @@ func (s *Service) CreateAccount(ctx context.Context, req CreateAccountRequest) (
 		"account.create",
 		"account",
 		&created.ID,
-		fmt.Sprintf("新增账户「%s」（%s）", created.Name, created.DefaultCurrency),
+		fmt.Sprintf("新增账户「%s」（%s%s）", created.Name, created.DefaultCurrency, formatAccountFeeNote(created)),
 		map[string]any{
 			"name":            created.Name,
 			"defaultCurrency": created.DefaultCurrency,
+			"feeEnabled":      created.FeeEnabled,
+			"feeRate":         created.FeeRate,
+			"feeThresholdCny": created.FeeThresholdCNY,
 			"isActive":        created.IsActive,
 		},
 	)
@@ -446,10 +469,13 @@ func (s *Service) CreateAccount(ctx context.Context, req CreateAccountRequest) (
 }
 
 type UpdateAccountRequest struct {
-	Name            *string `json:"name"`
-	DefaultCurrency *string `json:"defaultCurrency"`
-	SortOrder       *int    `json:"sortOrder"`
-	IsActive        *bool   `json:"isActive"`
+	Name            *string                 `json:"name"`
+	DefaultCurrency *string                 `json:"defaultCurrency"`
+	FeeEnabled      *bool                   `json:"feeEnabled"`
+	FeeRate         *domain.FlexibleDecimal `json:"feeRate"`
+	FeeThresholdCNY *domain.FlexibleDecimal `json:"feeThresholdCny"`
+	SortOrder       *int                    `json:"sortOrder"`
+	IsActive        *bool                   `json:"isActive"`
 }
 
 func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccountRequest) (domain.Account, error) {
@@ -474,6 +500,22 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccount
 			cur = "CNY"
 		}
 	}
+	feeEnabled := existing.FeeEnabled
+	if req.FeeEnabled != nil {
+		feeEnabled = *req.FeeEnabled
+	}
+	rateRaw := existing.FeeRate
+	if req.FeeRate != nil {
+		rateRaw = req.FeeRate.String()
+	}
+	thresholdRaw := existing.FeeThresholdCNY
+	if req.FeeThresholdCNY != nil {
+		thresholdRaw = req.FeeThresholdCNY.String()
+	}
+	feeRate, feeThreshold, err := validateAccountFeeConfig(feeEnabled, rateRaw, thresholdRaw)
+	if err != nil {
+		return domain.Account{}, err
+	}
 	sortOrder := existing.SortOrder
 	if req.SortOrder != nil {
 		sortOrder = *req.SortOrder
@@ -485,6 +527,9 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccount
 	updated, err := s.store.UpdateAccount(ctx, id, store.UpdateAccountInput{
 		Name:            name,
 		DefaultCurrency: cur,
+		FeeEnabled:      feeEnabled,
+		FeeRate:         feeRate,
+		FeeThresholdCNY: feeThreshold,
 		SortOrder:       sortOrder,
 		IsActive:        isActive,
 	})
@@ -497,16 +542,22 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccount
 		"account.update",
 		"account",
 		&updated.ID,
-		fmt.Sprintf("更新账户「%s」（%s）%s", updated.Name, updated.DefaultCurrency, statusNote),
+		fmt.Sprintf("更新账户「%s」（%s%s）%s", updated.Name, updated.DefaultCurrency, formatAccountFeeNote(updated), statusNote),
 		map[string]any{
 			"before": map[string]any{
 				"name":            existing.Name,
 				"defaultCurrency": existing.DefaultCurrency,
+				"feeEnabled":      existing.FeeEnabled,
+				"feeRate":         existing.FeeRate,
+				"feeThresholdCny": existing.FeeThresholdCNY,
 				"isActive":        existing.IsActive,
 			},
 			"after": map[string]any{
 				"name":            updated.Name,
 				"defaultCurrency": updated.DefaultCurrency,
+				"feeEnabled":      updated.FeeEnabled,
+				"feeRate":         updated.FeeRate,
+				"feeThresholdCny": updated.FeeThresholdCNY,
 				"isActive":        updated.IsActive,
 			},
 		},
@@ -715,4 +766,54 @@ func validateOptionalForeign(amountRaw string, currencyRaw string, fallbackCurre
 	}
 	formatted := domain.FormatForeignUnits(units)
 	return &formatted, &curClean, nil
+}
+
+func validateAccountFeeConfig(enabled bool, rateRaw string, thresholdRaw string) (string, string, error) {
+	rateScaled, err := domain.ParseFeeRateScaled(rateRaw)
+	if err != nil {
+		return "", "", err
+	}
+	if enabled && rateScaled <= 0 {
+		return "", "", fmt.Errorf("%w: 启用手续费时，手续费比例必须大于 0", domain.ErrBadRequest)
+	}
+	var thresholdCents int64
+	if cleaned := domain.CleanText(thresholdRaw); cleaned != "" {
+		thresholdCents, err = domain.ParseCNYCents(cleaned)
+		if err != nil || thresholdCents < 0 {
+			return "", "", fmt.Errorf("%w: 手续费起收阈值必须为非负数字（最多 2 位小数）", domain.ErrBadRequest)
+		}
+	}
+	return domain.FormatFeeRateScaled(rateScaled), domain.FormatCNYCents(thresholdCents), nil
+}
+
+func validateOptionalFee(raw string, dir domain.Direction, amountCents int64) (string, error) {
+	cleaned := domain.CleanText(raw)
+	if cleaned == "" {
+		return "0.00", nil
+	}
+	feeCents, err := domain.ParseCNYCents(cleaned)
+	if err != nil || feeCents < 0 {
+		return "", fmt.Errorf("%w: 手续费必须为非负数字（最多 2 位小数）", domain.ErrBadRequest)
+	}
+	if feeCents > 0 {
+		if dir != domain.DirectionExpense {
+			return "", fmt.Errorf("%w: 收入不支持设置手续费", domain.ErrBadRequest)
+		}
+		if feeCents >= amountCents {
+			return "", fmt.Errorf("%w: 手续费必须小于总金额", domain.ErrBadRequest)
+		}
+	}
+	return domain.FormatCNYCents(feeCents), nil
+}
+
+func formatAccountFeeNote(acc domain.Account) string {
+	if !acc.FeeEnabled {
+		return ""
+	}
+	rateLabel := domain.FormatFeeRatePercent(acc.FeeRate)
+	thresholdCents, err := domain.ParseCNYCents(acc.FeeThresholdCNY)
+	if err == nil && thresholdCents > 0 {
+		return fmt.Sprintf("，>%s 收 %s 手续费", domain.FormatCNYDisplay(thresholdCents), rateLabel)
+	}
+	return fmt.Sprintf("，%s 手续费", rateLabel)
 }

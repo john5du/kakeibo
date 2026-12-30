@@ -18,7 +18,7 @@
   import Textarea from "@/components/ui/textarea.svelte";
   import { formatCashbackRatePct } from "@/components/kakeibo/offramp/formatters";
   import { fetchOfframpLedgerSync, saveOfframpUSDTUsage } from "@/lib/api";
-  import { formatCNY, formatDateOnly, formatForeign, ledgerToday } from "@/lib/format";
+  import { formatCNY, formatDateOnly, formatForeign, ledgerToday, parseDecimalToCents } from "@/lib/format";
   import {
     buildLedgerSyncQueryKey,
     formatSyncSegmentNote,
@@ -418,6 +418,9 @@
                       （主账 <span class="num">{activePreview.mainLedgerCount}</span> + 旅行 <span class="num">{activePreview.tripExpenseCount}</span>）·
                       合计 <span class="num font-medium text-foreground">{formatForeign(activePreview.matchedForeignTotal, "USDC")}</span> /
                       <span class="num font-medium text-foreground">{formatCNY(activePreview.matchedCnyTotal)}</span>
+                      {#if (parseDecimalToCents(activePreview.matchedFeeCnyTotal ?? "0") ?? 0) > 0}
+                        <span class="ml-1 text-warning-muted">（已扣手续费 <span class="num">{formatCNY(activePreview.matchedFeeCnyTotal ?? "0")}</span>）</span>
+                      {/if}
                     </p>
                   </div>
 
@@ -484,6 +487,9 @@
                               {seg.matchedCount} 笔 ·
                               <span class="num text-foreground">{formatForeign(seg.matchedForeignTotal, "USDC")}</span> /
                               <span class="num text-foreground">{formatCNY(seg.matchedCnyTotal)}</span>
+                              {#if (parseDecimalToCents(seg.matchedFeeCnyTotal ?? "0") ?? 0) > 0}
+                                · 扣手续费 <span class="num text-warning-muted">{formatCNY(seg.matchedFeeCnyTotal ?? "0")}</span>
+                              {/if}
                               {#if seg.cashbackRate}
                                 · 返现 <span class="num text-foreground">{formatCashbackRatePct(seg.cashbackRate)}</span>
                               {/if}
@@ -520,7 +526,7 @@
                           <th class="px-2 py-1">日期</th>
                           <th class="px-2 py-1">来源 / 备注</th>
                           <th class="px-2 py-1 text-right">外币</th>
-                          <th class="px-2 py-1 text-right">CNY</th>
+                          <th class="px-2 py-1 text-right">实际 CNY</th>
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-border">
@@ -534,7 +540,12 @@
                               <span class="text-foreground">{it.note || `${it.categoryEmoji}${it.categoryName}`}</span>
                             </td>
                             <td class="num px-2 py-1 text-right whitespace-nowrap">{it.foreignAmount ?? "—"} {it.foreignCurrency ?? ""}</td>
-                            <td class="num px-2 py-1 text-right whitespace-nowrap">{it.amountCny}</td>
+                            <td class="num px-2 py-1 text-right whitespace-nowrap">
+                              <div>{it.netCny ?? it.amountCny}</div>
+                              {#if (parseDecimalToCents(it.feeCny ?? "0") ?? 0) > 0}
+                                <div class="text-[10px] text-muted-foreground">含费 {it.amountCny} · 费 {it.feeCny}</div>
+                              {/if}
+                            </td>
                           </tr>
                         {/each}
                       </tbody>

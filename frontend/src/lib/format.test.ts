@@ -1,11 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import {
+  calculateAccountFeeCents,
   calculateSplitReimbursementCents,
   entryAmountError,
+  feeRateToPercentInput,
+  formatAccountFeeBadge,
   formatCentsToDecimal,
   formatCNY,
   formatCompactCNYAxis,
   formatDateTimeWithSeconds,
+  formatFeeRatePercent,
   formatForeign,
   formatForeignUnitsToDecimal,
   formatFullDateTime,
@@ -18,7 +22,9 @@ import {
   normalizeDecimal,
   parseDecimalToCents,
   parseDecimalToForeignUnits,
+  parseFeeRateToScaled,
   setLedgerTimezone,
+  splitTransactionFee,
   toDateTimeLocalValue
 } from "@/lib/format";
 
@@ -44,8 +50,61 @@ describe("entryAmountError", () => {
     expect(entryAmountError("12.123")?.field).toBe("cny");
     expect(entryAmountError("12.34", "-1")?.field).toBe("foreign");
     expect(entryAmountError("12.34", "1.12345")?.field).toBe("foreign");
+    expect(entryAmountError("12.34", "", "-1")?.field).toBe("fee");
+    expect(entryAmountError("12.34", "", "12.34")?.field).toBe("fee");
+    expect(entryAmountError("12.34", "", "1.234")?.field).toBe("fee");
+    expect(entryAmountError("908.46", "126.50", "26.46")).toBeNull();
     expect(entryAmountError("12.34", "")).toBeNull();
     expect(entryAmountError("1,234.50", "0.0001")).toBeNull();
+  });
+});
+
+describe("account fee helpers", () => {
+  it("parses and formats fee rates accurately without floating drift", () => {
+    expect(parseFeeRateToScaled("")).toBe(0);
+    expect(parseFeeRateToScaled("3%")).toBe(30_000);
+    expect(parseFeeRateToScaled("0.03")).toBe(30_000);
+    expect(parseFeeRateToScaled("1.5%")).toBe(15_000);
+    expect(parseFeeRateToScaled("100%")).toBeNull();
+    expect(parseFeeRateToScaled("-1%")).toBeNull();
+    expect(parseFeeRateToScaled("1.23456%")).toBeNull();
+
+    expect(formatFeeRatePercent("0.030000")).toBe("3%");
+    expect(formatFeeRatePercent("0.015000")).toBe("1.5%");
+    expect(feeRateToPercentInput("0.030000")).toBe("3");
+    expect(feeRateToPercentInput("0.000000")).toBe("");
+    expect(formatAccountFeeBadge({ feeEnabled: true, feeRate: "0.030000", feeThresholdCny: "200.00" })).toBe(">¥200 收 3%");
+    expect(formatAccountFeeBadge({ feeEnabled: true, feeRate: "0.015000", feeThresholdCny: "0.00" })).toBe("手续费 1.5%");
+    expect(formatAccountFeeBadge({ feeEnabled: false, feeRate: "0.030000", feeThresholdCny: "200.00" })).toBeNull();
+  });
+
+  it("reverse-calculates actual price + fee from total paid matching backend math", () => {
+    const uCard = { feeEnabled: true, feeRate: "0.030000", feeThresholdCny: "200.00" };
+    // User example: 882.00 + 3% (26.46) = 908.46
+    expect(calculateAccountFeeCents(90846, uCard)).toEqual({ feeCents: 2646, actualCents: 88200 });
+    // Threshold boundaries
+    expect(calculateAccountFeeCents(20000, uCard)).toEqual({ feeCents: 0, actualCents: 20000 });
+    expect(calculateAccountFeeCents(20600, uCard)).toEqual({ feeCents: 0, actualCents: 20600 });
+    expect(calculateAccountFeeCents(20601, uCard)).toEqual({ feeCents: 600, actualCents: 20001 });
+    // Zero threshold charges fee on all positive amounts
+    expect(calculateAccountFeeCents(10000, { feeEnabled: true, feeRate: "0.030000", feeThresholdCny: "0.00" })).toEqual({
+      feeCents: 291,
+      actualCents: 9709
+    });
+    expect(calculateAccountFeeCents(90846, { ...uCard, feeEnabled: false })).toEqual({ feeCents: 0, actualCents: 90846 });
+  });
+
+  it("splits transaction amount and fee cleanly", () => {
+    expect(splitTransactionFee("908.46", "26.46")).toEqual({
+      totalCents: 90846,
+      feeCents: 2646,
+      actualCents: 88200,
+      hasFee: true,
+      actualCny: "882.00",
+      feeCny: "26.46"
+    });
+    expect(splitTransactionFee("100.00", "0.00")?.hasFee).toBe(false);
+    expect(splitTransactionFee("100.00", "100.00")).toBeNull();
   });
 });
 

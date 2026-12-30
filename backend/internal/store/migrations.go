@@ -395,6 +395,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_offramp_reconciliations_import_identity
   WHERE import_key IS NOT NULL;
 `
 
+const migrationV10AccountFees = `
+ALTER TABLE accounts
+  ADD COLUMN IF NOT EXISTS fee_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS fee_rate NUMERIC(8, 6) NOT NULL DEFAULT 0 CHECK (fee_rate >= 0 AND fee_rate < 1),
+  ADD COLUMN IF NOT EXISTS fee_threshold_cny NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (fee_threshold_cny >= 0),
+  ADD CONSTRAINT accounts_fee_enabled_rate_check CHECK (NOT fee_enabled OR fee_rate > 0);
+
+ALTER TABLE transactions
+  ADD COLUMN IF NOT EXISTS fee_cny NUMERIC(12, 2) NOT NULL DEFAULT 0
+    CHECK (fee_cny >= 0 AND (fee_cny = 0 OR (fee_cny < amount_cny AND direction = 'expense' AND source_type <> 'trip_settlement')));
+
+ALTER TABLE trip_expenses
+  ADD COLUMN IF NOT EXISTS fee_cny NUMERIC(12, 2) NOT NULL DEFAULT 0
+    CHECK (fee_cny >= 0 AND (fee_cny = 0 OR fee_cny < amount_cny));
+
+ALTER TABLE recurring_rules
+  ADD COLUMN IF NOT EXISTS fee_cny NUMERIC(12, 2) NOT NULL DEFAULT 0
+    CHECK (fee_cny >= 0 AND (fee_cny = 0 OR (fee_cny < amount_cny AND direction = 'expense')));
+`
+
 type seedCategory struct {
 	direction string
 	name      string
@@ -497,6 +517,13 @@ var migrations = []migration{
 		name:    "offramp_import_provenance",
 		apply: func(ctx context.Context, tx *sql.Tx) error {
 			return execDDLScript(ctx, tx, migrationV9OfframpImportProvenance)
+		},
+	},
+	{
+		version: 10,
+		name:    "account_fees",
+		apply: func(ctx context.Context, tx *sql.Tx) error {
+			return execDDLScript(ctx, tx, migrationV10AccountFees)
 		},
 	},
 }

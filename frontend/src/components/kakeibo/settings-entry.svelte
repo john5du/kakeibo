@@ -3,6 +3,7 @@
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import Switch from "@/components/ui/switch.svelte";
+  import { formatAccountFeeBadge } from "@/lib/format";
   import type { Account, Category } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -18,6 +19,7 @@
   } = $props();
 
   const label = $derived(`${"emoji" in item ? "分类" : "账户"} ${item.name}`);
+  const feeBadge = $derived("defaultCurrency" in item ? formatAccountFeeBadge(item) : null);
 </script>
 
 <div class="settings-entry">
@@ -31,6 +33,9 @@
       </span>
       {#if "defaultCurrency" in item}
         <Badge variant={item.defaultCurrency !== "CNY" ? "info" : "secondary"} class="num px-1.5 font-mono">{item.defaultCurrency}</Badge>
+      {/if}
+      {#if feeBadge}
+        <Badge variant="warning" class="num px-1.5 font-mono">{feeBadge}</Badge>
       {/if}
       {#if !item.isActive}
         <Badge variant="outline">已停用</Badge>

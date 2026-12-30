@@ -21,6 +21,7 @@ SELECT
   c.emoji,
   c.color,
   e.amount_cny::numeric(12, 2)::text,
+  e.fee_cny::numeric(12, 2)::text,
   e.account_id,
   a.name,
   e.note,
@@ -45,6 +46,7 @@ func scanTripExpense(scanner rowScanner) (domain.TripExpense, error) {
 		&item.CategoryEmoji,
 		&item.CategoryColor,
 		&item.AmountCNY,
+		&item.FeeCNY,
 		&item.AccountID,
 		&item.AccountName,
 		&item.Note,
@@ -531,6 +533,7 @@ type TripExpenseInput struct {
 	OccurredAt      time.Time
 	CategoryID      int64
 	AmountCNY       string
+	FeeCNY          string
 	AccountID       int64
 	Note            string
 	ForeignAmount   *string
@@ -542,15 +545,16 @@ func insertTripExpense(ctx context.Context, q querier, tripID int64, in TripExpe
 	err := q.QueryRowContext(
 		ctx,
 		rebind(`INSERT INTO trip_expenses (
-  trip_id, occurred_at, category_id, amount_cny, account_id,
+  trip_id, occurred_at, category_id, amount_cny, fee_cny, account_id,
   note, foreign_amount, foreign_currency, idempotency_key
 )
-VALUES (?, ?, ?, ?::numeric(12, 2), ?, ?, ?::numeric(12, 4), ?, NULLIF(?, ''))
+VALUES (?, ?, ?, ?::numeric(12, 2), ?::numeric(12, 2), ?, ?, ?::numeric(12, 4), ?, NULLIF(?, ''))
 RETURNING id`),
 		tripID,
 		in.OccurredAt,
 		in.CategoryID,
 		in.AmountCNY,
+		defaultZeroCNY(in.FeeCNY),
 		in.AccountID,
 		in.Note,
 		nullableString(in.ForeignAmount),
@@ -590,6 +594,7 @@ func (s *Store) UpdateTripExpense(ctx context.Context, tripID int64, expenseID i
 SET occurred_at = ?,
     category_id = ?,
     amount_cny = ?::numeric(12, 2),
+    fee_cny = ?::numeric(12, 2),
     account_id = ?,
     note = ?,
     foreign_amount = ?::numeric(12, 4),
@@ -599,6 +604,7 @@ WHERE trip_id = ? AND id = ?`,
 		in.OccurredAt,
 		in.CategoryID,
 		in.AmountCNY,
+		defaultZeroCNY(in.FeeCNY),
 		in.AccountID,
 		in.Note,
 		nullableString(in.ForeignAmount),

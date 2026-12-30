@@ -13,16 +13,17 @@ import (
 )
 
 type IngestTransactionRequest struct {
-	OccurredAt      string                 `json:"occurredAt"`
-	Direction       string                 `json:"direction"`
-	Category        string                 `json:"category"`
-	Amount          domain.FlexibleDecimal `json:"amount"`
-	Account         string                 `json:"account"`
-	Note            string                 `json:"note"`
-	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
-	ForeignCurrency string                 `json:"foreignCurrency"`
-	IdempotencyKey  string                 `json:"idempotencyKey"`
-	IsTrip          domain.IngestTripMode  `json:"isTrip"`
+	OccurredAt      string                  `json:"occurredAt"`
+	Direction       string                  `json:"direction"`
+	Category        string                  `json:"category"`
+	Amount          domain.FlexibleDecimal  `json:"amount"`
+	FeeCNY          *domain.FlexibleDecimal `json:"feeCny,omitempty"`
+	Account         string                  `json:"account"`
+	Note            string                  `json:"note"`
+	ForeignAmount   domain.FlexibleDecimal  `json:"foreignAmount"`
+	ForeignCurrency string                  `json:"foreignCurrency"`
+	IdempotencyKey  string                  `json:"idempotencyKey"`
+	IsTrip          domain.IngestTripMode   `json:"isTrip"`
 }
 
 type IngestTransactionResult struct {
@@ -34,15 +35,21 @@ type IngestTransactionResult struct {
 	Summary     string              `json:"summary"`
 }
 
+type IngestAccountFee struct {
+	Rate         string `json:"rate"`
+	ThresholdCNY string `json:"thresholdCny"`
+}
+
 // IngestOptions returns active category labels, active account names, and a
 // map of foreign-currency accounts to their default currency codes so Apple
 // Shortcuts can stay in sync with Web Settings without exposing ledger data.
 type IngestOptions struct {
-	BaseCurrency      string            `json:"baseCurrency"`
-	ExpenseCategories []string          `json:"expenseCategories"`
-	IncomeCategories  []string          `json:"incomeCategories"`
-	Accounts          []string          `json:"accounts"`
-	ForeignCurrencies map[string]string `json:"foreignCurrencies"`
+	BaseCurrency      string                      `json:"baseCurrency"`
+	ExpenseCategories []string                    `json:"expenseCategories"`
+	IncomeCategories  []string                    `json:"incomeCategories"`
+	Accounts          []string                    `json:"accounts"`
+	ForeignCurrencies map[string]string           `json:"foreignCurrencies"`
+	AccountFees       map[string]IngestAccountFee `json:"accountFees,omitempty"`
 }
 
 func (s *Service) GetIngestOptions(ctx context.Context) (IngestOptions, error) {
@@ -77,6 +84,7 @@ func (s *Service) GetIngestOptions(ctx context.Context) (IngestOptions, error) {
 		IncomeCategories:  make([]string, 0, len(incCats)),
 		Accounts:          make([]string, 0, len(accounts)),
 		ForeignCurrencies: make(map[string]string),
+		AccountFees:       make(map[string]IngestAccountFee),
 	}
 	for _, cat := range expCats {
 		out.ExpenseCategories = append(out.ExpenseCategories, formatCategoryLabel(cat))
@@ -89,6 +97,12 @@ func (s *Service) GetIngestOptions(ctx context.Context) (IngestOptions, error) {
 		cur := strings.ToUpper(strings.TrimSpace(acc.DefaultCurrency))
 		if cur != "" && cur != baseCurrency {
 			out.ForeignCurrencies[acc.Name] = cur
+		}
+		if acc.FeeEnabled {
+			out.AccountFees[acc.Name] = IngestAccountFee{
+				Rate:         acc.FeeRate,
+				ThresholdCNY: acc.FeeThresholdCNY,
+			}
 		}
 	}
 	return out, nil
@@ -116,6 +130,19 @@ func (req IngestTransactionRequest) fingerprint(dir domain.Direction, occurredAt
 	req.Account = domain.CleanText(req.Account)
 	req.Note = domain.CleanText(req.Note)
 	req.Amount = domain.FlexibleDecimal(domain.FormatCNYCents(cents))
+	if req.FeeCNY != nil {
+		rawFee := req.FeeCNY.String()
+		var feeCents int64
+		if rawFee != "" {
+			var err error
+			feeCents, err = domain.ParseCNYCents(rawFee)
+			if err != nil || feeCents < 0 {
+				return [32]byte{}, fmt.Errorf("%w: 手续费格式无效", domain.ErrBadRequest)
+			}
+		}
+		norm := domain.FlexibleDecimal(domain.FormatCNYCents(feeCents))
+		req.FeeCNY = &norm
+	}
 	req.IsTrip = req.IsTrip.Canonical()
 	req.ForeignCurrency = strings.ToUpper(domain.CleanText(req.ForeignCurrency))
 	if req.ForeignAmount.String() != "" {
@@ -182,12 +209,24 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 		return IngestTransactionResult{}, err
 	}
 
+	feeCNY := "0.00"
+	if req.FeeCNY != nil {
+		feeCNY, err = validateOptionalFee(req.FeeCNY.String(), dir, cents)
+		if err != nil {
+			return IngestTransactionResult{}, err
+		}
+	} else if dir == domain.DirectionExpense && acc.FeeEnabled {
+		feeCents, _ := domain.CalculateAccountFeeCents(cents, acc.FeeEnabled, acc.FeeRate, acc.FeeThresholdCNY)
+		feeCNY = domain.FormatCNYCents(feeCents)
+	}
+
 	ctx = ensureActorSource(ctx, domain.OperationSourceShortcut)
 	receipt, err := s.store.CreateIngest(ctx, key, tripMode, store.TransactionInput{
 		OccurredAt:      occurredAt,
 		Direction:       dir,
 		CategoryID:      cat.ID,
 		AmountCNY:       domain.FormatCNYCents(cents),
+		FeeCNY:          feeCNY,
 		AccountID:       &acc.ID,
 		Note:            domain.CleanText(req.Note),
 		ForeignAmount:   foreignAmt,
@@ -355,19 +394,29 @@ func (s *Service) buildTransactionIngestSummary(ctx context.Context, tx domain.T
 	return fmt.Sprintf("%s｜%s %s", formatTransactionShortLine(tx), label, domain.FormatCNYDisplay(monthTotalCents)), nil
 }
 
+func formatFeeBreakdownPart(totalCents int64, feeRaw string) string {
+	feeCents, err := domain.ParseCNYCents(feeRaw)
+	if err != nil || feeCents <= 0 || feeCents >= totalCents {
+		return ""
+	}
+	return fmt.Sprintf("实际 %s + 手续费 %s", domain.FormatCNYDisplay(totalCents-feeCents), domain.FormatCNYDisplay(feeCents))
+}
+
 func formatTransactionShortLine(tx domain.Transaction) string {
 	cents, _ := domain.ParseCNYCents(tx.AmountCNY)
 	catLabel := tx.CategoryEmoji + tx.CategoryName
-	meta := tx.AccountName
-	if tx.ForeignAmount != nil && tx.ForeignCurrency != nil {
-		if meta != "" {
-			meta = fmt.Sprintf("%s / %s %s", meta, *tx.ForeignAmount, *tx.ForeignCurrency)
-		} else {
-			meta = fmt.Sprintf("%s %s", *tx.ForeignAmount, *tx.ForeignCurrency)
-		}
+	parts := make([]string, 0, 3)
+	if feePart := formatFeeBreakdownPart(cents, tx.FeeCNY); feePart != "" {
+		parts = append(parts, feePart)
 	}
-	if meta != "" {
-		return fmt.Sprintf("已记账：%s %s（%s）", catLabel, domain.FormatCNYDisplay(cents), meta)
+	if tx.AccountName != "" {
+		parts = append(parts, tx.AccountName)
+	}
+	if tx.ForeignAmount != nil && tx.ForeignCurrency != nil {
+		parts = append(parts, fmt.Sprintf("%s %s", *tx.ForeignAmount, *tx.ForeignCurrency))
+	}
+	if len(parts) > 0 {
+		return fmt.Sprintf("已记账：%s %s（%s）", catLabel, domain.FormatCNYDisplay(cents), strings.Join(parts, " / "))
 	}
 	return fmt.Sprintf("已记账：%s %s", catLabel, domain.FormatCNYDisplay(cents))
 }
@@ -376,16 +425,22 @@ func buildTripExpenseIngestSummary(trip domain.TripSummary, exp domain.TripExpen
 	expCents, _ := domain.ParseCNYCents(exp.AmountCNY)
 	tripTotalCents, _ := domain.ParseCNYCents(trip.TotalCNY)
 	catLabel := exp.CategoryEmoji + exp.CategoryName
-	meta := exp.AccountName
+	parts := make([]string, 0, 3)
+	if feePart := formatFeeBreakdownPart(expCents, exp.FeeCNY); feePart != "" {
+		parts = append(parts, feePart)
+	}
+	if exp.AccountName != "" {
+		parts = append(parts, exp.AccountName)
+	}
 	if exp.ForeignAmount != nil && exp.ForeignCurrency != nil {
-		meta = fmt.Sprintf("%s / %s %s", meta, *exp.ForeignAmount, *exp.ForeignCurrency)
+		parts = append(parts, fmt.Sprintf("%s %s", *exp.ForeignAmount, *exp.ForeignCurrency))
 	}
 	return fmt.Sprintf(
 		"已记入旅行「%s」：%s %s（%s）｜本次旅行累计 %s",
 		trip.Name,
 		catLabel,
 		domain.FormatCNYDisplay(expCents),
-		meta,
+		strings.Join(parts, " / "),
 		domain.FormatCNYDisplay(tripTotalCents),
 	)
 }

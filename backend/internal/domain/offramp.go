@@ -427,6 +427,8 @@ type OfframpLedgerSyncItem struct {
 	CategoryName    string  `json:"categoryName"`
 	CategoryEmoji   string  `json:"categoryEmoji"`
 	AmountCNY       string  `json:"amountCny"`
+	FeeCNY          string  `json:"feeCny"`
+	NetCNY          string  `json:"netCny"`
 	ForeignAmount   *string `json:"foreignAmount,omitempty"`
 	ForeignCurrency *string `json:"foreignCurrency,omitempty"`
 	Note            string  `json:"note"`
@@ -443,6 +445,7 @@ type OfframpLedgerSyncSegment struct {
 	MainLedgerCount     int                     `json:"mainLedgerCount"`
 	TripExpenseCount    int                     `json:"tripExpenseCount"`
 	MatchedCNYTotal     string                  `json:"matchedCnyTotal"`
+	MatchedFeeCNYTotal  string                  `json:"matchedFeeCnyTotal"`
 	MatchedForeignTotal string                  `json:"matchedForeignTotal"`
 	Items               []OfframpLedgerSyncItem `json:"items"`
 }
@@ -459,6 +462,7 @@ type OfframpLedgerSyncPreview struct {
 	MainLedgerCount     int                        `json:"mainLedgerCount"`
 	TripExpenseCount    int                        `json:"tripExpenseCount"`
 	MatchedCNYTotal     string                     `json:"matchedCnyTotal"`
+	MatchedFeeCNYTotal  string                     `json:"matchedFeeCnyTotal"`
 	MatchedForeignTotal string                     `json:"matchedForeignTotal"`
 	UnmatchedCount      int                        `json:"unmatchedCount"`
 	UnmatchedCNYTotal   string                     `json:"unmatchedCnyTotal"`
