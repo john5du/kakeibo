@@ -48,6 +48,8 @@
     { id: "offramp", label: "出金", icon: ArrowLeftRight },
     { id: "settings", label: "设置", icon: Settings }
   ] as const;
+
+  const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.id !== "settings");
   const LEDGER_VIEWS = [
     { id: "monthly", label: "月度", icon: CalendarDays },
     { id: "yearly", label: "年度", icon: CalendarRange },
@@ -369,7 +371,9 @@
         </div>
 
         <MobileHeaderMenu
+          settingsActive={activeSection === "settings"}
           {authRequired}
+          onOpenSettings={() => navigateSection("settings")}
           {onSignOut}
         />
       </div>
@@ -504,8 +508,8 @@
     aria-label="移动端主导航"
     class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-rule-strong bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
   >
-    <div class="grid grid-cols-4 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-      {#each NAV_ITEMS as item (item.id)}
+    <div class="grid grid-cols-3 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+      {#each MOBILE_NAV_ITEMS as item (item.id)}
         <button
           type="button"
           data-nav-tab
