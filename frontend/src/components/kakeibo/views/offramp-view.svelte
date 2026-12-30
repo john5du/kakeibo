@@ -223,6 +223,46 @@
     }
   }
 
+  const alertCountByTab = $derived.by(() => {
+    const counts: Record<OfframpTab, number> = {
+      overview: 0,
+      cost: 0,
+      batches: 0,
+      usages: 0,
+      rules: 0
+    };
+    for (const al of workspace?.overview.alerts ?? []) {
+      switch (al.source) {
+        case "cost_period":
+          counts.cost += 1;
+          break;
+        case "batch":
+          counts.batches += 1;
+          break;
+        case "hkd_usage":
+        case "usdt_usage":
+          counts.usages += 1;
+          break;
+        default:
+          break;
+      }
+    }
+    return counts;
+  });
+
+  function handleTabKeydown(event: KeyboardEvent, index: number) {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = TABS.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = TABS[nextIndex];
+    activeTab = nextTab.id;
+    document.getElementById(`offramp-tab-${nextTab.id}`)?.focus();
+  }
+
   const primaryCTALabel = $derived.by(() => {
     switch (activeTab) {
       case "cost":
@@ -279,12 +319,16 @@
 
   <!-- Horizontal Almanac Underline Sub-Tabs -->
   <div role="tablist" aria-label="出金模块分页" class="flex gap-1 overflow-x-auto border-b border-border">
-    {#each TABS as tab (tab.id)}
+    {#each TABS as tab, idx (tab.id)}
       <button
+        id={`offramp-tab-${tab.id}`}
         type="button"
         role="tab"
         aria-selected={activeTab === tab.id}
+        aria-controls={`offramp-panel-${tab.id}`}
+        tabindex={activeTab === tab.id ? 0 : -1}
         onclick={() => (activeTab = tab.id)}
+        onkeydown={(e) => handleTabKeydown(e, idx)}
         class={cn(
           "surface-transition focus-ring-inset inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 font-display text-sm font-medium whitespace-nowrap",
           activeTab === tab.id
@@ -294,9 +338,9 @@
       >
         <tab.icon class="size-3.5 shrink-0" aria-hidden="true" />
         <span>{tab.label}</span>
-        {#if tab.id === "usages" && workspace && workspace.overview.pendingAlertCount > 0}
+        {#if alertCountByTab[tab.id] > 0}
           <span class="num rounded-pill bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] text-warning-muted">
-            {workspace.overview.pendingAlertCount}
+            {alertCountByTab[tab.id]}
           </span>
         {/if}
       </button>
@@ -304,6 +348,11 @@
   </div>
 
   <!-- Tab Body -->
+  <div
+    role="tabpanel"
+    id={`offramp-panel-${activeTab}`}
+    aria-labelledby={`offramp-tab-${activeTab}`}
+  >
   {#if loading && !workspace}
     <div role="status" aria-label="正在加载出金资金池" class="space-y-4">
       <div class="almanac-sheet grid grid-cols-2 gap-4 p-6 lg:grid-cols-4">
@@ -448,6 +497,7 @@
       />
     {/if}
   {/if}
+  </div>
 </section>
 
 <!-- Dialogs -->

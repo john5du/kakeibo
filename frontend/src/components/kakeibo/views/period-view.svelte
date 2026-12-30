@@ -7,7 +7,7 @@
   import MonthlySummary from "@/components/kakeibo/monthly-summary.svelte";
   import LedgerTotals from "@/components/kakeibo/ledger-totals.svelte";
   import PeriodPicker from "@/components/kakeibo/period-picker.svelte";
-  import { fetchMonthlyAnalytics, fetchYearlyAnalytics } from "@/lib/api";
+  import { fetchMonthlyAnalytics, fetchYearlyAnalytics, isAbortError } from "@/lib/api";
   import { ledgerDate } from "@/lib/analytics";
   import { getCachedMonthly, getCachedYearly, setCachedMonthly, setCachedYearly } from "@/lib/view-cache";
   import type { CategoryAggregate, Direction, MonthlyAnalytics, TransactionDrilldown, YearlyAnalytics } from "@/lib/types";
@@ -37,19 +37,26 @@
     const m = monthly ? month : null;
     void refreshSignal;
     void retry;
+    const controller = new AbortController();
     let outdated = false;
     error = null;
     data = m === null ? getCachedYearly(y) : getCachedMonthly(y, m);
-    const request = m === null ? fetchYearlyAnalytics(y) : fetchMonthlyAnalytics(y, m);
+    const request = m === null
+      ? fetchYearlyAnalytics(y, controller.signal)
+      : fetchMonthlyAnalytics(y, m, controller.signal);
     request.then((report) => {
-      if (outdated) return;
+      if (outdated || controller.signal.aborted) return;
       if ("months" in report) setCachedYearly(y, report);
       else setCachedMonthly(y, report.month, report);
       data = report;
     }).catch((err) => {
-      if (!outdated) error = err instanceof Error ? err.message : "加载收支统计失败";
+      if (outdated || isAbortError(err)) return;
+      error = err instanceof Error ? err.message : "加载收支统计失败";
     });
-    return () => { outdated = true; };
+    return () => {
+      outdated = true;
+      controller.abort();
+    };
   });
 
   function drillToCategory(direction: Direction, cat?: CategoryAggregate) {

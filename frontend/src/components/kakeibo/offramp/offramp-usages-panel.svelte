@@ -248,7 +248,7 @@
                   </td>
 
                   <td class="px-2.5 py-2.5 whitespace-nowrap">
-                    <Badge variant={checkBadgeVariant(u.checkStatus)}>{u.checkStatus || "OK"}</Badge>
+                    <Badge variant={checkBadgeVariant(u.checkStatusCode)}>{u.checkStatus || "OK"}</Badge>
                   </td>
 
                   <td class="px-4 py-2.5 text-right whitespace-nowrap sm:px-6">
@@ -383,7 +383,7 @@
                     {/if}
                   </td>
                   <td class="px-2.5 py-2.5 whitespace-nowrap">
-                    <Badge variant={checkBadgeVariant(u.checkStatus)}>{u.checkStatus}</Badge>
+                    <Badge variant={checkBadgeVariant(u.checkStatusCode)}>{u.checkStatus}</Badge>
                   </td>
                   <td class="px-4 py-2.5 text-right whitespace-nowrap sm:px-6">
                     <div class="inline-flex items-center gap-1">

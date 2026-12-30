@@ -37,7 +37,7 @@
 
   const closedBatches = $derived(
     workspace.batches
-      .filter((b) => b.closureStatus === "已闭环" && b.recordStatus !== "void")
+      .filter((b) => b.closureStatusCode === "closed" && b.recordStatus !== "void")
       .reverse()
   );
 
@@ -61,6 +61,27 @@
         return "overview";
     }
   }
+
+  const primaryAlertTarget = $derived.by(() => {
+    for (const al of ov.alerts) {
+      const target = alertTargetTab(al);
+      if (target !== "overview") return target;
+    }
+    return null;
+  });
+
+  const primaryAlertLabel = $derived.by(() => {
+    switch (primaryAlertTarget) {
+      case "cost":
+        return "前往成本池处理";
+      case "batches":
+        return "前往出金批次处理";
+      case "usages":
+        return "前往资金去向处理";
+      default:
+        return "";
+    }
+  });
 </script>
 
 <div class="space-y-4 sm:space-y-6">
@@ -169,16 +190,18 @@
           <AlertTriangle class="size-4 shrink-0" aria-hidden="true" />
           <span>待核与异常提示（{ov.alerts.length} 项）</span>
         </div>
-        <Button type="button" variant="outline" size="sm" onclick={() => onJumpTab("usages")}>
-          前往资金去向处理
-        </Button>
+        {#if primaryAlertTarget}
+          <Button type="button" variant="outline" size="sm" onclick={() => onJumpTab(primaryAlertTarget)}>
+            {primaryAlertLabel}
+          </Button>
+        {/if}
       </div>
       <div class="divide-y divide-border">
         {#each ov.alerts as al, idx (`${al.source}-${al.code}-${idx}`)}
           <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm sm:px-6">
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <span class="num font-mono text-xs font-medium text-foreground">{al.code}</span>
-              <Badge variant={checkBadgeVariant(al.message)}>{al.message}</Badge>
+              <Badge variant={checkBadgeVariant(al.statusCode)}>{al.message}</Badge>
               {#if al.detail}
                 <span class="font-body text-xs text-muted-foreground">{al.detail}</span>
               {/if}
@@ -366,7 +389,7 @@
                   <span class="ml-2 font-body text-xs text-muted-foreground">{b.routeSource}</span>
                 </td>
                 <td class="px-3 py-2.5">
-                  <Badge variant={closureBadgeVariant(b.closureStatus)}>{b.closureStatus}</Badge>
+                  <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
                 </td>
                 <td class="num px-3 py-2.5 text-right font-mono">{formatQty(b.startUsdt, 2)}</td>
                 <td class="num px-3 py-2.5 text-right font-mono">
@@ -381,7 +404,7 @@
                   {formatSignedCNY(b.costDiffCny)}
                 </td>
                 <td class="px-4 py-2.5 text-right sm:px-6">
-                  <Badge variant={checkBadgeVariant(b.checkStatus)}>{b.checkStatus || "OK"}</Badge>
+                  <Badge variant={checkBadgeVariant(b.checkStatusCode)}>{b.checkStatus || "OK"}</Badge>
                 </td>
               </tr>
             {/each}

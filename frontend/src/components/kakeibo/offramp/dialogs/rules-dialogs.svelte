@@ -186,6 +186,10 @@
   }
 
   // --- Reconciliation form ---
+  const reconChannels = $derived.by(() => {
+    const usdt = channels.filter((c) => c.usageScope === "usdt");
+    return usdt.length > 0 ? usdt : channels;
+  });
   let recChannel = $state("ether.fi");
   let recDate = $state("");
   let recAppUsd = $state("");
@@ -210,7 +214,7 @@
       recNote = editingRecon.note;
     } else {
       const today = ledgerToday();
-      recChannel = "ether.fi";
+      recChannel = reconChannels.find((c) => c.code === "ether.fi")?.code ?? reconChannels[0]?.code ?? "ether.fi";
       recDate = `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`;
       recAppUsd = "";
       recRedeemedUsdc = "";
@@ -382,11 +386,22 @@
     <DialogHeader>
       <DialogTitle>{editingRecon ? "编辑返现兑换核对" : "新增返现兑换核对快照"}</DialogTitle>
       <DialogDescription>
-        独立核对 ether.fi 代币返现兑换实得与未兑换折合差额，不反写原池库存。
+        按渠道独立核对代币返现兑换实得与未兑换折合差额，不反写原池库存。
       </DialogDescription>
     </DialogHeader>
     <form onsubmit={submitRecon} oninput={() => (recError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
+        <div class="space-y-1.5">
+          <span class="block font-body text-sm font-medium text-foreground">渠道</span>
+          <Select bind:value={recChannel}>
+            <SelectTrigger><span>{recChannel}</span></SelectTrigger>
+            <SelectContent>
+              {#each reconChannels as ch (ch.code)}
+                <SelectItem value={ch.code} label={ch.code}>{ch.code}（{ch.name}）</SelectItem>
+              {/each}
+            </SelectContent>
+          </Select>
+        </div>
         <div class="grid grid-cols-2 gap-3">
           <div class="space-y-1.5">
             <label for="rec-date" class="block font-body text-sm font-medium text-foreground">核对日期</label>

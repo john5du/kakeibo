@@ -98,11 +98,15 @@ export function setCachedOfframp(workspace: OfframpWorkspace): void {
   offrampCache = workspace;
 }
 
-export function clearViewCache(): void {
+export function invalidateLedgerViewCache(): void {
   yearlyCache.clear();
   monthlyCache.clear();
   transactionsCache.clear();
   tripsCache = null;
-  apiTokensCache = null;
   offrampCache = null;
+}
+
+export function clearViewCache(): void {
+  invalidateLedgerViewCache();
+  apiTokensCache = null;
 }

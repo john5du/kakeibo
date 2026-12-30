@@ -37,9 +37,9 @@
     const rev = [...batches].reverse();
     switch (filter) {
       case "open":
-        return rev.filter((b) => b.recordStatus !== "void" && b.closureStatus !== "已闭环");
+        return rev.filter((b) => b.recordStatus !== "void" && b.closureStatusCode !== "closed");
       case "closed":
-        return rev.filter((b) => b.recordStatus !== "void" && b.closureStatus === "已闭环");
+        return rev.filter((b) => b.recordStatus !== "void" && b.closureStatusCode === "closed");
       case "void":
         return rev.filter((b) => b.recordStatus === "void");
       default:
@@ -112,10 +112,10 @@
                   {/if}
                   <span class="num">{b.batchCode}</span>
                 </button>
-                <Badge variant={closureBadgeVariant(b.closureStatus)}>{b.closureStatus}</Badge>
+                <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
                 <Badge variant="outline">{RECORD_STATUS_LABELS[b.recordStatus]}</Badge>
-                {#if b.checkStatus && b.checkStatus !== "OK"}
-                  <Badge variant={checkBadgeVariant(b.checkStatus)}>{b.checkStatus}</Badge>
+                {#if b.checkStatus && b.checkStatusCode !== "ok"}
+                  <Badge variant={checkBadgeVariant(b.checkStatusCode)}>{b.checkStatus}</Badge>
                 {/if}
               </div>
 

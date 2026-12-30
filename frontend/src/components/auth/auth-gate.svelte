@@ -5,7 +5,7 @@
   import LoginPage from "@/components/auth/login-page.svelte";
   import Spinner from "@/components/ui/spinner.svelte";
   import { clearAdminToken, getAdminToken, setAdminToken } from "@/lib/admin-token";
-  import { probeAPIAuth, validateAdminToken } from "@/lib/api";
+  import { probeAPIAuth, setUnauthorizedHandler, validateAdminToken } from "@/lib/api";
   import { clearViewCache } from "@/lib/view-cache";
   import type { AuthVerifyResponse } from "@/lib/types";
 
@@ -58,6 +58,15 @@
     }
     state = { status: "login" };
   }
+
+  $effect(() => {
+    setUnauthorizedHandler(() => {
+      clearAdminToken();
+      clearViewCache();
+      state = { status: "login", error: "登录凭证已失效或管理密钥已更改，请重新登录" };
+    });
+    return () => setUnauthorizedHandler(null);
+  });
 
   $effect(() => {
     void bootstrap();

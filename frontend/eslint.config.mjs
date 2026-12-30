@@ -25,7 +25,6 @@ export default tseslint.config(
       "no-useless-escape": "off",
       "no-import-assign": "off",
       "svelte/no-navigation-without-resolve": "off",
-      "svelte/no-at-html-tags": "off",
       "svelte/prefer-writable-derived": "off",
       "svelte/prefer-svelte-reactivity": "off"
     }

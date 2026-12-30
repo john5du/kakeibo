@@ -1,44 +1,39 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import {
-    Download,
-    Plus,
-    RotateCcw,
-    Search,
-    SlidersHorizontal
-  } from "@lucide/svelte";
+  import { Download, Plus } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
   import LedgerEntry from "@/components/kakeibo/ledger-entry.svelte";
   import Pagination from "@/components/kakeibo/pagination.svelte";
+  import TransactionsFilterBar from "@/components/kakeibo/transactions/transactions-filter-bar.svelte";
   import { Button } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
-  import { Input } from "@/components/ui/input";
-  import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import Spinner from "@/components/ui/spinner.svelte";
   import {
     deleteTransaction,
     downloadTransactionsCSV,
-    fetchTransactions
+    fetchTransactions,
+    isAbortError
   } from "@/lib/api";
   import { foreignCurrencies } from "@/lib/entry";
   import {
-    formatCentsToDecimal,
     formatCNY,
     formatForeign,
-    formatForeignUnitsToDecimal,
-    formatImpliedRate,
-    formatMonthGroupLabel,
     formatShortDateTime,
-    getMonthGroupKey,
     isNegativeDecimal,
-    ledgerToday,
-    maxCNYLength,
-    parseDecimalToCents,
-    parseDecimalToForeignUnits
+    ledgerToday
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
+  import {
+    buildTransactionFilterParams,
+    defaultTransactionFilterState,
+    groupTransactionsByMonth,
+    readTransactionFiltersFromSearch,
+    serializeTransactionFiltersToSearch,
+    type SourceFilter,
+    type TimeMode
+  } from "@/lib/transactions-filter";
   import { getCachedTransactions, setCachedTransactions } from "@/lib/view-cache";
   import type {
     Account,
@@ -47,26 +42,9 @@
     Transaction,
     TransactionDrilldown,
     TransactionFilterParams,
-    TransactionListResult,
-    TransactionSourceType
+    TransactionListResult
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
-
-  type TimeMode = "ym" | "range" | "all";
-  type SourceFilter = TransactionSourceType | "all";
-  const sources: Record<SourceFilter, string> = {
-    all: "全部来源",
-    recurring: "自动记账",
-    normal: "普通流水",
-    trip_settlement: "旅行结账"
-  };
-
-  function sourceFilter(value: string | null): SourceFilter {
-    return value && Object.hasOwn(sources, value) ? value as SourceFilter : "all";
-  }
-
-  const MONTHS = Array.from({ length: 12 }, (_, idx) => idx + 1);
-  const PAGE_SIZE = 50;
 
   let {
     categories,
@@ -86,130 +64,13 @@
     onOpenTrip: (tripId: number) => void;
   } = $props();
 
-  function readFiltersFromUrl() {
-    const defaultYear = String(ledgerToday().year);
-    if (typeof window === "undefined") {
-      return {
-        timeMode: "ym" as TimeMode,
-        filterYear: defaultYear,
-        filterMonth: "all",
-        startDate: "",
-        endDate: "",
-        filterDirection: "all",
-        filterCategoryId: "all",
-        filterAccountId: "all",
-        filterCurrency: "all",
-        filterSource: "all" as SourceFilter,
-        q: "",
-        page: 1
-      };
-    }
-    const p = new URLSearchParams(window.location.search);
-    const rawMode = p.get("mode");
-    const timeMode: TimeMode =
-      rawMode === "range" || rawMode === "all" || rawMode === "ym" ? rawMode : "ym";
-    const filterYear = p.get("year") || defaultYear;
-    const filterMonth = p.get("month") || "all";
-    const startDate = p.get("start") || "";
-    const endDate = p.get("end") || "";
-    const rawDir = p.get("dir");
-    const filterDirection = rawDir === "expense" || rawDir === "income" ? rawDir : "all";
-    const filterCategoryId = p.get("cat") || "all";
-    const filterAccountId = p.get("acc") || "all";
-    const rawCur = (p.get("cur") || "all").trim();
-    const filterCurrency =
-      rawCur === "" || rawCur.toLowerCase() === "all"
-        ? "all"
-        : rawCur.toLowerCase() === "foreign"
-          ? "foreign"
-          : rawCur.toUpperCase();
-    const q = p.get("q") || "";
-    const parsedPage = Number(p.get("page"));
-    const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1;
-    return {
-      timeMode,
-      filterYear,
-      filterMonth,
-      startDate,
-      endDate,
-      filterDirection,
-      filterCategoryId,
-      filterAccountId,
-      filterCurrency,
-      filterSource: sourceFilter(p.get("sourceType")),
-      q,
-      page
-    };
-  }
-
-  function buildFilterParams(input: {
-    page: number;
-    timeMode: TimeMode;
-    filterYear: string;
-    filterMonth: string;
-    startDate: string;
-    endDate: string;
-    filterDirection: string;
-    filterCategoryId: string;
-    filterAccountId: string;
-    filterCurrency: string;
-    filterSource: SourceFilter;
-    appliedQuery: string;
-  }): TransactionFilterParams {
-    const params: TransactionFilterParams = {
-      page: input.page,
-      pageSize: PAGE_SIZE
-    };
-    if (input.timeMode === "ym") {
-      if (input.filterYear !== "all") {
-        params.year = Number(input.filterYear);
-        if (input.filterMonth !== "all") {
-          params.month = Number(input.filterMonth);
-        }
-      }
-    } else if (input.timeMode === "range") {
-      if (input.startDate) params.startDate = input.startDate;
-      if (input.endDate) params.endDate = input.endDate;
-    }
-    if (input.filterDirection === "expense" || input.filterDirection === "income") {
-      params.direction = input.filterDirection;
-    }
-    if (input.filterCategoryId !== "all") {
-      params.categoryId = Number(input.filterCategoryId);
-    }
-    if (input.filterAccountId !== "all") {
-      params.accountId = Number(input.filterAccountId);
-    }
-    if (input.filterCurrency !== "all") {
-      params.currency = input.filterCurrency;
-    }
-    if (input.filterSource !== "all") params.sourceType = input.filterSource;
-    if (input.appliedQuery) {
-      params.q = input.appliedQuery;
-    }
-    return params;
-  }
-
-  const initialFilters = readFiltersFromUrl();
+  const defaultYear = String(ledgerToday().year);
+  const initialFilters =
+    typeof window === "undefined"
+      ? defaultTransactionFilterState(defaultYear)
+      : readTransactionFiltersFromSearch(window.location.search, defaultYear);
   const initialResult = untrack(() =>
-    drilldown
-      ? null
-      : getCachedTransactions(
-          buildFilterParams({
-            page: initialFilters.page,
-            timeMode: initialFilters.timeMode,
-            filterYear: initialFilters.filterYear,
-            filterMonth: initialFilters.filterMonth,
-            startDate: initialFilters.startDate,
-            endDate: initialFilters.endDate,
-            filterDirection: initialFilters.filterDirection,
-            filterCategoryId: initialFilters.filterCategoryId,
-            filterAccountId: initialFilters.filterAccountId,
-            filterCurrency: initialFilters.filterCurrency,
-            filterSource: initialFilters.filterSource,
-            appliedQuery: initialFilters.q
-          })
-        )
+    drilldown ? null : getCachedTransactions(buildTransactionFilterParams(initialFilters))
   );
 
   let timeMode = $state<TimeMode>(initialFilters.timeMode);
@@ -238,6 +99,7 @@
   let exporting = $state(false);
   let filtersOpen = $state(false);
   let requestSeq = 0;
+  let activeController: AbortController | null = null;
 
   // Dialog states
   let dialogOpen = $state(false);
@@ -278,25 +140,20 @@
   // Sync active filters & page into URL query parameters
   $effect(() => {
     if (typeof window === "undefined") return;
-    const params = new URLSearchParams();
-    params.set("view", "transactions");
-    if (timeMode !== "ym") params.set("mode", timeMode);
-    if (timeMode === "ym") {
-      params.set("year", filterYear);
-      if (filterMonth !== "all") params.set("month", filterMonth);
-    } else if (timeMode === "range") {
-      if (startDate) params.set("start", startDate);
-      if (endDate) params.set("end", endDate);
-    }
-    if (filterDirection !== "all") params.set("dir", filterDirection);
-    if (filterCategoryId !== "all") params.set("cat", filterCategoryId);
-    if (filterAccountId !== "all") params.set("acc", filterAccountId);
-    if (filterCurrency !== "all") params.set("cur", filterCurrency);
-    if (filterSource !== "all") params.set("sourceType", filterSource);
-    if (appliedQuery) params.set("q", appliedQuery);
-    if (page > 1) params.set("page", String(page));
-
-    const nextSearch = `?${params.toString()}`;
+    const nextSearch = serializeTransactionFiltersToSearch({
+      timeMode,
+      filterYear,
+      filterMonth,
+      startDate,
+      endDate,
+      filterDirection,
+      filterCategoryId,
+      filterAccountId,
+      filterCurrency,
+      filterSource,
+      q: appliedQuery,
+      page
+    });
     if (window.location.search !== nextSearch) {
       window.history.replaceState(null, "", `${window.location.pathname}${nextSearch}`);
     }
@@ -306,7 +163,7 @@
     const onPopState = () => {
       const p = new URLSearchParams(window.location.search);
       if (p.get("view") !== "transactions") return;
-      const next = readFiltersFromUrl();
+      const next = readTransactionFiltersFromSearch(window.location.search, String(ledgerToday().year));
       timeMode = next.timeMode;
       filterYear = next.filterYear;
       filterMonth = next.filterMonth;
@@ -347,17 +204,6 @@
     return [...set].sort((a, b) => b - a);
   });
 
-  const visibleCategories = $derived.by(() => {
-    const list =
-      filterDirection === "expense" || filterDirection === "income"
-        ? categories.filter((c) => c.direction === filterDirection)
-        : categories;
-    return [...list].sort((a, b) => {
-      if (a.direction !== b.direction) return a.direction === "expense" ? -1 : 1;
-      return a.sortOrder - b.sortOrder;
-    });
-  });
-
   const currencyFilterOptions = $derived(
     foreignCurrencies(accounts, ...seenForeignCurrencies, filterCurrency === "all" || filterCurrency === "foreign" ? "" : filterCurrency)
   );
@@ -385,7 +231,7 @@
   });
 
   const currentFilterParams = $derived.by<TransactionFilterParams>(() =>
-    buildFilterParams({
+    buildTransactionFilterParams({
       page,
       timeMode,
       filterYear,
@@ -397,7 +243,7 @@
       filterAccountId,
       filterCurrency,
       filterSource,
-      appliedQuery
+      q: appliedQuery
     })
   );
 
@@ -417,84 +263,7 @@
       filterYear !== String(ledgerToday().year)
   );
 
-  interface MonthGroup {
-    key: string;
-    label: string;
-    items: Transaction[];
-    incomeCny: string;
-    expenseCny: string;
-    balanceCny: string;
-    foreignSummaries: CurrencySummary[];
-  }
-
-  const groupedItems = $derived.by<MonthGroup[]>(() => {
-    const items = result?.items ?? [];
-    const groups: MonthGroup[] = [];
-    const map = new Map<
-      string,
-      {
-        items: Transaction[];
-        incomeCents: number;
-        expenseCents: number;
-        foreignMap: Map<string, { incomeUnits: number; expenseUnits: number; count: number }>;
-      }
-    >();
-
-    for (const item of items) {
-      const key = getMonthGroupKey(item.occurredAt);
-      let entry = map.get(key);
-      if (!entry) {
-        entry = { items: [], incomeCents: 0, expenseCents: 0, foreignMap: new Map() };
-        map.set(key, entry);
-      }
-      entry.items.push(item);
-      const cents = parseDecimalToCents(item.amountCny) ?? 0;
-      if (item.direction === "income") {
-        entry.incomeCents += cents;
-      } else {
-        entry.expenseCents += cents;
-      }
-      if (item.foreignAmount && item.foreignCurrency) {
-        const cur = item.foreignCurrency.trim().toUpperCase();
-        if (cur) {
-          let fEntry = entry.foreignMap.get(cur);
-          if (!fEntry) {
-            fEntry = { incomeUnits: 0, expenseUnits: 0, count: 0 };
-            entry.foreignMap.set(cur, fEntry);
-          }
-          const units = parseDecimalToForeignUnits(item.foreignAmount) ?? 0;
-          fEntry.count += 1;
-          if (item.direction === "income") {
-            fEntry.incomeUnits += units;
-          } else {
-            fEntry.expenseUnits += units;
-          }
-        }
-      }
-    }
-
-    for (const [key, entry] of map.entries()) {
-      const foreignSummaries: CurrencySummary[] = [...entry.foreignMap.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([currency, f]) => ({
-          currency,
-          income: formatForeignUnitsToDecimal(f.incomeUnits),
-          expense: formatForeignUnitsToDecimal(f.expenseUnits),
-          net: formatForeignUnitsToDecimal(f.incomeUnits - f.expenseUnits),
-          count: f.count
-        }));
-      groups.push({
-        key,
-        label: formatMonthGroupLabel(key),
-        items: entry.items,
-        incomeCny: formatCentsToDecimal(entry.incomeCents),
-        expenseCny: formatCentsToDecimal(entry.expenseCents),
-        balanceCny: formatCentsToDecimal(entry.incomeCents - entry.expenseCents),
-        foreignSummaries
-      });
-    }
-    return groups;
-  });
+  const groupedItems = $derived(groupTransactionsByMonth(result?.items ?? []));
 
   const totalPages = $derived(
     result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1
@@ -512,7 +281,11 @@
     }
   }
 
-  async function loadTransactions(params: TransactionFilterParams) {
+  async function loadTransactions(params: TransactionFilterParams, signal?: AbortSignal) {
+    activeController?.abort();
+    const controller = signal ? null : new AbortController();
+    activeController = controller;
+    const effectiveSignal = signal ?? controller?.signal;
     const seq = ++requestSeq;
     const paramsCurrency = params.currency ?? "all";
     const cached = getCachedTransactions(params);
@@ -527,18 +300,21 @@
     }
     error = null;
     try {
-      const next = await fetchTransactions(params);
-      if (seq !== requestSeq) return;
+      const next = await fetchTransactions(params, effectiveSignal);
+      if (seq !== requestSeq || effectiveSignal?.aborted) return;
       setCachedTransactions(params, next);
       result = next;
       resultCurrency = paramsCurrency;
       recordSeenCurrencies(next);
     } catch (err) {
-      if (seq !== requestSeq) return;
+      if (seq !== requestSeq || isAbortError(err)) return;
       error = err instanceof Error ? err.message : "加载交易流水失败";
     } finally {
       if (seq === requestSeq) {
         loading = false;
+      }
+      if (activeController === controller) {
+        activeController = null;
       }
     }
   }
@@ -548,13 +324,19 @@
     void refreshSignal;
     if (invalidRange) {
       // Invalidate an earlier request so stale amounts cannot replace the date warning.
+      activeController?.abort();
+      activeController = null;
       requestSeq++;
       result = null;
       error = null;
       loading = false;
       return;
     }
-    void loadTransactions(params);
+    const controller = new AbortController();
+    void loadTransactions(params, controller.signal);
+    return () => {
+      controller.abort();
+    };
   });
 
   function resetFilters() {
@@ -637,38 +419,6 @@
     }
   }
 
-  const selectedCategoryLabel = $derived.by(() => {
-    if (filterCategoryId === "all") return "全部分类";
-    const found = categories.find((c) => String(c.id) === filterCategoryId);
-    return found ? `${found.emoji}${found.name}` : "全部分类";
-  });
-
-  const selectedAccountLabel = $derived.by(() => {
-    if (filterAccountId === "all") return "全部账户";
-    const found = accounts.find((a) => String(a.id) === filterAccountId);
-    return found ? found.name : "全部账户";
-  });
-
-  const selectedCurrencyLabel = $derived(
-    filterCurrency === "all"
-      ? "全部币种"
-      : filterCurrency === "foreign"
-        ? "仅外币"
-        : filterCurrency
-  );
-
-  const filterDescription = $derived([
-    timeMode === "range"
-      ? `${startDate || "不限起始"} 至 ${endDate || "不限结束"}`
-      : timeMode === "all" || filterYear === "all" ? "全部时间"
-        : `${filterYear} 年${filterMonth === "all" ? " 全年" : ` ${filterMonth} 月`}`,
-    filterDirection === "all" ? "" : filterDirection === "income" ? "收入" : "支出",
-    filterCategoryId === "all" ? "" : selectedCategoryLabel,
-    filterAccountId === "all" ? "" : selectedAccountLabel,
-    filterCurrency === "all" ? "" : selectedCurrencyLabel,
-    filterSource === "all" ? "" : sources[filterSource]
-  ].filter(Boolean).join(" / "));
-
   function changePage(next: number) {
     page = next;
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -690,429 +440,31 @@
     </div>
   </div>
 
-  <!-- Stepped-down Almanac Workbench Well (Filter + Live Summary Strip) -->
-  <div class="almanac-well">
-    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 sm:p-4 lg:grid-cols-12 lg:gap-3 lg:px-5">
-      <div class="relative min-w-0 lg:col-span-2">
-        <Search
-          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          type="search"
-          size="sm"
-          placeholder="搜索备注"
-          aria-label="搜索备注关键词"
-          bind:value={searchInput}
-          class="pl-9"
-        />
-      </div>
-
-      <Button
-        type="button"
-        size="sm"
-        variant={filtersOpen ? "secondary" : "outline"}
-        aria-expanded={filtersOpen}
-        aria-controls="transaction-filters"
-        onclick={() => (filtersOpen = !filtersOpen)}
-        class="gap-1.5 px-3 lg:hidden"
-      >
-        <SlidersHorizontal class="size-4" aria-hidden="true" />
-        {filtersOpen ? "收起" : "筛选"}
-      </Button>
-      {#if !filtersOpen}
-        <div class="col-span-2 flex items-center justify-between gap-2 text-sm lg:hidden">
-          <span class="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{filterDescription}</span>
-          {#if hasActiveFilters}
-            <Button type="button" variant="ghost" size="sm" onclick={resetFilters} class="gap-1 px-1">
-              <RotateCcw class="size-3.5" aria-hidden="true" />重置
-            </Button>
-          {/if}
-        </div>
-      {/if}
-
-      <div id="transaction-filters" class={cn(
-        "col-span-2 grid-cols-2 gap-2 sm:grid-cols-5 lg:contents",
-        filtersOpen ? "grid" : "hidden"
-      )}>
-        <div class="min-w-0 lg:col-span-2">
-          <Select
-            value={filterDirection}
-            onValueChange={(v) => {
-              filterDirection = v;
-              // Reset category if mismatched
-              if (filterCategoryId !== "all" && (v === "expense" || v === "income")) {
-                const cat = categories.find((c) => String(c.id) === filterCategoryId);
-                if (cat && cat.direction !== v) filterCategoryId = "all";
-              }
-              page = 1;
-            }}
-            items={[
-              { value: "all", label: "全部收支" },
-              { value: "expense", label: "仅支出" },
-              { value: "income", label: "仅收入" }
-            ]}
-          >
-            <SelectTrigger size="sm" aria-label="筛选收支类型">
-              <span>
-                {filterDirection === "expense"
-                  ? "仅支出"
-                  : filterDirection === "income"
-                    ? "仅收入"
-                    : "全部收支"}
-              </span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" label="全部收支">全部收支</SelectItem>
-              <SelectItem value="expense" label="仅支出">仅支出</SelectItem>
-              <SelectItem value="income" label="仅收入">仅收入</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div class="min-w-0 lg:col-span-2">
-          <Select
-            value={filterCategoryId}
-            onValueChange={(v) => {
-              filterCategoryId = v;
-              page = 1;
-            }}
-          >
-            <SelectTrigger size="sm" aria-label="筛选分类">
-              <span>{selectedCategoryLabel}</span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" label="全部分类">全部分类</SelectItem>
-              {#each visibleCategories as cat (cat.id)}
-                <SelectItem value={String(cat.id)} label={`${cat.emoji}${cat.name}`}>
-                  <span class="flex items-center gap-1.5">
-                    <span aria-hidden="true">{cat.emoji}</span>
-                    <span>{cat.name}</span>
-                  </span>
-                </SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div class="min-w-0 lg:col-span-2">
-          <Select
-            value={filterAccountId}
-            onValueChange={(v) => {
-              filterAccountId = v;
-              page = 1;
-            }}
-          >
-            <SelectTrigger size="sm" aria-label="筛选账户">
-              <span>{selectedAccountLabel}</span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" label="全部账户">全部账户</SelectItem>
-              {#each accounts as acc (acc.id)}
-                <SelectItem value={String(acc.id)} label={acc.name}>
-                  {acc.name}
-                </SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div class="min-w-0 lg:col-span-2">
-          <Select
-            value={filterCurrency}
-            onValueChange={(v) => {
-              filterCurrency = v;
-              page = 1;
-            }}
-          >
-            <SelectTrigger size="sm" aria-label="筛选币种">
-              <span>{selectedCurrencyLabel}</span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" label="全部币种">全部币种</SelectItem>
-              <SelectItem value="foreign" label="仅外币">仅外币</SelectItem>
-              {#each currencyFilterOptions as cur (cur)}
-                <SelectItem value={cur} label={cur}>
-                  <span class="font-mono">{cur}</span>
-                </SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div class="min-w-0 max-sm:col-span-2 lg:col-span-2">
-          <Select
-            value={filterSource}
-            onValueChange={(value) => {
-              filterSource = sourceFilter(value);
-              page = 1;
-            }}
-          >
-            <SelectTrigger size="sm" aria-label="筛选流水来源">
-              <span>{sources[filterSource]}</span>
-            </SelectTrigger>
-            <SelectContent>
-              {#each Object.entries(sources) as [value, label] (value)}
-                <SelectItem {value} {label}>{label}</SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div class="col-span-full flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <div class="inline-flex min-h-9 w-full items-stretch border border-input bg-card text-sm sm:w-auto">
-            <button
-              type="button"
-              aria-pressed={timeMode === "ym"}
-              onclick={() => {
-                timeMode = "ym";
-                page = 1;
-              }}
-              class={cn(
-                "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap px-1 font-display sm:px-3 text-sm font-medium",
-                timeMode === "ym"
-                  ? "bg-foreground text-sheet"
-                  : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-              )}
-            >
-              按年月
-            </button>
-            <button
-              type="button"
-              aria-pressed={timeMode === "range"}
-              onclick={() => {
-                timeMode = "range";
-                page = 1;
-              }}
-              class={cn(
-                "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap border-l border-input px-1 font-display sm:px-3 text-sm font-medium",
-                timeMode === "range"
-                  ? "bg-foreground text-sheet"
-                  : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-              )}
-            >
-              自定义日期
-            </button>
-            <button
-              type="button"
-              aria-pressed={timeMode === "all"}
-              onclick={() => {
-                timeMode = "all";
-                page = 1;
-              }}
-              class={cn(
-                "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap border-l border-input px-1 font-display sm:px-3 text-sm font-medium",
-                timeMode === "all"
-                  ? "bg-foreground text-sheet"
-                  : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-              )}
-            >
-              全部时间
-            </button>
-          </div>
-
-          {#if timeMode === "ym"}
-            <div class="w-28 max-sm:flex-1">
-              <Select
-                value={filterYear}
-                onValueChange={(v) => {
-                  filterYear = v;
-                  if (v === "all") filterMonth = "all";
-                  page = 1;
-                }}
-              >
-                <SelectTrigger size="sm" aria-label="筛选年份">
-                  <span class="num font-mono">{filterYear === "all" ? "全部年份" : `${filterYear} 年`}</span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all" label="全部年份">全部年份</SelectItem>
-                  {#each yearOptions as y (y)}
-                    <SelectItem value={String(y)} label={`${y} 年`}>
-                      <span class="num font-mono">{y} 年</span>
-                    </SelectItem>
-                  {/each}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {#if filterYear !== "all"}
-              <div class="w-24 max-sm:flex-1">
-                <Select
-                  value={filterMonth}
-                  onValueChange={(v) => {
-                    filterMonth = v;
-                    page = 1;
-                  }}
-                >
-                  <SelectTrigger size="sm" aria-label="筛选月份">
-                    <span class="num font-mono">{filterMonth === "all" ? "全年" : `${filterMonth} 月`}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all" label="全年">全年</SelectItem>
-                    {#each MONTHS as m (m)}
-                      <SelectItem value={String(m)} label={`${m} 月`}>
-                        <span class="num font-mono">{m} 月</span>
-                      </SelectItem>
-                    {/each}
-                  </SelectContent>
-                </Select>
-              </div>
-            {/if}
-          {:else if timeMode === "range"}
-            <div class="grid w-full gap-2 min-[400px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[400px]:items-center sm:w-auto">
-              <label class="flex min-w-0 items-center gap-2">
-                <span class="shrink-0 text-sm min-[400px]:sr-only">开始</span>
-                <Input
-                  type="date"
-                  size="sm"
-                  aria-label="开始日期"
-                  aria-invalid={invalidRange}
-                  aria-describedby={invalidRange ? "range-error" : undefined}
-                  bind:value={startDate}
-                  onchange={() => {
-                    page = 1;
-                  }}
-                  class="font-mono max-sm:px-2 sm:w-40"
-                />
-              </label>
-              <span class="hidden text-sm text-muted-foreground min-[400px]:inline">至</span>
-              <label class="flex min-w-0 items-center gap-2">
-                <span class="shrink-0 text-sm min-[400px]:sr-only">结束</span>
-                <Input
-                  type="date"
-                  size="sm"
-                  aria-label="结束日期"
-                  aria-invalid={invalidRange}
-                  aria-describedby={invalidRange ? "range-error" : undefined}
-                  bind:value={endDate}
-                  onchange={() => {
-                    page = 1;
-                  }}
-                  class="font-mono max-sm:px-2 sm:w-40"
-                />
-              </label>
-            </div>
-          {/if}
-
-          {#if hasActiveFilters}
-            <Button type="button" variant="ghost" size="sm" onclick={resetFilters} class="ml-auto text-muted-foreground">
-              <RotateCcw class="size-3.5" aria-hidden="true" />
-              <span>重置筛选</span>
-            </Button>
-          {/if}
-        </div>
-      </div>
-    </div>
-
-    <!-- Live Hairline-Ruled Summary Strip integrated inside the well -->
-    {#if invalidRange}
-      <div id="range-error" role="alert" class="surface-status-destructive flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-sm sm:px-5">
-        <span>结束日期不能早于开始日期。</span>
-        <Button
-          type="button" size="sm" variant="outline" class="ml-auto"
-          onclick={() => {
-            [startDate, endDate] = [endDate, startDate];
-            page = 1;
-          }}
-        >
-          交换日期
-        </Button>
-      </div>
-    {:else if result}
-      <div
-        class="summary-grid grid grid-cols-2 border-t border-border bg-sheet/60 md:grid-cols-4"
-        style:--amount-chars={maxCNYLength(result.summary.incomeCny, result.summary.expenseCny, result.summary.netCny)}
-      >
-        <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
-          <div class="font-body text-sm text-muted-foreground">筛选总收入</div>
-          <div class="num mt-0.5 font-mono text-base font-medium text-success-muted">
-            {formatCNY(result.summary.incomeCny)}
-          </div>
-          {#if activeForeignSummaries.length > 0}
-            <div class="mt-1 space-y-0.5">
-              {#each activeForeignSummaries as fs (fs.currency)}
-                <div
-                  class="num font-mono text-xs text-info-muted"
-                  title={activeForeignSummaries.length === 1
-                    ? (formatImpliedRate(result.summary.incomeCny, fs.income, fs.currency) ?? undefined)
-                    : undefined}
-                >
-                  {formatForeign(fs.income, fs.currency)}
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-        <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
-          <div class="font-body text-sm text-muted-foreground">筛选总支出</div>
-          <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
-            {formatCNY(result.summary.expenseCny)}
-          </div>
-          {#if activeForeignSummaries.length > 0}
-            <div class="mt-1 space-y-0.5">
-              {#each activeForeignSummaries as fs (fs.currency)}
-                <div
-                  class="num font-mono text-xs text-info-muted"
-                  title={activeForeignSummaries.length === 1
-                    ? (formatImpliedRate(result.summary.expenseCny, fs.expense, fs.currency) ?? undefined)
-                    : undefined}
-                >
-                  {formatForeign(fs.expense, fs.currency)}
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-        <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
-          <div class="font-body text-sm text-muted-foreground">筛选净额</div>
-          <div
-            class={cn(
-              "num mt-0.5 font-mono text-base font-medium",
-              isNegativeDecimal(result.summary.netCny) ? "text-destructive-muted" : "text-foreground"
-            )}
-          >
-            {formatCNY(result.summary.netCny)}
-          </div>
-          {#if activeForeignSummaries.length > 0}
-            <div class="mt-1 space-y-0.5">
-              {#each activeForeignSummaries as fs (fs.currency)}
-                <div class="num font-mono text-xs text-info-muted">
-                  {formatForeign(fs.net, fs.currency)}
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-        <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
-          <div class="font-body text-sm text-muted-foreground">匹配笔数</div>
-          <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
-            {result.summary.count} 笔
-          </div>
-          {#if activeForeignSummaries.length > 0}
-            <div class="mt-1 space-y-0.5">
-              {#each activeForeignSummaries as fs (fs.currency)}
-                <div class="num font-mono text-xs text-muted-foreground">
-                  {fs.currency} · {fs.count} 笔
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      </div>
-    {:else if loading}
-      <div
-        aria-hidden="true"
-        class="summary-grid grid grid-cols-2 border-t border-border bg-sheet/60 md:grid-cols-4"
-      >
-        {#each [1, 2, 3, 4] as col (col)}
-          <div class="px-4 py-3 sm:px-5">
-            <div class="almanac-skeleton h-5 w-20"></div>
-            <div class="almanac-skeleton mt-0.5 h-6 w-24"></div>
-          </div>
-        {/each}
-      </div>
-    {/if}
-  </div>
+  <TransactionsFilterBar
+    bind:searchInput
+    bind:filtersOpen
+    bind:timeMode
+    bind:filterYear
+    bind:filterMonth
+    bind:startDate
+    bind:endDate
+    bind:filterDirection
+    bind:filterCategoryId
+    bind:filterAccountId
+    bind:filterCurrency
+    bind:filterSource
+    bind:page
+    {categories}
+    {accounts}
+    {yearOptions}
+    {currencyFilterOptions}
+    {invalidRange}
+    {hasActiveFilters}
+    {result}
+    {activeForeignSummaries}
+    {loading}
+    onReset={resetFilters}
+  />
 
   <!-- Grouped Ledger Sheets -->
   {#if loading && !result}
@@ -1250,16 +602,6 @@
 />
 
 <style>
-  .summary-grid > div {
-    container-type: inline-size;
-    overflow-wrap: anywhere;
-  }
-  .summary-grid > div > .num {
-    font-size: clamp(var(--text-xs), min(13cqi, 156cqi / var(--amount-chars)), var(--text-md));
-  }
-  .summary-grid > div + div {
-    border-left: 1px solid var(--border);
-  }
   @media (width < 24rem) {
     .month-totals {
       width: 100%;
@@ -1267,9 +609,5 @@
       justify-content: space-between;
     }
     .month-totals .num { display: block; }
-  }
-  @media (width < 48rem) {
-    .summary-grid > div:nth-child(3) { border-left: 0; }
-    .summary-grid > div:nth-child(n+3) { border-top: 1px solid var(--border); }
   }
 </style>

@@ -119,7 +119,7 @@
                 {formatRate(p.endingAvgCost, 6)}
               </td>
               <td class="px-2.5 py-2.5 whitespace-nowrap">
-                <Badge variant={checkBadgeVariant(p.checkStatus)}>{p.checkStatus}</Badge>
+                <Badge variant={checkBadgeVariant(p.checkStatusCode)}>{p.checkStatus}</Badge>
               </td>
               <td class="px-4 py-2.5 text-right whitespace-nowrap sm:px-6">
                 <div class="inline-flex items-center gap-1">

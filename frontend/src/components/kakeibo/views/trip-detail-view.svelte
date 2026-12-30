@@ -24,6 +24,7 @@
   import {
     deleteTripExpense,
     fetchTripDetail,
+    isAbortError,
     settleTrip,
     unsettleTrip
   } from "@/lib/api";
@@ -63,6 +64,7 @@
   let error = $state<string | null>(null);
   let detail = $state<TripDetail | null>(null);
   let requestSeq = 0;
+  let activeController: AbortController | null = null;
   let dayFilter = $state<string | null>(null);
   const days = $derived(tripDays(detail?.expenses ?? []));
   const activeDate = $derived(days.find((day) => day.date === dayFilter)?.date ?? null);
@@ -96,25 +98,46 @@
     )
   );
 
-  async function loadDetail(id: number, sortOrder: "asc" | "desc") {
+  async function loadDetail(id: number, sortOrder: "asc" | "desc", signal?: AbortSignal) {
+    activeController?.abort();
+    const controller = signal ? null : new AbortController();
+    activeController = controller;
+    const effectiveSignal = signal ?? controller?.signal;
     const seq = ++requestSeq;
     loading = true;
     error = null;
     try {
-      const next = await fetchTripDetail(id, sortOrder);
-      if (seq === requestSeq) detail = next;
+      const next = await fetchTripDetail(id, sortOrder, effectiveSignal);
+      if (seq === requestSeq && !effectiveSignal?.aborted) detail = next;
     } catch (err) {
-      if (seq === requestSeq) error = err instanceof Error ? err.message : "加载旅行详情失败";
+      if (seq === requestSeq && !isAbortError(err)) {
+        error = err instanceof Error ? err.message : "加载旅行详情失败";
+      }
     } finally {
       if (seq === requestSeq) loading = false;
+      if (activeController === controller) activeController = null;
     }
   }
+
+  let skipNextRefresh = false;
+  let lastLoadedKey = "";
 
   $effect(() => {
     const id = tripId;
     const ord = order;
+    const key = `${id}|${ord}`;
     void refreshSignal;
-    void loadDetail(id, ord);
+    if (skipNextRefresh && lastLoadedKey === key) {
+      skipNextRefresh = false;
+      return;
+    }
+    skipNextRefresh = false;
+    lastLoadedKey = key;
+    const controller = new AbortController();
+    void loadDetail(id, ord, controller.signal);
+    return () => {
+      controller.abort();
+    };
   });
 
   function openAddExpense() {
@@ -135,7 +158,6 @@
       emitToast({ level: "success", message: "旅行明细已删除" });
       deleteExpenseOpen = false;
       deletingExpense = null;
-      await loadDetail(tripId, order);
       onDataChanged();
     } catch (err) {
       emitToast({
@@ -160,6 +182,7 @@
         level: "success",
         message: `已同步主账金额至 ${formatCNY(updated.trip.settlementAmountCny ?? updated.trip.netCny)}`
       });
+      skipNextRefresh = true;
       onDataChanged();
     } catch (err) {
       emitToast({
@@ -178,6 +201,7 @@
       detail = await unsettleTrip(detail.trip.id);
       unsettleConfirmOpen = false;
       emitToast({ level: "success", message: "已撤销结账，主账汇总流水已移除" });
+      skipNextRefresh = true;
       onDataChanged();
     } catch (err) {
       emitToast({
@@ -499,7 +523,6 @@
       {accounts}
       onSaved={() => {
         dayFilter = null;
-        void loadDetail(tripId, order);
         onDataChanged();
       }}
     />
@@ -511,6 +534,7 @@
       {defaultTripCategoryId}
       onSettled={(updated) => {
         detail = updated;
+        skipNextRefresh = true;
         onDataChanged();
       }}
     />

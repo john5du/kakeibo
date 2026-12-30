@@ -16,15 +16,18 @@
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
   import MobileHeaderMenu from "@/components/kakeibo/mobile-header-menu.svelte";
   import PeriodView from "@/components/kakeibo/views/period-view.svelte";
-  import TransactionsView from "@/components/kakeibo/views/transactions-view.svelte";
-  import TripsView from "@/components/kakeibo/views/trips-view.svelte";
   import PwaStatusBar from "@/components/pwa/pwa-status-bar.svelte";
   import { Button } from "@/components/ui/button";
   import { fetchBootstrapData, fetchMonthlyAnalytics, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
   import { APP_VERSION } from "@/lib/app-version";
   import ThemeToggle from "@/components/theme-toggle.svelte";
-  import { setCachedMonthly, setCachedTrips, setCachedYearly } from "@/lib/view-cache";
+  import {
+    invalidateLedgerViewCache,
+    setCachedMonthly,
+    setCachedTrips,
+    setCachedYearly
+  } from "@/lib/view-cache";
   import type {
     AuthVerifyResponse,
     BootstrapData,
@@ -214,6 +217,7 @@
   async function refreshBootstrapQuietly() {
     try {
       bootstrap = await fetchBootstrapData();
+      invalidateLedgerViewCache();
       refreshSignal += 1;
     } catch {
       // keep existing state on transient error
@@ -225,6 +229,7 @@
   });
 
   function handleDataChanged() {
+    invalidateLedgerViewCache();
     refreshSignal += 1;
     const year = selectedYear;
     void fetchYearlyAnalytics(year)
@@ -419,26 +424,38 @@
           }}
         />
       {:else if activeSection === "transactions"}
-        <TransactionsView
-          categories={bootstrap.categories}
-          accounts={bootstrap.accounts}
-          {availableYears}
-          drilldown={txDrilldown}
-          {refreshSignal}
-          onDataChanged={handleDataChanged}
-          onOpenTrip={(id) => selectLedgerView("trips", id)}
-        />
+        {#await import("@/components/kakeibo/views/transactions-view.svelte")}
+          <div role="status" aria-label="正在加载交易流水" class="almanac-skeleton h-40"></div>
+        {:then { default: TransactionsView }}
+          <TransactionsView
+            categories={bootstrap.categories}
+            accounts={bootstrap.accounts}
+            {availableYears}
+            drilldown={txDrilldown}
+            {refreshSignal}
+            onDataChanged={handleDataChanged}
+            onOpenTrip={(id) => selectLedgerView("trips", id)}
+          />
+        {:catch error}
+          <ErrorPanel {error} title="加载交易流水失败" reset={() => window.location.reload()} />
+        {/await}
       {:else if currentView === "trips"}
-        <TripsView
-          {ledgerTabs}
-          {selectedTripId}
-          selectTrip={(id) => selectLedgerView("trips", id)}
-          categories={bootstrap.categories}
-          accounts={bootstrap.accounts}
-          defaultTripCategoryId={bootstrap.settings.defaultTripCategoryId}
-          {refreshSignal}
-          onDataChanged={handleDataChanged}
-        />
+        {#await import("@/components/kakeibo/views/trips-view.svelte")}
+          <div role="status" aria-label="正在加载旅行" class="almanac-skeleton h-40"></div>
+        {:then { default: TripsView }}
+          <TripsView
+            {ledgerTabs}
+            {selectedTripId}
+            selectTrip={(id) => selectLedgerView("trips", id)}
+            categories={bootstrap.categories}
+            accounts={bootstrap.accounts}
+            defaultTripCategoryId={bootstrap.settings.defaultTripCategoryId}
+            {refreshSignal}
+            onDataChanged={handleDataChanged}
+          />
+        {:catch error}
+          <ErrorPanel {error} title="加载旅行失败" reset={() => window.location.reload()} />
+        {/await}
       {:else if activeSection === "offramp"}
         {#await import("@/components/kakeibo/views/offramp-view.svelte")}
           <div role="status" aria-label="正在加载出金资金池" class="almanac-skeleton h-40"></div>

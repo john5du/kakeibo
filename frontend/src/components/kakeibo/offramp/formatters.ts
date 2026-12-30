@@ -1,5 +1,7 @@
 import { decimalToNumber, formatCNY } from "@/lib/format";
 import type {
+  OfframpCheckStatusCode,
+  OfframpClosureStatusCode,
   OfframpHKDEntryMode,
   OfframpHKDUsageType,
   OfframpRecordStatus,
@@ -36,29 +38,42 @@ export const HKD_USAGE_TYPE_LABELS: Record<OfframpHKDUsageType, string> = {
   planned_fx: "计划换汇"
 };
 
-export function closureBadgeVariant(status: string): BadgeVariant {
-  switch (status) {
-    case "已闭环":
+export function closureBadgeVariant(code: OfframpClosureStatusCode | undefined): BadgeVariant {
+  switch (code) {
+    case "closed":
       return "success";
-    case "部分闭环":
+    case "partial":
       return "info";
-    case "在途":
-    case "未到账":
+    case "in_transit":
+    case "not_arrived":
       return "warning";
-    case "去向超额":
+    case "over_allocated":
       return "destructive";
-    case "作废":
-    case "未开始消化":
+    case "void":
+    case "not_started":
     default:
       return "secondary";
   }
 }
 
-export function checkBadgeVariant(status: string): BadgeVariant {
-  if (!status || status === "OK") return "success";
-  if (status === "计划未执行" || status === "不计入" || status === "作废") return "secondary";
-  if (status.includes("待核") || status.includes("在途")) return "warning";
-  return "destructive";
+export function checkBadgeVariant(code: OfframpCheckStatusCode | undefined): BadgeVariant {
+  switch (code) {
+    case undefined:
+    case "":
+    case "ok":
+      return "success";
+    case "planned_unexecuted":
+    case "excluded":
+    case "void":
+      return "secondary";
+    case "pending_audit":
+    case "planned_has_arrival":
+    case "in_transit":
+      return "warning";
+    case "error":
+    default:
+      return "destructive";
+  }
 }
 
 export function entryModeBadgeVariant(mode: OfframpHKDEntryMode): BadgeVariant {

@@ -1,0 +1,394 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { AlertTriangle, Check, Layers, RefreshCw } from "@lucide/svelte";
+  import { Badge } from "@/components/ui/badge";
+  import { Button } from "@/components/ui/button";
+  import { Input } from "@/components/ui/input";
+  import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+  import Spinner from "@/components/ui/spinner.svelte";
+  import { formatCashbackRatePct } from "@/components/kakeibo/offramp/formatters";
+  import { fetchOfframpLedgerSync } from "@/lib/api";
+  import { formatCNY, formatDateOnly, formatForeign, parseDecimalToCents } from "@/lib/format";
+  import {
+    buildLedgerSyncQueryKey,
+    isLedgerSyncPreviewFresh,
+    resolveSingleSyncSegment
+  } from "@/lib/offramp-sync";
+  import type {
+    Account,
+    OfframpLedgerSyncPreview,
+    OfframpLedgerSyncSegment
+  } from "@/lib/types";
+
+  let {
+    dialogOpen,
+    channelCode,
+    periodInput,
+    accounts = [],
+    currencyLabel,
+    allowDateRange = false,
+    description = "聚合主账本支出 + 旅行账本明细（自动排除旅行结账重复），填入后仍可手工微调。",
+    unmatchedLabel = "缺少外币金额或币种不匹配。",
+    showItemCurrency = false,
+    canBatchSave = false,
+    batchSaving = false,
+    disableBatchSave = false,
+    onApplySegment,
+    onSaveAllSegments
+  }: {
+    dialogOpen: boolean;
+    channelCode: string;
+    periodInput: string;
+    accounts?: Account[];
+    currencyLabel: "HKD" | "USDC";
+    allowDateRange?: boolean;
+    description?: string;
+    unmatchedLabel?: string;
+    showItemCurrency?: boolean;
+    canBatchSave?: boolean;
+    batchSaving?: boolean;
+    disableBatchSave?: boolean;
+    onApplySegment: (segment: OfframpLedgerSyncSegment, preview: OfframpLedgerSyncPreview, usedRange: boolean) => void;
+    onSaveAllSegments?: (preview: OfframpLedgerSyncPreview) => void;
+  } = $props();
+
+  let syncOpen = $state(false);
+  let syncAccountOverride = $state<string>("auto");
+  let syncUseRange = $state(false);
+  let syncStartDate = $state("");
+  let syncEndDate = $state("");
+  let syncIncludeTrips = $state(true);
+  let syncLoading = $state(false);
+  let syncError = $state<string | null>(null);
+  let syncPreview = $state<OfframpLedgerSyncPreview | null>(null);
+  let syncPreviewQueryKey = $state<string | null>(null);
+  let syncStaleNotice = $state(false);
+  let syncReqSeq = 0;
+  let lastSyncQueryKey = "";
+
+  const syncQueryKey = $derived(
+    buildLedgerSyncQueryKey({
+      channelCode,
+      accountOverride: syncAccountOverride,
+      includeTrips: syncIncludeTrips,
+      useRange: allowDateRange && syncUseRange,
+      periodInput,
+      startDate: allowDateRange ? syncStartDate : "",
+      endDate: allowDateRange ? syncEndDate : ""
+    })
+  );
+
+  const activePreview = $derived(
+    isLedgerSyncPreviewFresh(syncPreview, syncPreviewQueryKey, syncQueryKey) ? syncPreview : null
+  );
+
+  const singleSegment = $derived(activePreview ? resolveSingleSyncSegment(activePreview) : null);
+
+  $effect(() => {
+    if (!dialogOpen) return;
+    syncOpen = false;
+    syncPreview = null;
+    syncPreviewQueryKey = null;
+    syncStaleNotice = false;
+    syncError = null;
+    syncAccountOverride = "auto";
+    syncUseRange = false;
+    syncStartDate = "";
+    syncEndDate = "";
+    syncIncludeTrips = true;
+    syncReqSeq++;
+    lastSyncQueryKey = "";
+  });
+
+  $effect(() => {
+    if (!dialogOpen) return;
+    const key = syncQueryKey;
+    untrack(() => {
+      if (lastSyncQueryKey && lastSyncQueryKey !== key) {
+        syncReqSeq++;
+        if (syncPreview !== null || syncError !== null) {
+          syncPreview = null;
+          syncPreviewQueryKey = null;
+          syncError = null;
+          syncStaleNotice = true;
+        }
+      }
+      lastSyncQueryKey = key;
+    });
+  });
+
+  async function runLedgerSync() {
+    syncError = null;
+    syncStaleNotice = false;
+    const useRange = allowDateRange && syncUseRange;
+    if (!useRange && !periodInput.trim()) {
+      syncError = "请先填写月份（YYYY-MM）或日期（YYYY-MM-DD）再同步流水。";
+      syncOpen = true;
+      return;
+    }
+    if (useRange && (!syncStartDate.trim() || !syncEndDate.trim())) {
+      syncError = "请完整填写开始日期和结束日期再同步流水。";
+      syncOpen = true;
+      return;
+    }
+
+    const reqSeq = ++syncReqSeq;
+    const queryKey = syncQueryKey;
+    syncLoading = true;
+    try {
+      const overrideId = syncAccountOverride !== "auto" ? Number(syncAccountOverride) : undefined;
+      const preview = await fetchOfframpLedgerSync({
+        channelCode,
+        accountId: overrideId,
+        period: useRange ? undefined : periodInput.trim(),
+        startDate: useRange ? syncStartDate.trim() : undefined,
+        endDate: useRange ? syncEndDate.trim() : undefined,
+        includeTrips: syncIncludeTrips
+      });
+      if (reqSeq !== syncReqSeq || queryKey !== syncQueryKey || !dialogOpen) {
+        return;
+      }
+      syncPreview = preview;
+      syncPreviewQueryKey = queryKey;
+      syncOpen = true;
+    } catch (err) {
+      if (reqSeq !== syncReqSeq || queryKey !== syncQueryKey || !dialogOpen) {
+        return;
+      }
+      syncPreview = null;
+      syncPreviewQueryKey = null;
+      syncError = err instanceof Error ? err.message : "拉取记账流水失败";
+      syncOpen = true;
+    } finally {
+      if (reqSeq === syncReqSeq) {
+        syncLoading = false;
+      }
+    }
+  }
+</script>
+
+<div class="almanac-well space-y-3 p-3.5">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <p class="font-display text-sm font-semibold text-foreground">从记账流水同步汇总</p>
+      <p class="font-body text-xs text-muted-foreground">{description}</p>
+    </div>
+    <Button type="button" variant="outline" size="sm" onclick={runLedgerSync} disabled={syncLoading}>
+      {#if syncLoading}
+        <Spinner class="size-3.5" />
+      {:else}
+        <RefreshCw class="size-3.5" aria-hidden="true" />
+      {/if}
+      <span>拉取流水</span>
+    </Button>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-3 text-xs">
+    <div class="flex items-center gap-1.5">
+      <span class="text-muted-foreground">账户</span>
+      <div class="w-40">
+        <Select bind:value={syncAccountOverride}>
+          <SelectTrigger class="h-8 text-xs">
+            <span>
+              {syncAccountOverride === "auto"
+                ? "渠道绑定账户"
+                : accounts.find((a) => String(a.id) === syncAccountOverride)?.name ?? "选择账户"}
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto" label="渠道绑定账户">使用渠道绑定账户</SelectItem>
+            {#each accounts as acc (acc.id)}
+              <SelectItem value={String(acc.id)} label={acc.name}>
+                {acc.name}（{acc.defaultCurrency}）
+              </SelectItem>
+            {/each}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+
+    {#if allowDateRange}
+      <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-foreground">
+        <input type="checkbox" bind:checked={syncUseRange} class="size-4 accent-[var(--color-accent)]" />
+        <span>按日期区间同步</span>
+      </label>
+    {/if}
+
+    <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-foreground">
+      <input type="checkbox" bind:checked={syncIncludeTrips} class="size-4 accent-[var(--color-accent)]" />
+      <span>包含旅行明细消费</span>
+    </label>
+  </div>
+
+  {#if allowDateRange && syncUseRange}
+    <div class="grid grid-cols-2 gap-2">
+      <Input type="date" bind:value={syncStartDate} class="num h-8 text-xs" />
+      <Input type="date" bind:value={syncEndDate} class="num h-8 text-xs" />
+    </div>
+  {/if}
+
+  {#if syncStaleNotice && !activePreview && !syncError}
+    <div class="border border-border bg-card px-3 py-2 font-body text-xs text-muted-foreground">
+      同步条件已变更，旧预览已失效，请点击「拉取流水」重新获取。
+    </div>
+  {/if}
+
+  {#if syncOpen}
+    {#if syncError}
+      <div class="surface-status-destructive border px-3 py-2 font-body text-xs">{syncError}</div>
+    {:else if activePreview}
+      <div class="space-y-2.5 border-t border-border pt-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="space-y-0.5 text-xs">
+            <p class="font-body text-foreground">
+              账户 <span class="font-medium">{activePreview.accountName}</span>（<span class="num">{activePreview.startDate} ~ {activePreview.endDate}</span>）
+            </p>
+            <p class="text-muted-foreground">
+              匹配 <span class="num font-medium text-foreground">{activePreview.matchedCount}</span> 笔
+              （主账 <span class="num">{activePreview.mainLedgerCount}</span> + 旅行 <span class="num">{activePreview.tripExpenseCount}</span>）·
+              合计 <span class="num font-medium text-foreground">{formatForeign(activePreview.matchedForeignTotal, currencyLabel)}</span> /
+              <span class="num font-medium text-foreground">{formatCNY(activePreview.matchedCnyTotal)}</span>
+              {#if (parseDecimalToCents(activePreview.matchedFeeCnyTotal ?? "0") ?? 0) > 0}
+                <span class="ml-1 text-warning-muted">（已扣手续费 <span class="num">{formatCNY(activePreview.matchedFeeCnyTotal ?? "0")}</span>）</span>
+              {/if}
+            </p>
+          </div>
+          {#if singleSegment}
+            <Button
+              type="button"
+              size="sm"
+              disabled={activePreview.matchedCount === 0}
+              onclick={() => onApplySegment(singleSegment, activePreview, allowDateRange && syncUseRange)}
+            >
+              <Check class="size-3.5" aria-hidden="true" />
+              <span>填入表单</span>
+            </Button>
+          {/if}
+        </div>
+
+        {#if activePreview.hasMultipleSegments}
+          <div class="surface-status-warning space-y-2.5 border px-3 py-2.5 text-xs">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2">
+                <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <div>
+                  <p class="font-medium">
+                    {#if activePreview.crossesMonth && activePreview.crossesRateChange}
+                      所选区间跨越自然月与返现率生效日，已拆分为 {activePreview.segments.length} 段
+                    {:else if activePreview.crossesRateChange}
+                      所选区间跨越返现率生效日，已拆分为 {activePreview.segments.length} 段
+                    {:else}
+                      所选区间跨越多个自然月，已拆分为 {activePreview.segments.length} 段
+                    {/if}
+                  </p>
+                  <p class="mt-0.5 opacity-90">
+                    请逐段点击「填入此段」，{canBatchSave ? "或直接一键分条保存全部段落。" : "或手动核对锁定返现率。"}
+                  </p>
+                </div>
+              </div>
+              {#if canBatchSave && onSaveAllSegments}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={disableBatchSave || batchSaving}
+                  onclick={() => onSaveAllSegments(activePreview)}
+                  class="shrink-0"
+                >
+                  {#if batchSaving}
+                    <Spinner class="size-3.5" />
+                  {:else}
+                    <Layers class="size-3.5" aria-hidden="true" />
+                  {/if}
+                  <span>分条保存 ({activePreview.segments.length})</span>
+                </Button>
+              {/if}
+            </div>
+
+            <div class="divide-y divide-border border border-border bg-card text-foreground">
+              {#each activePreview.segments as seg (`${seg.startDate}-${seg.endDate}`)}
+                <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
+                  <div class="space-y-0.5">
+                    <p class="num font-mono font-medium">
+                      {seg.startDate} ~ {seg.endDate}
+                      <span class="ml-1.5 text-muted-foreground">→ 入账 {seg.periodInput}</span>
+                    </p>
+                    <p class="text-muted-foreground">
+                      {seg.matchedCount} 笔 ·
+                      <span class="num text-foreground">{formatForeign(seg.matchedForeignTotal, currencyLabel)}</span> /
+                      <span class="num text-foreground">{formatCNY(seg.matchedCnyTotal)}</span>
+                      {#if (parseDecimalToCents(seg.matchedFeeCnyTotal ?? "0") ?? 0) > 0}
+                        · 扣手续费 <span class="num text-warning-muted">{formatCNY(seg.matchedFeeCnyTotal ?? "0")}</span>
+                      {/if}
+                      {#if seg.cashbackRate}
+                        · 返现 <span class="num text-foreground">{formatCashbackRatePct(seg.cashbackRate)}</span>
+                      {/if}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onclick={() => onApplySegment(seg, activePreview, allowDateRange && syncUseRange)}
+                  >
+                    <Check class="size-3" aria-hidden="true" />
+                    <span>填入此段</span>
+                  </Button>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {:else if singleSegment && (activePreview.crossesRateChange || activePreview.crossesMonth)}
+          <div class="border border-border bg-card px-2.5 py-1.5 font-body text-xs text-muted-foreground">
+            仅 <span class="num text-foreground">{singleSegment.startDate} ~ {singleSegment.endDate}</span> 存在匹配消费，填入日期将自动设为 <span class="num font-medium text-foreground">{singleSegment.periodInput}</span>。
+          </div>
+        {/if}
+
+        {#if activePreview.unmatchedCount > 0}
+          <div class="surface-status-warning flex items-start gap-2 border px-2.5 py-2 text-xs">
+            <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              另有 <span class="num font-medium">{activePreview.unmatchedCount}</span> 笔（共 <span class="num">{formatCNY(activePreview.unmatchedCnyTotal)}</span>）{unmatchedLabel}
+            </span>
+          </div>
+        {/if}
+
+        {#if activePreview.items.length > 0}
+          <div class="max-h-36 overflow-y-auto border border-border bg-card">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-border bg-surface-subtle/60 font-body text-muted-foreground">
+                <tr>
+                  <th class="px-2 py-1">日期</th>
+                  <th class="px-2 py-1">来源 / 备注</th>
+                  <th class="px-2 py-1 text-right">{showItemCurrency ? "外币" : currencyLabel}</th>
+                  <th class="px-2 py-1 text-right">实际 CNY</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border">
+                {#each activePreview.items as it (`${it.source}-${it.id}`)}
+                  <tr>
+                    <td class="num px-2 py-1 whitespace-nowrap text-muted-foreground">{formatDateOnly(it.occurredAt)}</td>
+                    <td class="px-2 py-1">
+                      {#if it.source === "trip_expense"}
+                        <Badge variant="info" class="mr-1 px-1 py-0 text-[10px]">旅行</Badge>
+                      {/if}
+                      <span class="text-foreground">{it.note || `${it.categoryEmoji}${it.categoryName}`}</span>
+                    </td>
+                    <td class="num px-2 py-1 text-right whitespace-nowrap">
+                      {it.foreignAmount ?? "—"}{showItemCurrency && it.foreignCurrency ? ` ${it.foreignCurrency}` : ""}
+                    </td>
+                    <td class="num px-2 py-1 text-right whitespace-nowrap">
+                      <div>{it.netCny ?? it.amountCny}</div>
+                      {#if (parseDecimalToCents(it.feeCny ?? "0") ?? 0) > 0}
+                        <div class="text-[10px] text-muted-foreground">含费 {it.amountCny} · 费 {it.feeCny}</div>
+                      {/if}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</div>

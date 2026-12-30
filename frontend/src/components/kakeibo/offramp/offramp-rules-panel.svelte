@@ -220,13 +220,13 @@
     </div>
   </div>
 
-  <!-- 4. Independent Cashback Redemption Reconciliation Table (ether.fi) -->
+  <!-- 4. Independent Cashback Redemption Reconciliation Table -->
   <div class="almanac-sheet overflow-hidden">
     <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
       <div class="space-y-0.5">
-        <h2 class="font-display text-base font-semibold">ether.fi 返现代币兑换核对台账</h2>
+        <h2 class="font-display text-base font-semibold">返现代币兑换核对台账</h2>
         <p class="font-body text-xs text-muted-foreground">
-          每次核对新增一条累计快照，独立跟踪代币兑换磨损与平均兑换价格，不反写原池库存。
+          每次核对新增一条累计快照，按渠道独立跟踪代币兑换磨损与平均兑换价格，不反写原池库存。
         </p>
       </div>
       <Button type="button" variant="outline" size="sm" onclick={onAddRecon}>
@@ -243,6 +243,7 @@
           <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
             <tr>
               <th class="px-4 py-2 sm:px-6">核对日期</th>
+              <th class="px-2.5 py-2">渠道</th>
               <th class="px-2.5 py-2 text-right">App 累计返现 (USD)</th>
               <th class="px-2.5 py-2 text-right">累计实得 USDC</th>
               <th class="px-2.5 py-2 text-right">未兑换折合 (USD)</th>
@@ -256,6 +257,7 @@
             {#each reversedReconciliations as rec (rec.id)}
               <tr class="hover:bg-surface-subtle/40">
                 <td class="num px-4 py-2.5 font-mono font-medium sm:px-6">{rec.reconcileDate}</td>
+                <td class="px-2.5 py-2.5 font-mono text-xs text-foreground">{rec.channelCode}</td>
                 <td class="num px-2.5 py-2.5 text-right font-mono">{formatQty(rec.appTotalCashbackUsd, 2)}</td>
                 <td class="num px-2.5 py-2.5 text-right font-mono">{formatQty(rec.redeemedUsdc, 2)}</td>
                 <td class="num px-2.5 py-2.5 text-right font-mono">{formatQty(rec.unredeemedUsd, 2)}</td>

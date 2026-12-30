@@ -1,5 +1,11 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import { buildApiURL, downloadTransactionsCSV, fetchTransactions, resolveApiBase } from "@/lib/api";
+import {
+  buildApiURL,
+  downloadTransactionsCSV,
+  fetchTransactions,
+  resolveApiBase,
+  setUnauthorizedHandler
+} from "@/lib/api";
 
 describe("resolveApiBase", () => {
   it("resolves dev backend URL on port 3310 and respects explicit override", () => {
@@ -24,6 +30,23 @@ it("uses the same filters for CSV and transaction requests, with pagination only
     expect(Object.fromEntries(list.searchParams)).toEqual({ ...expected, page: "2", pageSize: "50" });
     expect(Object.fromEntries(csv.searchParams)).toEqual(expected);
   } finally {
+    request.mockRestore();
+  }
+});
+
+it("invokes unauthorized handler on 401 responses", async () => {
+  let triggered = 0;
+  setUnauthorizedHandler(() => {
+    triggered += 1;
+  });
+  const request = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    Response.json({ error: "unauthorized" }, { status: 401 })
+  );
+  try {
+    await expect(fetchTransactions({})).rejects.toThrow("unauthorized");
+    expect(triggered).toBe(1);
+  } finally {
+    setUnauthorizedHandler(null);
     request.mockRestore();
   }
 });

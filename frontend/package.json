@@ -8,7 +8,7 @@
     "dev": "vite --port ${PORT:-3310} --strictPort",
     "build": "vite build",
     "preview": "vite preview --port ${PORT:-3310} --strictPort",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
     "test": "bun test"
   },
