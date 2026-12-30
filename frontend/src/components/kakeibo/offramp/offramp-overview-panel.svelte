@@ -6,11 +6,14 @@
   import {
     checkBadgeVariant,
     closureBadgeVariant,
+    formatCostPeriodLabel,
+    formatOfframpAlertLabel,
     formatQty,
     formatRate,
     formatSignedCNY,
     formatSignedPct,
-    pnlTextClass
+    pnlTextClass,
+    ROUTE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
   import { decimalToNumber, formatCNY, parseDecimalToCents } from "@/lib/format";
   import type { ComputedBatch, OfframpAlert, OfframpTab, OfframpWorkspace } from "@/lib/types";
@@ -124,7 +127,7 @@
           {formatQty(ov.holdingUsdt, 3)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
-          含未消费直刷额度 · 最新期次 <span class="num text-foreground">{ov.latestPeriodCode || "—"}</span>
+          含未消费直刷额度 · 最新期次 <span class="num text-foreground">{formatCostPeriodLabel(ov.latestPeriodCode)}</span>
         </p>
       </div>
 
@@ -234,7 +237,7 @@
         {#each ov.alerts as al, idx (`${al.source}-${al.code}-${idx}`)}
           <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm sm:px-6">
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <span class="num font-mono text-xs font-medium text-foreground">{al.code}</span>
+              <span class="num font-body text-xs font-medium text-foreground">{formatOfframpAlertLabel(al, workspace)}</span>
               <Badge variant={checkBadgeVariant(al.statusCode)}>{al.message}</Badge>
               {#if al.detail}
                 <span class="font-body text-xs text-muted-foreground">{al.detail}</span>
@@ -511,11 +514,12 @@
               <button
                 type="button"
                 onclick={() => onEditBatch(b)}
-                class="focus-ring num font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                class="focus-ring inline-flex items-baseline gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
               >
-                {b.batchCode}
+                <span class="num font-mono">{b.withdrawalDate}</span>
+                <span class="font-body">{b.routeSource}</span>
               </button>
-              <span class="font-body text-xs text-muted-foreground">{b.routeSource}</span>
+              <span class="font-body text-xs text-muted-foreground">{ROUTE_TYPE_LABELS[b.routeType]}</span>
               <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
               {#if b.checkStatus && b.checkStatusCode !== "ok"}
                 <Badge variant={checkBadgeVariant(b.checkStatusCode)}>{b.checkStatus}</Badge>

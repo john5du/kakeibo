@@ -3,7 +3,7 @@
   import OfframpCostChart from "@/components/kakeibo/offramp/offramp-cost-chart.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
-  import { checkBadgeVariant, formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
+  import { checkBadgeVariant, formatCostPeriodLabel, formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
   import { decimalToNumber, formatCNY } from "@/lib/format";
   import type { ComputedCostPeriod } from "@/lib/types";
 
@@ -96,7 +96,7 @@
                       {:else}
                         <ChevronRight class="size-3.5 text-muted-foreground" aria-hidden="true" />
                       {/if}
-                      <span class="num">{p.periodCode}</span>
+                      <span class="num">{formatCostPeriodLabel(p.periodCode)}</span>
                     </button>
                     {#if p.manualOutCost}
                       <Badge variant="warning" class="text-[10px]">手动 {formatRate(p.manualOutCost, 4)}</Badge>
@@ -155,10 +155,10 @@
                   <div class="inline-flex items-center justify-end gap-2">
                     <Badge variant={checkBadgeVariant(p.checkStatusCode)}>{p.checkStatus}</Badge>
                     <div class="inline-flex items-center gap-0.5">
-                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEdit(p)} aria-label={`编辑 ${p.periodCode}`}>
+                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEdit(p)} aria-label={`编辑 ${formatCostPeriodLabel(p.periodCode)}`}>
                         <Pencil class="size-3.5" aria-hidden="true" />
                       </Button>
-                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDelete(p)} aria-label={`删除 ${p.periodCode}`}>
+                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDelete(p)} aria-label={`删除 ${formatCostPeriodLabel(p.periodCode)}`}>
                         <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
                       </Button>
                     </div>

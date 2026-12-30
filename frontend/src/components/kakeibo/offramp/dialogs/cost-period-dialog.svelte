@@ -12,6 +12,7 @@
   import { Input } from "@/components/ui/input";
   import Spinner from "@/components/ui/spinner.svelte";
   import Textarea from "@/components/ui/textarea.svelte";
+  import { formatCostPeriodLabel } from "@/components/kakeibo/offramp/formatters";
   import { saveOfframpCostPeriod } from "@/lib/api";
   import { ledgerToday } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
@@ -42,14 +43,14 @@
     formError = null;
     submitting = false;
     if (editing) {
-      periodCode = editing.periodCode;
+      periodCode = formatCostPeriodLabel(editing.periodCode);
       investedCny = editing.investedCny;
       purchasedUsdt = editing.purchasedUsdt;
       manualOutCost = editing.manualOutCost ?? "";
       note = editing.note;
     } else {
       const today = ledgerToday();
-      periodCode = `COST-${today.year}${String(today.month).padStart(2, "0")}`;
+      periodCode = `${today.year}-${String(today.month).padStart(2, "0")}`;
       investedCny = presetZeroMonth ? "0.00" : "";
       purchasedUsdt = presetZeroMonth ? "0.00" : "";
       manualOutCost = "";
@@ -72,9 +73,10 @@
         },
         editing?.id
       );
+      const displayMonth = formatCostPeriodLabel(periodCode.trim());
       emitToast({
         level: "success",
-        message: editing ? `已更新期次「${periodCode.trim()}」` : `已创建期次「${periodCode.trim()}」`
+        message: editing ? `已更新期次「${displayMonth}」` : `已创建期次「${displayMonth}」`
       });
       open = false;
       onSaved();
@@ -99,12 +101,12 @@
       <DialogBody class="space-y-4">
         <div class="space-y-1.5">
           <label for="cp-code" class="block font-body text-sm font-medium text-foreground">
-            期次编号（COST-YYYYMM 或 YYYY-MM）
+            期次月份（YYYY-MM）
           </label>
           <Input
             id="cp-code"
             type="text"
-            placeholder="COST-202612"
+            placeholder="2026-12"
             bind:value={periodCode}
             class="num"
             required

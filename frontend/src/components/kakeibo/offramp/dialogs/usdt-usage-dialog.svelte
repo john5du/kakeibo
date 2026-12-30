@@ -14,6 +14,7 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import Textarea from "@/components/ui/textarea.svelte";
   import LedgerSyncPanel from "@/components/kakeibo/offramp/dialogs/ledger-sync-panel.svelte";
+  import { formatUSDTUsageLabel } from "@/components/kakeibo/offramp/formatters";
   import { batchCreateOfframpUSDTUsages, saveOfframpUSDTUsage } from "@/lib/api";
   import { formatCNY, formatCentsToDecimal, ledgerToday, parseDecimalToCents } from "@/lib/format";
   import { formatSyncSegmentNote } from "@/lib/offramp-sync";
@@ -175,7 +176,7 @@
       );
       emitToast({
         level: "success",
-        message: editing ? `已更新 ${editing.usageCode}` : "已新增 USDT 直刷记录"
+        message: editing ? "已更新 USDT 直刷记录" : "已新增 USDT 直刷记录"
       });
       open = false;
       onSaved();
@@ -190,7 +191,7 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑 USDT 直刷 ${editing.usageCode}` : "新增 USDT 直刷"}</DialogTitle>
+      <DialogTitle>{editing ? `编辑 USDT 直刷 · ${formatUSDTUsageLabel(editing)}` : "新增 USDT 直刷"}</DialogTitle>
       <DialogDescription>
         记录 USDT 直刷消费，按消费月上月末原池均价结转成本；支持从主账本 + 旅行明细一键同步，跨月或跨返现生效日将自动分段。
       </DialogDescription>

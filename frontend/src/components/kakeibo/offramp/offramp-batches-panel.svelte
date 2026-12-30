@@ -5,6 +5,8 @@
   import {
     checkBadgeVariant,
     closureBadgeVariant,
+    formatBatchLabel,
+    formatCostPeriodLabel,
     formatQty,
     formatRate,
     formatSignedCNY,
@@ -103,14 +105,15 @@
                 <button
                   type="button"
                   onclick={() => toggleExpand(b.id)}
-                  class="focus-ring inline-flex items-center gap-1 font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                  class="focus-ring inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
                 >
                   {#if expandedId === b.id}
                     <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
                   {:else}
                     <ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
                   {/if}
-                  <span class="num">{b.batchCode}</span>
+                  <span class="num font-mono">{b.withdrawalDate}</span>
+                  <span class="font-body">{b.routeSource}</span>
                 </button>
                 <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
                 <Badge variant="outline">{RECORD_STATUS_LABELS[b.recordStatus]}</Badge>
@@ -120,12 +123,11 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-xs text-muted-foreground">
-                <span class="num">{b.withdrawalDate}</span>
+                <span>{ROUTE_TYPE_LABELS[b.routeType]}</span>
                 {#if b.effectivePoolDate && b.effectivePoolDate !== b.withdrawalDate}
                   <span>入池 <span class="num text-foreground">{b.effectivePoolDate}</span></span>
                 {/if}
-                <span>{b.routeSource} · {ROUTE_TYPE_LABELS[b.routeType]}</span>
-                <span>成本期次 <span class="num text-foreground">{b.costPeriodCode}</span></span>
+                <span>成本期次 <span class="num text-foreground">{formatCostPeriodLabel(b.costPeriodCode)}</span></span>
                 {#if b.appliedUnitCost}
                   <span>单价 <span class="num text-foreground">{formatRate(b.appliedUnitCost, 4)}</span></span>
                 {/if}
@@ -179,10 +181,10 @@
               </div>
 
               <div class="inline-flex shrink-0 items-center gap-1">
-                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEdit(b)} aria-label={`编辑 ${b.batchCode}`}>
+                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEdit(b)} aria-label={`编辑 ${formatBatchLabel(b)}`}>
                   <Pencil class="size-3.5" aria-hidden="true" />
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDelete(b)} aria-label={`删除 ${b.batchCode}`}>
+                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDelete(b)} aria-label={`删除 ${formatBatchLabel(b)}`}>
                   <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
                 </Button>
               </div>
@@ -224,11 +226,10 @@
                   {#each b.allocations as a (`${a.usageCode}-${a.batchCode}-${a.legIndex}`)}
                     <div class="flex flex-col gap-2 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
                       <div class="flex flex-wrap items-center gap-2">
-                        <span class="num font-mono font-medium text-foreground">{a.usageCode}</span>
-                        <span class="num font-mono text-muted-foreground">{a.settlementDate}</span>
+                        <span class="num font-mono font-medium text-foreground">{a.settlementDate}</span>
                         <span class="font-body text-foreground">
                           {HKD_USAGE_TYPE_LABELS[a.usageType as OfframpHKDUsageType] ?? a.usageType}
-                          {#if a.channelCode}<span class="ml-1 text-muted-foreground">· {a.channelCode}</span>{/if}
+                          {#if a.channelCode}<span class="ml-1 font-mono text-muted-foreground">· {a.channelCode}</span>{/if}
                         </span>
                         <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-[10px]">
                           {a.mode === "pinned" ? "原批次" : "FIFO"}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
+  import { formatCostPeriodLabel, formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
   import { decimalToNumber, formatCNY } from "@/lib/format";
   import type { ComputedCostPeriod } from "@/lib/types";
 
@@ -137,7 +137,7 @@
     <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <span class="num font-mono text-sm font-semibold text-foreground">
-          {activeItem?.period.periodCode ?? "—"}
+          {formatCostPeriodLabel(activeItem?.period.periodCode)}
         </span>
         {#if activeItem}
           <span class="text-xs text-muted-foreground">
@@ -294,7 +294,7 @@
               fill="transparent"
               role="button"
               tabindex="0"
-              aria-label={`${p.period.periodCode}，期末均价 ${formatRate(p.period.endingAvgCost, 6)}，当月买价 ${p.monthBuyAvg !== null ? formatRate(p.period.monthBuyAvg, 4) : "无买入"}，期末持仓 ${formatQty(p.period.endingUsdt, 3)} USDT`}
+              aria-label={`${formatCostPeriodLabel(p.period.periodCode)}，期末均价 ${formatRate(p.period.endingAvgCost, 6)}，当月买价 ${p.monthBuyAvg !== null ? formatRate(p.period.monthBuyAvg, 4) : "无买入"}，期末持仓 ${formatQty(p.period.endingUsdt, 3)} USDT`}
               onpointerenter={(event) => {
                 if (event.pointerType === "mouse") hoveredIndex = p.idx;
               }}

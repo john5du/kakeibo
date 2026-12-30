@@ -1,11 +1,16 @@
 import { decimalToNumber, formatCNY } from "@/lib/format";
 import type {
+  OfframpAlert,
+  OfframpBatch,
   OfframpCheckStatusCode,
   OfframpClosureStatusCode,
   OfframpHKDEntryMode,
+  OfframpHKDUsage,
   OfframpHKDUsageType,
   OfframpRecordStatus,
-  OfframpRouteType
+  OfframpRouteType,
+  OfframpUSDTUsage,
+  OfframpWorkspace
 } from "@/lib/types";
 
 export type BadgeVariant = "default" | "secondary" | "destructive" | "outline" | "success" | "warning" | "info";
@@ -146,4 +151,139 @@ export function pnlTextClass(value: string | null | undefined): string {
   if (n < -0.0001) return "text-destructive-muted";
   if (n > 0.0001) return "text-success-muted";
   return "text-muted-foreground";
+}
+
+/** Display cost period codes (e.g. "COST-202612") as plain "YYYY-MM". */
+export function formatCostPeriodLabel(periodCode: string | null | undefined): string {
+  const raw = String(periodCode ?? "").trim();
+  if (!raw) return "—";
+  const match = raw.match(/^(?:COST-)?(\d{4})-?(\d{2})$/i);
+  if (match) return `${match[1]}-${match[2]}`;
+  return raw;
+}
+
+/** Return the set of "withdrawalDate|routeSource" keys that appear more than once across batches. */
+export function buildDuplicateBatchDateRouteKeys(
+  batches: readonly Pick<OfframpBatch, "withdrawalDate" | "routeSource">[]
+): Set<string> {
+  const counts = new Map<string, number>();
+  for (const b of batches) {
+    const key = `${b.withdrawalDate}|${b.routeSource}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const dups = new Set<string>();
+  for (const [key, count] of counts) {
+    if (count > 1) dups.add(key);
+  }
+  return dups;
+}
+
+/** Human-readable label for a withdrawal batch without exposing its internal WD-* batchCode. */
+export function formatBatchLabel(
+  batch: Pick<OfframpBatch, "withdrawalDate" | "routeSource" | "startUsdt">,
+  options?: { includeAmount?: boolean }
+): string {
+  const parts = [batch.withdrawalDate?.trim(), batch.routeSource?.trim()].filter(Boolean);
+  if (options?.includeAmount && batch.startUsdt?.trim()) {
+    parts.push(`${formatQty(batch.startUsdt, 2)} USDT`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : "未命名批次";
+}
+
+/** Resolve a batch reference (from allocations/alerts) to a human-readable label. */
+export function formatBatchRefLabel(
+  batch: Pick<OfframpBatch, "withdrawalDate" | "routeSource" | "startUsdt"> | undefined,
+  fallbackCode: string,
+  duplicateKeys?: ReadonlySet<string>
+): string {
+  if (batch) {
+    const key = `${batch.withdrawalDate}|${batch.routeSource}`;
+    return formatBatchLabel(batch, { includeAmount: duplicateKeys?.has(key) ?? false });
+  }
+  const raw = fallbackCode.trim();
+  const match = raw.match(/^WD-(\d{4})(\d{2})(\d{2})(?:-\d+)?$/i);
+  if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+  return raw || "—";
+}
+
+/** Silently generate a unique WD-YYYYMMDD-NN internal batch code for newly created batches. */
+export function generateNextBatchCode(
+  withdrawalDate: string,
+  existingBatchCodes: readonly string[]
+): string {
+  const match = withdrawalDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return "";
+  const yyyymmdd = `${match[1]}${match[2]}${match[3]}`;
+  const prefix = `WD-${yyyymmdd}-`;
+  const pattern = new RegExp(`^WD-${yyyymmdd}-(\\d+)$`, "i");
+  const existing = new Set<string>();
+  let maxSeq = 0;
+
+  for (const code of existingBatchCodes) {
+    const normalized = code.trim().toUpperCase();
+    if (!normalized) continue;
+    existing.add(normalized);
+    const seqMatch = normalized.match(pattern);
+    if (seqMatch) {
+      const seq = Number.parseInt(seqMatch[1], 10);
+      if (Number.isFinite(seq) && seq > maxSeq) {
+        maxSeq = seq;
+      }
+    }
+  }
+
+  let next = maxSeq + 1;
+  let candidate = `${prefix}${String(next).padStart(2, "0")}`;
+  while (existing.has(candidate)) {
+    next += 1;
+    candidate = `${prefix}${String(next).padStart(2, "0")}`;
+  }
+  return candidate;
+}
+
+/** Human-readable label for an HKD usage record without exposing HK-* codes. */
+export function formatHKDUsageLabel(
+  usage: Pick<OfframpHKDUsage, "periodInput" | "usageType" | "channelCode">
+): string {
+  const period = usage.periodInput?.trim() || "未填日期";
+  const typeLabel = HKD_USAGE_TYPE_LABELS[usage.usageType] ?? usage.usageType;
+  const channel = usage.channelCode?.trim();
+  return channel ? `${period} · ${channel} ${typeLabel}` : `${period} · ${typeLabel}`;
+}
+
+/** Human-readable label for a USDT direct-spend usage record without exposing US-* codes. */
+export function formatUSDTUsageLabel(
+  usage: Pick<OfframpUSDTUsage, "periodInput" | "channelCode">
+): string {
+  const period = usage.periodInput?.trim() || "未填日期";
+  const channel = usage.channelCode?.trim();
+  return channel ? `${period} · ${channel}` : period;
+}
+
+/** Human-readable label for an overview alert without exposing internal spreadsheet codes. */
+export function formatOfframpAlertLabel(
+  alert: OfframpAlert,
+  workspace: Pick<OfframpWorkspace, "batches" | "hkdUsages" | "usdtUsages">
+): string {
+  switch (alert.source) {
+    case "conservation":
+      return "成本守恒";
+    case "cost_period":
+      return `成本池 · ${formatCostPeriodLabel(alert.code)}`;
+    case "batch": {
+      const dupKeys = buildDuplicateBatchDateRouteKeys(workspace.batches);
+      const batch = workspace.batches.find((b) => b.batchCode === alert.code);
+      return `出金批次 · ${formatBatchRefLabel(batch, alert.code, dupKeys)}`;
+    }
+    case "hkd_usage": {
+      const usage = workspace.hkdUsages.find((u) => u.usageCode === alert.code);
+      return usage ? `HKD 去向 · ${formatHKDUsageLabel(usage)}` : "HKD 去向";
+    }
+    case "usdt_usage": {
+      const usage = workspace.usdtUsages.find((u) => u.usageCode === alert.code);
+      return usage ? `USDT 直刷 · ${formatUSDTUsageLabel(usage)}` : "USDT 直刷";
+    }
+    default:
+      return alert.code || "异常提示";
+  }
 }

@@ -12,13 +12,18 @@
     DialogTitle
   } from "@/components/ui/dialog";
   import {
+    buildDuplicateBatchDateRouteKeys,
     checkBadgeVariant,
     entryModeBadgeVariant,
+    formatBatchRefLabel,
     formatCashbackRatePct,
+    formatCostPeriodLabel,
+    formatHKDUsageLabel,
     formatQty,
     formatRate,
     formatSignedCNY,
     formatSignedPct,
+    formatUSDTUsageLabel,
     HKD_ENTRY_MODE_LABELS,
     HKD_USAGE_TYPE_LABELS,
     pnlTextClass
@@ -26,6 +31,7 @@
   import { decimalToNumber, formatCNY, parseDecimalToCents } from "@/lib/format";
   import type {
     ComputedAllocation,
+    ComputedBatch,
     ComputedHKDUsage,
     ComputedUSDTUsage,
     OfframpHKDUsageType
@@ -34,6 +40,7 @@
 
   let {
     subView = $bindable<"usdt" | "hkd">("usdt"),
+    batches = [],
     hkdUsages = [],
     usdtUsages = [],
     allocations = [],
@@ -45,6 +52,7 @@
     onDeleteUSDT
   }: {
     subView?: "usdt" | "hkd";
+    batches?: ComputedBatch[];
     hkdUsages: ComputedHKDUsage[];
     usdtUsages: ComputedUSDTUsage[];
     allocations: ComputedAllocation[];
@@ -59,8 +67,26 @@
   let hkdFilter = $state<"all" | "card_spend" | "fx_to_cny" | "attention">("all");
   let showExFeeCompare = $state(true);
 
+  const batchById = $derived(new Map(batches.map((b) => [b.id, b])));
+  const batchByCode = $derived(new Map(batches.map((b) => [b.batchCode, b])));
+  const duplicateBatchKeys = $derived(buildDuplicateBatchDateRouteKeys(batches));
+
+  function resolveBatchDisplay(batchId: number, batchCode: string): string {
+    const batch = batchById.get(batchId) ?? batchByCode.get(batchCode);
+    return formatBatchRefLabel(batch, batchCode, duplicateBatchKeys);
+  }
+
   function hasPaymentFee(feeCny?: string | null): boolean {
     return (parseDecimalToCents(feeCny ?? "0") ?? 0) > 0;
+  }
+
+  function hasHkdRowMeta(u: ComputedHKDUsage): boolean {
+    return Boolean(
+      (u.channelCode && u.appliedCashbackRate) ||
+        u.ledgerTxCount ||
+        u.allocations.length > 0 ||
+        (!showExFeeCompare && hasPaymentFee(u.feeCny))
+    );
   }
 
   let allocDialogOpen = $state(false);
@@ -286,7 +312,15 @@
                 <!-- Left identity & metadata -->
                 <div class="min-w-0 space-y-1.5">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="num font-mono text-sm font-semibold text-foreground">{u.usageCode}</span>
+                    <span class="num font-mono text-sm font-semibold text-foreground">
+                      {u.periodInput || "未填日期"}
+                    </span>
+                    <span class="font-body text-sm font-medium text-foreground">
+                      {HKD_USAGE_TYPE_LABELS[u.usageType]}
+                    </span>
+                    {#if u.channelCode}
+                      <Badge variant="outline" class="font-mono text-[11px]">{u.channelCode}</Badge>
+                    {/if}
                     <Badge variant={entryModeBadgeVariant(u.entryMode)} class="text-[11px]">
                       {HKD_ENTRY_MODE_LABELS[u.entryMode]}
                     </Badge>
@@ -298,27 +332,22 @@
                     </Badge>
                   </div>
 
-                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-xs text-muted-foreground">
-                    <span class="num font-mono">{u.periodInput || "未填日期"}</span>
-                    <span class="text-foreground">{HKD_USAGE_TYPE_LABELS[u.usageType]}</span>
-                    {#if u.channelCode}
-                      <span>
-                        <span class="font-mono font-medium text-foreground">{u.channelCode}</span>
-                        {#if u.appliedCashbackRate}
-                          <span class="num ml-0.5">({formatCashbackRatePct(u.appliedCashbackRate)})</span>
-                        {/if}
-                      </span>
-                    {/if}
-                    {#if u.ledgerTxCount}
-                      <span>账本 <span class="num text-foreground">{u.ledgerTxCount}</span> 笔</span>
-                    {/if}
-                    {#if u.allocations.length > 0}
-                      <span>分摊 <span class="num text-foreground">{u.allocations.length}</span> 批</span>
-                    {/if}
-                    {#if !showExFeeCompare && hasPaymentFee(u.feeCny)}
-                      <span>手续费 <span class="num font-mono text-warning-muted">{formatCNY(u.feeCny)}</span></span>
-                    {/if}
-                  </div>
+                  {#if hasHkdRowMeta(u)}
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-xs text-muted-foreground">
+                      {#if u.channelCode && u.appliedCashbackRate}
+                        <span>返现 <span class="num text-foreground">{formatCashbackRatePct(u.appliedCashbackRate)}</span></span>
+                      {/if}
+                      {#if u.ledgerTxCount}
+                        <span>账本 <span class="num text-foreground">{u.ledgerTxCount}</span> 笔</span>
+                      {/if}
+                      {#if u.allocations.length > 0}
+                        <span>分摊 <span class="num text-foreground">{u.allocations.length}</span> 批</span>
+                      {/if}
+                      {#if !showExFeeCompare && hasPaymentFee(u.feeCny)}
+                        <span>手续费 <span class="num font-mono text-warning-muted">{formatCNY(u.feeCny)}</span></span>
+                      {/if}
+                    </div>
+                  {/if}
                   {#if u.note || u.auditNote}
                     <p class="font-body text-xs text-muted-foreground">{u.auditNote || u.note}</p>
                   {/if}
@@ -384,14 +413,14 @@
                       disabled={u.allocations.length === 0}
                       onclick={() => openHkdAllocations(u)}
                       title={u.allocations.length > 0 ? `查看关联批次（${u.allocations.length} 批）` : "暂无关联批次"}
-                      aria-label={u.allocations.length > 0 ? `查看 ${u.usageCode} 关联批次（${u.allocations.length} 批）` : `${u.usageCode} 暂无关联批次`}
+                      aria-label={u.allocations.length > 0 ? `查看 ${formatHKDUsageLabel(u)} 关联批次（${u.allocations.length} 批）` : `${formatHKDUsageLabel(u)} 暂无关联批次`}
                     >
                       <Layers class="size-3.5" aria-hidden="true" />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEditHKD(u)} title="编辑" aria-label={`编辑 ${u.usageCode}`}>
+                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEditHKD(u)} title="编辑" aria-label={`编辑 ${formatHKDUsageLabel(u)}`}>
                       <Pencil class="size-3.5" aria-hidden="true" />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDeleteHKD(u)} title="删除" aria-label={`删除 ${u.usageCode}`}>
+                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDeleteHKD(u)} title="删除" aria-label={`删除 ${formatHKDUsageLabel(u)}`}>
                       <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
                     </Button>
                   </div>
@@ -437,9 +466,8 @@
                 <!-- Left identity & metadata -->
                 <div class="min-w-0 space-y-1.5">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="num font-mono text-sm font-semibold text-foreground">{u.usageCode}</span>
-                    <span class="num font-mono text-xs text-muted-foreground">{u.periodInput}</span>
-                    <Badge variant="outline" class="text-[11px]">{u.channelCode}</Badge>
+                    <span class="num font-mono text-sm font-semibold text-foreground">{u.periodInput}</span>
+                    <Badge variant="outline" class="font-mono text-[11px]">{u.channelCode}</Badge>
                     {#if u.isCashbackRateLocked}
                       <Badge variant="secondary" class="text-[11px]">锁定</Badge>
                     {/if}
@@ -450,7 +478,7 @@
 
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-xs text-muted-foreground">
                     <span>返现 <span class="num text-foreground">{formatCashbackRatePct(u.appliedCashbackRate)}</span></span>
-                    <span>取价 <span class="num font-mono text-foreground">{u.pricingPeriodCode}</span></span>
+                    <span>取价 <span class="num font-mono text-foreground">{formatCostPeriodLabel(u.pricingPeriodCode)}</span></span>
                     {#if u.ledgerTxCount}
                       <span>账本 <span class="num text-foreground">{u.ledgerTxCount}</span> 笔</span>
                     {/if}
@@ -512,10 +540,10 @@
                   </div>
 
                   <div class="inline-flex shrink-0 items-center gap-1">
-                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEditUSDT(u)} title="编辑" aria-label={`编辑 ${u.usageCode}`}>
+                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEditUSDT(u)} title="编辑" aria-label={`编辑 ${formatUSDTUsageLabel(u)}`}>
                       <Pencil class="size-3.5" aria-hidden="true" />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDeleteUSDT(u)} title="删除" aria-label={`删除 ${u.usageCode}`}>
+                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDeleteUSDT(u)} title="删除" aria-label={`删除 ${formatUSDTUsageLabel(u)}`}>
                       <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
                     </Button>
                   </div>
@@ -545,7 +573,7 @@
   <DialogContent size="md" class="sm:w-[min(52rem,94vw)] sm:max-w-[52rem]">
     {#if allocUsage}
       <DialogHeader>
-        <DialogTitle><span class="num font-mono">{allocUsage.usageCode}</span> 关联出金批次</DialogTitle>
+        <DialogTitle>{formatHKDUsageLabel(allocUsage)} · 关联出金批次</DialogTitle>
         <DialogDescription>
           结算日 <span class="num font-mono text-foreground">{allocUsage.settlementDate || "—"}</span> · {HKD_USAGE_TYPE_LABELS[allocUsage.usageType]}{#if allocUsage.channelCode} · <span class="font-mono text-foreground">{allocUsage.channelCode}</span>{/if} · 共分摊 <span class="num font-mono text-foreground">{allocUsage.allocations.length}</span> 批
         </DialogDescription>
@@ -630,7 +658,7 @@
               <tbody class="divide-y divide-border bg-card">
                 {#each allocUsage.allocations as a (`${a.batchCode}-${a.legIndex}`)}
                   <tr class="hover:bg-surface-subtle/40">
-                    <td class="num px-3 py-2 font-mono font-medium whitespace-nowrap">{a.batchCode}</td>
+                    <td class="num px-3 py-2 font-medium whitespace-nowrap">{resolveBatchDisplay(a.batchId, a.batchCode)}</td>
                     <td class="px-2 py-2 whitespace-nowrap">
                       <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-[10px]">
                         {a.mode === "pinned" ? "原批次" : "FIFO"}
@@ -696,8 +724,7 @@
           <table class="w-full text-left text-xs">
             <thead class="border-b border-border bg-surface-subtle/50 font-body text-muted-foreground">
               <tr>
-                <th class="px-3 py-2 whitespace-nowrap">去向流水</th>
-                <th class="px-2 py-2 whitespace-nowrap">结算日</th>
+                <th class="px-3 py-2 whitespace-nowrap">结算日</th>
                 <th class="px-2 py-2 whitespace-nowrap">类型 / 渠道</th>
                 <th class="px-2 py-2 whitespace-nowrap">出金批次</th>
                 <th class="px-2 py-2 whitespace-nowrap">方式</th>
@@ -711,13 +738,12 @@
             <tbody class="divide-y divide-border bg-card">
               {#each filteredAuditAllocs as a (`${a.usageCode}-${a.batchCode}-${a.legIndex}`)}
                 <tr class="hover:bg-surface-subtle/40">
-                  <td class="num px-3 py-2 font-mono font-medium whitespace-nowrap">{a.usageCode}</td>
-                  <td class="num px-2 py-2 font-mono text-muted-foreground whitespace-nowrap">{a.settlementDate}</td>
+                  <td class="num px-3 py-2 font-mono font-medium whitespace-nowrap">{a.settlementDate}</td>
                   <td class="px-2 py-2 font-body whitespace-nowrap">
                     {HKD_USAGE_TYPE_LABELS[a.usageType as OfframpHKDUsageType] ?? a.usageType}
-                    {#if a.channelCode}<span class="ml-1 text-muted-foreground">· {a.channelCode}</span>{/if}
+                    {#if a.channelCode}<span class="ml-1 font-mono text-muted-foreground">· {a.channelCode}</span>{/if}
                   </td>
-                  <td class="num px-2 py-2 font-mono whitespace-nowrap">{a.batchCode}</td>
+                  <td class="num px-2 py-2 whitespace-nowrap">{resolveBatchDisplay(a.batchId, a.batchCode)}</td>
                   <td class="px-2 py-2 whitespace-nowrap">
                     <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-[10px]">
                       {a.mode === "pinned" ? "原批次" : "FIFO"}

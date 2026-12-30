@@ -14,6 +14,10 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import Textarea from "@/components/ui/textarea.svelte";
   import {
+    formatBatchLabel,
+    formatCostPeriodLabel,
+    formatRate,
+    generateNextBatchCode,
     RECORD_STATUS_LABELS,
     ROUTE_SOURCE_OPTIONS,
     ROUTE_TYPE_LABELS
@@ -32,15 +36,16 @@
     open = $bindable(false),
     editing = null,
     costPeriods = [],
+    batches = [],
     onSaved
   }: {
     open?: boolean;
     editing?: ComputedBatch | null;
     costPeriods?: ComputedCostPeriod[];
+    batches?: ComputedBatch[];
     onSaved: () => void;
   } = $props();
 
-  let batchCode = $state("");
   let withdrawalDate = $state("");
   let routeSource = $state("GBP路");
   let routeType = $state<OfframpRouteType>("to_hkd");
@@ -67,14 +72,16 @@
     formError = null;
     submitting = false;
     if (editing) {
-      batchCode = editing.batchCode;
       withdrawalDate = editing.withdrawalDate;
       routeSource = editing.routeSource;
       routeType = editing.routeType;
       recordStatus = editing.recordStatus;
       platform = editing.platform;
       startUsdt = editing.startUsdt;
-      costPeriodCode = editing.costPeriodCode;
+      costPeriodCode =
+        reversedPeriods.length === 0
+          ? formatCostPeriodLabel(editing.costPeriodCode)
+          : editing.costPeriodCode;
       krakenCurrency = editing.krakenCurrency;
       krakenGrossAmount = editing.krakenGrossAmount ?? "";
       krakenTradeFee = editing.krakenTradeFee ?? "";
@@ -88,13 +95,12 @@
       const today = ledgerToday();
       const dateStr = `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`;
       withdrawalDate = dateStr;
-      batchCode = `WD-${today.year}${String(today.month).padStart(2, "0")}${String(today.day).padStart(2, "0")}-01`;
       routeSource = "GBP路";
       routeType = "to_hkd";
       recordStatus = "in_transit";
       platform = "Kraken -> Wise";
       startUsdt = "";
-      costPeriodCode = reversedPeriods[0]?.periodCode ?? `COST-${today.year}${String(today.month).padStart(2, "0")}`;
+      costPeriodCode = reversedPeriods[0]?.periodCode ?? `${today.year}-${String(today.month).padStart(2, "0")}`;
       krakenCurrency = "";
       krakenGrossAmount = "";
       krakenTradeFee = "";
@@ -110,11 +116,21 @@
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
     formError = null;
+    const resolvedBatchCode = editing
+      ? editing.batchCode
+      : generateNextBatchCode(
+          withdrawalDate.trim(),
+          batches.map((b) => b.batchCode)
+        );
+    if (!resolvedBatchCode) {
+      formError = "请先填写有效的出金日期";
+      return;
+    }
     submitting = true;
     try {
       await saveOfframpBatch(
         {
-          batchCode: batchCode.trim(),
+          batchCode: resolvedBatchCode,
           withdrawalDate: withdrawalDate.trim(),
           routeSource,
           routeType,
@@ -134,9 +150,14 @@
         },
         editing?.id
       );
+      const label = formatBatchLabel({
+        withdrawalDate: withdrawalDate.trim(),
+        routeSource,
+        startUsdt: startUsdt.trim()
+      });
       emitToast({
         level: "success",
-        message: editing ? `已更新批次「${batchCode.trim()}」` : `已新增出金批次「${batchCode.trim()}」`
+        message: editing ? `已更新批次「${label}」` : `已新增出金批次「${label}」`
       });
       open = false;
       onSaved();
@@ -151,7 +172,7 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑出金批次 ${editing.batchCode}` : "新增出金批次"}</DialogTitle>
+      <DialogTitle>{editing ? `编辑出金批次 · ${formatBatchLabel(editing)}` : "新增出金批次"}</DialogTitle>
       <DialogDescription>
         记录从 USDT 统一原池转出的批次。在途期间计入在途出金池，到账 HKD 后请切换为「只到 HKD」或「已完成」。
       </DialogDescription>
@@ -161,16 +182,9 @@
       <DialogBody class="space-y-4">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="b-code" class="block font-body text-sm font-medium text-foreground">批次号</label>
-            <Input id="b-code" type="text" placeholder="WD-20261230-01" bind:value={batchCode} class="num" required />
-          </div>
-          <div class="space-y-1.5">
             <label for="b-date" class="block font-body text-sm font-medium text-foreground">出金日期</label>
             <Input id="b-date" type="date" bind:value={withdrawalDate} class="num" required />
           </div>
-        </div>
-
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">路线来源</span>
             <Select bind:value={routeSource}>
@@ -182,7 +196,9 @@
               </SelectContent>
             </Select>
           </div>
+        </div>
 
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">路线类型</span>
             <Select bind:value={routeType}>
@@ -228,20 +244,20 @@
             <span class="block font-body text-sm font-medium text-foreground">关联成本期次</span>
             {#if reversedPeriods.length > 0}
               <Select bind:value={costPeriodCode}>
-                <SelectTrigger><span class="num">{costPeriodCode || "选择期次"}</span></SelectTrigger>
+                <SelectTrigger><span class="num">{costPeriodCode ? formatCostPeriodLabel(costPeriodCode) : "选择期次"}</span></SelectTrigger>
                 <SelectContent>
                   {#each reversedPeriods as cp (cp.periodCode)}
-                    <SelectItem value={cp.periodCode} label={cp.periodCode}>
-                      <span class="num">{cp.periodCode}</span>
+                    <SelectItem value={cp.periodCode} label={formatCostPeriodLabel(cp.periodCode)}>
+                      <span class="num">{formatCostPeriodLabel(cp.periodCode)}</span>
                       {#if cp.periodAutoAvg}
-                        <span class="ml-2 text-xs text-muted-foreground num">均价 {cp.periodAutoAvg}</span>
+                        <span class="ml-2 text-xs text-muted-foreground num">均价 {formatRate(cp.periodAutoAvg, 4)}</span>
                       {/if}
                     </SelectItem>
                   {/each}
                 </SelectContent>
               </Select>
             {:else}
-              <Input type="text" placeholder="COST-202612" bind:value={costPeriodCode} class="num" required />
+              <Input type="text" placeholder="2026-12" bind:value={costPeriodCode} class="num" required />
             {/if}
           </div>
         </div>

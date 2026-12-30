@@ -16,6 +16,10 @@
   import Textarea from "@/components/ui/textarea.svelte";
   import LedgerSyncPanel from "@/components/kakeibo/offramp/dialogs/ledger-sync-panel.svelte";
   import {
+    formatBatchLabel,
+    formatBatchRefLabel,
+    formatHKDUsageLabel,
+    formatQty,
     HKD_ENTRY_MODE_LABELS,
     HKD_USAGE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
@@ -52,6 +56,18 @@
 
   const hkdChannels = $derived(channels.filter((c) => c.usageScope === "hkd"));
   const hkdPoolBatches = $derived(batches.filter((b) => b.poolCurrency === "HKD"));
+  const batchByCode = $derived(new Map(batches.map((b) => [b.batchCode, b])));
+
+  function formatBatchOptionLabel(code: string): string {
+    const trimmed = code.trim();
+    if (!trimmed) return "选择批次";
+    const batch = batchByCode.get(trimmed);
+    if (!batch) return formatBatchRefLabel(undefined, trimmed);
+    const base = formatBatchLabel(batch, { includeAmount: true });
+    return batch.resolvedPoolDate && batch.resolvedPoolDate !== batch.withdrawalDate
+      ? `${base}（入池 ${batch.resolvedPoolDate}）`
+      : base;
+  }
 
   let entryMode = $state<OfframpHKDEntryMode>("auto");
   let periodInput = $state("");
@@ -231,7 +247,7 @@
       );
       emitToast({
         level: "success",
-        message: editing ? `已更新 ${editing.usageCode}` : "已新增 HKD 去向记录"
+        message: editing ? "已更新 HKD 去向记录" : "已新增 HKD 去向记录"
       });
       open = false;
       onSaved();
@@ -246,7 +262,7 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑 HKD 去向 ${editing.usageCode}` : "新增 HKD 去向"}</DialogTitle>
+      <DialogTitle>{editing ? `编辑 HKD 去向 · ${formatHKDUsageLabel(editing)}` : "新增 HKD 去向"}</DialogTitle>
       <DialogDescription>
         记录 HKD 池刷卡消费、换成 CNY 或计划换汇；消费支持从主账本 + 旅行明细一键同步，默认按入池顺序 FIFO 分摊。
       </DialogDescription>
@@ -418,24 +434,37 @@
         {#if entryMode === "pinned" || entryMode === "pending_audit"}
           <div class="space-y-3 border border-border bg-surface-subtle/40 p-3.5">
             <div class="space-y-1.5">
-              <label for="hk-pinned" class="block font-body text-sm font-medium text-foreground">
+              <span class="block font-body text-sm font-medium text-foreground">
                 {entryMode === "pinned" ? "指定原出金批次" : "关联参考批次（选填）"}
-              </label>
-              {#if hkdPoolBatches.length > 0}
+              </span>
+              {#if hkdPoolBatches.length > 0 || pinnedBatchCode}
                 <Select bind:value={pinnedBatchCode}>
-                  <SelectTrigger><span class="num">{pinnedBatchCode || "选择批次"}</span></SelectTrigger>
+                  <SelectTrigger>
+                    <span class="num truncate">
+                      {pinnedBatchCode ? formatBatchOptionLabel(pinnedBatchCode) : "选择批次"}
+                    </span>
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="" label="留空">留空</SelectItem>
+                    {#if pinnedBatchCode && !hkdPoolBatches.some((b) => b.batchCode === pinnedBatchCode)}
+                      <SelectItem value={pinnedBatchCode} label={formatBatchOptionLabel(pinnedBatchCode)}>
+                        <span class="num">{formatBatchOptionLabel(pinnedBatchCode)}</span>
+                      </SelectItem>
+                    {/if}
                     {#each hkdPoolBatches as b (b.batchCode)}
-                      <SelectItem value={b.batchCode} label={b.batchCode}>
-                        <span class="num">{b.batchCode}</span>
-                        <span class="ml-2 text-xs text-muted-foreground">({b.resolvedPoolDate})</span>
+                      <SelectItem value={b.batchCode} label={formatBatchOptionLabel(b.batchCode)}>
+                        <span class="num">{b.withdrawalDate}</span>
+                        <span class="ml-1.5">{b.routeSource}</span>
+                        <span class="ml-1.5 text-xs text-muted-foreground num">{formatQty(b.startUsdt, 2)} USDT</span>
+                        {#if b.resolvedPoolDate && b.resolvedPoolDate !== b.withdrawalDate}
+                          <span class="ml-1.5 text-xs text-muted-foreground num">（入池 {b.resolvedPoolDate}）</span>
+                        {/if}
                       </SelectItem>
                     {/each}
                   </SelectContent>
                 </Select>
               {:else}
-                <Input id="hk-pinned" type="text" placeholder="WD-20250618-01" bind:value={pinnedBatchCode} class="num" />
+                <p class="font-body text-xs text-muted-foreground">暂无可用的已入池 HKD 出金批次。</p>
               {/if}
             </div>
 
@@ -445,14 +474,42 @@
                   <span class="font-body text-xs text-muted-foreground">
                     跨多个原批次拆分（如仅归属单批则无需添加）
                   </span>
-                  <Button type="button" variant="outline" size="sm" onclick={addPinnedSplit}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={hkdPoolBatches.length === 0}
+                    onclick={addPinnedSplit}
+                  >
                     <Plus class="size-3.5" aria-hidden="true" />
                     <span>添加拆分配额</span>
                   </Button>
                 </div>
                 {#each pinnedSplits as sp, idx (idx)}
                   <div class="flex items-center gap-2">
-                    <Input type="text" placeholder="批次号 WD-..." bind:value={sp.batchCode} class="num flex-1" />
+                    <div class="min-w-0 flex-1">
+                      <Select bind:value={sp.batchCode}>
+                        <SelectTrigger>
+                          <span class="num truncate">
+                            {sp.batchCode ? formatBatchOptionLabel(sp.batchCode) : "选择出金批次"}
+                          </span>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {#if sp.batchCode && !hkdPoolBatches.some((b) => b.batchCode === sp.batchCode)}
+                            <SelectItem value={sp.batchCode} label={formatBatchOptionLabel(sp.batchCode)}>
+                              <span class="num">{formatBatchOptionLabel(sp.batchCode)}</span>
+                            </SelectItem>
+                          {/if}
+                          {#each hkdPoolBatches as b (b.batchCode)}
+                            <SelectItem value={b.batchCode} label={formatBatchOptionLabel(b.batchCode)}>
+                              <span class="num">{b.withdrawalDate}</span>
+                              <span class="ml-1.5">{b.routeSource}</span>
+                              <span class="ml-1.5 text-xs text-muted-foreground num">{formatQty(b.startUsdt, 2)} USDT</span>
+                            </SelectItem>
+                          {/each}
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <Input type="text" inputmode="decimal" placeholder="分摊净 HKD" bind:value={sp.allocatedHkd} class="num w-32" />
                     <Button type="button" variant="ghost" size="icon-sm" onclick={() => removePinnedSplit(idx)} aria-label="移除拆分">
                       <Trash2 class="size-4 text-destructive-muted" aria-hidden="true" />

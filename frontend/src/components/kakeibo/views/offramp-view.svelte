@@ -17,6 +17,12 @@
   import HKDUsageDialog from "@/components/kakeibo/offramp/dialogs/hkd-usage-dialog.svelte";
   import ReconciliationDialog from "@/components/kakeibo/offramp/dialogs/reconciliation-dialog.svelte";
   import USDTUsageDialog from "@/components/kakeibo/offramp/dialogs/usdt-usage-dialog.svelte";
+  import {
+    formatBatchLabel,
+    formatCostPeriodLabel,
+    formatHKDUsageLabel,
+    formatUSDTUsageLabel
+  } from "@/components/kakeibo/offramp/formatters";
   import OfframpBatchesPanel from "@/components/kakeibo/offramp/offramp-batches-panel.svelte";
   import OfframpCostPanel from "@/components/kakeibo/offramp/offramp-cost-panel.svelte";
   import OfframpOverviewPanel from "@/components/kakeibo/offramp/offramp-overview-panel.svelte";
@@ -381,59 +387,68 @@
         onAdd={() => openAddCost(false)}
         onAddZeroMonth={() => openAddCost(true)}
         onEdit={openEditCost}
-        onDelete={(p) =>
+        onDelete={(p) => {
+          const label = formatCostPeriodLabel(p.periodCode);
           requestConfirm(
-            `删除成本期次「${p.periodCode}」？`,
+            `删除成本期次「${label}」？`,
             "删除后将自动重算后续各期持仓均价；若已有出金批次引用此期次，对应批次将提示「请核成本期次」。",
             async () => {
               await deleteOfframpCostPeriod(p.id);
-              emitToast({ level: "success", message: `已删除期次 ${p.periodCode}` });
+              emitToast({ level: "success", message: `已删除期次 ${label}` });
             }
-          )}
+          );
+        }}
       />
     {:else if activeTab === "batches"}
       <OfframpBatchesPanel
         batches={workspace.batches}
         onAdd={openAddBatch}
         onEdit={openEditBatch}
-        onDelete={(b) =>
+        onDelete={(b) => {
+          const label = formatBatchLabel(b);
           requestConfirm(
-            `删除出金批次「${b.batchCode}」？`,
+            `删除出金批次「${label}」？`,
             "删除后将重新计算成本池结转与 HKD FIFO 资金分摊。",
             async () => {
               await deleteOfframpBatch(b.id);
-              emitToast({ level: "success", message: `已删除批次 ${b.batchCode}` });
+              emitToast({ level: "success", message: `已删除批次 ${label}` });
             }
-          )}
+          );
+        }}
       />
     {:else if activeTab === "usages"}
       <OfframpUsagesPanel
         bind:subView={usagesSubView}
+        batches={workspace.batches}
         hkdUsages={workspace.hkdUsages}
         usdtUsages={workspace.usdtUsages}
         allocations={workspace.allocations}
         onAddHKD={openAddHKD}
         onEditHKD={openEditHKD}
-        onDeleteHKD={(u) =>
+        onDeleteHKD={(u) => {
+          const label = formatHKDUsageLabel(u);
           requestConfirm(
-            `删除 HKD 去向「${u.usageCode}」？`,
+            `删除 HKD 去向「${label}」？`,
             "删除后将自动重新计算 HKD 池 FIFO 分摊。",
             async () => {
               await deleteOfframpHKDUsage(u.id);
-              emitToast({ level: "success", message: `已删除 ${u.usageCode}` });
+              emitToast({ level: "success", message: `已删除 HKD 去向 ${label}` });
             }
-          )}
+          );
+        }}
         onAddUSDT={openAddUSDT}
         onEditUSDT={openEditUSDT}
-        onDeleteUSDT={(u) =>
+        onDeleteUSDT={(u) => {
+          const label = formatUSDTUsageLabel(u);
           requestConfirm(
-            `删除 USDT 直刷「${u.usageCode}」？`,
+            `删除 USDT 直刷「${label}」？`,
             "删除后将自动重新结转成本池库存与均价。",
             async () => {
               await deleteOfframpUSDTUsage(u.id);
-              emitToast({ level: "success", message: `已删除 ${u.usageCode}` });
+              emitToast({ level: "success", message: `已删除 USDT 直刷 ${label}` });
             }
-          )}
+          );
+        }}
       />
     {:else}
       <OfframpReconciliationsPanel
@@ -467,6 +482,7 @@
   bind:open={batchDialogOpen}
   editing={editingBatch}
   costPeriods={workspace?.costPeriods ?? []}
+  batches={workspace?.batches ?? []}
   onSaved={() => void loadWorkspace(true)}
 />
 
