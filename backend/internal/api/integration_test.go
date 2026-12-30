@@ -1603,3 +1603,50 @@ func TestOperationLogsAndShortcutKeyRemarkPersistence(t *testing.T) {
 		t.Fatalf("expected 400 for invalid source filter, got %d", rec.Code)
 	}
 }
+
+func TestSearchEscapesLikeWildcards(t *testing.T) {
+	h := newTestHarness(t)
+
+	cats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=expense", testAdminToken, nil), http.StatusOK)
+	accs := decodeResponse[struct {
+		Items []domain.Account `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/accounts", testAdminToken, nil), http.StatusOK)
+	catID := cats.Items[0].ID
+	accID := accs.Items[0].ID
+
+	for _, note := range []string{"返现 100% 活动", "消费 1000 元", "A_B 测试", "AXB 测试"} {
+		decodeResponse[domain.Transaction](t, h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+			"occurredAt": "2026-10-05 12:00:00",
+			"direction":  "expense",
+			"categoryId": catID,
+			"amountCny":  "10.00",
+			"accountId":  accID,
+			"note":       note,
+		}), http.StatusCreated)
+	}
+
+	pct := decodeResponse[domain.TransactionListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/transactions?q=100%25", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if pct.Total != 1 || pct.Items[0].Note != "返现 100% 活动" {
+		t.Fatalf("expected literal %% search to match 1 row, got %+v", pct)
+	}
+
+	underscore := decodeResponse[domain.TransactionListResult](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/transactions?q=A_B", testAdminToken, nil),
+		http.StatusOK,
+	)
+	if underscore.Total != 1 || underscore.Items[0].Note != "A_B 测试" {
+		t.Fatalf("expected literal _ search to match 1 row, got %+v", underscore)
+	}
+
+	// CSV export must enforce the same month validation as list
+	if rec := h.doJSON(http.MethodGet, "/api/v1/export/csv?month=13", testAdminToken, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid CSV export month=13, got %d", rec.Code)
+	}
+}

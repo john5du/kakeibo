@@ -36,7 +36,11 @@ func scanRecurringRule(row rowScanner, loc *time.Location) (domain.RecurringRule
 }
 
 func (s *Store) ListRecurringRules(ctx context.Context, loc *time.Location) ([]domain.RecurringRule, error) {
-	rows, err := s.queryContext(ctx, `SELECT `+recurringColumns+`
+	return listRecurringRulesQ(ctx, s.db, loc)
+}
+
+func listRecurringRulesQ(ctx context.Context, q querier, loc *time.Location) ([]domain.RecurringRule, error) {
+	rows, err := queryRows(ctx, q, `SELECT `+recurringColumns+`
 FROM recurring_rules ORDER BY next_month NULLS LAST, day_of_month, time_of_day, id`)
 	if err != nil {
 		return nil, err

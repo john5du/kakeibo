@@ -554,114 +554,90 @@ WHERE id = $3`,
 }
 
 func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezone string, loc *time.Location) (domain.FullBackupExport, error) {
-	settings, err := s.GetSettings(ctx, loc)
-	if err != nil {
-		return domain.FullBackupExport{}, err
-	}
-	categories, err := s.ListCategories(ctx, "", true)
-	if err != nil {
-		return domain.FullBackupExport{}, err
-	}
-	accounts, err := s.ListAccounts(ctx, true)
-	if err != nil {
-		return domain.FullBackupExport{}, err
-	}
-
-	// Raw trips
-	tripRows, err := s.queryContext(ctx, tripSelect+` ORDER BY tr.id ASC`)
-	if err != nil {
-		return domain.FullBackupExport{}, err
-	}
-	defer tripRows.Close()
-
-	trips := make([]domain.Trip, 0, 16)
-	for tripRows.Next() {
-		tr, err := scanTrip(tripRows)
+	var out domain.FullBackupExport
+	err := s.withReadOnlyTx(ctx, func(tx *sql.Tx) error {
+		settings, err := getSettingsQ(ctx, tx, loc)
 		if err != nil {
-			return domain.FullBackupExport{}, err
+			return err
 		}
-		trips = append(trips, tr)
-	}
-	if err := tripRows.Err(); err != nil {
-		return domain.FullBackupExport{}, err
-	}
-
-	// All trip expenses
-	expRows, err := s.queryContext(ctx, tripExpenseSelectColumns+` ORDER BY e.trip_id ASC, e.occurred_at ASC, e.id ASC`)
-	if err != nil {
-		return domain.FullBackupExport{}, err
-	}
-	defer expRows.Close()
-
-	tripExpenses := make([]domain.TripExpense, 0, 64)
-	for expRows.Next() {
-		exp, err := scanTripExpense(expRows)
+		categories, err := listCategories(ctx, tx, "", true)
 		if err != nil {
-			return domain.FullBackupExport{}, err
+			return err
 		}
-		tripExpenses = append(tripExpenses, exp)
-	}
-	if err := expRows.Err(); err != nil {
-		return domain.FullBackupExport{}, err
-	}
+		accounts, err := listAccounts(ctx, tx, true)
+		if err != nil {
+			return err
+		}
 
-	// All transactions
-	transactions, err := s.ListAllTransactionsForExport(ctx, domain.TransactionFilter{}, time.UTC)
-	if err != nil {
-		return domain.FullBackupExport{}, err
-	}
-	rules, err := s.ListRecurringRules(ctx, loc)
-	if err != nil {
-		return domain.FullBackupExport{}, err
-	}
-	offrampRaw, err := s.LoadOfframpRawData(ctx)
-	if err != nil {
-		return domain.FullBackupExport{}, err
-	}
+		tripRows, err := queryRows(ctx, tx, tripSelect+` ORDER BY tr.id ASC`)
+		if err != nil {
+			return err
+		}
+		defer tripRows.Close()
 
-	return domain.FullBackupExport{
-		ExportedAt:     time.Now().UTC(),
-		Version:        versionStr,
-		Timezone:       timezone,
-		Settings:       settings,
-		Categories:     categories,
-		Accounts:       accounts,
-		Trips:          trips,
-		TripExpenses:   tripExpenses,
-		Transactions:   transactions,
-		RecurringRules: rules,
-		Offramp:        offrampRaw,
-	}, nil
+		trips := make([]domain.Trip, 0, 16)
+		for tripRows.Next() {
+			tr, err := scanTrip(tripRows)
+			if err != nil {
+				return err
+			}
+			trips = append(trips, tr)
+		}
+		if err := tripRows.Err(); err != nil {
+			return err
+		}
+
+		expRows, err := queryRows(ctx, tx, tripExpenseSelectColumns+` ORDER BY e.trip_id ASC, e.occurred_at ASC, e.id ASC`)
+		if err != nil {
+			return err
+		}
+		defer expRows.Close()
+
+		tripExpenses := make([]domain.TripExpense, 0, 64)
+		for expRows.Next() {
+			exp, err := scanTripExpense(expRows)
+			if err != nil {
+				return err
+			}
+			tripExpenses = append(tripExpenses, exp)
+		}
+		if err := expRows.Err(); err != nil {
+			return err
+		}
+
+		transactions, err := listAllTransactionsForExportQ(ctx, tx, domain.TransactionFilter{}, time.UTC)
+		if err != nil {
+			return err
+		}
+		rules, err := listRecurringRulesQ(ctx, tx, loc)
+		if err != nil {
+			return err
+		}
+		offrampRaw, err := loadOfframpRawData(ctx, tx)
+		if err != nil {
+			return err
+		}
+
+		out = domain.FullBackupExport{
+			ExportedAt:     time.Now().UTC(),
+			Version:        versionStr,
+			Timezone:       timezone,
+			Settings:       settings,
+			Categories:     categories,
+			Accounts:       accounts,
+			Trips:          trips,
+			TripExpenses:   tripExpenses,
+			Transactions:   transactions,
+			RecurringRules: rules,
+			Offramp:        offrampRaw,
+		}
+		return nil
+	})
+	return out, err
 }
 
 func findCategoryInList(list []domain.Category, dir domain.Direction, raw string) (domain.Category, bool) {
-	cleaned := domain.CleanText(raw)
-	if cleaned == "" {
-		return domain.Category{}, false
-	}
-	// Exact match on emoji+name or name
-	for _, c := range list {
-		if c.Direction != dir {
-			continue
-		}
-		if strings.EqualFold(c.Emoji+c.Name, cleaned) || strings.EqualFold(c.Name, cleaned) {
-			return c, true
-		}
-	}
-	// Normalized match (emoji & spaces stripped)
-	key := domain.NormalizeCategoryKey(cleaned)
-	if key == "" {
-		return domain.Category{}, false
-	}
-	for _, c := range list {
-		if c.Direction != dir {
-			continue
-		}
-		if domain.NormalizeCategoryKey(c.Name) == key || domain.NormalizeCategoryKey(c.Emoji+c.Name) == key {
-			return c, true
-		}
-	}
-	return domain.Category{}, false
+	return domain.MatchCategory(list, dir, raw, false)
 }
 
 func findAccountInList(list []domain.Account, raw string) (domain.Account, bool) {
@@ -698,30 +674,18 @@ func nextAccountSortTx(list []domain.Account) int {
 }
 
 func parseDirectionStrict(raw string) (domain.Direction, error) {
-	switch strings.ToLower(domain.CleanText(raw)) {
-	case "", "expense", "支出":
-		return domain.DirectionExpense, nil
-	case "income", "收入":
-		return domain.DirectionIncome, nil
-	default:
-		return "", fmt.Errorf("%w: invalid direction %q", domain.ErrBadRequest, raw)
-	}
+	return domain.ParseDirection(raw, true)
 }
 
 func parseOptionalForeign(amountRaw string, currencyRaw string) (any, any, error) {
-	amtClean := domain.CleanText(amountRaw)
-	curClean := strings.ToUpper(domain.CleanText(currencyRaw))
-	if amtClean == "" {
+	amt, cur, err := domain.ParseOptionalForeign(amountRaw, currencyRaw, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	if amt == nil {
 		return nil, nil, nil
 	}
-	if curClean == "" {
-		return nil, nil, fmt.Errorf("%w: foreignCurrency is required when foreignAmount is set", domain.ErrBadRequest)
-	}
-	units, err := domain.ParseForeignUnits(amtClean)
-	if err != nil || units <= 0 {
-		return nil, nil, fmt.Errorf("%w: invalid foreignAmount %q", domain.ErrBadRequest, amountRaw)
-	}
-	return domain.FormatForeignUnits(units), curClean, nil
+	return *amt, *cur, nil
 }
 
 func parseOptionalFee(raw string, dir domain.Direction, amountCents int64) (string, error) {

@@ -14,6 +14,10 @@ import (
 // TrackingStartDate dynamically derived from the earliest recorded entry
 // across main transactions and trip expenses in loc (nil when empty).
 func (s *Store) GetSettings(ctx context.Context, loc *time.Location) (domain.LedgerSettings, error) {
+	return getSettingsQ(ctx, s.db, loc)
+}
+
+func getSettingsQ(ctx context.Context, q querier, loc *time.Location) (domain.LedgerSettings, error) {
 	if loc == nil {
 		loc = time.UTC
 	}
@@ -21,8 +25,9 @@ func (s *Store) GetSettings(ctx context.Context, loc *time.Location) (domain.Led
 		out      domain.LedgerSettings
 		earliest sql.NullTime
 	)
-	err := s.queryRowContext(
+	err := queryRow(
 		ctx,
+		q,
 		`SELECT
   id,
   book_name,

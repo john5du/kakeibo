@@ -7,10 +7,6 @@ import (
 )
 
 func (s *Server) handleRecurringRules(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	var id int64
 	if raw := r.PathValue("id"); raw != "" {
 		var ok bool

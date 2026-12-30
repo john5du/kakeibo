@@ -15,22 +15,30 @@ import (
 
 // --- Transactions ---
 
-func (s *Service) ListTransactions(ctx context.Context, filter domain.TransactionFilter) (domain.TransactionListResult, error) {
-	if err := s.requireStore(); err != nil {
-		return domain.TransactionListResult{}, err
-	}
+func (s *Service) normalizeTransactionFilter(filter domain.TransactionFilter) (domain.TransactionFilter, error) {
 	if filter.Direction != "" {
 		dir, err := parseDirection(filter.Direction, false)
 		if err != nil {
-			return domain.TransactionListResult{}, err
+			return domain.TransactionFilter{}, err
 		}
 		filter.Direction = string(dir)
 	}
 	if filter.Month != 0 && (filter.Month < 1 || filter.Month > 12) {
-		return domain.TransactionListResult{}, fmt.Errorf("%w: month 必须在 1 到 12 之间", domain.ErrBadRequest)
+		return domain.TransactionFilter{}, fmt.Errorf("%w: month 必须在 1 到 12 之间", domain.ErrBadRequest)
 	}
 	if filter.Month != 0 && filter.Year == 0 {
 		filter.Year = s.Now().Year()
+	}
+	return filter, nil
+}
+
+func (s *Service) ListTransactions(ctx context.Context, filter domain.TransactionFilter) (domain.TransactionListResult, error) {
+	if err := s.requireStore(); err != nil {
+		return domain.TransactionListResult{}, err
+	}
+	filter, err := s.normalizeTransactionFilter(filter)
+	if err != nil {
+		return domain.TransactionListResult{}, err
 	}
 	return s.store.ListTransactions(ctx, filter, s.Location())
 }
@@ -369,12 +377,9 @@ func (s *Service) ExportTransactionsCSV(ctx context.Context, filter domain.Trans
 	if err := s.requireStore(); err != nil {
 		return nil, "", err
 	}
-	if filter.Direction != "" {
-		dir, err := parseDirection(filter.Direction, false)
-		if err != nil {
-			return nil, "", err
-		}
-		filter.Direction = string(dir)
+	filter, err := s.normalizeTransactionFilter(filter)
+	if err != nil {
+		return nil, "", err
 	}
 	items, err := s.store.ListAllTransactionsForExport(ctx, filter, s.Location())
 	if err != nil {

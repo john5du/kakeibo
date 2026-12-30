@@ -47,6 +47,47 @@ const (
 	OfframpHKDPlannedFX OfframpHKDUsageType = "planned_fx"
 )
 
+type OfframpClosureStatusCode string
+
+const (
+	OfframpClosureNone          OfframpClosureStatusCode = ""
+	OfframpClosureClosed        OfframpClosureStatusCode = "closed"
+	OfframpClosurePartial       OfframpClosureStatusCode = "partial"
+	OfframpClosureNotStarted    OfframpClosureStatusCode = "not_started"
+	OfframpClosureNotArrived    OfframpClosureStatusCode = "not_arrived"
+	OfframpClosureInTransit     OfframpClosureStatusCode = "in_transit"
+	OfframpClosureOverAllocated OfframpClosureStatusCode = "over_allocated"
+	OfframpClosureVoid          OfframpClosureStatusCode = "void"
+)
+
+type OfframpCheckStatusCode string
+
+const (
+	OfframpCheckNone              OfframpCheckStatusCode = ""
+	OfframpCheckOK                OfframpCheckStatusCode = "ok"
+	OfframpCheckPendingAudit      OfframpCheckStatusCode = "pending_audit"
+	OfframpCheckExcluded          OfframpCheckStatusCode = "excluded"
+	OfframpCheckPlannedUnexecuted OfframpCheckStatusCode = "planned_unexecuted"
+	OfframpCheckPlannedHasArrival OfframpCheckStatusCode = "planned_has_arrival"
+	OfframpCheckInTransit         OfframpCheckStatusCode = "in_transit"
+	OfframpCheckVoid              OfframpCheckStatusCode = "void"
+	OfframpCheckError             OfframpCheckStatusCode = "error"
+)
+
+type OfframpAlertSeverity string
+
+const (
+	OfframpAlertWarning OfframpAlertSeverity = "warning"
+	OfframpAlertError   OfframpAlertSeverity = "error"
+)
+
+const (
+	OfframpDefaultUSDTChannel = "ether.fi"
+	OfframpRouteEUR           = "EUR路"
+	OfframpRouteGBP           = "GBP路"
+	OfframpRouteOther         = "其他"
+)
+
 // --- Stored Entities ---
 
 type OfframpSettings struct {
@@ -203,9 +244,11 @@ type ComputedCostPeriod struct {
 	EndingUSDT        *string `json:"endingUsdt,omitempty"`
 	EndingCostCNY     *string `json:"endingCostCny,omitempty"`
 	EndingAvgCost     *string `json:"endingAvgCost,omitempty"`
-	IsValidBuyMonth   bool    `json:"isValidBuyMonth"`
-	DirectCheckStatus string  `json:"directCheckStatus"`
-	CheckStatus       string  `json:"checkStatus"`
+	IsValidBuyMonth       bool                   `json:"isValidBuyMonth"`
+	DirectCheckStatusCode OfframpCheckStatusCode `json:"directCheckStatusCode"`
+	DirectCheckStatus     string                 `json:"directCheckStatus"`
+	CheckStatusCode       OfframpCheckStatusCode `json:"checkStatusCode"`
+	CheckStatus           string                 `json:"checkStatus"`
 }
 
 type ComputedAllocation struct {
@@ -253,14 +296,17 @@ type ComputedBatch struct {
 	RemainingCostCNY      *string              `json:"remainingCostCny,omitempty"`
 	CurrentBalance        *string              `json:"currentBalance,omitempty"`
 	CurrentCurrency       string               `json:"currentCurrency"`
-	CashbackHKD           *string              `json:"cashbackHkd,omitempty"`
-	ClosureStatus         string               `json:"closureStatus"`
-	HKDStageRate          *string              `json:"hkdStageRate,omitempty"`
-	ActualCombinedRate    *string              `json:"actualCombinedRate,omitempty"`
-	CostDiffCNY           *string              `json:"costDiffCny,omitempty"`
-	CostDiffPct           *string              `json:"costDiffPct,omitempty"`
-	PoolCheckStatus       string               `json:"poolCheckStatus"`
-	CheckStatus           string               `json:"checkStatus"`
+	CashbackHKD           *string                  `json:"cashbackHkd,omitempty"`
+	ClosureStatusCode     OfframpClosureStatusCode `json:"closureStatusCode"`
+	ClosureStatus         string                   `json:"closureStatus"`
+	HKDStageRate          *string                  `json:"hkdStageRate,omitempty"`
+	ActualCombinedRate    *string                  `json:"actualCombinedRate,omitempty"`
+	CostDiffCNY           *string                  `json:"costDiffCny,omitempty"`
+	CostDiffPct           *string                  `json:"costDiffPct,omitempty"`
+	PoolCheckStatusCode   OfframpCheckStatusCode   `json:"poolCheckStatusCode"`
+	PoolCheckStatus       string                   `json:"poolCheckStatus"`
+	CheckStatusCode       OfframpCheckStatusCode   `json:"checkStatusCode"`
+	CheckStatus           string                   `json:"checkStatus"`
 	SpendCrossBatchCount  int                  `json:"spendCrossBatchCount"`
 	FXCrossBatchCount     int                  `json:"fxCrossBatchCount"`
 	PriorityScore         int                  `json:"priorityScore"`
@@ -284,9 +330,10 @@ type ComputedHKDUsage struct {
 	EffectiveRateCNYPerHKD *string              `json:"effectiveRateCnyPerHkd,omitempty"`
 	CostRateHKDPerCNY      *string              `json:"costRateHkdPerCny,omitempty"`
 	CostRateCNYPerHKD      *string              `json:"costRateCnyPerHkd,omitempty"`
-	SplitCount             int                  `json:"splitCount"`
-	CheckStatus            string               `json:"checkStatus"`
-	NeedsAttention         bool                 `json:"needsAttention"`
+	SplitCount             int                    `json:"splitCount"`
+	CheckStatusCode        OfframpCheckStatusCode `json:"checkStatusCode"`
+	CheckStatus            string                 `json:"checkStatus"`
+	NeedsAttention         bool                   `json:"needsAttention"`
 	Allocations            []ComputedAllocation `json:"allocations"`
 }
 
@@ -304,9 +351,10 @@ type ComputedUSDTUsage struct {
 	PrevMonthUnitCost    *string `json:"prevMonthUnitCost,omitempty"`
 	NetCostCNY           *string `json:"netCostCny,omitempty"`
 	CostDiffCNY          *string `json:"costDiffCny,omitempty"`
-	CostDiffPct          *string `json:"costDiffPct,omitempty"` // Unified: negative = loss
-	CheckStatus          string  `json:"checkStatus"`
-	NeedsAttention       bool    `json:"needsAttention"`
+	CostDiffPct          *string                `json:"costDiffPct,omitempty"` // Unified: negative = loss
+	CheckStatusCode      OfframpCheckStatusCode `json:"checkStatusCode"`
+	CheckStatus          string                 `json:"checkStatus"`
+	NeedsAttention       bool                   `json:"needsAttention"`
 }
 
 type ComputedReconciliation struct {
@@ -352,10 +400,12 @@ type OfframpRouteStat struct {
 }
 
 type OfframpAlert struct {
-	Source  string `json:"source"` // cost_period / batch / hkd_usage / usdt_usage / conservation
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Detail  string `json:"detail,omitempty"`
+	Source     string                 `json:"source"` // cost_period / batch / hkd_usage / usdt_usage / conservation
+	Code       string                 `json:"code"`
+	StatusCode OfframpCheckStatusCode `json:"statusCode"`
+	Severity   OfframpAlertSeverity   `json:"severity"`
+	Message    string                 `json:"message"`
+	Detail     string                 `json:"detail,omitempty"`
 }
 
 type OfframpOverview struct {

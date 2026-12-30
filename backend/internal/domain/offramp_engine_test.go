@@ -1106,7 +1106,7 @@ func TestComputeOfframpWorkspace_HKDUsageValidationPinnedAndCashback(t *testing.
 					{ID: 2, UsageID: 12, BatchCode: "WD-B2", AllocatedHKD: "30.00", SortOrder: 2},
 				},
 			},
-			// 13 & 14. Duplicate card spend in 2026-09 HSBC -> 同月同渠道请合并
+			// 13 & 14. Duplicate card spend in 2026-09 HSBC (same rate tier) -> 同月同档请合并
 			{ID: 13, SeqNo: 13, EntryMode: OfframpEntryAuto, PeriodInput: "2026-09-01", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("10.00"), SpendCNY: strPtr("9.00")},
 			{ID: 14, SeqNo: 14, EntryMode: OfframpEntryAuto, PeriodInput: "2026-09-02", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("10.00"), SpendCNY: strPtr("9.00")},
 		},
@@ -1126,8 +1126,8 @@ func TestComputeOfframpWorkspace_HKDUsageValidationPinnedAndCashback(t *testing.
 		"原批次未到账或不匹配",
 		"原批余额不足",
 		"请核历史补充分摊",
-		"同月同渠道请合并",
-		"同月同渠道请合并",
+		"同月同档请合并",
+		"同月同档请合并",
 	}
 	for i, w := range want {
 		if ws.HKDUsages[i].CheckStatus != w {
@@ -1307,18 +1307,18 @@ func TestVerifyCostConservation_EpsilonBoundaryAndAlerts(t *testing.T) {
 	// Slightly beyond boundary: |diff| == 2e-6 -> unbalanced, emits conservation alert first
 	overBoundary := verifyCostConservation(
 		makePnL("100.000002", "100.000000"),
-		[]*periodWork{{period: OfframpCostPeriod{PeriodCode: "COST-202607"}, checkStatus: "投入CNY需为非负数"}},
+		[]*periodWork{{period: OfframpCostPeriod{PeriodCode: "COST-202607"}, checkCode: OfframpCheckError, checkStatus: "投入CNY需为非负数"}},
 		[]*batchWork{
-			{batch: OfframpBatch{BatchCode: "WD-OK"}, checkStatus: "OK"},
-			{batch: OfframpBatch{BatchCode: "WD-AUDIT"}, checkStatus: "换汇待核"},
-			{batch: OfframpBatch{BatchCode: "WD-ERR"}, checkStatus: "待补HKD到账"},
+			{batch: OfframpBatch{BatchCode: "WD-OK"}, checkCode: OfframpCheckOK, checkStatus: "OK"},
+			{batch: OfframpBatch{BatchCode: "WD-AUDIT"}, checkCode: OfframpCheckPendingAudit, checkStatus: "换汇待核"},
+			{batch: OfframpBatch{BatchCode: "WD-ERR"}, checkCode: OfframpCheckError, checkStatus: "待补HKD到账"},
 		},
 		[]*hkdWork{
-			{usageCode: "HK-0001", checkStatus: "计划未执行"},
-			{usageCode: "HK-0002", checkStatus: "不计入"},
-			{usageCode: "HK-0003", checkStatus: "待核，暂不入账", usage: OfframpHKDUsage{AuditNote: "核对重复"}},
+			{usageCode: "HK-0001", checkCode: OfframpCheckPlannedUnexecuted, checkStatus: "计划未执行"},
+			{usageCode: "HK-0002", checkCode: OfframpCheckExcluded, checkStatus: "不计入"},
+			{usageCode: "HK-0003", checkCode: OfframpCheckPendingAudit, checkStatus: "待核，暂不入账", usage: OfframpHKDUsage{AuditNote: "核对重复"}},
 		},
-		[]*usdtWork{{usage: OfframpUSDTUsage{SeqNo: 4}, checkStatus: "请核对渠道"}},
+		[]*usdtWork{{usage: OfframpUSDTUsage{SeqNo: 4}, checkCode: OfframpCheckError, checkStatus: "请核对渠道"}},
 	)
 	if overBoundary.balanced || formatRatFixed(overBoundary.diffCNY, 6) != "0.000002" {
 		t.Fatalf("expected unbalanced diff 0.000002, got balanced=%v diff=%s",
@@ -1335,5 +1335,89 @@ func TestVerifyCostConservation_EpsilonBoundaryAndAlerts(t *testing.T) {
 	}
 	if overBoundary.alerts[3].Detail != "核对重复" || overBoundary.alerts[4].Code != "US-0004" {
 		t.Fatalf("unexpected alert details: %+v", overBoundary.alerts)
+	}
+}
+
+func TestComputeOfframpWorkspace_HKDMidMonthCashbackChangeEnforcement(t *testing.T) {
+	base := func(usages []OfframpHKDUsage) OfframpRawData {
+		return OfframpRawData{
+			Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+			Channels: []OfframpChannel{
+				{ID: 1, Code: "HSBC", Name: "HSBC", UsageScope: OfframpScopeHKD, Currency: "HKD"},
+			},
+			CashbackRules: []OfframpCashbackRule{
+				{ID: 1, ChannelCode: "HSBC", EffectiveDate: "2026-09-01", Rate: "0.010000"},
+				{ID: 2, ChannelCode: "HSBC", EffectiveDate: "2026-10-15", Rate: "0.020000"},
+			},
+			CostPeriods: []OfframpCostPeriod{
+				{ID: 1, PeriodCode: "COST-202610", InvestedCNY: "7000.00", PurchasedUSDT: "1000.0000"},
+			},
+			Batches: []OfframpBatch{
+				{
+					ID: 1, BatchCode: "WD-20261001-01", WithdrawalDate: "2026-10-01",
+					RouteSource: "GBP路", RouteType: OfframpRouteToHKD, RecordStatus: OfframpStatusHKDOnly,
+					StartUSDT: "100.0000", CostPeriodCode: "COST-202610",
+					WiseArrivalAmount: strPtr("780.0000"), WiseFee: strPtr("0.0000"),
+				},
+			},
+			HKDUsages: usages,
+		}
+	}
+
+	// 1. Whole-month entry without locked rate must ask user to split by date
+	wsMonth := ComputeOfframpWorkspace(base([]OfframpHKDUsage{
+		{ID: 1, SeqNo: 1, EntryMode: OfframpEntryAuto, PeriodInput: "2026-10", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("200.00"), SpendCNY: strPtr("180.00")},
+	}))
+	if wsMonth.HKDUsages[0].CheckStatus != "月中变更，请按日期分段" {
+		t.Fatalf("expected HKD mid-month warning, got %q", wsMonth.HKDUsages[0].CheckStatus)
+	}
+
+	// 2. Two dated segments in different rate tiers must both succeed and allocate FIFO
+	wsSplit := ComputeOfframpWorkspace(base([]OfframpHKDUsage{
+		{ID: 1, SeqNo: 1, EntryMode: OfframpEntryAuto, PeriodInput: "2026-10-14", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("100.00"), SpendCNY: strPtr("90.00")},
+		{ID: 2, SeqNo: 2, EntryMode: OfframpEntryAuto, PeriodInput: "2026-10-31", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("200.00"), SpendCNY: strPtr("180.00")},
+	}))
+	if wsSplit.HKDUsages[0].CheckStatus != "OK" || *wsSplit.HKDUsages[0].AppliedCashbackRate != "0.0100" {
+		t.Fatalf("expected first HKD segment OK @ 1%%, got %+v", wsSplit.HKDUsages[0])
+	}
+	if wsSplit.HKDUsages[1].CheckStatus != "OK" || *wsSplit.HKDUsages[1].AppliedCashbackRate != "0.0200" {
+		t.Fatalf("expected second HKD segment OK @ 2%%, got %+v", wsSplit.HKDUsages[1])
+	}
+	if wsSplit.Overview.ConservationDiffCNY != "0.000000" {
+		t.Fatalf("expected conservation diff 0.000000, got %s", wsSplit.Overview.ConservationDiffCNY)
+	}
+
+	// 3. Duplicate entries in the same month and same tier must still be rejected
+	wsDup := ComputeOfframpWorkspace(base([]OfframpHKDUsage{
+		{ID: 1, SeqNo: 1, EntryMode: OfframpEntryAuto, PeriodInput: "2026-10-16", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("100.00"), SpendCNY: strPtr("90.00")},
+		{ID: 2, SeqNo: 2, EntryMode: OfframpEntryAuto, PeriodInput: "2026-10-20", UsageType: OfframpHKDCardSpend, ChannelCode: "HSBC", UsedHKD: strPtr("100.00"), SpendCNY: strPtr("90.00")},
+	}))
+	if wsDup.HKDUsages[0].CheckStatus != "同月同档请合并" || wsDup.HKDUsages[1].CheckStatus != "同月同档请合并" {
+		t.Fatalf("expected duplicate same-tier rejection, got %q / %q", wsDup.HKDUsages[0].CheckStatus, wsDup.HKDUsages[1].CheckStatus)
+	}
+}
+
+func TestComputeCashbackReconciliations_IsolatedByChannel(t *testing.T) {
+	recons := []OfframpCashbackReconciliation{
+		{ID: 1, ChannelCode: "ether.fi", ReconcileDate: "2026-09-01", AppTotalCashbackUSD: "100.00", RedeemedUSDC: "80.00", UnredeemedUSD: "15.00"},   // diff 5.00
+		{ID: 2, ChannelCode: "card-b", ReconcileDate: "2026-09-05", AppTotalCashbackUSD: "50.00", RedeemedUSDC: "30.00", UnredeemedUSD: "0.00"},      // diff 20.00
+		{ID: 3, ChannelCode: "ether.fi", ReconcileDate: "2026-10-01", AppTotalCashbackUSD: "120.00", RedeemedUSDC: "95.00", UnredeemedUSD: "17.50"},  // diff 7.50 (+2.50)
+		{ID: 4, ChannelCode: "card-b", ReconcileDate: "2026-10-05", AppTotalCashbackUSD: "80.00", RedeemedUSDC: "55.00", UnredeemedUSD: "6.00"},      // diff 19.00 (-1.00)
+	}
+	got := computeCashbackReconciliations(recons)
+	want := []struct {
+		diff string
+		base string
+	}{
+		{"5.00", "0.00"},
+		{"20.00", "0.00"},
+		{"7.50", "2.50"},
+		{"19.00", "-1.00"},
+	}
+	for i, w := range want {
+		if got[i].DiffUSD != w.diff || got[i].DiffFromBaselineUSD != w.base {
+			t.Fatalf("recon[%d] (%s): want diff=%s base=%s, got diff=%s base=%s",
+				i, got[i].ChannelCode, w.diff, w.base, got[i].DiffUSD, got[i].DiffFromBaselineUSD)
+		}
 	}
 }

@@ -143,8 +143,8 @@ func buildTransactionWhere(filter domain.TransactionFilter, loc *time.Location) 
 	}
 
 	if q := domain.CleanText(filter.Query); q != "" {
-		clauses = append(clauses, "(t.note ILIKE ? OR c.name ILIKE ? OR COALESCE(tr.name, '') ILIKE ?)")
-		pattern := "%" + q + "%"
+		clauses = append(clauses, `(t.note ILIKE ? ESCAPE '\' OR c.name ILIKE ? ESCAPE '\' OR COALESCE(tr.name, '') ILIKE ? ESCAPE '\')`)
+		pattern := "%" + escapeLikePattern(q) + "%"
 		args = append(args, pattern, pattern, pattern)
 	}
 
@@ -284,12 +284,16 @@ LIMIT ? OFFSET ?`
 }
 
 func (s *Store) ListAllTransactionsForExport(ctx context.Context, filter domain.TransactionFilter, loc *time.Location) ([]domain.Transaction, error) {
+	return listAllTransactionsForExportQ(ctx, s.db, filter, loc)
+}
+
+func listAllTransactionsForExportQ(ctx context.Context, q querier, filter domain.TransactionFilter, loc *time.Location) ([]domain.Transaction, error) {
 	whereSQL, whereArgs := buildTransactionWhere(filter, loc)
 	query := transactionSelectColumns + `
 WHERE ` + whereSQL + `
 ORDER BY t.occurred_at DESC, t.id DESC`
 
-	rows, err := s.queryContext(ctx, query, whereArgs...)
+	rows, err := queryRows(ctx, q, query, whereArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -466,8 +470,8 @@ func (s *Store) NoteSuggestions(ctx context.Context, query string, direction str
 	clauses := []string{"trim(note) != ''", "source_type IN ('normal', 'recurring')"}
 	args := make([]any, 0, 4)
 	if q := domain.CleanText(query); q != "" {
-		clauses = append(clauses, "note ILIKE ?")
-		args = append(args, "%"+q+"%")
+		clauses = append(clauses, `note ILIKE ? ESCAPE '\'`)
+		args = append(args, "%"+escapeLikePattern(q)+"%")
 	}
 	if direction != "" {
 		clauses = append(clauses, "direction = ?")

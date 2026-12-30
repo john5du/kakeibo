@@ -13,10 +13,6 @@ func (s *Server) handleIngestOptions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	res, err := s.service.GetIngestOptions(r.Context())
 	if err != nil {
 		writeAppError(w, err)
@@ -28,10 +24,6 @@ func (s *Server) handleIngestOptions(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleIngestTransaction(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
 		return
 	}
 	var req app.IngestTransactionRequest
@@ -56,10 +48,6 @@ func (s *Server) handleIngestTrip(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	var req app.IngestTripRequest
 	if !decodeOptionalJSONBody(w, r, &req) {
 		return
@@ -81,10 +69,6 @@ func (s *Server) handleImportBundle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	var req domain.ImportBundleRequest
 	if !decodeJSONBodyWithLimit(w, r, &req, importMaxBodyBytes, false) {
 		return
@@ -100,10 +84,6 @@ func (s *Server) handleImportBundle(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
 		return
 	}
 	filter, err := s.parseTransactionFilter(r)
@@ -125,10 +105,6 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleExportJSON(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
 		return
 	}
 	backup, filename, err := s.service.ExportFullBackup(r.Context())

@@ -57,10 +57,6 @@ func (s *Server) parseTransactionFilter(r *http.Request) (domain.TransactionFilt
 }
 
 func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	switch r.Method {
 	case http.MethodGet:
 		filter, err := s.parseTransactionFilter(r)
@@ -112,10 +108,6 @@ func (s *Server) handleTransactionNoteSuggestions(w http.ResponseWriter, r *http
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	q := r.URL.Query()
 	catID, err := parseOptionalInt64Query(q.Get("categoryId"))
 	if err != nil {
@@ -136,16 +128,7 @@ func (s *Server) handleTransactionNoteSuggestions(w http.ResponseWriter, r *http
 }
 
 func (s *Server) handleTransactionByID(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/transactions/")
-	if strings.Contains(rest, "/") {
-		writeError(w, http.StatusNotFound, "route not found")
-		return
-	}
-	id, ok := parsePositiveID(rest)
+	id, ok := parsePositiveID(r.PathValue("id"))
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid transaction id")
 		return
@@ -188,10 +171,6 @@ func (s *Server) handleAnalyticsYearly(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	year, err := parseOptionalIntQuery(r.URL.Query().Get("year"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid year")
@@ -208,10 +187,6 @@ func (s *Server) handleAnalyticsYearly(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAnalyticsMonthly(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
 		return
 	}
 	q := r.URL.Query()

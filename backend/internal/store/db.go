@@ -36,11 +36,15 @@ func queryRows(ctx context.Context, q querier, query string, args ...any) (*sql.
 	return q.QueryContext(ctx, rebind(query), args...)
 }
 
-func (s *Store) queryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+func queryRow(ctx context.Context, q querier, query string, args ...any) *sql.Row {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return s.db.QueryRowContext(ctx, rebind(query), args...)
+	return q.QueryRowContext(ctx, rebind(query), args...)
+}
+
+func (s *Store) queryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return queryRow(ctx, s.db, query, args...)
 }
 
 func (s *Store) withTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
@@ -48,6 +52,27 @@ func (s *Store) withTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 		ctx = context.Background()
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// withReadOnlyTx runs fn inside a consistent REPEATABLE READ READ ONLY snapshot.
+func (s *Store) withReadOnlyTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
 	if err != nil {
 		return err
 	}
@@ -73,22 +98,166 @@ func execDDLScript(ctx context.Context, tx *sql.Tx, script string) error {
 	return nil
 }
 
-// rebind rewrites ? placeholders to Postgres $1, $2, … form.
+// escapeLikePattern escapes \, %, and _ for use with ILIKE ... ESCAPE '\'.
+func escapeLikePattern(q string) string {
+	r := strings.NewReplacer(
+		`\`, `\\`,
+		`%`, `\%`,
+		`_`, `\_`,
+	)
+	return r.Replace(q)
+}
+
+// rebind rewrites ? placeholders to Postgres $1, $2, ... form while skipping
+// single-quoted strings, double-quoted identifiers, line/block comments, and
+// dollar-quoted literals. Escaped ?? sequences emit a literal ?.
 func rebind(query string) string {
 	if !strings.Contains(query, "?") {
 		return query
 	}
+	n := len(query)
 	var b strings.Builder
-	b.Grow(len(query) + 8)
+	b.Grow(n + 8)
 	index := 1
-	for _, r := range query {
-		if r == '?' {
+
+	for i := 0; i < n; {
+		ch := query[i]
+
+		// Line comment: -- ... \n
+		if ch == '-' && i+1 < n && query[i+1] == '-' {
+			start := i
+			i += 2
+			for i < n && query[i] != '\n' {
+				i++
+			}
+			if i < n {
+				i++
+			}
+			b.WriteString(query[start:i])
+			continue
+		}
+
+		// Block comment: /* ... */ (handles nesting)
+		if ch == '/' && i+1 < n && query[i+1] == '*' {
+			start := i
+			i += 2
+			depth := 1
+			for i < n && depth > 0 {
+				if query[i] == '/' && i+1 < n && query[i+1] == '*' {
+					depth++
+					i += 2
+					continue
+				}
+				if query[i] == '*' && i+1 < n && query[i+1] == '/' {
+					depth--
+					i += 2
+					continue
+				}
+				i++
+			}
+			b.WriteString(query[start:i])
+			continue
+		}
+
+		// Single-quoted string literal ('...' with '' escape)
+		if ch == '\'' {
+			start := i
+			i++
+			for i < n {
+				if query[i] == '\'' {
+					i++
+					if i < n && query[i] == '\'' {
+						i++
+						continue
+					}
+					break
+				}
+				i++
+			}
+			b.WriteString(query[start:i])
+			continue
+		}
+
+		// Double-quoted identifier ("..." with "" escape)
+		if ch == '"' {
+			start := i
+			i++
+			for i < n {
+				if query[i] == '"' {
+					i++
+					if i < n && query[i] == '"' {
+						i++
+						continue
+					}
+					break
+				}
+				i++
+			}
+			b.WriteString(query[start:i])
+			continue
+		}
+
+		// Dollar-quoted literal: $tag$...$tag$
+		if ch == '$' {
+			if tag, ok := matchDollarTag(query[i:]); ok {
+				start := i
+				i += len(tag)
+				endIdx := strings.Index(query[i:], tag)
+				if endIdx >= 0 {
+					i += endIdx + len(tag)
+				} else {
+					i = n
+				}
+				b.WriteString(query[start:i])
+				continue
+			}
+		}
+
+		if ch == '?' {
+			if i+1 < n && query[i+1] == '?' {
+				b.WriteByte('?')
+				i += 2
+				continue
+			}
 			b.WriteByte('$')
 			b.WriteString(strconv.Itoa(index))
 			index++
+			i++
 			continue
 		}
-		b.WriteRune(r)
+
+		b.WriteByte(ch)
+		i++
 	}
+
 	return b.String()
+}
+
+func matchDollarTag(s string) (string, bool) {
+	if len(s) < 2 || s[0] != '$' {
+		return "", false
+	}
+	if s[1] == '$' {
+		return "$$", true
+	}
+	if !isDollarTagStart(s[1]) {
+		return "", false
+	}
+	for j := 2; j < len(s); j++ {
+		if s[j] == '$' {
+			return s[:j+1], true
+		}
+		if !isDollarTagChar(s[j]) {
+			return "", false
+		}
+	}
+	return "", false
+}
+
+func isDollarTagStart(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+}
+
+func isDollarTagChar(c byte) bool {
+	return isDollarTagStart(c) || (c >= '0' && c <= '9')
 }

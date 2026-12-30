@@ -730,42 +730,11 @@ func activationNote(wasActive, isActive bool, pausedRules int64) string {
 }
 
 func parseDirection(raw string, defaultExpense bool) (domain.Direction, error) {
-	switch strings.ToLower(domain.CleanText(raw)) {
-	case "expense", "支出":
-		return domain.DirectionExpense, nil
-	case "income", "收入":
-		return domain.DirectionIncome, nil
-	case "":
-		if defaultExpense {
-			return domain.DirectionExpense, nil
-		}
-		return "", fmt.Errorf("%w: direction 必须为 expense 或 income", domain.ErrBadRequest)
-	default:
-		return "", fmt.Errorf("%w: 无效的收支类型 %q", domain.ErrBadRequest, raw)
-	}
+	return domain.ParseDirection(raw, defaultExpense)
 }
 
 func validateOptionalForeign(amountRaw string, currencyRaw string, fallbackCurrency string) (*string, *string, error) {
-	amtClean := domain.CleanText(amountRaw)
-	curClean := strings.ToUpper(domain.CleanText(currencyRaw))
-	if amtClean == "" {
-		return nil, nil, nil
-	}
-	if curClean == "" {
-		fb := strings.ToUpper(domain.CleanText(fallbackCurrency))
-		if fb != "" && fb != "CNY" {
-			curClean = fb
-		}
-	}
-	if curClean == "" {
-		return nil, nil, fmt.Errorf("%w: 填写外币金额时必须指定外币币种", domain.ErrBadRequest)
-	}
-	units, err := domain.ParseForeignUnits(amtClean)
-	if err != nil || units <= 0 {
-		return nil, nil, fmt.Errorf("%w: 外币金额必须为大于 0 的数字（最多 4 位小数）", domain.ErrBadRequest)
-	}
-	formatted := domain.FormatForeignUnits(units)
-	return &formatted, &curClean, nil
+	return domain.ParseOptionalForeign(amountRaw, currencyRaw, fallbackCurrency)
 }
 
 func validateAccountFeeConfig(enabled bool, rateRaw string, thresholdRaw string) (string, string, error) {

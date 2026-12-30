@@ -110,19 +110,13 @@ func isIngestAPIPath(path string) bool {
 // active revocable api_tokens are accepted (ADMIN_TOKEN is rejected).
 func (s *Server) withIngestOnlyAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/ingest/transaction", "/api/v1/ingest/trip":
-			if r.Method != http.MethodPost {
-				writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-				return
-			}
-		case "/api/v1/ingest/options":
-			if r.Method != http.MethodGet {
-				writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-				return
-			}
-		default:
+		allowedMethod, exists := s.ingestMethods[r.URL.Path]
+		if !exists {
 			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		if r.Method != allowedMethod {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
 

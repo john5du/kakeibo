@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -8,11 +9,62 @@ import (
 	"kakeibo/backend/internal/domain"
 )
 
-func (s *Server) handleOfframpWorkspace(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
+func handleOfframpCRUD[Req any, Resp any](
+	w http.ResponseWriter,
+	r *http.Request,
+	idLabel string,
+	createFn func(context.Context, Req) (Resp, error),
+	updateFn func(context.Context, int64, Req) (Resp, error),
+	deleteFn func(context.Context, int64) error,
+) {
+	idRaw := r.PathValue("id")
+	if idRaw == "" {
+		if r.Method != http.MethodPost {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var req Req
+		if !decodeJSONBody(w, r, &req) {
+			return
+		}
+		created, err := createFn(r.Context(), req)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, created)
 		return
 	}
+
+	id, ok := parsePositiveID(idRaw)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid "+idLabel+" id")
+		return
+	}
+	switch r.Method {
+	case http.MethodPut:
+		var req Req
+		if !decodeJSONBody(w, r, &req) {
+			return
+		}
+		updated, err := updateFn(r.Context(), id, req)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, updated)
+	case http.MethodDelete:
+		if err := deleteFn(r.Context(), id); err != nil {
+			writeAppError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *Server) handleOfframpWorkspace(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -26,10 +78,6 @@ func (s *Server) handleOfframpWorkspace(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleOfframpLedgerSync(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -61,10 +109,6 @@ func (s *Server) handleOfframpLedgerSync(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleOfframpSettings(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	if r.Method != http.MethodPut {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -82,374 +126,96 @@ func (s *Server) handleOfframpSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOfframpChannels(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	idRaw := r.PathValue("id")
-	if idRaw == "" {
-		if r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req app.SaveOfframpChannelRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateOfframpChannel(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-		return
-	}
-
-	id, ok := parsePositiveID(idRaw)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid channel id")
-		return
-	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.SaveOfframpChannelRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateOfframpChannel(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteOfframpChannel(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
+	handleOfframpCRUD(w, r, "channel",
+		s.service.CreateOfframpChannel,
+		s.service.UpdateOfframpChannel,
+		s.service.DeleteOfframpChannel,
+	)
 }
 
 func (s *Server) handleOfframpCashbackRules(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	idRaw := r.PathValue("id")
-	if idRaw == "" {
-		if r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req app.SaveOfframpCashbackRuleRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateOfframpCashbackRule(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-		return
-	}
-
-	id, ok := parsePositiveID(idRaw)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid cashback rule id")
-		return
-	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.SaveOfframpCashbackRuleRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateOfframpCashbackRule(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteOfframpCashbackRule(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
+	handleOfframpCRUD(w, r, "cashback rule",
+		s.service.CreateOfframpCashbackRule,
+		s.service.UpdateOfframpCashbackRule,
+		s.service.DeleteOfframpCashbackRule,
+	)
 }
 
 func (s *Server) handleOfframpCostPeriods(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	idRaw := r.PathValue("id")
-	if idRaw == "" {
-		if r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req app.SaveOfframpCostPeriodRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateOfframpCostPeriod(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-		return
-	}
-
-	id, ok := parsePositiveID(idRaw)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid cost period id")
-		return
-	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.SaveOfframpCostPeriodRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateOfframpCostPeriod(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteOfframpCostPeriod(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
+	handleOfframpCRUD(w, r, "cost period",
+		s.service.CreateOfframpCostPeriod,
+		s.service.UpdateOfframpCostPeriod,
+		s.service.DeleteOfframpCostPeriod,
+	)
 }
 
 func (s *Server) handleOfframpBatches(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	idRaw := r.PathValue("id")
-	if idRaw == "" {
-		if r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req app.SaveOfframpBatchRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateOfframpBatch(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-		return
-	}
+	handleOfframpCRUD(w, r, "batch",
+		s.service.CreateOfframpBatch,
+		s.service.UpdateOfframpBatch,
+		s.service.DeleteOfframpBatch,
+	)
+}
 
-	id, ok := parsePositiveID(idRaw)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid batch id")
+func (s *Server) handleOfframpHKDUsagesBatch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.SaveOfframpBatchRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateOfframpBatch(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteOfframpBatch(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	var req app.BatchCreateOfframpHKDUsagesRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
 	}
+	created, err := s.service.BatchCreateOfframpHKDUsages(r.Context(), req)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"items": created})
 }
 
 func (s *Server) handleOfframpHKDUsages(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	idRaw := r.PathValue("id")
-	if idRaw == "" {
-		if r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req app.SaveOfframpHKDUsageRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateOfframpHKDUsage(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-		return
-	}
+	handleOfframpCRUD(w, r, "hkd usage",
+		s.service.CreateOfframpHKDUsage,
+		s.service.UpdateOfframpHKDUsage,
+		s.service.DeleteOfframpHKDUsage,
+	)
+}
 
-	id, ok := parsePositiveID(idRaw)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid hkd usage id")
+func (s *Server) handleOfframpUSDTUsagesBatch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.SaveOfframpHKDUsageRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateOfframpHKDUsage(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteOfframpHKDUsage(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	var req app.BatchCreateOfframpUSDTUsagesRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
 	}
+	created, err := s.service.BatchCreateOfframpUSDTUsages(r.Context(), req)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"items": created})
 }
 
 func (s *Server) handleOfframpUSDTUsages(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	idRaw := r.PathValue("id")
-	if idRaw == "" {
-		if r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req app.SaveOfframpUSDTUsageRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateOfframpUSDTUsage(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-		return
-	}
-
-	id, ok := parsePositiveID(idRaw)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid usdt usage id")
-		return
-	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.SaveOfframpUSDTUsageRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateOfframpUSDTUsage(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteOfframpUSDTUsage(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
+	handleOfframpCRUD(w, r, "usdt usage",
+		s.service.CreateOfframpUSDTUsage,
+		s.service.UpdateOfframpUSDTUsage,
+		s.service.DeleteOfframpUSDTUsage,
+	)
 }
 
 func (s *Server) handleOfframpReconciliations(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	idRaw := r.PathValue("id")
-	if idRaw == "" {
-		if r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req app.SaveOfframpReconciliationRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateOfframpReconciliation(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-		return
-	}
-
-	id, ok := parsePositiveID(idRaw)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid reconciliation id")
-		return
-	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.SaveOfframpReconciliationRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateOfframpReconciliation(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteOfframpReconciliation(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
+	handleOfframpCRUD(w, r, "reconciliation",
+		s.service.CreateOfframpReconciliation,
+		s.service.UpdateOfframpReconciliation,
+		s.service.DeleteOfframpReconciliation,
+	)
 }
 
 func (s *Server) handleOfframpImport(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return

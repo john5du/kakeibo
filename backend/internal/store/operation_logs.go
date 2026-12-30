@@ -84,8 +84,8 @@ func buildOperationLogWhere(filter domain.OperationLogFilter) (string, []any) {
 		args = append(args, *filter.EndTime)
 	}
 	if q := domain.CleanText(filter.Query); q != "" {
-		clauses = append(clauses, "(summary ILIKE ? OR api_token_name ILIKE ? OR api_token_prefix ILIKE ? OR action ILIKE ? OR remote_addr ILIKE ?)")
-		pattern := "%" + q + "%"
+		clauses = append(clauses, `(summary ILIKE ? ESCAPE '\' OR api_token_name ILIKE ? ESCAPE '\' OR api_token_prefix ILIKE ? ESCAPE '\' OR action ILIKE ? ESCAPE '\' OR remote_addr ILIKE ? ESCAPE '\')`)
+		pattern := "%" + escapeLikePattern(q) + "%"
 		args = append(args, pattern, pattern, pattern, pattern, pattern)
 	}
 

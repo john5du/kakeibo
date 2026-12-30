@@ -67,7 +67,7 @@ func TestValidateAdminTokenPolicy(t *testing.T) {
 		t.Setenv("APP_ENV", "development")
 		t.Setenv("ADMIN_TOKEN", "change-me")
 		t.Setenv("ALLOW_INSECURE_DEFAULT_ADMIN_TOKEN", "true")
-		for _, addr := range []string{"127.0.0.1:9310", "[::1]:9310"} {
+		for _, addr := range []string{"127.0.0.1:9310", "[::1]:9310", "localhost:9310", "LOCALHOST:9310"} {
 			t.Setenv("SERVER_ADDR", addr)
 			if err := Load().Validate(); err != nil {
 				t.Errorf("expected %s to pass, got %v", addr, err)

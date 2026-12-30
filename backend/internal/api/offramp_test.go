@@ -739,4 +739,95 @@ func TestOfframpAPI_ReviewRegressions(t *testing.T) {
 			t.Fatalf("unexpected valid grouped decimal result: %+v", okPeriod)
 		}
 	})
+
+	t.Run("IssueP0_DecimalUpperBoundReturns400", func(t *testing.T) {
+		h := newTestHarness(t)
+
+		cases := []struct {
+			name string
+			path string
+			body map[string]any
+		}{
+			{
+				name: "cost_period_invested_cny_overflow",
+				path: "/api/v1/offramp/cost-periods",
+				body: map[string]any{
+					"periodCode":    "COST-202610",
+					"investedCny":   "1000000000000.00",
+					"purchasedUsdt": "100.00",
+				},
+			},
+			{
+				name: "cost_period_manual_out_cost_overflow",
+				path: "/api/v1/offramp/cost-periods",
+				body: map[string]any{
+					"periodCode":    "COST-202610",
+					"investedCny":   "100.00",
+					"purchasedUsdt": "10.00",
+					"manualOutCost": "100000000.000000",
+				},
+			},
+			{
+				name: "usdt_usage_gross_usdc_overflow",
+				path: "/api/v1/offramp/usdt-usages",
+				body: map[string]any{
+					"periodInput": "2026-10",
+					"channelCode": "ether.fi",
+					"spendCny":    "100.00",
+					"grossUsdc":   "100000000000.000",
+				},
+			},
+		}
+		for _, tc := range cases {
+			rec := h.doJSON(http.MethodPost, tc.path, testAdminToken, tc.body)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("%s: expected 400, got %d: %s", tc.name, rec.Code, rec.Body.String())
+			}
+		}
+	})
+
+	t.Run("IssueP0_BatchCreateUsagesIsAtomic", func(t *testing.T) {
+		h := newTestHarness(t)
+
+		// Invalid second item must reject entire USDT batch with 0 rows persisted
+		badUSDT := h.doJSON(http.MethodPost, "/api/v1/offramp/usdt-usages/batch", testAdminToken, map[string]any{
+			"items": []map[string]any{
+				{"periodInput": "2026-10-14", "channelCode": "ether.fi", "spendCny": "100.00", "grossUsdc": "14.000"},
+				{"periodInput": "bad-date", "channelCode": "ether.fi", "spendCny": "200.00", "grossUsdc": "28.000"},
+			},
+		})
+		if badUSDT.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for invalid USDT batch, got %d: %s", badUSDT.Code, badUSDT.Body.String())
+		}
+		wsAfterBad := decodeResponse[domain.OfframpWorkspace](t, h.doJSON(http.MethodGet, "/api/v1/offramp/workspace", testAdminToken, nil), http.StatusOK)
+		if len(wsAfterBad.USDTUsages) != 0 {
+			t.Fatalf("expected 0 USDT usages after rejected batch, got %d", len(wsAfterBad.USDTUsages))
+		}
+
+		// Valid USDT batch persists atomically
+		okUSDT := decodeResponse[struct {
+			Items []domain.OfframpUSDTUsage `json:"items"`
+		}](t, h.doJSON(http.MethodPost, "/api/v1/offramp/usdt-usages/batch", testAdminToken, map[string]any{
+			"items": []map[string]any{
+				{"periodInput": "2026-10-14", "channelCode": "ether.fi", "spendCny": "100.00", "grossUsdc": "14.000", "markLedgerSynced": true, "ledgerTxCount": 1},
+				{"periodInput": "2026-10-31", "channelCode": "ether.fi", "spendCny": "200.00", "grossUsdc": "28.000", "markLedgerSynced": true, "ledgerTxCount": 2},
+			},
+		}), http.StatusCreated)
+		if len(okUSDT.Items) != 2 || okUSDT.Items[0].SeqNo != 1 || okUSDT.Items[1].SeqNo != 2 {
+			t.Fatalf("unexpected created USDT batch: %+v", okUSDT.Items)
+		}
+
+		// Valid HKD batch persists atomically
+		okHKD := decodeResponse[struct {
+			Items []domain.OfframpHKDUsage `json:"items"`
+		}](t, h.doJSON(http.MethodPost, "/api/v1/offramp/hkd-usages/batch", testAdminToken, map[string]any{
+			"items": []map[string]any{
+				{"entryMode": "auto", "periodInput": "2026-10-14", "usageType": "card_spend", "channelCode": "HSBC", "usedHkd": "100.00", "spendCny": "90.00", "markLedgerSynced": true, "ledgerTxCount": 1},
+				{"entryMode": "auto", "periodInput": "2026-10-31", "usageType": "card_spend", "channelCode": "HSBC", "usedHkd": "200.00", "spendCny": "180.00", "markLedgerSynced": true, "ledgerTxCount": 2},
+			},
+		}), http.StatusCreated)
+		if len(okHKD.Items) != 2 || okHKD.Items[0].SeqNo != 1 || okHKD.Items[1].SeqNo != 2 {
+			t.Fatalf("unexpected created HKD batch: %+v", okHKD.Items)
+		}
+	})
 }

@@ -309,50 +309,11 @@ func (s *Service) resolveCategoryByName(ctx context.Context, dir domain.Directio
 		return domain.Category{}, err
 	}
 
-	// 1. Exact match on emoji+name or name (prefer active).
-	if found, ok := matchCategoryExact(categories, cleaned, true); ok {
+	if found, ok := domain.MatchCategory(categories, dir, cleaned, true); ok {
 		return found, nil
-	}
-	if found, ok := matchCategoryExact(categories, cleaned, false); ok {
-		return found, nil
-	}
-
-	// 2. Fuzzy match after stripping emojis, symbols, and whitespace.
-	key := domain.NormalizeCategoryKey(cleaned)
-	if key != "" {
-		if found, ok := matchCategoryNormalized(categories, key, true); ok {
-			return found, nil
-		}
-		if found, ok := matchCategoryNormalized(categories, key, false); ok {
-			return found, nil
-		}
 	}
 
 	return domain.Category{}, fmt.Errorf("%w: 未匹配到分类「%s」", domain.ErrBadRequest, cleaned)
-}
-
-func matchCategoryExact(list []domain.Category, target string, activeOnly bool) (domain.Category, bool) {
-	for _, c := range list {
-		if activeOnly && !c.IsActive {
-			continue
-		}
-		if strings.EqualFold(c.Emoji+c.Name, target) || strings.EqualFold(c.Name, target) {
-			return c, true
-		}
-	}
-	return domain.Category{}, false
-}
-
-func matchCategoryNormalized(list []domain.Category, key string, activeOnly bool) (domain.Category, bool) {
-	for _, c := range list {
-		if activeOnly && !c.IsActive {
-			continue
-		}
-		if domain.NormalizeCategoryKey(c.Name) == key || domain.NormalizeCategoryKey(c.Emoji+c.Name) == key {
-			return c, true
-		}
-	}
-	return domain.Category{}, false
 }
 
 func (s *Service) resolveAccountByName(ctx context.Context, raw string) (domain.Account, error) {

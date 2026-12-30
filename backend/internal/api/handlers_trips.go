@@ -2,16 +2,11 @@ package api
 
 import (
 	"net/http"
-	"strings"
 
 	"kakeibo/backend/internal/app"
 )
 
 func (s *Server) handleTrips(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
 	switch r.Method {
 	case http.MethodGet:
 		items, err := s.service.ListTrips(r.Context())
@@ -36,55 +31,12 @@ func (s *Server) handleTrips(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) handleTripRoute(w http.ResponseWriter, r *http.Request) {
-	if s.service == nil {
-		writeError(w, http.StatusServiceUnavailable, "service unavailable")
-		return
-	}
-	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/trips/")
-	parts := strings.Split(strings.Trim(rest, "/"), "/")
-	if len(parts) == 0 || parts[0] == "" {
-		writeError(w, http.StatusNotFound, "route not found")
-		return
-	}
-
-	tripID, ok := parsePositiveID(parts[0])
+func (s *Server) handleTripItem(w http.ResponseWriter, r *http.Request) {
+	tripID, ok := parsePositiveID(r.PathValue("id"))
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid trip id")
 		return
 	}
-
-	switch len(parts) {
-	case 1:
-		s.handleTripItem(w, r, tripID)
-	case 2:
-		switch parts[1] {
-		case "expenses":
-			s.handleTripExpenses(w, r, tripID)
-		case "settle":
-			s.handleTripSettle(w, r, tripID)
-		case "unsettle":
-			s.handleTripUnsettle(w, r, tripID)
-		default:
-			writeError(w, http.StatusNotFound, "route not found")
-		}
-	case 3:
-		if parts[1] != "expenses" {
-			writeError(w, http.StatusNotFound, "route not found")
-			return
-		}
-		expenseID, ok := parsePositiveID(parts[2])
-		if !ok {
-			writeError(w, http.StatusBadRequest, "invalid expense id")
-			return
-		}
-		s.handleTripExpenseByID(w, r, tripID, expenseID)
-	default:
-		writeError(w, http.StatusNotFound, "route not found")
-	}
-}
-
-func (s *Server) handleTripItem(w http.ResponseWriter, r *http.Request, tripID int64) {
 	switch r.Method {
 	case http.MethodGet:
 		order := r.URL.Query().Get("order")
@@ -117,7 +69,12 @@ func (s *Server) handleTripItem(w http.ResponseWriter, r *http.Request, tripID i
 	}
 }
 
-func (s *Server) handleTripExpenses(w http.ResponseWriter, r *http.Request, tripID int64) {
+func (s *Server) handleTripExpenses(w http.ResponseWriter, r *http.Request) {
+	tripID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trip id")
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		items, err := s.service.ListTripExpenses(r.Context(), tripID, r.URL.Query().Get("order"))
@@ -146,7 +103,17 @@ func (s *Server) handleTripExpenses(w http.ResponseWriter, r *http.Request, trip
 	}
 }
 
-func (s *Server) handleTripExpenseByID(w http.ResponseWriter, r *http.Request, tripID int64, expenseID int64) {
+func (s *Server) handleTripExpenseByID(w http.ResponseWriter, r *http.Request) {
+	tripID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trip id")
+		return
+	}
+	expenseID, ok := parsePositiveID(r.PathValue("expenseId"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid expense id")
+		return
+	}
 	switch r.Method {
 	case http.MethodPut:
 		var req app.TripExpenseRequest
@@ -170,9 +137,14 @@ func (s *Server) handleTripExpenseByID(w http.ResponseWriter, r *http.Request, t
 	}
 }
 
-func (s *Server) handleTripSettle(w http.ResponseWriter, r *http.Request, tripID int64) {
+func (s *Server) handleTripSettle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	tripID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trip id")
 		return
 	}
 	var req app.SettleTripRequest
@@ -187,9 +159,14 @@ func (s *Server) handleTripSettle(w http.ResponseWriter, r *http.Request, tripID
 	writeJSON(w, http.StatusOK, detail)
 }
 
-func (s *Server) handleTripUnsettle(w http.ResponseWriter, r *http.Request, tripID int64) {
+func (s *Server) handleTripUnsettle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	tripID, ok := parsePositiveID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trip id")
 		return
 	}
 	detail, err := s.service.UnsettleTrip(r.Context(), tripID)

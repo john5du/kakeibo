@@ -148,14 +148,14 @@ func (c Config) Validate() error {
 			return errDefaultAdminTokenRejected
 		}
 		host, _, err := net.SplitHostPort(c.ServerAddr)
-		if err != nil || !net.ParseIP(host).IsLoopback() {
+		if err != nil || !isLoopbackHost(host) {
 			return &ConfigError{
 				Message: "default ADMIN_TOKEN requires a loopback SERVER_ADDR (e.g. 127.0.0.1:9310). Set a strong ADMIN_TOKEN to listen on other interfaces",
 			}
 		}
 		if c.IngestAddr != "" {
 			ingestHost, _, err := net.SplitHostPort(c.IngestAddr)
-			if err != nil || !net.ParseIP(ingestHost).IsLoopback() {
+			if err != nil || !isLoopbackHost(ingestHost) {
 				return &ConfigError{
 					Message: "default ADMIN_TOKEN requires a loopback INGEST_ADDR (e.g. 127.0.0.1:9311). Set a strong ADMIN_TOKEN to listen on other interfaces",
 				}
@@ -163,6 +163,14 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // EffectiveLocation returns the configured timezone location or UTC as fallback.
