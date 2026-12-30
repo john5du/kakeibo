@@ -4,12 +4,16 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import re
 import sys
 import tempfile
 import unittest
+import zipfile
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import import_withdrawal as mod
@@ -202,6 +206,134 @@ class TestImportWithdrawal(unittest.TestCase):
             wb.save(xlsx)
             payload, expected = mod.parse_workbook(xlsx)
         self._assert_parsed(payload, expected)
+        self.assertEqual(payload["importSource"], "withdrawal_xlsx:synthetic.xlsx")
+        self.assertEqual(payload["hkdUsages"][0]["importKey"], "hkd:seq:1")
+        self.assertEqual(payload["usdtUsages"][0]["importKey"], "usdt:seq:1")
+        self.assertEqual(payload["reconciliations"][0]["importKey"], "recon:row:2")
+
+    @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
+    def test_uncached_formulas_stop_before_api_call(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            xlsx = Path(tmp) / "uncached.xlsx"
+            wb = openpyxl.Workbook()
+            populate_synthetic_workbook(wb)
+            wb["成本池"]["B2"] = "=700*10"
+            wb["成本池"]["C2"] = "=100*10"
+            wb["汇总"]["E20"] = "=SUM(成本池!B2:B2)"
+            wb.save(xlsx)
+
+            with self.assertRaises(mod.WorkbookValidationError) as ctx:
+                mod.parse_workbook(xlsx)
+            msg = str(ctx.exception)
+            self.assertIn("成本池!B2", msg)
+            self.assertIn("成本池!C2", msg)
+            self.assertIn("汇总!E20", msg)
+
+            with mock.patch.object(mod, "post_import") as mock_post:
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    rc = mod.main([str(xlsx), "--replace"])
+                self.assertEqual(rc, 1)
+                mock_post.assert_not_called()
+                self.assertIn("成本池!B2", stderr.getvalue())
+
+    def test_compare_parity_fails_when_all_expected_metrics_missing(self) -> None:
+        empty_expected = {k: None for k, *_ in mod.SUMMARY_METRIC_SPECS}
+        mismatches, compared, total = mod.evaluate_parity(empty_expected, {})
+        self.assertEqual(compared, 0)
+        self.assertEqual(total, len(mod.SUMMARY_METRIC_SPECS))
+        self.assertTrue(mismatches)
+        self.assertTrue(mod.compare_parity(empty_expected, {}))
+
+    def test_missing_source_seq_no_is_omitted_and_uses_stable_import_key(self) -> None:
+        wb = _FakeWorkbook()
+        populate_synthetic_workbook(wb)
+        wb["HKD去向"].cell(2, 19, None)
+        wb["HKD去向"]._cells[(2, 19)] = None
+        wb["USDT去向"]._cells[(2, 26)] = None
+        payload, _ = mod.parse_workbook_object(wb, import_source="withdrawal_xlsx:noseq.xlsx")
+        self.assertNotIn("seqNo", payload["hkdUsages"][0])
+        self.assertEqual(payload["hkdUsages"][0]["importKey"], "hkd:row:2")
+        self.assertNotIn("seqNo", payload["usdtUsages"][0])
+        self.assertEqual(payload["usdtUsages"][0]["importKey"], "usdt:row:2")
+
+    def test_invalid_thousands_grouping_rejected_with_cell_address(self) -> None:
+        wb = _FakeWorkbook()
+        populate_synthetic_workbook(wb)
+        wb["成本池"]["B2"] = "1,23"
+        wb["成本池"]["C2"] = "1,,234"
+        with self.assertRaises(mod.WorkbookValidationError) as ctx:
+            mod.parse_workbook_object(wb)
+        msg = str(ctx.exception)
+        self.assertIn("成本池!B2", msg)
+        self.assertIn("成本池!C2", msg)
+
+        wb_ok = _FakeWorkbook()
+        populate_synthetic_workbook(wb_ok)
+        wb_ok["成本池"]["B2"] = "1,234.56"
+        payload, _ = mod.parse_workbook_object(wb_ok)
+        self.assertEqual(payload["costPeriods"][0]["investedCny"], "1234.56")
+
+    @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
+    def test_replace_sends_expected_overview_and_reports_compared_count(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            xlsx = Path(tmp) / "valid.xlsx"
+            wb = openpyxl.Workbook()
+            populate_synthetic_workbook(wb)
+            wb.save(xlsx)
+            _, expected = mod.parse_workbook(xlsx)
+
+            captured: dict[str, Any] = {}
+
+            def fake_post(api_base: str, token: str, payload: dict[str, Any]) -> dict[str, Any]:
+                captured.update(payload)
+                return {
+                    "costPeriodsImported": 1,
+                    "batchesImported": 1,
+                    "hkdUsagesImported": 1,
+                    "usdtUsagesImported": 1,
+                    "cashbackRulesImported": 4,
+                    "reconciliationsImported": 1,
+                    "overview": {**expected, "conservationBalanced": True},
+                }
+
+            stdout = io.StringIO()
+            with mock.patch.object(mod, "post_import", side_effect=fake_post), redirect_stdout(stdout):
+                rc = mod.main([str(xlsx), "--replace"])
+            self.assertEqual(rc, 0)
+            self.assertIn("expectedOverview", captured)
+            self.assertEqual(len(captured["expectedOverview"]), 18)
+            self.assertIn("18/18 metrics compared", stdout.getvalue())
+
+    @unittest.skipIf(openpyxl is None, "openpyxl is not installed")
+    def test_cached_empty_optional_formula_allowed_while_uncached_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raw_xlsx = Path(tmp) / "raw.xlsx"
+            cached_xlsx = Path(tmp) / "cached_empty.xlsx"
+            wb = openpyxl.Workbook()
+            populate_synthetic_workbook(wb)
+            wb["汇总"]["K21"] = '=IF(1=1,"",6.9)'
+            wb.save(raw_xlsx)
+
+            # Without <v>, K21 is an uncached formula and must fail
+            with self.assertRaises(mod.WorkbookValidationError) as ctx:
+                mod.parse_workbook(raw_xlsx)
+            self.assertIn("汇总!K21", str(ctx.exception))
+
+            # Simulate Excel caching empty string (t="str" + <v />) for optional K21
+            with zipfile.ZipFile(raw_xlsx, "r") as zin, zipfile.ZipFile(cached_xlsx, "w") as zout:
+                for item in zin.infolist():
+                    data = zin.read(item.filename)
+                    if item.filename == "xl/worksheets/sheet1.xml":
+                        text = data.decode("utf-8").replace(
+                            '<c r="K21">',
+                            '<c r="K21" t="str">',
+                        )
+                        data = text.encode("utf-8")
+                    zout.writestr(item, data)
+
+            _, expected = mod.parse_workbook(cached_xlsx)
+            self.assertIsNone(expected["closedOfframpRate"])
 
 
 if __name__ == "__main__":

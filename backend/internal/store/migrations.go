@@ -369,6 +369,32 @@ CREATE INDEX IF NOT EXISTS idx_offramp_usdt_usages_seq
   ON offramp_usdt_usages (seq_no ASC);
 `
 
+const migrationV9OfframpImportProvenance = `
+ALTER TABLE offramp_hkd_usages
+  ADD COLUMN IF NOT EXISTS import_source TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS import_key TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_offramp_hkd_usages_import_identity
+  ON offramp_hkd_usages (import_source, import_key)
+  WHERE import_key IS NOT NULL;
+
+ALTER TABLE offramp_usdt_usages
+  ADD COLUMN IF NOT EXISTS import_source TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS import_key TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_offramp_usdt_usages_import_identity
+  ON offramp_usdt_usages (import_source, import_key)
+  WHERE import_key IS NOT NULL;
+
+ALTER TABLE offramp_cashback_reconciliations
+  ADD COLUMN IF NOT EXISTS import_source TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS import_key TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_offramp_reconciliations_import_identity
+  ON offramp_cashback_reconciliations (import_source, import_key)
+  WHERE import_key IS NOT NULL;
+`
+
 type seedCategory struct {
 	direction string
 	name      string
@@ -465,6 +491,13 @@ var migrations = []migration{
 		version: 8,
 		name:    "offramp_module",
 		apply:   applyOfframpMigration,
+	},
+	{
+		version: 9,
+		name:    "offramp_import_provenance",
+		apply: func(ctx context.Context, tx *sql.Tx) error {
+			return execDDLScript(ctx, tx, migrationV9OfframpImportProvenance)
+		},
 	},
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { AlertTriangle, Check, Plus, RefreshCw, Trash2 } from "@lucide/svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
@@ -16,11 +17,18 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import Textarea from "@/components/ui/textarea.svelte";
   import {
+    formatCashbackRatePct,
     HKD_ENTRY_MODE_LABELS,
     HKD_USAGE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
   import { fetchOfframpLedgerSync, saveOfframpHKDUsage } from "@/lib/api";
   import { formatCNY, formatDateOnly, formatForeign, ledgerToday } from "@/lib/format";
+  import {
+    buildLedgerSyncQueryKey,
+    formatSyncSegmentNote,
+    isLedgerSyncPreviewFresh,
+    resolveSingleSyncSegment
+  } from "@/lib/offramp-sync";
   import { emitToast } from "@/lib/toast";
   import type {
     Account,
@@ -29,7 +37,8 @@
     OfframpChannel,
     OfframpHKDEntryMode,
     OfframpHKDUsageType,
-    OfframpLedgerSyncPreview
+    OfframpLedgerSyncPreview,
+    OfframpLedgerSyncSegment
   } from "@/lib/types";
 
   let {
@@ -75,8 +84,31 @@
   let syncLoading = $state(false);
   let syncError = $state<string | null>(null);
   let syncPreview = $state<OfframpLedgerSyncPreview | null>(null);
+  let syncPreviewQueryKey = $state<string | null>(null);
+  let syncStaleNotice = $state(false);
+  let syncReqSeq = 0;
+  let lastSyncQueryKey = "";
+  let lastAutoNote = "";
 
   const selectedChannel = $derived(hkdChannels.find((c) => c.code === channelCode) ?? null);
+
+  const syncQueryKey = $derived(
+    buildLedgerSyncQueryKey({
+      channelCode,
+      accountOverride: syncAccountOverride,
+      includeTrips: syncIncludeTrips,
+      useRange: false,
+      periodInput,
+      startDate: "",
+      endDate: ""
+    })
+  );
+
+  const activePreview = $derived(
+    isLedgerSyncPreviewFresh(syncPreview, syncPreviewQueryKey, syncQueryKey) ? syncPreview : null
+  );
+
+  const singleSegment = $derived(activePreview ? resolveSingleSyncSegment(activePreview) : null);
 
   $effect(() => {
     if (!open) return;
@@ -84,10 +116,15 @@
     submitting = false;
     syncOpen = false;
     syncPreview = null;
+    syncPreviewQueryKey = null;
+    syncStaleNotice = false;
     syncError = null;
     syncAccountOverride = "auto";
     syncIncludeTrips = true;
     markLedgerSynced = false;
+    syncReqSeq++;
+    lastSyncQueryKey = "";
+    lastAutoNote = "";
 
     if (editing) {
       entryMode = editing.entryMode;
@@ -126,42 +163,77 @@
     }
   });
 
+  $effect(() => {
+    if (!open) return;
+    const key = syncQueryKey;
+    untrack(() => {
+      if (lastSyncQueryKey && lastSyncQueryKey !== key) {
+        syncReqSeq++;
+        if (syncPreview !== null || syncError !== null) {
+          syncPreview = null;
+          syncPreviewQueryKey = null;
+          syncError = null;
+          syncStaleNotice = true;
+        }
+      }
+      lastSyncQueryKey = key;
+    });
+  });
+
   async function runLedgerSync() {
     syncError = null;
+    syncStaleNotice = false;
     const p = periodInput.trim();
     if (!p) {
       syncError = "请先填写月份（YYYY-MM）或日期（YYYY-MM-DD）再同步流水。";
+      syncOpen = true;
       return;
     }
+    const reqSeq = ++syncReqSeq;
+    const queryKey = syncQueryKey;
     syncLoading = true;
     try {
       const overrideId = syncAccountOverride !== "auto" ? Number(syncAccountOverride) : undefined;
-      syncPreview = await fetchOfframpLedgerSync({
+      const preview = await fetchOfframpLedgerSync({
         channelCode,
         accountId: overrideId,
         period: p,
         includeTrips: syncIncludeTrips
       });
+      if (reqSeq !== syncReqSeq || queryKey !== syncQueryKey || !open) {
+        return;
+      }
+      syncPreview = preview;
+      syncPreviewQueryKey = queryKey;
       syncOpen = true;
     } catch (err) {
+      if (reqSeq !== syncReqSeq || queryKey !== syncQueryKey || !open) {
+        return;
+      }
+      syncPreview = null;
+      syncPreviewQueryKey = null;
       syncError = err instanceof Error ? err.message : "拉取记账流水失败";
       syncOpen = true;
     } finally {
-      syncLoading = false;
+      if (reqSeq === syncReqSeq) {
+        syncLoading = false;
+      }
     }
   }
 
-  function applySyncPreview() {
-    if (!syncPreview) return;
-    usedHkd = syncPreview.matchedForeignTotal;
-    spendCny = syncPreview.matchedCnyTotal;
-    ledgerTxCount = syncPreview.matchedCount;
+  function applySegment(segment: OfframpLedgerSyncSegment) {
+    if (!activePreview) return;
+    periodInput = segment.periodInput;
+    usedHkd = segment.matchedForeignTotal;
+    spendCny = segment.matchedCnyTotal;
+    ledgerTxCount = segment.matchedCount;
     markLedgerSynced = true;
-    if (!note.trim()) {
-      const tripSuffix = syncPreview.tripExpenseCount > 0 ? `（含旅行 ${syncPreview.tripExpenseCount} 笔）` : "";
-      note = `记账本 ${syncPreview.matchedCount} 笔${tripSuffix}`;
+    const nextAutoNote = formatSyncSegmentNote(segment, activePreview.hasMultipleSegments);
+    if (!note.trim() || note.trim() === lastAutoNote) {
+      note = nextAutoNote;
+      lastAutoNote = nextAutoNote;
     }
-    emitToast({ level: "success", message: `已填入 ${syncPreview.matchedCount} 笔流水汇总，可继续微调` });
+    emitToast({ level: "success", message: `已填入 ${segment.matchedCount} 笔流水汇总，可继续微调` });
   }
 
   function addPinnedSplit() {
@@ -362,46 +434,82 @@
               </label>
             </div>
 
+            {#if syncStaleNotice && !activePreview && !syncError}
+              <div class="border border-border bg-card px-3 py-2 font-body text-xs text-muted-foreground">
+                同步条件已变更，旧预览已失效，请点击「拉取流水」重新获取。
+              </div>
+            {/if}
+
             {#if syncOpen}
               {#if syncError}
                 <div class="surface-status-destructive border px-3 py-2 font-body text-xs">
                   {syncError}
                 </div>
-              {:else if syncPreview}
+              {:else if activePreview}
                 <div class="space-y-2.5 border-t border-border pt-2.5">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="space-y-0.5 text-xs">
                       <p class="font-body text-foreground">
-                        账户 <span class="font-medium">{syncPreview.accountName}</span>（<span class="num">{syncPreview.startDate} ~ {syncPreview.endDate}</span>）
+                        账户 <span class="font-medium">{activePreview.accountName}</span>（<span class="num">{activePreview.startDate} ~ {activePreview.endDate}</span>）
                       </p>
                       <p class="text-muted-foreground">
-                        匹配 <span class="num font-medium text-foreground">{syncPreview.matchedCount}</span> 笔
-                        （主账 <span class="num">{syncPreview.mainLedgerCount}</span> + 旅行 <span class="num">{syncPreview.tripExpenseCount}</span>）·
-                        合计 <span class="num font-medium text-foreground">{formatForeign(syncPreview.matchedForeignTotal, "HKD")}</span> /
-                        <span class="num font-medium text-foreground">{formatCNY(syncPreview.matchedCnyTotal)}</span>
+                        匹配 <span class="num font-medium text-foreground">{activePreview.matchedCount}</span> 笔
+                        （主账 <span class="num">{activePreview.mainLedgerCount}</span> + 旅行 <span class="num">{activePreview.tripExpenseCount}</span>）·
+                        合计 <span class="num font-medium text-foreground">{formatForeign(activePreview.matchedForeignTotal, "HKD")}</span> /
+                        <span class="num font-medium text-foreground">{formatCNY(activePreview.matchedCnyTotal)}</span>
                       </p>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={syncPreview.matchedCount === 0}
-                      onclick={applySyncPreview}
-                    >
-                      <Check class="size-3.5" aria-hidden="true" />
-                      <span>填入表单</span>
-                    </Button>
+                    {#if singleSegment}
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={activePreview.matchedCount === 0}
+                        onclick={() => applySegment(singleSegment)}
+                      >
+                        <Check class="size-3.5" aria-hidden="true" />
+                        <span>填入表单</span>
+                      </Button>
+                    {/if}
                   </div>
 
-                  {#if syncPreview.unmatchedCount > 0}
-                    <div class="surface-status-warning flex items-start gap-2 border px-2.5 py-2 text-xs">
-                      <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                      <div>
-                        另有 <span class="num font-medium">{syncPreview.unmatchedCount}</span> 笔该账户支出（共 <span class="num">{formatCNY(syncPreview.unmatchedCnyTotal)}</span>）未填港币原额或币种非 HKD，未计入上述汇总。
+                  {#if activePreview.hasMultipleSegments}
+                    <div class="surface-status-warning space-y-2 border px-2.5 py-2 text-xs">
+                      <div class="flex items-start gap-2">
+                        <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          所选期间跨越返现率生效日（共 {activePreview.segments.length} 段），请按分段填入或手动核对锁定返现率。
+                        </span>
+                      </div>
+                      <div class="divide-y divide-border border border-border bg-card text-foreground">
+                        {#each activePreview.segments as seg (`${seg.startDate}-${seg.endDate}`)}
+                          <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
+                            <div>
+                              <span class="num font-mono font-medium">{seg.startDate} ~ {seg.endDate}</span>
+                              <span class="ml-1.5 text-muted-foreground">
+                                {seg.matchedCount} 笔 · {formatForeign(seg.matchedForeignTotal, "HKD")} / {formatCNY(seg.matchedCnyTotal)}
+                                {#if seg.cashbackRate} · 返现 {formatCashbackRatePct(seg.cashbackRate)}{/if}
+                              </span>
+                            </div>
+                            <Button type="button" variant="outline" size="sm" onclick={() => applySegment(seg)}>
+                              <Check class="size-3" aria-hidden="true" />
+                              <span>填入此段</span>
+                            </Button>
+                          </div>
+                        {/each}
                       </div>
                     </div>
                   {/if}
 
-                  {#if syncPreview.items.length > 0}
+                  {#if activePreview.unmatchedCount > 0}
+                    <div class="surface-status-warning flex items-start gap-2 border px-2.5 py-2 text-xs">
+                      <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                      <div>
+                        另有 <span class="num font-medium">{activePreview.unmatchedCount}</span> 笔该账户支出（共 <span class="num">{formatCNY(activePreview.unmatchedCnyTotal)}</span>）未填港币原额或币种非 HKD，未计入上述汇总。
+                      </div>
+                    </div>
+                  {/if}
+
+                  {#if activePreview.items.length > 0}
                     <div class="max-h-36 overflow-y-auto border border-border bg-card">
                       <table class="w-full text-left text-xs">
                         <thead class="border-b border-border bg-surface-subtle/60 font-body text-muted-foreground">
@@ -413,7 +521,7 @@
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-border">
-                          {#each syncPreview.items as it (`${it.source}-${it.id}`)}
+                          {#each activePreview.items as it (`${it.source}-${it.id}`)}
                             <tr>
                               <td class="num px-2 py-1 whitespace-nowrap text-muted-foreground">{formatDateOnly(it.occurredAt)}</td>
                               <td class="px-2 py-1">

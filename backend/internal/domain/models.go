@@ -469,4 +469,5 @@ type FullBackupExport struct {
 	TripExpenses   []TripExpense   `json:"tripExpenses"`
 	Transactions   []Transaction   `json:"transactions"`
 	RecurringRules []RecurringRule `json:"recurringRules"`
+	Offramp        OfframpRawData  `json:"offramp"`
 }

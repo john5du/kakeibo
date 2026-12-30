@@ -415,6 +415,7 @@ export function fetchOfframpWorkspace(): Promise<OfframpWorkspace> {
 export function fetchOfframpLedgerSync(params: {
   channelCode?: string;
   accountId?: number;
+  currency?: string;
   period?: string;
   startDate?: string;
   endDate?: string;
@@ -424,6 +425,7 @@ export function fetchOfframpLedgerSync(params: {
     `/api/v1/offramp/ledger-sync${buildQuery({
       channelCode: params.channelCode,
       accountId: params.accountId,
+      currency: params.currency,
       period: params.period,
       startDate: params.startDate,
       endDate: params.endDate,

@@ -152,10 +152,10 @@
                 <div>
                   <p class="font-body text-[11px] text-muted-foreground">HKD 到账 / 剩余</p>
                   <p class="num font-mono text-sm text-foreground">
-                    {b.hkdArrivalAmount ? formatQty(b.hkdArrivalAmount, 2) : "—"}
+                    {b.hkdArrivalAmount ? formatQty(b.hkdArrivalAmount, 4) : "—"}
                   </p>
                   <p class="num font-mono text-xs text-muted-foreground">
-                    余 {b.remainingHkd ? formatQty(b.remainingHkd, 2) : "—"}
+                    余 {b.remainingHkd ? formatQty(b.remainingHkd, 4) : "—"}
                   </p>
                 </div>
 

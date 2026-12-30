@@ -220,7 +220,7 @@
             {#each ov.pools as row (row.key)}
               <tr class="hover:bg-surface-subtle/40">
                 <td class="px-4 py-2.5 font-body text-foreground sm:px-6">{row.label}</td>
-                <td class="num px-3 py-2.5 text-right font-mono text-foreground">{formatQty(row.quantity, 3)}</td>
+                <td class="num px-3 py-2.5 text-right font-mono text-foreground">{formatQty(row.quantity, 4)}</td>
                 <td class="num px-3 py-2.5 font-mono text-xs text-muted-foreground">{row.currency}</td>
                 <td class="num px-4 py-2.5 text-right font-mono text-foreground sm:px-6">{formatCNY(row.costCny)}</td>
               </tr>

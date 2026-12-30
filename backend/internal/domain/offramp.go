@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"strings"
+	"time"
+)
 
 type OfframpUsageScope string
 
@@ -131,6 +135,8 @@ type OfframpHKDUsage struct {
 	PinnedSplits       []OfframpHKDPinnedSplit `json:"pinnedSplits"`
 	LedgerTxCount      *int                    `json:"ledgerTxCount,omitempty"`
 	LedgerSyncedAt     *time.Time              `json:"ledgerSyncedAt,omitempty"`
+	ImportSource       string                  `json:"importSource,omitempty"`
+	ImportKey          *string                 `json:"importKey,omitempty"`
 	Note               string                  `json:"note"`
 	AuditNote          string                  `json:"auditNote"`
 	CreatedAt          time.Time               `json:"createdAt"`
@@ -147,6 +153,8 @@ type OfframpUSDTUsage struct {
 	LockedCashbackRate *string    `json:"lockedCashbackRate,omitempty"`
 	LedgerTxCount      *int       `json:"ledgerTxCount,omitempty"`
 	LedgerSyncedAt     *time.Time `json:"ledgerSyncedAt,omitempty"`
+	ImportSource       string     `json:"importSource,omitempty"`
+	ImportKey          *string    `json:"importKey,omitempty"`
 	Note               string     `json:"note"`
 	CreatedAt          time.Time  `json:"createdAt"`
 	UpdatedAt          time.Time  `json:"updatedAt"`
@@ -160,6 +168,8 @@ type OfframpCashbackReconciliation struct {
 	RedeemedUSDC        string    `json:"redeemedUsdc"`
 	UnredeemedUSD       string    `json:"unredeemedUsd"`
 	RedeemedTokenQty    *string   `json:"redeemedTokenQty,omitempty"`
+	ImportSource        string    `json:"importSource,omitempty"`
+	ImportKey           *string   `json:"importKey,omitempty"`
 	Note                string    `json:"note"`
 	CreatedAt           time.Time `json:"createdAt"`
 	UpdatedAt           time.Time `json:"updatedAt"`
@@ -168,14 +178,14 @@ type OfframpCashbackReconciliation struct {
 // --- Computed Engine Outputs ---
 
 type OfframpRawData struct {
-	Settings        OfframpSettings
-	Channels        []OfframpChannel
-	CashbackRules   []OfframpCashbackRule
-	CostPeriods     []OfframpCostPeriod
-	Batches         []OfframpBatch
-	HKDUsages       []OfframpHKDUsage
-	USDTUsages      []OfframpUSDTUsage
-	Reconciliations []OfframpCashbackReconciliation
+	Settings        OfframpSettings                 `json:"settings"`
+	Channels        []OfframpChannel                `json:"channels"`
+	CashbackRules   []OfframpCashbackRule           `json:"cashbackRules"`
+	CostPeriods     []OfframpCostPeriod             `json:"costPeriods"`
+	Batches         []OfframpBatch                  `json:"batches"`
+	HKDUsages       []OfframpHKDUsage               `json:"hkdUsages"`
+	USDTUsages      []OfframpUSDTUsage              `json:"usdtUsages"`
+	Reconciliations []OfframpCashbackReconciliation `json:"reconciliations"`
 }
 
 type ComputedCostPeriod struct {
@@ -422,23 +432,42 @@ type OfframpLedgerSyncItem struct {
 	Note            string  `json:"note"`
 }
 
-type OfframpLedgerSyncPreview struct {
-	ChannelCode         string                  `json:"channelCode"`
-	AccountID           int64                   `json:"accountId"`
-	AccountName         string                  `json:"accountName"`
+type OfframpLedgerSyncSegment struct {
+	PeriodInput         string                  `json:"periodInput"`
 	StartDate           string                  `json:"startDate"`
 	EndDate             string                  `json:"endDate"`
-	IncludeTrips        bool                    `json:"includeTrips"`
-	ExpectedCurrencies  []string                `json:"expectedCurrencies"`
+	MonthKey            string                  `json:"monthKey"`
+	CashbackRate        *string                 `json:"cashbackRate,omitempty"`
+	RateEffectiveDate   string                  `json:"rateEffectiveDate,omitempty"`
 	MatchedCount        int                     `json:"matchedCount"`
 	MainLedgerCount     int                     `json:"mainLedgerCount"`
 	TripExpenseCount    int                     `json:"tripExpenseCount"`
 	MatchedCNYTotal     string                  `json:"matchedCnyTotal"`
 	MatchedForeignTotal string                  `json:"matchedForeignTotal"`
-	UnmatchedCount      int                     `json:"unmatchedCount"`
-	UnmatchedCNYTotal   string                  `json:"unmatchedCnyTotal"`
 	Items               []OfframpLedgerSyncItem `json:"items"`
-	UnmatchedItems      []OfframpLedgerSyncItem `json:"unmatchedItems"`
+}
+
+type OfframpLedgerSyncPreview struct {
+	ChannelCode         string                     `json:"channelCode"`
+	AccountID           int64                      `json:"accountId"`
+	AccountName         string                     `json:"accountName"`
+	StartDate           string                     `json:"startDate"`
+	EndDate             string                     `json:"endDate"`
+	IncludeTrips        bool                       `json:"includeTrips"`
+	ExpectedCurrencies  []string                   `json:"expectedCurrencies"`
+	MatchedCount        int                        `json:"matchedCount"`
+	MainLedgerCount     int                        `json:"mainLedgerCount"`
+	TripExpenseCount    int                        `json:"tripExpenseCount"`
+	MatchedCNYTotal     string                     `json:"matchedCnyTotal"`
+	MatchedForeignTotal string                     `json:"matchedForeignTotal"`
+	UnmatchedCount      int                        `json:"unmatchedCount"`
+	UnmatchedCNYTotal   string                     `json:"unmatchedCnyTotal"`
+	Items               []OfframpLedgerSyncItem    `json:"items"`
+	UnmatchedItems      []OfframpLedgerSyncItem    `json:"unmatchedItems"`
+	Segments            []OfframpLedgerSyncSegment `json:"segments"`
+	HasMultipleSegments bool                       `json:"hasMultipleSegments"`
+	CrossesMonth        bool                       `json:"crossesMonth"`
+	CrossesRateChange   bool                       `json:"crossesRateChange"`
 }
 
 // --- Bulk Import DTOs ---
@@ -494,7 +523,8 @@ type OfframpImportPinnedSplit struct {
 }
 
 type OfframpImportHKDUsage struct {
-	SeqNo              int                        `json:"seqNo"`
+	SeqNo              *int                       `json:"seqNo,omitempty"`
+	ImportKey          string                     `json:"importKey,omitempty"`
 	EntryMode          string                     `json:"entryMode"`
 	PeriodInput        string                     `json:"periodInput"`
 	UsageType          string                     `json:"usageType"`
@@ -511,7 +541,8 @@ type OfframpImportHKDUsage struct {
 }
 
 type OfframpImportUSDTUsage struct {
-	SeqNo              int              `json:"seqNo"`
+	SeqNo              *int             `json:"seqNo,omitempty"`
+	ImportKey          string           `json:"importKey,omitempty"`
 	PeriodInput        string           `json:"periodInput"`
 	ChannelCode        string           `json:"channelCode"`
 	SpendCNY           FlexibleDecimal  `json:"spendCny"`
@@ -522,6 +553,7 @@ type OfframpImportUSDTUsage struct {
 }
 
 type OfframpImportReconciliation struct {
+	ImportKey           string           `json:"importKey,omitempty"`
 	ChannelCode         string           `json:"channelCode"`
 	ReconcileDate       string           `json:"reconcileDate"`
 	AppTotalCashbackUSD FlexibleDecimal  `json:"appTotalCashbackUsd"`
@@ -533,6 +565,9 @@ type OfframpImportReconciliation struct {
 
 type OfframpImportRequest struct {
 	ReplaceExisting           bool                            `json:"replaceExisting"`
+	DryRun                    bool                            `json:"dryRun,omitempty"`
+	ImportSource              string                          `json:"importSource,omitempty"`
+	ExpectedOverview          map[string]FlexibleDecimal      `json:"expectedOverview,omitempty"`
 	MonthlyFXLossAllowanceCNY *FlexibleDecimal                `json:"monthlyFxLossAllowanceCny,omitempty"`
 	Channels                  []OfframpImportChannel          `json:"channels,omitempty"`
 	CashbackRules             []OfframpImportCashbackRule     `json:"cashbackRules,omitempty"`
@@ -544,6 +579,8 @@ type OfframpImportRequest struct {
 }
 
 type OfframpImportResult struct {
+	DryRun                  bool            `json:"dryRun,omitempty"`
+	ParityMetricsChecked    int             `json:"parityMetricsChecked,omitempty"`
 	CostPeriodsImported     int             `json:"costPeriodsImported"`
 	BatchesImported         int             `json:"batchesImported"`
 	HKDUsagesImported       int             `json:"hkdUsagesImported"`
@@ -551,4 +588,38 @@ type OfframpImportResult struct {
 	CashbackRulesImported   int             `json:"cashbackRulesImported"`
 	ReconciliationsImported int             `json:"reconciliationsImported"`
 	Overview                OfframpOverview `json:"overview"`
+}
+
+// OfframpCurrencyGroup maps currency codes into equivalence classes whose values
+// may be summed 1:1 (e.g. USD, USDC, USDT).
+func OfframpCurrencyGroup(currency string) string {
+	switch strings.ToUpper(strings.TrimSpace(currency)) {
+	case "USD", "USDC", "USDT":
+		return "USD_STABLE"
+	default:
+		return strings.ToUpper(strings.TrimSpace(currency))
+	}
+}
+
+// ValidateEquivalentCurrencies deduplicates uppercase currency codes and rejects
+// combinations spanning multiple non-equivalent currency groups.
+func ValidateEquivalentCurrencies(currencies []string) ([]string, error) {
+	seen := make(map[string]bool, len(currencies))
+	out := make([]string, 0, len(currencies))
+	var group string
+	for _, raw := range currencies {
+		c := strings.ToUpper(strings.TrimSpace(raw))
+		if c == "" || seen[c] {
+			continue
+		}
+		g := OfframpCurrencyGroup(c)
+		if group == "" {
+			group = g
+		} else if g != group {
+			return nil, fmt.Errorf("%w: 不支持合并非等值币种（%s 与 %s）", ErrBadRequest, out[0], c)
+		}
+		seen[c] = true
+		out = append(out, c)
+	}
+	return out, nil
 }

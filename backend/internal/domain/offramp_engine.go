@@ -15,7 +15,6 @@ var (
 	ratHundred    = big.NewRat(100, 1)
 	ratQtyEps     = big.NewRat(1, 100_000_000) // 1e-8
 	ratCostEps    = big.NewRat(1, 1_000_000)   // 1e-6
-	ratPennyTol   = big.NewRat(1, 100)         // 0.01
 	ratSplitMatch = big.NewRat(1, 1000)        // 0.001
 )
 
@@ -878,6 +877,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		cashbackHKD         *big.Rat
 		netUsedHKD          *big.Rat
 		pinnedLegs          []pinnedLeg
+		pinnedValid         bool
 		dataCheck           string
 		checkStatus         string
 		allocs              []ComputedAllocation
@@ -1058,25 +1058,57 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		}
 	}
 
-	// Reserve pinned allocations first on target HKD batches.
+	// Process valid HKD usages in chronological order (settlementDate ASC, seqNo ASC).
+	var okHKDWorks []*hkdWork
 	for _, w := range hkdWorks {
-		if w.dataCheck != "OK" || w.usage.EntryMode != OfframpEntryPinned {
+		if w.dataCheck == "OK" {
+			okHKDWorks = append(okHKDWorks, w)
+		}
+	}
+	sort.Slice(okHKDWorks, func(i, j int) bool {
+		if okHKDWorks[i].settlementDate != okHKDWorks[j].settlementDate {
+			return okHKDWorks[i].settlementDate < okHKDWorks[j].settlementDate
+		}
+		return okHKDWorks[i].usage.SeqNo < okHKDWorks[j].usage.SeqNo
+	})
+
+	// Atomically validate and reserve pinned allocations BEFORE building the FIFO queue.
+	// If any leg of a pinned usage exceeds its target batch's remaining unreserved capacity,
+	// reject the entire usage and do NOT reserve any of its legs on other batches.
+	for _, w := range okHKDWorks {
+		if w.usage.EntryMode != OfframpEntryPinned {
 			continue
 		}
-		for _, leg := range w.pinnedLegs {
-			if bw := batchByCode[leg.batchCode]; bw != nil {
-				bw.pinnedReserved = roundRatHalfUp(ratAdd(bw.pinnedReserved, leg.amountHKD), 3)
+		canReserve := true
+		for idx, leg := range w.pinnedLegs {
+			bw := batchByCode[leg.batchCode]
+			if bw == nil || ratAdd(bw.pinnedReserved, leg.amountHKD).Cmp(bw.poolInAmount) > 0 {
+				canReserve = false
+				if idx == 0 {
+					w.checkStatus = "原批余额不足"
+				} else {
+					w.checkStatus = "补充批余额不足"
+				}
+				break
 			}
+		}
+		if !canReserve {
+			continue
+		}
+		w.pinnedValid = true
+		for _, leg := range w.pinnedLegs {
+			bw := batchByCode[leg.batchCode]
+			bw.pinnedReserved = ratAdd(bw.pinnedReserved, leg.amountHKD)
 		}
 	}
 
-	// Build FIFO queue from HKD batches with remaining fifoAvailable > 0.
+	// Build FIFO queue from HKD batches with remaining exact fifoAvailable > 0.
 	var fifoBatches []*batchWork
 	for _, bw := range batchWorks {
 		if bw.poolCurrency != "HKD" {
 			continue
 		}
-		avail := roundRatHalfUp(ratSub(bw.poolInAmount, bw.pinnedReserved), 3)
+		avail := ratSub(bw.poolInAmount, bw.pinnedReserved)
 		if avail.Sign() > 0 {
 			bw.fifoAvailable = avail
 			fifoBatches = append(fifoBatches, bw)
@@ -1094,23 +1126,9 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 	fifoTotal := new(big.Rat)
 	for _, bw := range fifoBatches {
 		bw.fifoStart = new(big.Rat).Set(fifoTotal)
-		fifoTotal = roundRatHalfUp(ratAdd(fifoTotal, bw.fifoAvailable), 3)
+		fifoTotal = ratAdd(fifoTotal, bw.fifoAvailable)
 		bw.fifoEnd = new(big.Rat).Set(fifoTotal)
 	}
-
-	// Process valid HKD usages in chronological order (settlementDate ASC, seqNo ASC).
-	var okHKDWorks []*hkdWork
-	for _, w := range hkdWorks {
-		if w.dataCheck == "OK" {
-			okHKDWorks = append(okHKDWorks, w)
-		}
-	}
-	sort.Slice(okHKDWorks, func(i, j int) bool {
-		if okHKDWorks[i].settlementDate != okHKDWorks[j].settlementDate {
-			return okHKDWorks[i].settlementDate < okHKDWorks[j].settlementDate
-		}
-		return okHKDWorks[i].usage.SeqNo < okHKDWorks[j].usage.SeqNo
-	})
 
 	type allocInternal struct {
 		usage        *hkdWork
@@ -1130,21 +1148,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 	fifoCursor := new(big.Rat)
 	for _, w := range okHKDWorks {
 		if w.usage.EntryMode == OfframpEntryPinned {
-			// Verify none of the pinned target batches overflowed its poolInAmount.
-			pinnedOK := true
-			for idx, leg := range w.pinnedLegs {
-				bw := batchByCode[leg.batchCode]
-				if bw == nil || bw.pinnedReserved.Cmp(bw.poolInAmount) > 0 {
-					pinnedOK = false
-					if idx == 0 {
-						w.checkStatus = "原批余额不足"
-					} else {
-						w.checkStatus = "补充批余额不足"
-					}
-					break
-				}
-			}
-			if !pinnedOK {
+			if !w.pinnedValid {
 				continue
 			}
 			w.checkStatus = "OK"
@@ -1175,41 +1179,49 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			continue
 		}
 
-		// Auto FIFO mode: check cumulative eligible HKD pool as of settlementDate.
+		// Auto FIFO mode: compare exact unrounded cumulative eligible HKD pool
+		// as of settlementDate so future batches can never be borrowed.
 		eligiblePool := new(big.Rat)
 		for _, bw := range fifoBatches {
 			if bw.resolvedPoolDate <= w.settlementDate {
 				eligiblePool = ratAdd(eligiblePool, bw.fifoAvailable)
 			}
 		}
-		eligiblePoolRounded := roundRatHalfUp(eligiblePool, 2)
-		nextCursor := roundRatHalfUp(ratAdd(fifoCursor, w.netUsedHKD), 2)
-		if nextCursor.Cmp(eligiblePoolRounded) > 0 {
+		nextCursor := ratAdd(fifoCursor, w.netUsedHKD)
+		if nextCursor.Cmp(eligiblePool) > 0 {
 			w.checkStatus = "当日池余额不足"
 			continue
 		}
 
-		w.checkStatus = "OK"
 		rangeStart := new(big.Rat).Set(fifoCursor)
 		rangeEnd := nextCursor
-		fifoCursor = nextCursor
 
 		var overlapping []*batchWork
 		for _, bw := range fifoBatches {
+			if bw.resolvedPoolDate > w.settlementDate {
+				continue
+			}
 			if bw.fifoEnd.Cmp(rangeStart) > 0 && bw.fifoStart.Cmp(rangeEnd) < 0 {
 				overlapping = append(overlapping, bw)
 			}
 		}
+
+		pendingAllocs := make([]allocInternal, 0, len(overlapping))
+		allocTotal := new(big.Rat)
 		splitCnt := len(overlapping)
 		for idx, bw := range overlapping {
 			lo := ratMax(rangeStart, bw.fifoStart)
 			hi := ratMin(rangeEnd, bw.fifoEnd)
-			allocHKD := roundRatHalfUp(ratSub(hi, lo), 3)
+			allocHKD := ratSub(hi, lo)
+			if allocHKD.Sign() <= 0 {
+				continue
+			}
+			allocTotal = ratAdd(allocTotal, allocHKD)
 			costCNY := ratMul(bw.poolUnitCost, allocHKD)
 			realCNY := ratDiv(ratMul(w.realizedCNY, allocHKD), w.netUsedHKD)
 			pnlCNY := ratSub(realCNY, costCNY)
 			cb := ratDiv(ratMul(w.cashbackHKD, allocHKD), w.netUsedHKD)
-			allAllocs = append(allAllocs, allocInternal{
+			pendingAllocs = append(pendingAllocs, allocInternal{
 				usage:        w,
 				batch:        bw,
 				allocatedHKD: allocHKD,
@@ -1223,6 +1235,15 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 				legIndex:     idx + 1,
 			})
 		}
+
+		// Only commit allocations and advance cursor when allocated sum strictly matches netUsedHKD.
+		if allocTotal.Cmp(w.netUsedHKD) != 0 {
+			w.checkStatus = "当日池余额不足"
+			continue
+		}
+		w.checkStatus = "OK"
+		fifoCursor = nextCursor
+		allAllocs = append(allAllocs, pendingAllocs...)
 	}
 
 	// Accumulate allocations onto usages and batches.
@@ -1250,7 +1271,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			ChannelCode:      a.usage.usage.ChannelCode,
 			BatchCode:        a.batch.batch.BatchCode,
 			BatchID:          a.batch.batch.ID,
-			AllocatedHKD:     formatRatTrimmed(a.allocatedHKD, 2, 3),
+			AllocatedHKD:     formatRatTrimmed(a.allocatedHKD, 2, 4),
 			UnitCostCNY:      formatRatFixed(a.unitCost, 6),
 			AllocatedCostCNY: formatRatFixed(a.costCNY, 2),
 			RealizedCNY:      formatRatFixed(a.realizedCNY, 2),
@@ -1331,16 +1352,15 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			if used == nil {
 				used = new(big.Rat)
 			}
-			used = roundRatHalfUp(used, 3)
 			bw.usedHKD = used
 
 			if s := batchSpendHKD[bid]; s != nil {
-				bw.spendUsedHKD = roundRatHalfUp(s, 2)
+				bw.spendUsedHKD = s
 			} else {
 				bw.spendUsedHKD = new(big.Rat)
 			}
 			if f := batchFXHKD[bid]; f != nil {
-				bw.fxUsedHKD = roundRatHalfUp(f, 2)
+				bw.fxUsedHKD = f
 			} else {
 				bw.fxUsedHKD = new(big.Rat)
 			}
@@ -1351,7 +1371,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 				bw.fxRealizedCNY = fc
 			}
 
-			rem := roundRatHalfUp(ratSub(bw.poolInAmount, used), 3)
+			rem := ratSub(bw.poolInAmount, used)
 			bw.remainingHKD = rem
 			bw.remainingCostCNY = ratMul(rem, bw.poolUnitCost)
 
@@ -1486,7 +1506,6 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 	totalDirectCostCNY := new(big.Rat)
 	totalDirectCashbackUSDC := new(big.Rat)
 	okDirectCount := 0
-	pendingDirectCount := 0
 	for _, w := range usdtWorks {
 		if w.checkStatus == "OK" {
 			okDirectCount++
@@ -1496,8 +1515,6 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			if w.cashbackUSDC != nil {
 				totalDirectCashbackUSDC = ratAdd(totalDirectCashbackUSDC, w.cashbackUSDC)
 			}
-		} else {
-			pendingDirectCount++
 		}
 	}
 
@@ -1576,8 +1593,9 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 
 	// Conservation invariant: totalInvestedCNY - (holdingCost + hkdPoolRemCost + inTransitCost + totalRealizedCost) == 0
 	accountedCost := ratAdd(ratAdd(holdingCostCNY, hkdPoolRemCost), ratAdd(inTransitCost, totalRealizedCostCNY))
-	conservationDiff := roundRatHalfUp(ratSub(totalInvestedCNY, accountedCost), 6)
-	conservationBalanced := ratAbs(conservationDiff).Cmp(ratPennyTol) <= 0
+	rawConservationDiff := ratSub(totalInvestedCNY, accountedCost)
+	conservationDiff := roundRatHalfUp(rawConservationDiff, 6)
+	conservationBalanced := ratAbs(rawConservationDiff).Cmp(ratCostEps) <= 0
 
 	// FX Loss Allowance
 	monthlyAllowance := mustParseRat(raw.Settings.MonthlyFXLossAllowanceCNY)
@@ -1658,106 +1676,158 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		makeRealizedRow("total", "合计", "", nil, 2, totalRealizedCNY, totalRealizedCostCNY, hkdSpendCount+hkdFXCount+okDirectCount+directCNYBatchCount),
 	}
 
-	// Route performance stats (EUR路, GBP路, ether.fi, 其他, + any custom route)
-	routeOrder := []string{"EUR路", "GBP路", "ether.fi", "其他"}
-	routeSeen := map[string]bool{"EUR路": true, "GBP路": true, "ether.fi": true, "其他": true}
-	for _, bw := range batchWorks {
-		rs := strings.TrimSpace(bw.batch.RouteSource)
-		if rs != "" && !routeSeen[rs] {
-			routeSeen[rs] = true
-			routeOrder = append(routeOrder, rs)
+	// Route performance stats: aggregate non-void batches by routeSource and
+	// USDT direct-spend usages by channelCode separately, then merge by key so
+	// no batch is dropped and custom direct-spend cards stay separate.
+	type routeAgg struct {
+		count           int
+		totalUSDT       *big.Rat
+		closedUSDT      *big.Rat
+		closedRealCNY   *big.Rat
+		realizedCNY     *big.Rat
+		realizedCostCNY *big.Rat
+		costDiffCNY     *big.Rat
+		closedCount     int
+		openCount       int
+		spendCrossCount int
+		fxCrossCount    int
+	}
+	newRouteAgg := func() *routeAgg {
+		return &routeAgg{
+			totalUSDT:       new(big.Rat),
+			closedUSDT:      new(big.Rat),
+			closedRealCNY:   new(big.Rat),
+			realizedCNY:     new(big.Rat),
+			realizedCostCNY: new(big.Rat),
+			costDiffCNY:     new(big.Rat),
 		}
 	}
-	routeStats := make([]OfframpRouteStat, 0, len(routeOrder))
-	for _, rs := range routeOrder {
-		if rs == "ether.fi" {
-			diff := ratSub(totalDirectRealCNY, totalDirectCostCNY)
-			var ratio *big.Rat
-			if totalDirectCostCNY.Sign() > 0 {
-				ratio = ratDiv(diff, totalDirectCostCNY)
-			}
-			var closedRate *big.Rat
-			if totalDirectOutUSDT.Sign() > 0 {
-				closedRate = ratDiv(totalDirectRealCNY, totalDirectOutUSDT)
-			}
-			routeStats = append(routeStats, OfframpRouteStat{
-				RouteSource: rs,
-				Count:       okDirectCount,
-				TotalUSDT:   formatRatTrimmed(totalDirectOutUSDT, 2, 3),
-				ClosedUSDT:  formatRatTrimmed(totalDirectOutUSDT, 2, 3),
-				RealizedCNY: formatRatFixed(totalDirectRealCNY, 2),
-				ClosedRate:  formatRatFixedPtr(closedRate, 6),
-				CostDiffCNY: formatRatFixed(diff, 2),
-				CostDiffPct: formatPctPtr(ratio),
-				ClosedCount: okDirectCount,
-				OpenCount:   pendingDirectCount,
-			})
+	getRouteAgg := func(m map[string]*routeAgg, key string) *routeAgg {
+		if a, ok := m[key]; ok {
+			return a
+		}
+		a := newRouteAgg()
+		m[key] = a
+		return a
+	}
+
+	batchRouteAgg := make(map[string]*routeAgg)
+	for _, bw := range batchWorks {
+		if bw.batch.RecordStatus == OfframpStatusVoid {
 			continue
 		}
+		rs := strings.TrimSpace(bw.batch.RouteSource)
+		if rs == "" {
+			rs = "其他"
+		}
+		a := getRouteAgg(batchRouteAgg, rs)
+		a.count++
+		a.totalUSDT = ratAdd(a.totalUSDT, bw.startUSDT)
+		if bw.realizedCNY != nil {
+			a.realizedCNY = ratAdd(a.realizedCNY, bw.realizedCNY)
+		}
+		if bw.realizedCostCNY != nil {
+			a.realizedCostCNY = ratAdd(a.realizedCostCNY, bw.realizedCostCNY)
+		}
+		if bw.costDiffCNY != nil {
+			a.costDiffCNY = ratAdd(a.costDiffCNY, bw.costDiffCNY)
+		}
+		if bw.closureStatus == "已闭环" {
+			a.closedCount++
+			a.closedUSDT = ratAdd(a.closedUSDT, bw.startUSDT)
+			if bw.realizedCNY != nil {
+				a.closedRealCNY = ratAdd(a.closedRealCNY, bw.realizedCNY)
+			}
+		} else if bw.closureStatus != "" && bw.closureStatus != "作废" {
+			a.openCount++
+		}
+		if bw.spendCrossCount > 0 {
+			a.spendCrossCount++
+		}
+		if bw.fxCrossCount > 0 {
+			a.fxCrossCount++
+		}
+	}
 
-		cnt := 0
-		totUSDT := new(big.Rat)
-		clUSDT := new(big.Rat)
-		clRealCNY := new(big.Rat)
-		realCNY := new(big.Rat)
-		realCost := new(big.Rat)
-		diffCNY := new(big.Rat)
-		clCnt := 0
-		opCnt := 0
-		spCross := 0
-		fxCross := 0
-		for _, bw := range batchWorks {
-			if bw.batch.RecordStatus == OfframpStatusVoid || bw.batch.RouteSource != rs {
+	directChannelAgg := make(map[string]*routeAgg)
+	for _, w := range usdtWorks {
+		ch := strings.TrimSpace(w.usage.ChannelCode)
+		if ch == "" {
+			ch = "其他"
+		}
+		a := getRouteAgg(directChannelAgg, ch)
+		if w.checkStatus == "OK" {
+			a.count++
+			a.closedCount++
+			a.totalUSDT = ratAdd(a.totalUSDT, w.netUSDC)
+			a.closedUSDT = ratAdd(a.closedUSDT, w.netUSDC)
+			a.closedRealCNY = ratAdd(a.closedRealCNY, w.spendCNY)
+			a.realizedCNY = ratAdd(a.realizedCNY, w.spendCNY)
+			a.realizedCostCNY = ratAdd(a.realizedCostCNY, w.netCostCNY)
+			a.costDiffCNY = ratAdd(a.costDiffCNY, w.costDiffCNY)
+		} else {
+			a.openCount++
+		}
+	}
+
+	routeOrder := []string{"EUR路", "GBP路", "ether.fi", "其他"}
+	routeSeen := map[string]bool{"EUR路": true, "GBP路": true, "ether.fi": true, "其他": true}
+	var extraRoutes []string
+	for rs := range batchRouteAgg {
+		if !routeSeen[rs] {
+			routeSeen[rs] = true
+			extraRoutes = append(extraRoutes, rs)
+		}
+	}
+	for ch := range directChannelAgg {
+		if !routeSeen[ch] {
+			routeSeen[ch] = true
+			extraRoutes = append(extraRoutes, ch)
+		}
+	}
+	sort.Strings(extraRoutes)
+	routeOrder = append(routeOrder, extraRoutes...)
+
+	routeStats := make([]OfframpRouteStat, 0, len(routeOrder))
+	for _, rs := range routeOrder {
+		merged := newRouteAgg()
+		for _, part := range []*routeAgg{batchRouteAgg[rs], directChannelAgg[rs]} {
+			if part == nil {
 				continue
 			}
-			cnt++
-			totUSDT = ratAdd(totUSDT, bw.startUSDT)
-			if bw.realizedCNY != nil {
-				realCNY = ratAdd(realCNY, bw.realizedCNY)
-			}
-			if bw.realizedCostCNY != nil {
-				realCost = ratAdd(realCost, bw.realizedCostCNY)
-			}
-			if bw.costDiffCNY != nil {
-				diffCNY = ratAdd(diffCNY, bw.costDiffCNY)
-			}
-			if bw.closureStatus == "已闭环" {
-				clCnt++
-				clUSDT = ratAdd(clUSDT, bw.startUSDT)
-				if bw.realizedCNY != nil {
-					clRealCNY = ratAdd(clRealCNY, bw.realizedCNY)
-				}
-			} else if bw.closureStatus != "" && bw.closureStatus != "作废" {
-				opCnt++
-			}
-			if bw.spendCrossCount > 0 {
-				spCross++
-			}
-			if bw.fxCrossCount > 0 {
-				fxCross++
-			}
+			merged.count += part.count
+			merged.totalUSDT = ratAdd(merged.totalUSDT, part.totalUSDT)
+			merged.closedUSDT = ratAdd(merged.closedUSDT, part.closedUSDT)
+			merged.closedRealCNY = ratAdd(merged.closedRealCNY, part.closedRealCNY)
+			merged.realizedCNY = ratAdd(merged.realizedCNY, part.realizedCNY)
+			merged.realizedCostCNY = ratAdd(merged.realizedCostCNY, part.realizedCostCNY)
+			merged.costDiffCNY = ratAdd(merged.costDiffCNY, part.costDiffCNY)
+			merged.closedCount += part.closedCount
+			merged.openCount += part.openCount
+			merged.spendCrossCount += part.spendCrossCount
+			merged.fxCrossCount += part.fxCrossCount
 		}
 		var clRate *big.Rat
-		if clUSDT.Sign() > 0 {
-			clRate = ratDiv(clRealCNY, clUSDT)
+		if merged.closedUSDT.Sign() > 0 {
+			clRate = ratDiv(merged.closedRealCNY, merged.closedUSDT)
 		}
 		var ratio *big.Rat
-		if realCost.Sign() > 0 {
-			ratio = ratDiv(diffCNY, realCost)
+		if merged.realizedCostCNY.Sign() > 0 {
+			ratio = ratDiv(merged.costDiffCNY, merged.realizedCostCNY)
 		}
 		routeStats = append(routeStats, OfframpRouteStat{
 			RouteSource:          rs,
-			Count:                cnt,
-			TotalUSDT:            formatRatTrimmed(totUSDT, 2, 3),
-			ClosedUSDT:           formatRatTrimmed(clUSDT, 2, 3),
-			RealizedCNY:          formatRatFixed(realCNY, 2),
+			Count:                merged.count,
+			TotalUSDT:            formatRatTrimmed(merged.totalUSDT, 2, 3),
+			ClosedUSDT:           formatRatTrimmed(merged.closedUSDT, 2, 3),
+			RealizedCNY:          formatRatFixed(merged.realizedCNY, 2),
 			ClosedRate:           formatRatFixedPtr(clRate, 6),
-			CostDiffCNY:          formatRatFixed(diffCNY, 2),
+			CostDiffCNY:          formatRatFixed(merged.costDiffCNY, 2),
 			CostDiffPct:          formatPctPtr(ratio),
-			ClosedCount:          clCnt,
-			OpenCount:            opCnt,
-			SpendCrossBatchCount: spCross,
-			FXCrossBatchCount:    fxCross,
+			ClosedCount:          merged.closedCount,
+			OpenCount:            merged.openCount,
+			SpendCrossBatchCount: merged.spendCrossCount,
+			FXCrossBatchCount:    merged.fxCrossCount,
 		})
 	}
 
@@ -1767,7 +1837,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		alerts = append(alerts, OfframpAlert{
 			Source:  "conservation",
 			Code:    "COST-CHECK",
-			Message: fmt.Sprintf("成本核对差额不为 0（当前 %s CNY）", formatRatFixed(conservationDiff, 2)),
+			Message: fmt.Sprintf("成本核对差额不为 0（当前 %s CNY）", formatRatTrimmed(conservationDiff, 2, 6)),
 		})
 	}
 	for _, pw := range periodWorks {
@@ -1844,7 +1914,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 				curCur = bw.krakenCur
 			case bw.poolCurrency == "HKD":
 				curCur = "HKD"
-				curBal = formatRatTrimmedPtr(bw.remainingHKD, 2, 3)
+				curBal = formatRatTrimmedPtr(bw.remainingHKD, 2, 4)
 			case bw.batch.RouteType == OfframpRouteDirectCNY && bw.poolCheck == "OK":
 				curCur = "CNY"
 				curBal = formatRatFixedPtr(bw.realizedCNY, 2)
@@ -1857,22 +1927,22 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 			DerivedKrakenCurrency: bw.krakenCur,
 			WiseOutCurrency:       bw.wiseOutCur,
 			AppliedUnitCost:       formatRatFixedPtr(bw.appliedUnitCost, 6),
-			HKDArrivalAmount:      formatRatFixedPtr(bw.hkdArrival, 2),
+			HKDArrivalAmount:      formatRatTrimmedPtr(bw.hkdArrival, 2, 4),
 			DirectCNYArrival:      formatRatFixedPtr(bw.directCNYArrival, 2),
 			BatchTotalCostCNY:     formatRatFixedPtr(bw.batchTotalCostCNY, 2),
 			PoolCurrency:          bw.poolCurrency,
 			ResolvedPoolDate:      bw.resolvedPoolDate,
 			PoolUnitCost:          formatRatFixedPtr(bw.poolUnitCost, 6),
-			PinnedReservedHKD:     formatRatTrimmed(bw.pinnedReserved, 2, 3),
-			FIFOAvailableHKD:      formatRatTrimmed(bw.fifoAvailable, 2, 3),
-			UsedHKD:               formatRatTrimmedPtr(bw.usedHKD, 2, 3),
+			PinnedReservedHKD:     formatRatTrimmed(bw.pinnedReserved, 2, 4),
+			FIFOAvailableHKD:      formatRatTrimmed(bw.fifoAvailable, 2, 4),
+			UsedHKD:               formatRatTrimmedPtr(bw.usedHKD, 2, 4),
 			SpendUsedHKD:          formatRatFixedPtr(bw.spendUsedHKD, 2),
 			FXUsedHKD:             formatRatFixedPtr(bw.fxUsedHKD, 2),
 			SpendRealizedCNY:      formatRatFixedPtr(bw.spendRealizedCNY, 2),
 			FXRealizedCNY:         formatRatFixedPtr(bw.fxRealizedCNY, 2),
 			RealizedCNY:           formatRatFixedPtr(bw.realizedCNY, 2),
 			RealizedCostCNY:       formatRatFixedPtr(bw.realizedCostCNY, 2),
-			RemainingHKD:          formatRatTrimmedPtr(bw.remainingHKD, 2, 3),
+			RemainingHKD:          formatRatTrimmedPtr(bw.remainingHKD, 2, 4),
 			RemainingCostCNY:      formatRatFixedPtr(bw.remainingCostCNY, 2),
 			CurrentBalance:        curBal,
 			CurrentCurrency:       curCur,
@@ -1985,7 +2055,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		{
 			Key:      "hkd_pool",
 			Label:    "HKD 池（已入账）",
-			Quantity: formatRatTrimmed(hkdPoolRemHKD, 2, 2),
+			Quantity: formatRatTrimmed(hkdPoolRemHKD, 2, 4),
 			Currency: "HKD",
 			CostCNY:  formatRatFixed(hkdPoolRemCost, 2),
 		},
@@ -2019,7 +2089,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 		RealizedCNY:           formatRatFixed(totalRealizedCNY, 2),
 		TotalRealizedCostCNY:  formatRatFixed(totalRealizedCostCNY, 2),
 		ClosedOfframpRate:     formatRatFixedPtr(closedOfframpRate, 6),
-		HKDPoolRemainingHKD:   formatRatTrimmed(hkdPoolRemHKD, 2, 2),
+		HKDPoolRemainingHKD:   formatRatTrimmed(hkdPoolRemHKD, 2, 4),
 		HKDPoolRemainingCost:  formatRatFixed(hkdPoolRemCost, 2),
 		InTransitUSDT:         formatRatTrimmed(inTransitUSDT, 2, 3),
 		InTransitCostCNY:      formatRatFixed(inTransitCost, 2),

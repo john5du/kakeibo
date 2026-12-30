@@ -587,6 +587,10 @@ func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezon
 	if err != nil {
 		return domain.FullBackupExport{}, err
 	}
+	offrampRaw, err := s.LoadOfframpRawData(ctx)
+	if err != nil {
+		return domain.FullBackupExport{}, err
+	}
 
 	return domain.FullBackupExport{
 		ExportedAt:     time.Now().UTC(),
@@ -599,6 +603,7 @@ func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezon
 		TripExpenses:   tripExpenses,
 		Transactions:   transactions,
 		RecurringRules: rules,
+		Offramp:        offrampRaw,
 	}, nil
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -18,6 +19,10 @@
     saveOfframpReconciliation
   } from "@/lib/api";
   import { ledgerToday } from "@/lib/format";
+  import {
+    defaultChannelCurrenciesForScope,
+    validateChannelSyncCurrencies
+  } from "@/lib/offramp-sync";
   import { emitToast } from "@/lib/toast";
   import type {
     Account,
@@ -58,6 +63,7 @@
   let chAccountId = $state("none");
   let chBusy = $state(false);
   let chError = $state<string | null>(null);
+  let lastChScope: OfframpUsageScope = "hkd";
 
   $effect(() => {
     if (!channelDialogOpen) return;
@@ -67,6 +73,7 @@
       chCode = editingChannel.code;
       chName = editingChannel.name;
       chScope = editingChannel.usageScope;
+      lastChScope = editingChannel.usageScope;
       chCurrency = editingChannel.currency;
       chSyncCurrencies = editingChannel.syncCurrencies;
       chAccountId = editingChannel.accountId ? String(editingChannel.accountId) : "none";
@@ -74,15 +81,37 @@
       chCode = "";
       chName = "";
       chScope = "hkd";
+      lastChScope = "hkd";
       chCurrency = "HKD";
       chSyncCurrencies = "HKD";
       chAccountId = "none";
     }
   });
 
+  $effect(() => {
+    if (!channelDialogOpen) return;
+    const scope = chScope;
+    untrack(() => {
+      if (scope !== lastChScope) {
+        lastChScope = scope;
+        const defaults = defaultChannelCurrenciesForScope(scope);
+        chCurrency = defaults.currency;
+        chSyncCurrencies = defaults.syncCurrencies;
+      }
+    });
+  });
+
   async function submitChannel(e: SubmitEvent) {
     e.preventDefault();
     chError = null;
+    const curErr = validateChannelSyncCurrencies(chScope, chSyncCurrencies);
+    if (curErr) {
+      chError = curErr;
+      return;
+    }
+    const defaults = defaultChannelCurrenciesForScope(chScope);
+    const resolvedCurrency = chCurrency.trim().toUpperCase() || defaults.currency;
+    const resolvedSync = chSyncCurrencies.trim().toUpperCase() || defaults.syncCurrencies;
     chBusy = true;
     try {
       await saveOfframpChannel(
@@ -90,8 +119,8 @@
           code: chCode.trim(),
           name: chName.trim() || chCode.trim(),
           usageScope: chScope,
-          currency: chCurrency.trim().toUpperCase(),
-          syncCurrencies: chSyncCurrencies.trim().toUpperCase(),
+          currency: resolvedCurrency,
+          syncCurrencies: resolvedSync,
           accountId: chAccountId === "none" ? null : Number(chAccountId)
         },
         editingChannel?.id
@@ -254,7 +283,16 @@
           </div>
           <div class="space-y-1.5">
             <label for="ch-cur" class="block font-body text-sm font-medium text-foreground">同步匹配币种</label>
-            <Input id="ch-cur" type="text" placeholder="HKD 或 USD,USDC" bind:value={chSyncCurrencies} class="num" />
+            <Input
+              id="ch-cur"
+              type="text"
+              placeholder={chScope === "hkd" ? "HKD" : "USD,USDC,USDT"}
+              bind:value={chSyncCurrencies}
+              class="num"
+            />
+            <p class="font-body text-[11px] text-muted-foreground">
+              {chScope === "hkd" ? "HKD 消费池仅支持匹配 HKD" : "仅支持等值币种：USD, USDC, USDT"}
+            </p>
           </div>
         </div>
 

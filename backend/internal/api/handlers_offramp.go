@@ -47,6 +47,7 @@ func (s *Server) handleOfframpLedgerSync(w http.ResponseWriter, r *http.Request)
 	preview, err := s.service.PreviewOfframpLedgerSync(r.Context(), app.OfframpLedgerSyncQuery{
 		ChannelCode:  q.Get("channelCode"),
 		AccountID:    accID,
+		Currency:     q.Get("currency"),
 		Period:       q.Get("period"),
 		StartDate:    q.Get("startDate"),
 		EndDate:      q.Get("endDate"),

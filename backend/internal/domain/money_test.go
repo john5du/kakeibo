@@ -45,13 +45,20 @@ func TestParseAndFormatCNY(t *testing.T) {
 }
 
 func TestRejectAmbiguousCommaAmounts(t *testing.T) {
-	for _, raw := range []string{"12,50", "1,,2", "1,23,456", "1234,567", ",123", "123,", "1.2,345", "1,234.5,6"} {
+	for _, raw := range []string{"12,50", "1,23", "1,,2", "1,,234", "1,23,456", "1234,567", ",123", "123,", "1.2,345", "1,234.5,6", "1/2", "1e3", "1,234."} {
 		if _, err := ParseCNYCents(raw); err == nil {
 			t.Errorf("accepted invalid CNY amount %q", raw)
 		}
 		if _, err := ParseForeignUnits(raw); err == nil {
 			t.Errorf("accepted invalid foreign amount %q", raw)
 		}
+		if _, err := ParseStrictDecimalRat(raw); err == nil {
+			t.Errorf("accepted invalid strict decimal %q", raw)
+		}
+	}
+	r, err := ParseStrictDecimalRat("¥1,234.56")
+	if err != nil || r.FloatString(2) != "1234.56" {
+		t.Fatalf("expected ParseStrictDecimalRat(\"¥1,234.56\") = 1234.56, got r=%v err=%v", r, err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -213,24 +214,54 @@ func NormalizeCategoryKey(s string) string {
 	return b.String()
 }
 
-var groupedDecimal = regexp.MustCompile(`^[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$`)
+var (
+	groupedDecimal     = regexp.MustCompile(`^[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]+)?$`)
+	strictDecimalToken = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$`)
+)
+
+// NormalizeDecimalString strips zero-width chars, optional currency symbols, and
+// validates thousands grouping and decimal syntax before removing commas.
+func NormalizeDecimalString(raw string) (string, error) {
+	s := CleanText(raw)
+	s = strings.TrimPrefix(s, "¥")
+	s = strings.TrimPrefix(s, "￥")
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", fmt.Errorf("%w: amount is required", ErrBadRequest)
+	}
+	if strings.Contains(s, ",") {
+		if !groupedDecimal.MatchString(s) {
+			return "", fmt.Errorf("%w: invalid thousands grouping in amount %q", ErrBadRequest, raw)
+		}
+		s = strings.ReplaceAll(s, ",", "")
+	}
+	if !strictDecimalToken.MatchString(s) {
+		return "", fmt.Errorf("%w: invalid amount %q", ErrBadRequest, raw)
+	}
+	return s, nil
+}
+
+// ParseStrictDecimalRat parses an exact decimal string into a *big.Rat after
+// strictly validating thousands separators and decimal syntax (rejecting fractions
+// like "1/2", scientific notation, or malformed comma groupings like "1,23").
+func ParseStrictDecimalRat(raw string) (*big.Rat, error) {
+	s, err := NormalizeDecimalString(raw)
+	if err != nil {
+		return nil, err
+	}
+	r, ok := new(big.Rat).SetString(s)
+	if !ok {
+		return nil, fmt.Errorf("%w: invalid amount %q", ErrBadRequest, raw)
+	}
+	return r, nil
+}
 
 // ParseScaledDecimal parses an exact decimal string into integer units at the
 // requested decimal scale (e.g. scale=2 for cents, scale=4 for ten-thousandths).
 func ParseScaledDecimal(raw string, scale int, maxAbs int64) (int64, error) {
-	s := CleanText(raw)
-	// Strip common currency symbols and thousand separators for ingest ergonomics.
-	s = strings.TrimPrefix(s, "¥")
-	s = strings.TrimPrefix(s, "￥")
-	s = strings.TrimSpace(s)
-	if strings.Contains(s, ",") {
-		if !groupedDecimal.MatchString(s) {
-			return 0, fmt.Errorf("%w: invalid thousands grouping in amount %q", ErrBadRequest, raw)
-		}
-		s = strings.ReplaceAll(s, ",", "")
-	}
-	if s == "" {
-		return 0, fmt.Errorf("%w: amount is required", ErrBadRequest)
+	s, err := NormalizeDecimalString(raw)
+	if err != nil {
+		return 0, err
 	}
 
 	neg := false

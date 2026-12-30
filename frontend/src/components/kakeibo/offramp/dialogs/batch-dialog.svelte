@@ -48,6 +48,7 @@
   let platform = $state("Kraken -> Wise");
   let startUsdt = $state("");
   let costPeriodCode = $state("");
+  let krakenCurrency = $state("");
   let krakenGrossAmount = $state("");
   let krakenTradeFee = $state("");
   let krakenWithdrawFee = $state("");
@@ -74,6 +75,7 @@
       platform = editing.platform;
       startUsdt = editing.startUsdt;
       costPeriodCode = editing.costPeriodCode;
+      krakenCurrency = editing.krakenCurrency;
       krakenGrossAmount = editing.krakenGrossAmount ?? "";
       krakenTradeFee = editing.krakenTradeFee ?? "";
       krakenWithdrawFee = editing.krakenWithdrawFee ?? "";
@@ -93,6 +95,7 @@
       platform = "Kraken -> Wise";
       startUsdt = "";
       costPeriodCode = reversedPeriods[0]?.periodCode ?? `COST-${today.year}${String(today.month).padStart(2, "0")}`;
+      krakenCurrency = "";
       krakenGrossAmount = "";
       krakenTradeFee = "";
       krakenWithdrawFee = "";
@@ -119,6 +122,7 @@
           platform: platform.trim(),
           startUsdt: startUsdt.trim(),
           costPeriodCode: costPeriodCode.trim(),
+          krakenCurrency: krakenCurrency.trim().toUpperCase(),
           krakenGrossAmount: krakenGrossAmount.trim() || null,
           krakenTradeFee: krakenTradeFee.trim() || null,
           krakenWithdrawFee: krakenWithdrawFee.trim() || null,
@@ -278,12 +282,24 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div class="space-y-1.5">
             <label for="b-pooldate" class="block font-body text-sm font-medium text-foreground">
-              实际入池日（选填，留空同出金日）
+              实际入池日（选填）
             </label>
             <Input id="b-pooldate" type="date" bind:value={effectivePoolDate} class="num" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="b-kcur" class="block font-body text-sm font-medium text-foreground">
+              Kraken 币种（选填）
+            </label>
+            <Input
+              id="b-kcur"
+              type="text"
+              placeholder={routeSource === "EUR路" ? "默认 EUR" : routeSource === "GBP路" ? "默认 GBP" : routeSource === "ether.fi" ? "默认 USD" : "例如 JPY"}
+              bind:value={krakenCurrency}
+              class="num"
+            />
           </div>
           <div class="space-y-1.5">
             <label for="b-platform" class="block font-body text-sm font-medium text-foreground">路径说明</label>

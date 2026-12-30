@@ -736,6 +736,21 @@ export interface OfframpLedgerSyncItem {
   note: string;
 }
 
+export interface OfframpLedgerSyncSegment {
+  periodInput: string;
+  startDate: string;
+  endDate: string;
+  monthKey: string;
+  cashbackRate?: string | null;
+  rateEffectiveDate?: string;
+  matchedCount: number;
+  mainLedgerCount: number;
+  tripExpenseCount: number;
+  matchedCnyTotal: string;
+  matchedForeignTotal: string;
+  items: OfframpLedgerSyncItem[];
+}
+
 export interface OfframpLedgerSyncPreview {
   channelCode: string;
   accountId: number;
@@ -753,6 +768,10 @@ export interface OfframpLedgerSyncPreview {
   unmatchedCnyTotal: string;
   items: OfframpLedgerSyncItem[];
   unmatchedItems: OfframpLedgerSyncItem[];
+  segments: OfframpLedgerSyncSegment[];
+  hasMultipleSegments: boolean;
+  crossesMonth: boolean;
+  crossesRateChange: boolean;
 }
 
 export interface SaveOfframpChannelPayload {

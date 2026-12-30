@@ -30,6 +30,7 @@ func (s *Service) GetOfframpWorkspace(ctx context.Context) (domain.OfframpWorksp
 type OfframpLedgerSyncQuery struct {
 	ChannelCode  string
 	AccountID    int64
+	Currency     string
 	Period       string // YYYY-MM (optional if StartDate & EndDate provided)
 	StartDate    string // YYYY-MM-DD (inclusive)
 	EndDate      string // YYYY-MM-DD (inclusive)
@@ -47,8 +48,18 @@ func (s *Service) PreviewOfframpLedgerSync(ctx context.Context, q OfframpLedgerS
 		accountID          int64
 		accountName        string
 		expectedCurrencies []string
+		channelRules       []domain.OfframpCashbackRule
 		foreignScale       = 2
 	)
+
+	var queryCurrencies []string
+	if rawCur := domain.CleanText(q.Currency); rawCur != "" {
+		parsed, err := domain.ValidateEquivalentCurrencies(strings.Split(rawCur, ","))
+		if err != nil {
+			return domain.OfframpLedgerSyncPreview{}, err
+		}
+		queryCurrencies = parsed
+	}
 
 	if channelCode != "" {
 		ch, err := s.store.GetOfframpChannelByCode(ctx, channelCode)
@@ -58,14 +69,25 @@ func (s *Service) PreviewOfframpLedgerSync(ctx context.Context, q OfframpLedgerS
 		if ch.UsageScope == domain.OfframpScopeUSDT {
 			foreignScale = 3
 		}
-		for _, part := range strings.Split(ch.SyncCurrencies, ",") {
-			if cu := strings.ToUpper(strings.TrimSpace(part)); cu != "" {
-				expectedCurrencies = append(expectedCurrencies, cu)
-			}
+		chSync, err := domain.ValidateEquivalentCurrencies(strings.Split(ch.SyncCurrencies, ","))
+		if err != nil {
+			return domain.OfframpLedgerSyncPreview{}, err
 		}
+		expectedCurrencies = chSync
 		if len(expectedCurrencies) == 0 && strings.TrimSpace(ch.Currency) != "" {
 			expectedCurrencies = []string{strings.ToUpper(strings.TrimSpace(ch.Currency))}
 		}
+		if len(queryCurrencies) > 0 {
+			if _, err := domain.ValidateEquivalentCurrencies(append(append([]string(nil), expectedCurrencies...), queryCurrencies...)); err != nil {
+				return domain.OfframpLedgerSyncPreview{}, err
+			}
+			expectedCurrencies = queryCurrencies
+		}
+		rules, err := s.store.ListOfframpCashbackRulesByChannel(ctx, ch.Code)
+		if err != nil {
+			return domain.OfframpLedgerSyncPreview{}, err
+		}
+		channelRules = rules
 		if q.AccountID > 0 {
 			accountID = q.AccountID
 		} else if ch.AccountID != nil {
@@ -73,6 +95,14 @@ func (s *Service) PreviewOfframpLedgerSync(ctx context.Context, q OfframpLedgerS
 		}
 	} else if q.AccountID > 0 {
 		accountID = q.AccountID
+		if len(queryCurrencies) > 0 {
+			expectedCurrencies = queryCurrencies
+			if domain.OfframpCurrencyGroup(queryCurrencies[0]) == "USD_STABLE" {
+				foreignScale = 3
+			} else {
+				foreignScale = 4
+			}
+		}
 	}
 
 	if accountID <= 0 {
@@ -83,12 +113,19 @@ func (s *Service) PreviewOfframpLedgerSync(ctx context.Context, q OfframpLedgerS
 		return domain.OfframpLedgerSyncPreview{}, fmt.Errorf("%w: 绑定的记账账户不存在", domain.ErrBadRequest)
 	}
 	accountName = acc.Name
-	if len(expectedCurrencies) == 0 && strings.ToUpper(acc.DefaultCurrency) != "CNY" {
-		expectedCurrencies = []string{strings.ToUpper(acc.DefaultCurrency)}
+	if len(expectedCurrencies) == 0 {
+		defCur := strings.ToUpper(strings.TrimSpace(acc.DefaultCurrency))
+		if defCur != "" && defCur != "CNY" {
+			expectedCurrencies = []string{defCur}
+			if domain.OfframpCurrencyGroup(defCur) == "USD_STABLE" {
+				foreignScale = 3
+			}
+		}
 	}
 
 	var startDateStr, endDateStr string
 	var startLocal, endLocal time.Time
+	isWholeMonthQuery := false
 
 	periodClean := domain.CleanText(q.Period)
 	startClean := domain.CleanText(q.StartDate)
@@ -117,6 +154,7 @@ func (s *Service) PreviewOfframpLedgerSync(ctx context.Context, q OfframpLedgerS
 			endLocal = startLocal.AddDate(0, 1, 0)
 			startDateStr = startLocal.Format("2006-01-02")
 			endDateStr = endLocal.AddDate(0, 0, -1).Format("2006-01-02")
+			isWholeMonthQuery = true
 		} else if len(periodClean) == 10 {
 			t, err := time.ParseInLocation("2006-01-02", periodClean, loc)
 			if err != nil {
@@ -141,8 +179,11 @@ func (s *Service) PreviewOfframpLedgerSync(ctx context.Context, q OfframpLedgerS
 		EndTime:            endLocal,
 		StartDate:          startDateStr,
 		EndDate:            endDateStr,
+		Location:           loc,
 		IncludeTrips:       q.IncludeTrips,
+		IsWholeMonthQuery:  isWholeMonthQuery,
 		ExpectedCurrencies: expectedCurrencies,
+		CashbackRules:      channelRules,
 		ForeignMaxScale:    foreignScale,
 	})
 }
@@ -259,15 +300,10 @@ func (s *Service) validateChannelInput(ctx context.Context, req SaveOfframpChann
 	if scope != domain.OfframpScopeHKD && scope != domain.OfframpScopeUSDT {
 		return store.OfframpChannelInput{}, fmt.Errorf("%w: usageScope 必须为 hkd 或 usdt", domain.ErrBadRequest)
 	}
-	cur := strings.ToUpper(domain.CleanText(req.Currency))
-	if cur == "" {
-		if scope == domain.OfframpScopeHKD {
-			cur = "HKD"
-		} else {
-			cur = "USDC"
-		}
+	cur, syncCur, err := validateChannelCurrencies(scope, req.Currency, req.SyncCurrencies)
+	if err != nil {
+		return store.OfframpChannelInput{}, err
 	}
-	syncCur := normalizeSyncCurrencies(req.SyncCurrencies, cur)
 	var accID *int64
 	if req.AccountID != nil && *req.AccountID > 0 {
 		if _, err := s.store.GetAccountByID(ctx, *req.AccountID); err != nil {
@@ -481,7 +517,7 @@ type SaveOfframpBatchRequest struct {
 	Platform          string                  `json:"platform"`
 	StartUSDT         domain.FlexibleDecimal  `json:"startUsdt"`
 	CostPeriodCode    string                  `json:"costPeriodCode"`
-	KrakenCurrency    string                  `json:"krakenCurrency"`
+	KrakenCurrency    *string                 `json:"krakenCurrency"`
 	KrakenGrossAmount *domain.FlexibleDecimal `json:"krakenGrossAmount"`
 	KrakenTradeFee    *domain.FlexibleDecimal `json:"krakenTradeFee"`
 	KrakenWithdrawFee *domain.FlexibleDecimal `json:"krakenWithdrawFee"`
@@ -496,7 +532,7 @@ func (s *Service) CreateOfframpBatch(ctx context.Context, req SaveOfframpBatchRe
 	if err := s.requireStore(); err != nil {
 		return domain.OfframpBatch{}, err
 	}
-	in, err := validateBatchInput(req)
+	in, err := validateBatchInput(req, "")
 	if err != nil {
 		return domain.OfframpBatch{}, err
 	}
@@ -514,7 +550,11 @@ func (s *Service) UpdateOfframpBatch(ctx context.Context, id int64, req SaveOffr
 	if err := s.requireStore(); err != nil {
 		return domain.OfframpBatch{}, err
 	}
-	in, err := validateBatchInput(req)
+	existing, err := s.store.GetOfframpBatchByID(ctx, id)
+	if err != nil {
+		return domain.OfframpBatch{}, err
+	}
+	in, err := validateBatchInput(req, existing.KrakenCurrency)
 	if err != nil {
 		return domain.OfframpBatch{}, err
 	}
@@ -542,7 +582,7 @@ func (s *Service) DeleteOfframpBatch(ctx context.Context, id int64) error {
 	return nil
 }
 
-func validateBatchInput(req SaveOfframpBatchRequest) (store.OfframpBatchInput, error) {
+func validateBatchInput(req SaveOfframpBatchRequest, defaultKrakenCurrency string) (store.OfframpBatchInput, error) {
 	batchCode := domain.CleanText(req.BatchCode)
 	if batchCode == "" {
 		return store.OfframpBatchInput{}, fmt.Errorf("%w: 出金批次号不能为空", domain.ErrBadRequest)
@@ -620,6 +660,11 @@ func validateBatchInput(req SaveOfframpBatchRequest) (store.OfframpBatchInput, e
 		effPoolDate = &d
 	}
 
+	krakenCur := strings.ToUpper(domain.CleanText(defaultKrakenCurrency))
+	if req.KrakenCurrency != nil {
+		krakenCur = strings.ToUpper(domain.CleanText(*req.KrakenCurrency))
+	}
+
 	return store.OfframpBatchInput{
 		BatchCode:         batchCode,
 		WithdrawalDate:    wDate,
@@ -629,7 +674,7 @@ func validateBatchInput(req SaveOfframpBatchRequest) (store.OfframpBatchInput, e
 		Platform:          domain.CleanText(req.Platform),
 		StartUSDT:         startUSDT,
 		CostPeriodCode:    costPeriod,
-		KrakenCurrency:    strings.ToUpper(domain.CleanText(req.KrakenCurrency)),
+		KrakenCurrency:    krakenCur,
 		KrakenGrossAmount: kGross,
 		KrakenTradeFee:    kTrade,
 		KrakenWithdrawFee: kWithdraw,
@@ -1004,6 +1049,28 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 
 	payload := store.OfframpBulkImportPayload{
 		ReplaceExisting: req.ReplaceExisting,
+		DryRun:          req.DryRun,
+		ImportSource:    domain.CleanText(req.ImportSource),
+	}
+
+	if len(req.ExpectedOverview) > 0 {
+		expectedMap := make(map[string]string, len(req.ExpectedOverview))
+		for k, rawVal := range req.ExpectedOverview {
+			key := domain.CleanText(k)
+			if key == "" {
+				continue
+			}
+			valStr := rawVal.String()
+			if valStr == "" {
+				return domain.OfframpImportResult{}, fmt.Errorf("%w: expectedOverview.%s 不能为空", domain.ErrBadRequest, key)
+			}
+			normalized, err := domain.NormalizeDecimalString(valStr)
+			if err != nil {
+				return domain.OfframpImportResult{}, fmt.Errorf("%w: expectedOverview.%s 无效 (%v)", domain.ErrBadRequest, key, err)
+			}
+			expectedMap[key] = normalized
+		}
+		payload.ExpectedOverview = expectedMap
 	}
 
 	if req.MonthlyFXLossAllowanceCNY != nil && req.MonthlyFXLossAllowanceCNY.String() != "" {
@@ -1019,13 +1086,9 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 		if scope != domain.OfframpScopeHKD && scope != domain.OfframpScopeUSDT {
 			return domain.OfframpImportResult{}, fmt.Errorf("%w: 渠道 %q 的 usageScope 无效", domain.ErrBadRequest, ch.Code)
 		}
-		cur := strings.ToUpper(domain.CleanText(ch.Currency))
-		if cur == "" {
-			if scope == domain.OfframpScopeHKD {
-				cur = "HKD"
-			} else {
-				cur = "USDC"
-			}
+		cur, syncCur, err := validateChannelCurrencies(scope, ch.Currency, ch.SyncCurrencies)
+		if err != nil {
+			return domain.OfframpImportResult{}, fmt.Errorf("渠道 %q: %w", ch.Code, err)
 		}
 		name := domain.CleanText(ch.Name)
 		if name == "" {
@@ -1036,7 +1099,7 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 			Name:           name,
 			UsageScope:     scope,
 			Currency:       cur,
-			SyncCurrencies: normalizeSyncCurrencies(ch.SyncCurrencies, cur),
+			SyncCurrencies: syncCur,
 			AccountName:    domain.CleanText(ch.AccountName),
 			SortOrder:      ch.SortOrder,
 		})
@@ -1074,6 +1137,7 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 	}
 
 	for _, b := range req.Batches {
+		kc := b.KrakenCurrency
 		in, err := validateBatchInput(SaveOfframpBatchRequest{
 			BatchCode:         b.BatchCode,
 			WithdrawalDate:    b.WithdrawalDate,
@@ -1083,7 +1147,7 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 			Platform:          b.Platform,
 			StartUSDT:         b.StartUSDT,
 			CostPeriodCode:    b.CostPeriodCode,
-			KrakenCurrency:    b.KrakenCurrency,
+			KrakenCurrency:    &kc,
 			KrakenGrossAmount: b.KrakenGrossAmount,
 			KrakenTradeFee:    b.KrakenTradeFee,
 			KrakenWithdrawFee: b.KrakenWithdrawFee,
@@ -1092,17 +1156,23 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 			WiseFee:           b.WiseFee,
 			EffectivePoolDate: b.EffectivePoolDate,
 			Note:              b.Note,
-		})
+		}, "")
 		if err != nil {
 			return domain.OfframpImportResult{}, fmt.Errorf("出金批次 %s: %w", b.BatchCode, err)
 		}
 		payload.Batches = append(payload.Batches, in)
 	}
 
-	for _, u := range req.HKDUsages {
-		seq := u.SeqNo
+	for idx, u := range req.HKDUsages {
+		var seqPtr *int
+		label := fmt.Sprintf("第 %d 条", idx+1)
+		if u.SeqNo != nil && *u.SeqNo > 0 {
+			sVal := *u.SeqNo
+			seqPtr = &sVal
+			label = fmt.Sprintf("#%d", sVal)
+		}
 		in, err := validateHKDUsageInput(SaveOfframpHKDUsageRequest{
-			SeqNo:              &seq,
+			SeqNo:              seqPtr,
 			EntryMode:          u.EntryMode,
 			PeriodInput:        u.PeriodInput,
 			UsageType:          u.UsageType,
@@ -1118,15 +1188,22 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 			AuditNote:          u.AuditNote,
 		})
 		if err != nil {
-			return domain.OfframpImportResult{}, fmt.Errorf("HKD去向 #%d: %w", u.SeqNo, err)
+			return domain.OfframpImportResult{}, fmt.Errorf("HKD去向 %s: %w", label, err)
 		}
+		in.ImportKey = domain.CleanText(u.ImportKey)
 		payload.HKDUsages = append(payload.HKDUsages, in)
 	}
 
-	for _, u := range req.USDTUsages {
-		seq := u.SeqNo
+	for idx, u := range req.USDTUsages {
+		var seqPtr *int
+		label := fmt.Sprintf("第 %d 条", idx+1)
+		if u.SeqNo != nil && *u.SeqNo > 0 {
+			sVal := *u.SeqNo
+			seqPtr = &sVal
+			label = fmt.Sprintf("#%d", sVal)
+		}
 		in, err := validateUSDTUsageInput(SaveOfframpUSDTUsageRequest{
-			SeqNo:              &seq,
+			SeqNo:              seqPtr,
 			PeriodInput:        u.PeriodInput,
 			ChannelCode:        u.ChannelCode,
 			SpendCNY:           u.SpendCNY,
@@ -1136,8 +1213,9 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 			Note:               u.Note,
 		})
 		if err != nil {
-			return domain.OfframpImportResult{}, fmt.Errorf("USDT去向 #%d: %w", u.SeqNo, err)
+			return domain.OfframpImportResult{}, fmt.Errorf("USDT去向 %s: %w", label, err)
 		}
+		in.ImportKey = domain.CleanText(u.ImportKey)
 		payload.USDTUsages = append(payload.USDTUsages, in)
 	}
 
@@ -1154,32 +1232,33 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 		if err != nil {
 			return domain.OfframpImportResult{}, fmt.Errorf("返现核对 %s: %w", rec.ReconcileDate, err)
 		}
+		in.ImportKey = domain.CleanText(rec.ImportKey)
 		payload.Reconciliations = append(payload.Reconciliations, in)
 	}
 
-	counts, err := s.store.ImportOfframpData(ctx, payload)
+	counts, ws, parityChecked, err := s.store.ImportOfframpData(ctx, payload)
 	if err != nil {
 		return domain.OfframpImportResult{}, err
 	}
 
-	ws, err := s.GetOfframpWorkspace(ctx)
-	if err != nil {
-		return domain.OfframpImportResult{}, err
+	if !req.DryRun {
+		s.recordOperationLog(ensureActorSource(ctx, domain.OperationSourceImport), "offramp.import", "offramp", nil,
+			fmt.Sprintf("导入出金台账（期次 %d / 批次 %d / HKD去向 %d / 直刷 %d）",
+				counts.CostPeriods, counts.Batches, counts.HKDUsages, counts.USDTUsages),
+			map[string]any{
+				"replaceExisting":      req.ReplaceExisting,
+				"costPeriods":          counts.CostPeriods,
+				"batches":              counts.Batches,
+				"hkdUsages":            counts.HKDUsages,
+				"usdtUsages":           counts.USDTUsages,
+				"parityMetricsChecked": parityChecked,
+				"conservationDiffCny":  ws.Overview.ConservationDiffCNY,
+			})
 	}
-
-	s.recordOperationLog(ensureActorSource(ctx, domain.OperationSourceImport), "offramp.import", "offramp", nil,
-		fmt.Sprintf("导入出金台账（期次 %d / 批次 %d / HKD去向 %d / 直刷 %d）",
-			counts.CostPeriods, counts.Batches, counts.HKDUsages, counts.USDTUsages),
-		map[string]any{
-			"replaceExisting":     req.ReplaceExisting,
-			"costPeriods":         counts.CostPeriods,
-			"batches":             counts.Batches,
-			"hkdUsages":           counts.HKDUsages,
-			"usdtUsages":          counts.USDTUsages,
-			"conservationDiffCny": ws.Overview.ConservationDiffCNY,
-		})
 
 	return domain.OfframpImportResult{
+		DryRun:                  req.DryRun,
+		ParityMetricsChecked:    parityChecked,
 		CostPeriodsImported:     counts.CostPeriods,
 		BatchesImported:         counts.Batches,
 		HKDUsagesImported:       counts.HKDUsages,
@@ -1205,14 +1284,13 @@ func validateDateOnly(raw string, label string) (string, error) {
 }
 
 func validateExactDecimal(raw string, maxScale int, allowZero bool, allowNegative bool, label string) (string, error) {
-	cleaned := strings.TrimPrefix(strings.TrimPrefix(domain.CleanText(raw), "¥"), "￥")
-	cleaned = strings.TrimSpace(strings.ReplaceAll(cleaned, ",", ""))
+	cleaned := domain.CleanText(raw)
 	if cleaned == "" {
 		return "", fmt.Errorf("%w: %s不能为空", domain.ErrBadRequest, label)
 	}
-	r, ok := new(big.Rat).SetString(cleaned)
-	if !ok {
-		return "", fmt.Errorf("%w: %s格式无效", domain.ErrBadRequest, label)
+	r, err := domain.ParseStrictDecimalRat(cleaned)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s格式无效（请检查数字与千分位分隔符）", domain.ErrBadRequest, label)
 	}
 	if !allowNegative && r.Sign() < 0 {
 		return "", fmt.Errorf("%w: %s不能为负数", domain.ErrBadRequest, label)
@@ -1243,8 +1321,8 @@ func validateCashbackRate(raw string) (string, error) {
 	if isPct {
 		cleaned = strings.TrimSpace(strings.TrimSuffix(cleaned, "%"))
 	}
-	r, ok := new(big.Rat).SetString(cleaned)
-	if !ok {
+	r, err := domain.ParseStrictDecimalRat(cleaned)
+	if err != nil {
 		return "", fmt.Errorf("%w: 返现率格式无效", domain.ErrBadRequest)
 	}
 	if isPct {
@@ -1348,18 +1426,49 @@ func normalizeHKDChannelAlias(raw string) string {
 	}
 }
 
-func normalizeSyncCurrencies(raw string, fallback string) string {
-	seen := make(map[string]bool)
-	parts := []string{}
-	for _, p := range strings.Split(raw, ",") {
-		c := strings.ToUpper(strings.TrimSpace(p))
-		if c != "" && !seen[c] {
-			seen[c] = true
-			parts = append(parts, c)
+func validateChannelCurrencies(scope domain.OfframpUsageScope, rawCurrency string, rawSync string) (string, string, error) {
+	cur := strings.ToUpper(domain.CleanText(rawCurrency))
+	if cur == "" {
+		if scope == domain.OfframpScopeHKD {
+			cur = "HKD"
+		} else {
+			cur = "USDC"
 		}
 	}
-	if len(parts) == 0 && strings.TrimSpace(fallback) != "" {
-		return strings.ToUpper(strings.TrimSpace(fallback))
+
+	syncList, err := domain.ValidateEquivalentCurrencies(strings.Split(rawSync, ","))
+	if err != nil {
+		return "", "", err
 	}
-	return strings.Join(parts, ",")
+
+	switch scope {
+	case domain.OfframpScopeHKD:
+		if cur != "HKD" {
+			return "", "", fmt.Errorf("%w: HKD 消费池渠道的结算币种必须为 HKD", domain.ErrBadRequest)
+		}
+		if len(syncList) == 0 {
+			syncList = []string{"HKD"}
+		}
+		for _, c := range syncList {
+			if c != "HKD" {
+				return "", "", fmt.Errorf("%w: HKD 消费池渠道的匹配币种仅支持 HKD（不支持 %s）", domain.ErrBadRequest, c)
+			}
+		}
+	case domain.OfframpScopeUSDT:
+		if domain.OfframpCurrencyGroup(cur) != "USD_STABLE" {
+			return "", "", fmt.Errorf("%w: USDT/USDC 直刷渠道的结算币种仅支持 USD、USDC 或 USDT", domain.ErrBadRequest)
+		}
+		if len(syncList) == 0 {
+			syncList = []string{"USD", "USDC", "USDT"}
+		}
+		for _, c := range syncList {
+			if domain.OfframpCurrencyGroup(c) != "USD_STABLE" {
+				return "", "", fmt.Errorf("%w: USDT/USDC 直刷渠道的匹配币种仅支持等值美元/稳定币（USD, USDC, USDT），不支持 %s", domain.ErrBadRequest, c)
+			}
+		}
+	default:
+		return "", "", fmt.Errorf("%w: usageScope 必须为 hkd 或 usdt", domain.ErrBadRequest)
+	}
+
+	return cur, strings.Join(syncList, ","), nil
 }
