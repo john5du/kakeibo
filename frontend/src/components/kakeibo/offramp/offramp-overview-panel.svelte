@@ -1,5 +1,6 @@
 <script lang="ts">
   import { AlertTriangle, CheckCircle2, ShieldAlert } from "@lucide/svelte";
+  import OfframpFlowChart from "@/components/kakeibo/offramp/offramp-flow-chart.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import {
@@ -253,6 +254,9 @@
       </div>
     </div>
   {/if}
+
+  <!-- 4-Layer Cost Conservation Flow Topology -->
+  <OfframpFlowChart {workspace} {onJumpTab} />
 
   <!-- Pools Stacked Distribution + Realized Breakdown (2-column Almanac layout) -->
   <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
