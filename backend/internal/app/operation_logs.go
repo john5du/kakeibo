@@ -26,7 +26,7 @@ func (s *Service) ListOperationLogs(ctx context.Context, filter domain.Operation
 	}
 	if rt := strings.ToLower(strings.TrimSpace(filter.ResourceType)); rt != "" {
 		switch rt {
-		case "transaction", "recurring_rule", "trip", "trip_expense", "category", "account", "settings", "api_token", "import":
+		case "transaction", "recurring_rule", "trip", "trip_expense", "category", "account", "settings", "api_token", "import", "offramp":
 			filter.ResourceType = rt
 		default:
 			return domain.OperationLogListResult{}, fmt.Errorf("%w: 无效的资源类型 %q", domain.ErrBadRequest, filter.ResourceType)

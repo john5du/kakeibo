@@ -13,10 +13,22 @@ import type {
   LedgerSettings,
   MonthlyAnalytics,
   NoteSuggestion,
+  OfframpCashbackRule,
+  OfframpChannel,
+  OfframpLedgerSyncPreview,
+  OfframpSettings,
+  OfframpWorkspace,
   OperationLogFilterParams,
   OperationLogListResult,
   RecurringRule,
   RecurringRulePayload,
+  SaveOfframpBatchPayload,
+  SaveOfframpCashbackRulePayload,
+  SaveOfframpChannelPayload,
+  SaveOfframpCostPeriodPayload,
+  SaveOfframpHKDUsagePayload,
+  SaveOfframpReconciliationPayload,
+  SaveOfframpUSDTUsagePayload,
   SettleTripPayload,
   Transaction,
   TransactionFilterParams,
@@ -392,4 +404,120 @@ export function downloadTransactionsCSV(params: TransactionFilterParams = {}): P
 
 export function downloadFullBackupJSON(): Promise<string> {
   return apiDownload("/api/v1/export/json", "kakeibo-backup.json");
+}
+
+// --- Offramp / Cost Pool & FX Allocation ---
+
+export function fetchOfframpWorkspace(): Promise<OfframpWorkspace> {
+  return apiRequest("/api/v1/offramp/workspace");
+}
+
+export function fetchOfframpLedgerSync(params: {
+  channelCode?: string;
+  accountId?: number;
+  period?: string;
+  startDate?: string;
+  endDate?: string;
+  includeTrips?: boolean;
+}): Promise<OfframpLedgerSyncPreview> {
+  return apiRequest(
+    `/api/v1/offramp/ledger-sync${buildQuery({
+      channelCode: params.channelCode,
+      accountId: params.accountId,
+      period: params.period,
+      startDate: params.startDate,
+      endDate: params.endDate,
+      includeTrips: params.includeTrips === undefined ? undefined : params.includeTrips ? "true" : "false"
+    })}`
+  );
+}
+
+export function updateOfframpSettings(monthlyFxLossAllowanceCny: string): Promise<OfframpSettings> {
+  return apiRequest("/api/v1/offramp/settings", {
+    method: "PUT",
+    body: JSON.stringify({ monthlyFxLossAllowanceCny })
+  });
+}
+
+export function saveOfframpChannel(payload: SaveOfframpChannelPayload, id?: number): Promise<OfframpChannel> {
+  return apiRequest(id ? `/api/v1/offramp/channels/${id}` : "/api/v1/offramp/channels", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteOfframpChannel(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v1/offramp/channels/${id}`, { method: "DELETE" });
+}
+
+export function saveOfframpCashbackRule(
+  payload: SaveOfframpCashbackRulePayload,
+  id?: number
+): Promise<OfframpCashbackRule> {
+  return apiRequest(id ? `/api/v1/offramp/cashback-rules/${id}` : "/api/v1/offramp/cashback-rules", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteOfframpCashbackRule(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v1/offramp/cashback-rules/${id}`, { method: "DELETE" });
+}
+
+export function saveOfframpCostPeriod(payload: SaveOfframpCostPeriodPayload, id?: number): Promise<unknown> {
+  return apiRequest(id ? `/api/v1/offramp/cost-periods/${id}` : "/api/v1/offramp/cost-periods", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteOfframpCostPeriod(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v1/offramp/cost-periods/${id}`, { method: "DELETE" });
+}
+
+export function saveOfframpBatch(payload: SaveOfframpBatchPayload, id?: number): Promise<unknown> {
+  return apiRequest(id ? `/api/v1/offramp/batches/${id}` : "/api/v1/offramp/batches", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteOfframpBatch(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v1/offramp/batches/${id}`, { method: "DELETE" });
+}
+
+export function saveOfframpHKDUsage(payload: SaveOfframpHKDUsagePayload, id?: number): Promise<unknown> {
+  return apiRequest(id ? `/api/v1/offramp/hkd-usages/${id}` : "/api/v1/offramp/hkd-usages", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteOfframpHKDUsage(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v1/offramp/hkd-usages/${id}`, { method: "DELETE" });
+}
+
+export function saveOfframpUSDTUsage(payload: SaveOfframpUSDTUsagePayload, id?: number): Promise<unknown> {
+  return apiRequest(id ? `/api/v1/offramp/usdt-usages/${id}` : "/api/v1/offramp/usdt-usages", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteOfframpUSDTUsage(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v1/offramp/usdt-usages/${id}`, { method: "DELETE" });
+}
+
+export function saveOfframpReconciliation(
+  payload: SaveOfframpReconciliationPayload,
+  id?: number
+): Promise<unknown> {
+  return apiRequest(id ? `/api/v1/offramp/reconciliations/${id}` : "/api/v1/offramp/reconciliations", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteOfframpReconciliation(id: number): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v1/offramp/reconciliations/${id}`, { method: "DELETE" });
 }

@@ -13,7 +13,7 @@ func (s *Server) sourceForPath(path string) domain.OperationSource {
 	if isIngestAPIPath(path) {
 		return domain.OperationSourceShortcut
 	}
-	if path == "/api/v1/import/bundle" {
+	if path == "/api/v1/import/bundle" || path == "/api/v1/offramp/import" {
 		return domain.OperationSourceImport
 	}
 	return domain.OperationSourceWeb

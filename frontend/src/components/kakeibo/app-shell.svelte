@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
+    ArrowLeftRight,
     BookOpen,
     CalendarDays,
     CalendarRange,
@@ -29,16 +30,19 @@
     BootstrapData,
     LedgerView,
     NavSection,
+    OfframpTab,
     SettingsTab,
     TransactionDrilldown
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "recurring", "shortcuts", "logs", "export"];
+  const VALID_OFFRAMP_TABS: OfframpTab[] = ["overview", "cost", "batches", "usages", "rules"];
 
   const NAV_ITEMS = [
     { id: "ledger", label: "账本", icon: BookOpen },
     { id: "transactions", label: "流水", icon: ReceiptText },
+    { id: "offramp", label: "出金", icon: ArrowLeftRight },
     { id: "settings", label: "设置", icon: Settings }
   ] as const;
   const LEDGER_VIEWS = [
@@ -68,6 +72,7 @@
         year: now.year,
         month: now.month,
         tripId: null as number | null,
+        offrampTab: "overview" as OfframpTab,
         settingsTab: "general" as SettingsTab,
         quickAdd: false
       };
@@ -87,10 +92,15 @@
       : now.month;
     const parsedTrip = Number(params.get("trip"));
     const tripId = Number.isInteger(parsedTrip) && parsedTrip > 0 ? parsedTrip : null;
-    const rawTab = params.get("tab") as SettingsTab | null;
-    const settingsTab: SettingsTab = rawTab && VALID_SETTINGS_TABS.includes(rawTab) ? rawTab : "general";
+    const rawTab = params.get("tab");
+    const offrampTab: OfframpTab = rawTab && VALID_OFFRAMP_TABS.includes(rawTab as OfframpTab)
+      ? (rawTab as OfframpTab)
+      : "overview";
+    const settingsTab: SettingsTab = rawTab && VALID_SETTINGS_TABS.includes(rawTab as SettingsTab)
+      ? (rawTab as SettingsTab)
+      : "general";
     const quickAdd = params.get("action") === "quick-add";
-    return { section, ledgerView, year, month, tripId, settingsTab, quickAdd };
+    return { section, ledgerView, year, month, tripId, offrampTab, settingsTab, quickAdd };
   }
 
   const initialUrl = readUrlState();
@@ -107,6 +117,7 @@
   let selectedMonth = $state<number>(initialUrl.month);
   let txDrilldown = $state<TransactionDrilldown | null>(null);
   let selectedTripId = $state<number | null>(initialUrl.ledgerView === "trips" ? initialUrl.tripId : null);
+  let offrampTab = $state<OfframpTab>(initialUrl.offrampTab);
   let settingsTab = $state<SettingsTab>(initialUrl.settingsTab);
   let refreshSignal = $state<number>(0);
 
@@ -117,7 +128,7 @@
   // Context-aware masthead CTA: filled primary on main-ledger views, quiet ink outline when view owns a different primary action
   const currentView = $derived(activeSection === "ledger" ? ledgerView : activeSection);
   const mastheadQuickAddVariant = $derived(
-    currentView === "trips" || activeSection === "settings" ? "outline" : "default"
+    currentView === "trips" || activeSection === "offramp" || activeSection === "settings" ? "outline" : "default"
   );
 
   function currentSearch() {
@@ -131,6 +142,8 @@
       if (currentView === "monthly") params.set("month", String(selectedMonth));
     } else if (currentView === "trips") {
       if (selectedTripId !== null) params.set("trip", String(selectedTripId));
+    } else if (currentView === "offramp") {
+      params.set("tab", offrampTab);
     } else if (currentView === "settings") {
       params.set("tab", settingsTab);
     }
@@ -157,6 +170,7 @@
         if (ledgerView === "monthly") selectedMonth = next.month;
         selectedTripId = ledgerView === "trips" ? next.tripId : null;
       }
+      if (next.section === "offramp") offrampTab = next.offrampTab;
       if (next.section === "settings") settingsTab = next.settingsTab;
     };
     window.addEventListener("popstate", onPopState);
@@ -421,6 +435,18 @@
           {refreshSignal}
           onDataChanged={handleDataChanged}
         />
+      {:else if activeSection === "offramp"}
+        {#await import("@/components/kakeibo/views/offramp-view.svelte")}
+          <div role="status" aria-label="正在加载出金资金池" class="almanac-skeleton h-40"></div>
+        {:then { default: OfframpView }}
+          <OfframpView
+            bind:activeTab={offrampTab}
+            accounts={bootstrap.accounts}
+            {refreshSignal}
+          />
+        {:catch error}
+          <ErrorPanel {error} title="加载出金资金池失败" reset={() => window.location.reload()} />
+        {/await}
       {:else}
         {#await import("@/components/kakeibo/views/settings-view.svelte")}
           <div role="status" aria-label="正在加载设置" class="almanac-skeleton h-40"></div>
@@ -457,7 +483,7 @@
     aria-label="移动端主导航"
     class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-rule-strong bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
   >
-    <div class="grid grid-cols-3 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+    <div class="grid grid-cols-4 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       {#each NAV_ITEMS as item (item.id)}
         <button
           type="button"

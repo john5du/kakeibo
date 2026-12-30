@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import {
     ChevronDown,
     ChevronUp,
@@ -50,6 +51,7 @@
     { value: "account", label: "账户" },
     { value: "settings", label: "账本配置" },
     { value: "api_token", label: "指令 Token" },
+    { value: "offramp", label: "出金资金池" },
     { value: "import", label: "批量导入" }
   ];
 
@@ -80,7 +82,21 @@
     "token.create": { label: "生成 Token", variant: "success" },
     "token.revoke": { label: "吊销 Token", variant: "warning" },
     "token.delete": { label: "删除 Token", variant: "destructive" },
-    "import.bundle": { label: "批量导入", variant: "success" }
+    "import.bundle": { label: "批量导入", variant: "success" },
+    "offramp.import": { label: "导入出金台账", variant: "success" },
+    "offramp_cost_period.create": { label: "新增成本期次", variant: "success" },
+    "offramp_cost_period.update": { label: "更新成本期次", variant: "info" },
+    "offramp_cost_period.delete": { label: "删除成本期次", variant: "destructive" },
+    "offramp_batch.create": { label: "新增出金批次", variant: "success" },
+    "offramp_batch.update": { label: "更新出金批次", variant: "info" },
+    "offramp_batch.delete": { label: "删除出金批次", variant: "destructive" },
+    "offramp_hkd_usage.create": { label: "新增 HKD 去向", variant: "success" },
+    "offramp_hkd_usage.update": { label: "更新 HKD 去向", variant: "info" },
+    "offramp_hkd_usage.delete": { label: "删除 HKD 去向", variant: "destructive" },
+    "offramp_usdt_usage.create": { label: "新增直刷消费", variant: "success" },
+    "offramp_usdt_usage.update": { label: "更新直刷消费", variant: "info" },
+    "offramp_usdt_usage.delete": { label: "删除直刷消费", variant: "destructive" },
+    "offramp_settings.update": { label: "更新出金参数", variant: "info" }
   };
 
   let {
@@ -179,7 +195,9 @@
   $effect(() => {
     const params = filterParams;
     void refreshSignal;
-    void loadLogs(params);
+    untrack(() => {
+      void loadLogs(params);
+    });
   });
 
   function changePage(next: number) {

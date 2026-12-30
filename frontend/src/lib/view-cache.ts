@@ -1,6 +1,7 @@
 import type {
   APIToken,
   MonthlyAnalytics,
+  OfframpWorkspace,
   TransactionFilterParams,
   TransactionListResult,
   TripSummary,
@@ -14,6 +15,7 @@ const monthlyCache = new Map<string, MonthlyAnalytics>();
 const transactionsCache = new Map<string, TransactionListResult>();
 let tripsCache: TripSummary[] | null = null;
 let apiTokensCache: APIToken[] | null = null;
+let offrampCache: OfframpWorkspace | null = null;
 
 function monthlyKey(year: number, month: number): string {
   return `${year}-${month}`;
@@ -88,10 +90,19 @@ export function setCachedAPITokens(tokens: APIToken[]): void {
   apiTokensCache = tokens;
 }
 
+export function getCachedOfframp(): OfframpWorkspace | null {
+  return offrampCache;
+}
+
+export function setCachedOfframp(workspace: OfframpWorkspace): void {
+  offrampCache = workspace;
+}
+
 export function clearViewCache(): void {
   yearlyCache.clear();
   monthlyCache.clear();
   transactionsCache.clear();
   tripsCache = null;
   apiTokensCache = null;
+  offrampCache = null;
 }
