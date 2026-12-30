@@ -8,7 +8,12 @@
   import LedgerTotals from "@/components/kakeibo/ledger-totals.svelte";
   import PeriodPicker from "@/components/kakeibo/period-picker.svelte";
   import { fetchMonthlyAnalytics, fetchYearlyAnalytics, isAbortError } from "@/lib/api";
-  import { ledgerDate } from "@/lib/analytics";
+  import {
+    getStoredExpenseChartMode,
+    ledgerDate,
+    setStoredExpenseChartMode,
+    type ExpenseChartMode
+  } from "@/lib/analytics";
   import { getCachedMonthly, getCachedYearly, setCachedMonthly, setCachedYearly } from "@/lib/view-cache";
   import type { CategoryAggregate, Direction, MonthlyAnalytics, TransactionDrilldown, YearlyAnalytics } from "@/lib/types";
 
@@ -26,11 +31,15 @@
     onSelectMonth: (month: number) => void;
   } = $props();
 
-  const directions: Direction[] = ["expense", "income"];
+  let expenseChartMode = $state<ExpenseChartMode>(getStoredExpenseChartMode());
   let data = $state<YearlyAnalytics | MonthlyAnalytics | null>(null);
   let error = $state<string | null>(null);
   let retry = $state(0);
   const period = $derived(monthly ? `${year} 年 ${month} 月` : `${year} 年`);
+
+  $effect(() => {
+    setStoredExpenseChartMode(expenseChartMode);
+  });
 
   $effect(() => {
     const y = year;
@@ -126,17 +135,13 @@
 </section>
 
 {#snippet breakdown(report: YearlyAnalytics | MonthlyAnalytics)}
-  <div class="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
-    {#each directions as direction (direction)}
-      <CategoryBreakdown
-        {direction}
-        items={direction === "expense" ? report.expenseCategories : report.incomeCategories}
-        total={direction === "expense" ? report.expenseCny : report.incomeCny}
-        {monthly}
-        onSelect={(cat) => drillToCategory(direction, cat)}
-      />
-    {/each}
-  </div>
+  <CategoryBreakdown
+    items={report.expenseCategories}
+    total={report.expenseCny}
+    {monthly}
+    bind:chartMode={expenseChartMode}
+    onSelect={(cat) => drillToCategory("expense", cat)}
+  />
   {#if "months" in report}
     <MonthlySummary data={report} onSelect={onSelectMonth} />
   {/if}
