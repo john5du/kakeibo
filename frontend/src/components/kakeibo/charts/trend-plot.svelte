@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { scaleBand, scaleLinear } from "d3-scale";
+  import { line as d3Line } from "d3-shape";
   import { decimalToNumber, formatCNY, formatCompactCNYAxis } from "@/lib/format";
   import type { MonthAggregate } from "@/lib/types";
 
@@ -18,51 +20,74 @@
   // Use CSS pixels to keep labels, strokes and hit areas stable on resize.
   const top = 14;
   const bottom = $derived(height - 28);
-  const scale = $derived.by(() => {
+  const yScale = $derived.by(() => {
     const values = series.flatMap((row) => balance
       ? [decimalToNumber(row.balanceCny)]
       : [decimalToNumber(row.incomeCny), decimalToNumber(row.expenseCny)]);
     const min = Math.min(0, ...values);
     const max = Math.max(0, ...values);
-    const range = Math.max(max - min, 0.04);
-    const unit = 10 ** Math.floor(Math.log10(range / 4));
-    const step = Math.ceil(range / (4 * unit)) * unit;
-    const start = Math.floor(min / step);
-    const end = max === min ? 4 : Math.ceil(max / step);
-    return { start, step, count: end - start };
+    const domain: [number, number] =
+      max - min < 0.04
+        ? min < 0 && max === 0
+          ? [-0.04, 0]
+          : [min, Math.max(max, min + 0.04)]
+        : [min, max];
+    return scaleLinear().domain(domain).nice(4).range([bottom, top]);
   });
-  function y(value: number) {
-    return bottom - (value / scale.step - scale.start) / scale.count * (bottom - top);
-  }
-  const ticks = $derived(Array.from({ length: scale.count + 1 }, (_, i) => {
-    const value = (scale.start + i) * scale.step;
-    return { y: y(value), label: formatCompactCNYAxis(value), zero: value === 0 };
+  const ticks = $derived(
+    yScale.ticks(4).map((value) => ({
+      value,
+      y: yScale(value),
+      label: formatCompactCNYAxis(value),
+      zero: value === 0
+    }))
+  );
+  const left = $derived(10 + Math.max(2, ...ticks.map((tick) => tick.label.length)) * 8);
+  const xScale = $derived(
+    scaleBand<number>()
+      .domain(series.map((_, i) => i + 1))
+      .range([left, Math.max(left + 1, width - 6)])
+  );
+  const interval = $derived(xScale.bandwidth() || 1);
+  const points = $derived(series.map((item, i) => {
+    const index = i + 1;
+    const bandX = xScale(index) ?? left + interval * i;
+    return {
+      item,
+      index,
+      bandX,
+      x: bandX + interval / 2,
+      income: yScale(decimalToNumber(item.incomeCny)),
+      expense: yScale(decimalToNumber(item.expenseCny)),
+      balance: yScale(decimalToNumber(item.balanceCny))
+    };
   }));
-  const left = $derived(10 + Math.max(...ticks.map((tick) => tick.label.length)) * 8);
-  const interval = $derived(Math.max(1, (width - left - 6) / series.length));
-  const points = $derived(series.map((item, i) => ({
-    item, index: i + 1, x: left + interval * (i + 0.5),
-    income: y(decimalToNumber(item.incomeCny)),
-    expense: y(decimalToNumber(item.expenseCny)),
-    balance: y(decimalToNumber(item.balanceCny))
-  })));
-  const zero = $derived(y(0));
+  const seriesLines = $derived.by(() => {
+    const visible = points.slice(0, through);
+    const makeLine = (accessor: (p: (typeof points)[number]) => number) =>
+      d3Line<(typeof points)[number]>().x((p) => p.x).y(accessor).digits(2)(visible) ?? "";
+    return [
+      { key: "income", stroke: "var(--color-success)", d: makeLine((p) => p.income) },
+      { key: "expense", stroke: "var(--color-accent-signal)", d: makeLine((p) => p.expense) }
+    ];
+  });
+  const zero = $derived(yScale(0));
   const title = $derived(balance ? "月度结余柱状图" : daily ? "每日累计收支折线图" : "月度收支趋势折线图");
 </script>
 
 <div class="flex flex-1 flex-col px-2 py-3 sm:px-4">
   <div class="h-44 flex-auto sm:h-60" bind:clientWidth={width} bind:clientHeight={height}>
     <svg viewBox={`0 0 ${width} ${height}`} class="size-full" role="group" aria-label={title}>
-      {#each ticks as tick (tick.label)}
+      {#each ticks as tick (tick.value)}
         <line x1={left} x2={width} y1={tick.y} y2={tick.y}
           stroke={tick.zero ? "var(--color-rule-2)" : "var(--color-rule)"} stroke-dasharray={tick.zero ? undefined : "3 3"} />
         <text x={left - 8} y={tick.y + 4} text-anchor="end">{tick.label}</text>
       {/each}
       {#if !balance}
-        {#each ["income", "expense"] as key (key)}
-          <polyline fill="none" stroke={key === "income" ? "var(--color-success)" : "var(--color-accent-signal)"}
-            stroke-width="2.5" stroke-linejoin="round"
-            points={points.slice(0, through).map((p) => `${p.x},${key === "income" ? p.income : p.expense}`).join(" ")} />
+        {#each seriesLines as lineItem (lineItem.key)}
+          {#if lineItem.d}
+            <path fill="none" stroke={lineItem.stroke} stroke-width="2.5" stroke-linejoin="round" d={lineItem.d} />
+          {/if}
         {/each}
       {/if}
       {#each points as point (point.index)}
@@ -85,7 +110,7 @@
           <text x={point.x} y={height - 6} text-anchor="middle" class={{ current }}>{point.index}</text>
         {/if}
         <rect
-          x={point.x - interval / 2} y="0" width={interval} {height} fill="transparent"
+          x={point.bandX} y="0" width={interval} {height} fill="transparent"
           role="button" tabindex="0"
           aria-label={balance ? `${point.index} 月结余 ${formatCNY(point.item.balanceCny)}`
             : `${daily ? "截至" : ""}${point.index} ${daily ? "日" : "月"}，收入 ${formatCNY(point.item.incomeCny)}，支出 ${formatCNY(point.item.expenseCny)}，结余 ${formatCNY(point.item.balanceCny)}`}

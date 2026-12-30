@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { scaleBand, scaleLinear } from "d3-scale";
+  import { line as d3Line } from "d3-shape";
   import { formatCostPeriodLabel, formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
   import { decimalToNumber, formatCNY } from "@/lib/format";
   import type { ComputedCostPeriod } from "@/lib/types";
@@ -48,80 +50,74 @@
   const right = $derived(Math.max(left + 10, width - 10));
   const plotHeight = $derived(Math.max(10, bottom - top));
 
-  const priceScale = $derived.by(() => {
+  const yPriceScale = $derived.by(() => {
     const vals: number[] = [];
     for (const it of items) {
       if (it.endingAvg !== null) vals.push(it.endingAvg);
       if (it.monthBuyAvg !== null) vals.push(it.monthBuyAvg);
     }
-    if (vals.length === 0) return { min: 6.5, max: 7.5 };
+    if (vals.length === 0) return scaleLinear().domain([6.5, 7.5]).range([bottom, top]);
     const rawMin = Math.min(...vals);
     const rawMax = Math.max(...vals);
     const span = Math.max(rawMax - rawMin, 0.04);
     const pad = span * 0.16;
-    return { min: Math.max(0, rawMin - pad), max: rawMax + pad };
+    return scaleLinear()
+      .domain([Math.max(0, rawMin - pad), rawMax + pad])
+      .nice(4)
+      .range([bottom, top]);
   });
 
   const maxUsdt = $derived(Math.max(1, ...items.map((it) => it.endingUsdt)));
+  const holdingScale = $derived(scaleLinear().domain([0, maxUsdt]).range([0, plotHeight * 0.56]));
 
-  const yTicks = $derived.by(() => {
-    const count = 4;
-    const { min, max } = priceScale;
-    const step = (max - min) / count;
-    return Array.from({ length: count + 1 }, (_, i) => {
-      const value = min + step * i;
-      return {
-        value,
-        y: yPrice(value),
-        label: value.toFixed(3)
-      };
-    });
-  });
-
-  function yPrice(value: number): number {
-    const { min, max } = priceScale;
-    const ratio = (value - min) / Math.max(0.0001, max - min);
-    return bottom - ratio * plotHeight;
-  }
-
-  function barHeight(usdt: number): number {
-    return (usdt / maxUsdt) * (plotHeight * 0.56);
-  }
-
-  const interval = $derived(items.length > 0 ? Math.max(1, (right - left) / items.length) : 1);
-
-  const points = $derived(
-    items.map((it, idx) => ({
-      ...it,
-      idx,
-      x: left + interval * (idx + 0.5),
-      avgY: it.endingAvg !== null ? yPrice(it.endingAvg) : null,
-      buyY: it.monthBuyAvg !== null ? yPrice(it.monthBuyAvg) : null,
-      barH: barHeight(it.endingUsdt)
+  const yTicks = $derived(
+    yPriceScale.ticks(4).map((value) => ({
+      value,
+      y: yPriceScale(value),
+      label: value.toFixed(3)
     }))
   );
 
-  const avgLineSegments = $derived.by(() => {
-    const segs: string[] = [];
-    let current: string[] = [];
-    for (const p of points) {
-      if (p.avgY !== null) {
-        current.push(`${p.x},${p.avgY}`);
-      } else if (current.length > 0) {
-        if (current.length > 1) segs.push(current.join(" "));
-        current = [];
-      }
-    }
-    if (current.length > 1) segs.push(current.join(" "));
-    return segs;
-  });
-
-  const buyLinePoints = $derived(
-    points
-      .filter((p) => p.buyY !== null)
-      .map((p) => `${p.x},${p.buyY}`)
-      .join(" ")
+  const xScale = $derived(
+    scaleBand<number>()
+      .domain(items.map((_, idx) => idx))
+      .range([left, right])
   );
+  const interval = $derived(xScale.bandwidth() || 1);
+
+  const points = $derived(
+    items.map((it, idx) => {
+      const bandX = xScale(idx) ?? left + interval * idx;
+      return {
+        ...it,
+        idx,
+        bandX,
+        x: bandX + interval / 2,
+        avgY: it.endingAvg !== null ? yPriceScale(it.endingAvg) : null,
+        buyY: it.monthBuyAvg !== null ? yPriceScale(it.monthBuyAvg) : null,
+        barH: holdingScale(it.endingUsdt)
+      };
+    })
+  );
+
+  const avgLinePath = $derived(
+    d3Line<(typeof points)[number]>()
+      .defined((p) => p.avgY !== null)
+      .x((p) => p.x)
+      .y((p) => p.avgY as number)
+      .digits(2)(points) ?? ""
+  );
+
+  const buyLinePath = $derived.by(() => {
+    const buyPoints = points.filter((p) => p.buyY !== null);
+    if (buyPoints.length < 2) return "";
+    return (
+      d3Line<(typeof points)[number]>()
+        .x((p) => p.x)
+        .y((p) => p.buyY as number)
+        .digits(2)(buyPoints) ?? ""
+    );
+  });
 
   const labelStep = $derived(Math.max(1, Math.ceil(items.length / 8)));
 
@@ -188,7 +184,7 @@
       <div class="h-48 w-full sm:h-56" bind:clientWidth={width} bind:clientHeight={height}>
         <svg viewBox={`0 0 ${width} ${height}`} class="size-full" role="group" aria-label="原池持仓均价与当月买价趋势图">
           <!-- Horizontal grid ticks -->
-          {#each yTicks as tick (tick.label)}
+          {#each yTicks as tick (tick.value)}
             <line
               x1={left}
               x2={right}
@@ -218,27 +214,27 @@
           {/each}
 
           <!-- Dashed line connecting month buy avg points -->
-          {#if buyLinePoints && points.filter((p) => p.buyY !== null).length >= 2}
-            <polyline
+          {#if buyLinePath}
+            <path
               fill="none"
               stroke="var(--color-info)"
               stroke-width="1.5"
               stroke-dasharray="4 3"
               opacity="0.85"
-              points={buyLinePoints}
+              d={buyLinePath}
             />
           {/if}
 
-          <!-- Solid ending average cost line -->
-          {#each avgLineSegments as seg, sIdx (`avg-${sIdx}`)}
-            <polyline
+          <!-- Solid ending average cost line (gaps skipped via d3 line().defined()) -->
+          {#if avgLinePath}
+            <path
               fill="none"
               stroke="var(--color-accent-signal)"
               stroke-width="2.25"
               stroke-linejoin="round"
-              points={seg}
+              d={avgLinePath}
             />
-          {/each}
+          {/if}
 
           <!-- Active hairline, data points, X labels, and hit rects -->
           {#each points as p (p.period.id)}
@@ -287,7 +283,7 @@
             {/if}
 
             <rect
-              x={p.x - interval / 2}
+              x={p.bandX}
               y="0"
               width={interval}
               {height}

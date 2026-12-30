@@ -1,3 +1,10 @@
+import {
+  sankey as d3Sankey,
+  type SankeyLinkMinimal,
+  type SankeyNodeMinimal
+} from "d3-sankey";
+import { area as d3Area, curveBumpX } from "d3-shape";
+import { relaxVerticalPositions } from "@/lib/analytics";
 import { decimalToNumber, formatCentsToDecimal, parseDecimalToCents } from "@/lib/format";
 import type {
   OfframpChannel,
@@ -933,50 +940,28 @@ export function buildOfframpFlowGraph(workspace: OfframpWorkspace): FlowGraph {
   };
 }
 
-/**
- * Deterministic 1D label relaxation ensuring adjacent labels in a column stay separated
- * by at least `minSpacing` pixels within `[minY, maxY]`.
- */
-function relaxLabelPositions(
-  targets: number[],
-  minSpacing: number,
-  minY: number,
-  maxY: number
-): number[] {
-  const n = targets.length;
-  if (n === 0) return [];
-  const ys = [...targets];
-
-  // Forward push
-  ys[0] = Math.max(minY, ys[0]);
-  for (let i = 1; i < n; i++) {
-    ys[i] = Math.max(ys[i], ys[i - 1] + minSpacing);
-  }
-
-  // Backward pull if overflowing bottom bound
-  if (ys[n - 1] > maxY) {
-    ys[n - 1] = maxY;
-    for (let i = n - 2; i >= 0; i--) {
-      ys[i] = Math.min(ys[i], ys[i + 1] - minSpacing);
-    }
-  }
-
-  // Final guard against pushing above minY if total range was tight
-  if (ys[0] < minY) {
-    ys[0] = minY;
-    for (let i = 1; i < n; i++) {
-      ys[i] = Math.max(ys[i], ys[i - 1] + minSpacing);
-    }
-  }
-
-  return ys;
+interface SankeyFlowNode extends SankeyNodeMinimal<SankeyFlowNode, SankeyFlowLink> {
+  flow: FlowNode;
 }
 
+interface SankeyFlowLink extends SankeyLinkMinimal<SankeyFlowNode, SankeyFlowLink> {
+  flow: FlowLink;
+  value: number;
+}
+
+const ribbonArea = d3Area<[number, number, number]>()
+  .x((d) => d[0])
+  .y0((d) => d[1])
+  .y1((d) => d[2])
+  .curve(curveBumpX)
+  .digits(1);
+
 /**
- * Compute pixel-accurate Sankey geometry with:
- *   - Shared cost-to-pixel vertical scale across all columns
+ * Compute pixel-accurate Sankey geometry via d3-sankey + d3-shape (`area` + `curveBumpX`),
+ * preserving domain layout invariants:
+ *   - Unified cost-to-pixel vertical scale from d3-sankey across all 4 columns
+ *   - Minimum visible bar height (`minNodeH`) and holding separation gap
  *   - Guaranteed non-overlapping skip-column holding ribbon (Col 1 -> Col 3)
- *   - Crossing-free port stacking ordered by peer vertical position
  *   - Non-overlapping collision-relaxed labels with delicate leader ticks
  */
 export function layoutOfframpFlow(
@@ -992,11 +977,6 @@ export function layoutOfframpFlow(
   const holdingSepGap = 18;
   const minNodeH = 4;
 
-  const colNodes: [FlowNode[], FlowNode[], FlowNode[], FlowNode[]] = [[], [], [], []];
-  for (const n of graph.nodes) {
-    colNodes[n.column].push(n);
-  }
-
   // Horizontal coordinates: generous outer margins for crisp Col 0 (left) & Col 3 (right) labels
   const leftMargin = Math.min(148, Math.max(124, Math.round(width * 0.148)));
   const rightMargin = Math.min(188, Math.max(152, Math.round(width * 0.198)));
@@ -1008,10 +988,26 @@ export function layoutOfframpFlow(
   const col3X = Math.round(leftMargin + span);
   const columnX: [number, number, number, number] = [col0X, col1X, col2X, col3X];
 
-  const col0 = colNodes[0];
-  const col1 = colNodes[1];
-  const col2 = colNodes[2];
-  const col3 = colNodes[3];
+  const columnHeaderX: [number, number, number, number] = [
+    col0X - 10,
+    col1X + nodeWidth / 2,
+    col2X + nodeWidth + 9,
+    col3X + nodeWidth + 10
+  ];
+  const columnHeaderAnchor: ["end", "middle", "start", "start"] = ["end", "middle", "start", "start"];
+
+  if (graph.nodes.length === 0) {
+    return {
+      width,
+      height: topY + bottomPad,
+      columnX,
+      columnHeaderX,
+      columnHeaderAnchor,
+      headerY,
+      nodes: [],
+      links: []
+    };
+  }
 
   const skipLinksFromPool = graph.links.filter(
     (l) => l.sourceId === "pool:usdt" && l.isSkipColumn
@@ -1019,45 +1015,87 @@ export function layoutOfframpFlow(
   const skipTargetIds = new Set(skipLinksFromPool.map((l) => l.targetId));
   const hasSkipHolding = skipLinksFromPool.length > 0;
 
-  // Target body height scales smoothly with node density so labels always have breathing room
-  const maxDenseCount = Math.max(col0.length, col2.length + (hasSkipHolding ? 1 : 0), col3.length);
-  const baseBodyHeight = Math.max(230, Math.min(420, maxDenseCount * 42 + 48));
-
-  // Solve a unified vertical scale (px per cent) that fits all columns comfortably
-  const maxGaps = Math.max(
-    Math.max(0, col0.length - 1) * nodeGap,
-    Math.max(0, col2.length - 1) * nodeGap + (hasSkipHolding ? holdingSepGap : 0),
-    Math.max(0, col3.length - 1) * nodeGap + holdingSepGap
+  const colCounts: [number, number, number, number] = [0, 0, 0, 0];
+  for (const n of graph.nodes) colCounts[n.column]++;
+  const maxDenseCount = Math.max(
+    colCounts[0],
+    colCounts[2] + (hasSkipHolding ? 1 : 0),
+    colCounts[3]
   );
-  const minHeightsAllowance = maxDenseCount * minNodeH;
-  const usableDataHeight = Math.max(140, baseBodyHeight - maxGaps - minHeightsAllowance * 0.25);
-  const scale = graph.totalCostCents > 0 ? usableDataHeight / graph.totalCostCents : 0;
+  const baseBodyHeight = Math.max(
+    230,
+    Math.min(420, maxDenseCount * 42 + 48),
+    maxDenseCount * (nodeGap + minNodeH) + 140
+  );
 
-  const heightFor = (costCents: number) => Math.max(minNodeH, costCents * scale);
+  // Delegate Sankey graph incidence, unified vertical scaling, and link port ordering to d3-sankey.
+  const nodeOrder = new Map(graph.nodes.map((n, idx) => [n.id, idx]));
+  const sankeyGen = d3Sankey<SankeyFlowNode, SankeyFlowLink>()
+    .nodeId((d) => d.flow.id)
+    .nodeWidth(nodeWidth)
+    .nodePadding(nodeGap)
+    .nodeAlign((d) => d.flow.column)
+    .nodeSort(null)
+    .linkSort((a, b) => {
+      if (a.flow.isSkipColumn !== b.flow.isSkipColumn) return a.flow.isSkipColumn ? 1 : -1;
+      const aSrc = nodeOrder.get(a.flow.sourceId) ?? 0;
+      const bSrc = nodeOrder.get(b.flow.sourceId) ?? 0;
+      const aTgt = nodeOrder.get(a.flow.targetId) ?? 0;
+      const bTgt = nodeOrder.get(b.flow.targetId) ?? 0;
+      return aSrc !== bSrc ? aSrc - bSrc : aTgt - bTgt;
+    })
+    .iterations(0)
+    .extent([
+      [leftMargin, topY],
+      [width - rightMargin, topY + baseBodyHeight]
+    ]);
+
+  const sankeyGraph = sankeyGen({
+    nodes: graph.nodes.map((flow) => ({ flow })),
+    links: graph.links.map((flow) => ({
+      source: flow.sourceId,
+      target: flow.targetId,
+      value: flow.costCents,
+      flow
+    }))
+  });
+
+  const colNodes: [SankeyFlowNode[], SankeyFlowNode[], SankeyFlowNode[], SankeyFlowNode[]] = [
+    [],
+    [],
+    [],
+    []
+  ];
+  for (const sn of sankeyGraph.nodes) {
+    colNodes[sn.flow.column].push(sn);
+  }
+  const [col0, col1, col2, col3] = colNodes;
+
+  const barHeight = (sn: SankeyFlowNode) => Math.max(minNodeH, (sn.y1 ?? 0) - (sn.y0 ?? 0));
+  const placeNode = (sn: SankeyFlowNode, x: number, y0: number, height: number) => {
+    sn.x0 = x;
+    sn.x1 = x + nodeWidth;
+    sn.y0 = y0;
+    sn.y1 = y0 + height;
+  };
 
   // --- Place Col 2 (routes) starting at topY & relax Col 2 labels first ---
-  const placed = new Map<string, { x: number; y0: number; y1: number; height: number }>();
-
   let cursorY = topY;
   for (let i = 0; i < col2.length; i++) {
-    const n = col2[i];
-    const h = heightFor(n.costCents);
-    placed.set(n.id, { x: col2X, y0: cursorY, y1: cursorY + h, height: h });
+    const h = barHeight(col2[i]);
+    placeNode(col2[i], col2X, cursorY, h);
     cursorY += h + (i < col2.length - 1 ? nodeGap : 0);
   }
   const col2BottomY = col2.length > 0 ? cursorY : topY;
 
   const col2LabelSpacing = col2.length <= 6 ? 32 : 24;
   const col2ShowSubline = col2.length <= 8;
-  const col2IdealLabels = col2.map((n) => {
-    const box = placed.get(n.id)!;
-    return (box.y0 + box.y1) / 2;
-  });
+  const col2IdealLabels = col2.map((sn) => ((sn.y0 ?? topY) + (sn.y1 ?? topY)) / 2);
   const col2MaxLabelBound = Math.max(
     col2BottomY + 6,
     topY + 6 + Math.max(0, col2.length - 1) * col2LabelSpacing
   );
-  const col2RelaxedLabels = relaxLabelPositions(
+  const col2RelaxedLabels = relaxVerticalPositions(
     col2IdealLabels,
     col2LabelSpacing,
     topY + 6,
@@ -1070,59 +1108,58 @@ export function layoutOfframpFlow(
   const col2VisualBottomY = col2.length > 0 ? Math.max(col2BottomY, col2LabelBottomY) : topY;
 
   // --- Place Col 1 (unified USDT pool) ---
-  // Key geometric invariant: if there are skip-column links from pool -> Col 3 bottom,
-  // place pool so its skip-outlets start at y >= col2VisualBottomY + 2, guaranteeing
-  // zero overlap with both Col 2 bars and Col 2 labels!
+  // Keep skip-column holding outlets strictly below Col 2 bars and labels.
   const poolNode = col1[0];
   let poolY0 = topY;
   let poolH = 0;
   if (poolNode) {
-    poolH = heightFor(poolNode.costCents);
-    const routeOutCents = col2.reduce((sum, n) => sum + n.costCents, 0);
-    if (hasSkipHolding && col2.length > 0 && poolNode.costCents > 0) {
-      const routeOutPortionH = poolH * (routeOutCents / poolNode.costCents);
+    poolH = barHeight(poolNode);
+    const routeOutCents = col2.reduce((sum, sn) => sum + sn.flow.costCents, 0);
+    if (hasSkipHolding && col2.length > 0 && poolNode.flow.costCents > 0) {
+      const routeOutPortionH = poolH * (routeOutCents / poolNode.flow.costCents);
       poolY0 = Math.max(topY, col2VisualBottomY + 2 - routeOutPortionH);
     } else if (col2.length > 0) {
       const col2Span = col2BottomY - topY;
       poolY0 = topY + Math.max(0, (col2Span - poolH) / 2);
     }
-    placed.set(poolNode.id, { x: col1X, y0: poolY0, y1: poolY0 + poolH, height: poolH });
+    placeNode(poolNode, col1X, poolY0, poolH);
   }
 
   // --- Place Col 0 (buy inflows), centered vertically around Col 1 ---
-  const col0Heights = col0.map((n) => heightFor(n.costCents));
+  const col0Heights = col0.map(barHeight);
   const col0TotalH =
     col0Heights.reduce((sum, h) => sum + h, 0) + Math.max(0, col0.length - 1) * nodeGap;
-  const col0StartY = Math.max(topY, poolY0 + (poolH - col0TotalH) / 2);
-  let y0Cursor = col0StartY;
+  let y0Cursor = Math.max(topY, poolY0 + (poolH - col0TotalH) / 2);
   for (let i = 0; i < col0.length; i++) {
     const h = col0Heights[i];
-    placed.set(col0[i].id, { x: col0X, y0: y0Cursor, y1: y0Cursor + h, height: h });
+    placeNode(col0[i], col0X, y0Cursor, h);
     y0Cursor += h + (i < col0.length - 1 ? nodeGap : 0);
   }
 
   // --- Place Col 3 (destinations + unclosed holdings) ---
-  // Keep skip-column holding targets strictly below col2VisualBottomY + holdingSepGap so
-  // the skip-column Bézier ribbon sweeps smoothly underneath Col 2 with zero overlap.
+  // Push skip-column holding targets below Col 2 so skip ribbons sweep cleanly underneath.
   let y3Cursor = topY;
   let prevWasHolding = false;
   for (let i = 0; i < col3.length; i++) {
-    const n = col3[i];
-    const h = heightFor(n.costCents);
+    const sn = col3[i];
+    const h = barHeight(sn);
     if (i > 0) {
-      y3Cursor += n.isHolding && !prevWasHolding ? holdingSepGap : nodeGap;
+      y3Cursor += sn.flow.isHolding && !prevWasHolding ? holdingSepGap : nodeGap;
     }
-    if (skipTargetIds.has(n.id) && col2.length > 0) {
+    if (skipTargetIds.has(sn.flow.id) && col2.length > 0) {
       y3Cursor = Math.max(y3Cursor, col2VisualBottomY + holdingSepGap);
     }
-    placed.set(n.id, { x: col3X, y0: y3Cursor, y1: y3Cursor + h, height: h });
+    placeNode(sn, col3X, y3Cursor, h);
     y3Cursor += h;
-    prevWasHolding = n.isHolding;
+    prevWasHolding = sn.flow.isHolding;
   }
+
+  // Recompute d3-sankey link port centers (`y0`, `y1`) against adjusted node coordinates.
+  sankeyGen.update(sankeyGraph);
 
   const maxNodeBottom = Math.max(
     topY + 120,
-    ...[...placed.values()].map((p) => p.y1)
+    ...sankeyGraph.nodes.map((sn) => sn.y1 ?? topY)
   );
   const contentBottomBound = maxNodeBottom + 10;
 
@@ -1138,7 +1175,6 @@ export function layoutOfframpFlow(
     return { spacing: 18, showSubline: false };
   };
 
-  const layoutNodes: LayoutNode[] = [];
   const labelMeta = new Map<
     string,
     {
@@ -1154,33 +1190,28 @@ export function layoutOfframpFlow(
   // Col 0: labels to the left
   {
     const { spacing, showSubline } = labelSlotForCol(col0.length);
-    const ideal = col0.map((n) => {
-      const box = placed.get(n.id)!;
-      return (box.y0 + box.y1) / 2;
-    });
-    const relaxed = relaxLabelPositions(ideal, spacing, topY + 6, contentBottomBound);
-    col0.forEach((n, idx) => {
-      const box = placed.get(n.id)!;
+    const ideal = col0.map((sn) => ((sn.y0 ?? topY) + (sn.y1 ?? topY)) / 2);
+    const relaxed = relaxVerticalPositions(ideal, spacing, topY + 6, contentBottomBound);
+    col0.forEach((sn, idx) => {
+      const x = sn.x0 ?? col0X;
+      const mid = ideal[idx];
       const ly = relaxed[idx];
-      const mid = (box.y0 + box.y1) / 2;
-      const shifted = Math.abs(ly - mid) > 6;
-      labelMeta.set(n.id, {
-        labelX: box.x - 10,
+      labelMeta.set(sn.flow.id, {
+        labelX: x - 10,
         labelY: ly,
         labelAnchor: "end",
         labelSide: "left",
         showSubline,
-        leaderLine: shifted ? { x1: box.x - 2, y1: mid, x2: box.x - 8, y2: ly } : null
+        leaderLine: Math.abs(ly - mid) > 6 ? { x1: x - 2, y1: mid, x2: x - 8, y2: ly } : null
       });
     });
   }
 
   // Col 1: single hub node -> label centered cleanly right above the bar
   if (poolNode) {
-    const box = placed.get(poolNode.id)!;
-    labelMeta.set(poolNode.id, {
-      labelX: box.x + nodeWidth / 2,
-      labelY: Math.max(headerY + 20, box.y0 - 10),
+    labelMeta.set(poolNode.flow.id, {
+      labelX: (poolNode.x0 ?? col1X) + nodeWidth / 2,
+      labelY: Math.max(headerY + 20, (poolNode.y0 ?? topY) - 10),
       labelAnchor: "middle",
       labelSide: "top",
       showSubline: false,
@@ -1188,138 +1219,94 @@ export function layoutOfframpFlow(
     });
   }
 
-  // Col 2: use pre-relaxed labels so skip-column clearance matches label placement
-  col2.forEach((n, idx) => {
-    const box = placed.get(n.id)!;
+  // Col 2: reuse pre-relaxed labels so skip-column clearance matches label placement
+  col2.forEach((sn, idx) => {
+    const x1 = sn.x1 ?? col2X + nodeWidth;
+    const mid = col2IdealLabels[idx];
     const ly = col2RelaxedLabels[idx];
-    const mid = (box.y0 + box.y1) / 2;
-    const shifted = Math.abs(ly - mid) > 6;
-    labelMeta.set(n.id, {
-      labelX: box.x + nodeWidth + 9,
+    labelMeta.set(sn.flow.id, {
+      labelX: x1 + 9,
       labelY: ly,
       labelAnchor: "start",
       labelSide: "right",
       showSubline: col2ShowSubline,
-      leaderLine: shifted
-        ? { x1: box.x + nodeWidth + 2, y1: mid, x2: box.x + nodeWidth + 7, y2: ly }
-        : null
+      leaderLine: Math.abs(ly - mid) > 6 ? { x1: x1 + 2, y1: mid, x2: x1 + 7, y2: ly } : null
     });
   });
 
   // Col 3: labels to the right in dedicated right margin
   {
     const { spacing, showSubline } = labelSlotForCol(col3.length);
-    const ideal = col3.map((n) => {
-      const box = placed.get(n.id)!;
-      return (box.y0 + box.y1) / 2;
-    });
-    const relaxed = relaxLabelPositions(ideal, spacing, topY + 6, contentBottomBound);
-    col3.forEach((n, idx) => {
-      const box = placed.get(n.id)!;
+    const ideal = col3.map((sn) => ((sn.y0 ?? topY) + (sn.y1 ?? topY)) / 2);
+    const relaxed = relaxVerticalPositions(ideal, spacing, topY + 6, contentBottomBound);
+    col3.forEach((sn, idx) => {
+      const x1 = sn.x1 ?? col3X + nodeWidth;
+      const mid = ideal[idx];
       const ly = relaxed[idx];
-      const mid = (box.y0 + box.y1) / 2;
-      const shifted = Math.abs(ly - mid) > 6;
-      labelMeta.set(n.id, {
-        labelX: box.x + nodeWidth + 10,
+      labelMeta.set(sn.flow.id, {
+        labelX: x1 + 10,
         labelY: ly,
         labelAnchor: "start",
         labelSide: "right",
         showSubline,
-        leaderLine: shifted
-          ? { x1: box.x + nodeWidth + 2, y1: mid, x2: box.x + nodeWidth + 8, y2: ly }
-          : null
+        leaderLine: Math.abs(ly - mid) > 6 ? { x1: x1 + 2, y1: mid, x2: x1 + 8, y2: ly } : null
       });
     });
   }
 
   let maxLabelBottom = maxNodeBottom;
-  for (const n of graph.nodes) {
-    const box = placed.get(n.id)!;
-    const meta = labelMeta.get(n.id)!;
+  const layoutNodes: LayoutNode[] = sankeyGraph.nodes.map((sn) => {
+    const x = sn.x0 ?? 0;
+    const y0 = sn.y0 ?? topY;
+    const y1 = sn.y1 ?? y0;
+    const meta = labelMeta.get(sn.flow.id)!;
     const labelBottom = meta.labelY + (meta.showSubline ? 16 : 8);
     if (labelBottom > maxLabelBottom) maxLabelBottom = labelBottom;
-    layoutNodes.push({
-      node: n,
-      x: box.x,
-      y0: box.y0,
-      y1: box.y1,
+    return {
+      node: sn.flow,
+      x,
+      y0,
+      y1,
       width: nodeWidth,
-      height: box.height,
+      height: y1 - y0,
       ...meta
-    });
-  }
+    };
+  });
 
-  // --- Stack Links Flush on Source Right Edge and Target Left Edge ---
-  const outLinksByNode = new Map<string, FlowLink[]>();
-  const inLinksByNode = new Map<string, FlowLink[]>();
-  for (const l of graph.links) {
-    const outs = outLinksByNode.get(l.sourceId) ?? [];
-    outs.push(l);
-    outLinksByNode.set(l.sourceId, outs);
-
-    const ins = inLinksByNode.get(l.targetId) ?? [];
-    ins.push(l);
-    inLinksByNode.set(l.targetId, ins);
-  }
-
-  const nodeMidY = (id: string) => {
-    const box = placed.get(id);
-    return box ? (box.y0 + box.y1) / 2 : 0;
+  // Scale d3-sankey port offsets linearly when a tiny node's bar height was clamped up to minNodeH.
+  const portRange = (node: SankeyFlowNode, link: SankeyFlowLink, side: "source" | "target") => {
+    const y0 = node.y0 ?? topY;
+    const nodeH = (node.y1 ?? y0) - y0;
+    const siblings = (side === "source" ? node.sourceLinks : node.targetLinks) ?? [];
+    const totalW = siblings.reduce((sum, l) => sum + (l.width ?? 0), 0);
+    const center = (side === "source" ? link.y0 : link.y1) ?? y0;
+    const half = (link.width ?? 0) / 2;
+    const rawStart = center - half;
+    const rawEnd = center + half;
+    if (totalW <= 0 || Math.abs(nodeH - totalW) < 0.01) {
+      return { y0: rawStart, y1: rawEnd };
+    }
+    const factor = nodeH / totalW;
+    return {
+      y0: y0 + (rawStart - y0) * factor,
+      y1: y0 + (rawEnd - y0) * factor
+    };
   };
 
-  const sourceSlot = new Map<string, { y0: number; y1: number }>();
-  for (const [nodeId, outs] of outLinksByNode.entries()) {
-    const box = placed.get(nodeId)!;
-    const sorted = [...outs].sort((a, b) => {
-      // Keep non-skip links above skip links on pool:usdt, then by target vertical position
-      if (a.isSkipColumn !== b.isSkipColumn) return a.isSkipColumn ? 1 : -1;
-      return nodeMidY(a.targetId) - nodeMidY(b.targetId);
-    });
-    const sumCost = sorted.reduce((s, l) => s + l.costCents, 0);
-    let y = box.y0;
-    for (const l of sorted) {
-      const sliceH = sumCost > 0 ? box.height * (l.costCents / sumCost) : 0;
-      sourceSlot.set(l.id, { y0: y, y1: y + sliceH });
-      y += sliceH;
-    }
-  }
-
-  const targetSlot = new Map<string, { y0: number; y1: number }>();
-  for (const [nodeId, ins] of inLinksByNode.entries()) {
-    const box = placed.get(nodeId)!;
-    const sorted = [...ins].sort((a, b) => nodeMidY(a.sourceId) - nodeMidY(b.sourceId));
-    const sumCost = sorted.reduce((s, l) => s + l.costCents, 0);
-    let y = box.y0;
-    for (const l of sorted) {
-      const sliceH = sumCost > 0 ? box.height * (l.costCents / sumCost) : 0;
-      targetSlot.set(l.id, { y0: y, y1: y + sliceH });
-      y += sliceH;
-    }
-  }
-
-  const layoutLinks: LayoutLink[] = graph.links.map((l) => {
-    const srcBox = placed.get(l.sourceId)!;
-    const tgtBox = placed.get(l.targetId)!;
-    const ss = sourceSlot.get(l.id)!;
-    const ts = targetSlot.get(l.id)!;
-    const sx = srcBox.x + nodeWidth;
-    const tx = tgtBox.x;
-    const dx = tx - sx;
-    const c1x = sx + dx * 0.46;
-    const c2x = tx - dx * 0.46;
-
-    // Closed cubic Bézier ribbon polygon flush against both square node edges
-    const path = [
-      `M ${sx.toFixed(1)} ${ss.y0.toFixed(1)}`,
-      `C ${c1x.toFixed(1)} ${ss.y0.toFixed(1)}, ${c2x.toFixed(1)} ${ts.y0.toFixed(1)}, ${tx.toFixed(1)} ${ts.y0.toFixed(1)}`,
-      `L ${tx.toFixed(1)} ${ts.y1.toFixed(1)}`,
-      `C ${c2x.toFixed(1)} ${ts.y1.toFixed(1)}, ${c1x.toFixed(1)} ${ss.y1.toFixed(1)}, ${sx.toFixed(1)} ${ss.y1.toFixed(1)}`,
-      "Z"
-    ].join(" ");
+  const layoutLinks: LayoutLink[] = sankeyGraph.links.map((sl) => {
+    const src = sl.source as SankeyFlowNode;
+    const tgt = sl.target as SankeyFlowNode;
+    const ss = portRange(src, sl, "source");
+    const ts = portRange(tgt, sl, "target");
+    const sx = src.x1 ?? (src.x0 ?? 0) + nodeWidth;
+    const tx = tgt.x0 ?? 0;
 
     return {
-      link: l,
-      path,
+      link: sl.flow,
+      path: ribbonArea([
+        [sx, ss.y0, ss.y1],
+        [tx, ts.y0, ts.y1]
+      ]) ?? "",
       sx,
       sy0: ss.y0,
       sy1: ss.y1,
@@ -1329,19 +1316,12 @@ export function layoutOfframpFlow(
     };
   });
 
-  const height = Math.round(maxLabelBottom + bottomPad);
-
   return {
     width,
-    height,
+    height: Math.round(maxLabelBottom + bottomPad),
     columnX,
-    columnHeaderX: [
-      col0X - 10,
-      col1X + nodeWidth / 2,
-      col2X + nodeWidth + 9,
-      col3X + nodeWidth + 10
-    ],
-    columnHeaderAnchor: ["end", "middle", "start", "start"],
+    columnHeaderX,
+    columnHeaderAnchor,
     headerY,
     nodes: layoutNodes,
     links: layoutLinks

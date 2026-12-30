@@ -1,3 +1,7 @@
+import { hierarchy, treemap as d3Treemap, treemapSquarify } from "d3-hierarchy";
+import { pathRound } from "d3-path";
+import { scaleLinear } from "d3-scale";
+import { arc as d3Arc, pie as d3Pie, type DefaultArcObject } from "d3-shape";
 import { decimalToNumber, formatCentsToDecimal, formatDateOnly, parseDecimalToCents } from "@/lib/format";
 import type { CategoryAggregate, DayAggregate, TripExpense, TripSummary } from "@/lib/types";
 
@@ -23,6 +27,58 @@ export function setStoredExpenseChartMode(mode: ExpenseChartMode): void {
   } catch {
     // Ignore storage failures in private browsing / quota exceeded.
   }
+}
+
+/**
+ * 1D collision relaxation for stacked chart labels (used by both Rose callouts and Sankey columns).
+ * Pushes overlapping centers apart while staying within [minY, maxY] whenever total span permits.
+ */
+export function relaxVerticalPositions(
+  ideals: number[],
+  minSpacing: number,
+  minY: number,
+  maxY: number
+): number[] {
+  const n = ideals.length;
+  if (n === 0) return [];
+
+  const ys = ideals.map((y) => Math.max(minY, Math.min(maxY, y)));
+  for (let i = 1; i < n; i++) {
+    ys[i] = Math.max(ys[i], ys[i - 1] + minSpacing);
+  }
+  if (ys[n - 1] > maxY) {
+    ys[n - 1] = maxY;
+    for (let i = n - 2; i >= 0; i--) {
+      ys[i] = Math.min(ys[i], ys[i + 1] - minSpacing);
+    }
+  }
+  if (ys[0] < minY) {
+    ys[0] = minY;
+    for (let i = 1; i < n; i++) {
+      ys[i] = Math.max(ys[i], ys[i - 1] + minSpacing);
+    }
+  }
+  return ys;
+}
+
+interface PositiveCategoryRow {
+  item: CategoryAggregate;
+  amountCents: number;
+}
+
+function sortPositiveCategories(items: CategoryAggregate[]): PositiveCategoryRow[] {
+  return items
+    .map((item) => {
+      const parsed = parseDecimalToCents(item.amountCny);
+      const amountCents = parsed !== null ? parsed : Math.round(decimalToNumber(item.amountCny) * 100);
+      return { item, amountCents };
+    })
+    .filter((row) => row.amountCents > 0)
+    .sort((a, b) =>
+      b.amountCents - a.amountCents ||
+      a.item.sortOrder - b.item.sortOrder ||
+      a.item.categoryId - b.item.categoryId
+    );
 }
 
 export interface ParetoEntry {
@@ -54,18 +110,7 @@ function formatExactPercent(partCents: number, totalCents: number): string {
 }
 
 export function buildParetoSeries(items: CategoryAggregate[]): ParetoSeries {
-  const positive = items
-    .map((item) => {
-      const parsed = parseDecimalToCents(item.amountCny);
-      const amountCents = parsed !== null ? parsed : Math.round(decimalToNumber(item.amountCny) * 100);
-      return { item, amountCents };
-    })
-    .filter((row) => row.amountCents > 0)
-    .sort((a, b) =>
-      b.amountCents - a.amountCents ||
-      a.item.sortOrder - b.item.sortOrder ||
-      a.item.categoryId - b.item.categoryId
-    );
+  const positive = sortPositiveCategories(items);
 
   if (positive.length === 0) {
     return { entries: [], totalCents: 0, maxAmount: 0, pareto80Count: null, pareto80PctText: null };
@@ -108,17 +153,12 @@ export function buildParetoSeries(items: CategoryAggregate[]): ParetoSeries {
 }
 
 export function niceAmountScale(maxAmount: number, targetSteps = 4) {
-  if (!Number.isFinite(maxAmount) || maxAmount <= 0) {
-    return { step: 1, count: targetSteps, max: targetSteps, ticks: Array.from({ length: targetSteps + 1 }, (_, i) => i) };
-  }
-  const range = Math.max(maxAmount, 0.04);
-  const unit = 10 ** Math.floor(Math.log10(range / targetSteps));
-  const rawStep = range / (targetSteps * unit);
-  const mult = rawStep <= 1 ? 1 : rawStep <= 2 ? 2 : rawStep <= 2.5 ? 2.5 : rawStep <= 5 ? 5 : 10;
-  const step = mult * unit;
-  const count = Math.max(1, Math.ceil(maxAmount / step));
-  const ticks = Array.from({ length: count + 1 }, (_, i) => Number((i * step).toPrecision(12)));
-  return { step, count, max: ticks[ticks.length - 1], ticks };
+  const safeMax = Number.isFinite(maxAmount) && maxAmount > 0 ? Math.max(maxAmount, 0.04) : targetSteps;
+  const scale = scaleLinear().domain([0, safeMax]).nice(targetSteps);
+  const ticks = scale.ticks(targetSteps);
+  const max = scale.domain()[1];
+  const step = ticks.length >= 2 ? ticks[1] - ticks[0] : max;
+  return { step, count: Math.max(1, ticks.length - 1), max, ticks };
 }
 
 export function paretoAxisLabel(
@@ -157,8 +197,6 @@ export interface RoseSlice {
 }
 
 export interface RoseGeometryOptions {
-  cx: number;
-  cy: number;
   innerRadius: number;
   maxRadius: number;
   minOuterRadius?: number;
@@ -196,143 +234,80 @@ function roundCoord(value: number): string {
   return String(Math.round(value * 100) / 100);
 }
 
+const ringSectorArc = d3Arc<DefaultArcObject>().digits(2);
+const equalAnglePie = d3Pie<PositiveCategoryRow>().value(() => 1).sort(null);
+
 /**
- * Build an SVG path for an annular sector clockwise from 12 o'clock (angle 0 = top).
- * Handles the full 360-degree single-category annulus without degenerate zero-length arcs.
+ * Origin-centered SVG path for an annular sector clockwise from 12 o'clock (angle 0 = top),
+ * delegated to d3-shape `arc()` (handles full 360-degree single-category annulus cleanly).
  */
 export function describeRingSectorPath(
-  cx: number,
-  cy: number,
   innerRadius: number,
   outerRadius: number,
   startAngle: number,
   endAngle: number
 ): string {
-  const sweep = endAngle - startAngle;
-  const rOut = roundCoord(outerRadius);
-  const rIn = roundCoord(innerRadius);
-
-  if (sweep >= Math.PI * 2 - 1e-6) {
-    const cxS = roundCoord(cx);
-    const outTop = roundCoord(cy - outerRadius);
-    const outBot = roundCoord(cy + outerRadius);
-    const inTop = roundCoord(cy - innerRadius);
-    const inBot = roundCoord(cy + innerRadius);
-    return [
-      `M ${cxS} ${outTop}`,
-      `A ${rOut} ${rOut} 0 1 1 ${cxS} ${outBot}`,
-      `A ${rOut} ${rOut} 0 1 1 ${cxS} ${outTop} Z`,
-      `M ${cxS} ${inTop}`,
-      `A ${rIn} ${rIn} 0 1 0 ${cxS} ${inBot}`,
-      `A ${rIn} ${rIn} 0 1 0 ${cxS} ${inTop} Z`
-    ].join(" ");
-  }
-
-  const a0 = startAngle - Math.PI / 2;
-  const a1 = endAngle - Math.PI / 2;
-  const largeArc = sweep > Math.PI ? 1 : 0;
-
-  const ox0 = roundCoord(cx + outerRadius * Math.cos(a0));
-  const oy0 = roundCoord(cy + outerRadius * Math.sin(a0));
-  const ox1 = roundCoord(cx + outerRadius * Math.cos(a1));
-  const oy1 = roundCoord(cy + outerRadius * Math.sin(a1));
-  const ix1 = roundCoord(cx + innerRadius * Math.cos(a1));
-  const iy1 = roundCoord(cy + innerRadius * Math.sin(a1));
-  const ix0 = roundCoord(cx + innerRadius * Math.cos(a0));
-  const iy0 = roundCoord(cy + innerRadius * Math.sin(a0));
-
-  return [
-    `M ${ox0} ${oy0}`,
-    `A ${rOut} ${rOut} 0 ${largeArc} 1 ${ox1} ${oy1}`,
-    `L ${ix1} ${iy1}`,
-    `A ${rIn} ${rIn} 0 ${largeArc} 0 ${ix0} ${iy0}`,
-    "Z"
-  ].join(" ");
+  return ringSectorArc({ innerRadius, outerRadius, startAngle, endAngle }) ?? "";
 }
 
 /**
- * Build an SVG arc path clockwise from 12 o'clock (angle 0 = top), used for crisp outer petal caps.
+ * Origin-centered open SVG arc path clockwise from 12 o'clock (angle 0 = top),
+ * used for crisp outer petal caps via d3-path.
  */
 export function describeArcPath(
-  cx: number,
-  cy: number,
   radius: number,
   startAngle: number,
   endAngle: number
 ): string {
-  const sweep = endAngle - startAngle;
-  const rS = roundCoord(radius);
-
-  if (sweep >= Math.PI * 2 - 1e-6) {
-    const cxS = roundCoord(cx);
-    const top = roundCoord(cy - radius);
-    const bot = roundCoord(cy + radius);
-    return `M ${cxS} ${top} A ${rS} ${rS} 0 1 1 ${cxS} ${bot} A ${rS} ${rS} 0 1 1 ${cxS} ${top}`;
-  }
-
-  const a0 = startAngle - Math.PI / 2;
-  const a1 = endAngle - Math.PI / 2;
-  const largeArc = sweep > Math.PI ? 1 : 0;
-  const x0 = roundCoord(cx + radius * Math.cos(a0));
-  const y0 = roundCoord(cy + radius * Math.sin(a0));
-  const x1 = roundCoord(cx + radius * Math.cos(a1));
-  const y1 = roundCoord(cy + radius * Math.sin(a1));
-  return `M ${x0} ${y0} A ${rS} ${rS} 0 ${largeArc} 1 ${x1} ${y1}`;
+  const p = pathRound(2);
+  p.arc(0, 0, radius, startAngle - Math.PI / 2, endAngle - Math.PI / 2);
+  return p.toString();
 }
 
 /**
  * Nightingale Rose (polar area) geometry: equal-angle wedges sorted descending clockwise
  * from 12 o'clock, with petal area proportional to category spending amount.
+ * Returned SVG paths are origin-centered for placement inside `<g transform="translate(cx, cy)">`.
  */
 export function buildRoseSlices(
   items: CategoryAggregate[],
   options: RoseGeometryOptions
 ): RoseSlice[] {
-  const positive = items
-    .map((item) => {
-      const parsed = parseDecimalToCents(item.amountCny);
-      const amountCents = parsed !== null ? parsed : Math.round(decimalToNumber(item.amountCny) * 100);
-      return { item, amountCents };
-    })
-    .filter((row) => row.amountCents > 0)
-    .sort((a, b) =>
-      b.amountCents - a.amountCents ||
-      a.item.sortOrder - b.item.sortOrder ||
-      a.item.categoryId - b.item.categoryId
-    );
-
+  const positive = sortPositiveCategories(items);
   if (positive.length === 0) return [];
 
-  const { cx, cy, innerRadius, maxRadius } = options;
+  const { innerRadius, maxRadius } = options;
   const minOuter = options.minOuterRadius ?? innerRadius + 8;
   const drawInner = Math.max(0, innerRadius - (options.innerTuck ?? 0));
   const maxCents = positive[0].amountCents;
-  const innerSq = innerRadius * innerRadius;
-  const areaSpan = Math.max(0, maxRadius * maxRadius - innerSq);
-  const step = (Math.PI * 2) / positive.length;
 
-  return positive.map((row, index) => {
-    const startAngle = index * step;
-    const endAngle = (index + 1) * step;
+  // Area of an annular sector is proportional to (r_out^2 - r_in^2), so map amount linearly in r^2 space.
+  const radiusSqScale = scaleLinear()
+    .domain([0, maxCents])
+    .range([innerRadius * innerRadius, maxRadius * maxRadius])
+    .clamp(true);
+
+  const isFull = positive.length === 1;
+
+  return equalAnglePie(positive).map((arcDatum, index) => {
+    const { startAngle, endAngle, data } = arcDatum;
+    const step = endAngle - startAngle;
     const midAngle = startAngle + step / 2;
-    const ratio = maxCents > 0 ? row.amountCents / maxCents : 0;
-    const rawOuter = Math.sqrt(innerSq + ratio * areaSpan);
-    const outerRadius = Math.max(minOuter, Math.min(maxRadius, rawOuter));
+    const outerRadius = Math.max(minOuter, Math.sqrt(radiusSqScale(data.amountCents)));
     const capRadius = Math.max(innerRadius + 1, outerRadius - 0.75);
-    const isFull = positive.length === 1;
     const capInset = isFull ? 0 : Math.min(step * 0.12, 0.75 / Math.max(capRadius, 1));
 
     return {
-      item: row.item,
+      item: data.item,
       rank: index + 1,
-      amountCents: row.amountCents,
+      amountCents: data.amountCents,
       startAngle,
       endAngle,
       midAngle,
       innerRadius,
       outerRadius,
-      path: describeRingSectorPath(cx, cy, drawInner, outerRadius, startAngle, endAngle),
-      capPath: describeArcPath(cx, cy, capRadius, startAngle + capInset, endAngle - capInset)
+      path: describeRingSectorPath(drawInner, outerRadius, startAngle, endAngle),
+      capPath: describeArcPath(capRadius, startAngle + capInset, endAngle - capInset)
     };
   });
 }
@@ -435,27 +410,12 @@ export function buildRoseCallouts(
     }
 
     const sorted = [...chosen].sort((a, b) => a.haloY - b.haloY || a.slice.rank - b.slice.rank);
-    const ys = sorted.map((entry) => Math.max(topBound, Math.min(bottomBound, entry.haloY)));
-
-    for (let i = 1; i < ys.length; i++) {
-      if (ys[i] < ys[i - 1] + minGap) {
-        ys[i] = ys[i - 1] + minGap;
-      }
-    }
-    if (ys[ys.length - 1] > bottomBound) {
-      ys[ys.length - 1] = bottomBound;
-      for (let i = ys.length - 2; i >= 0; i--) {
-        if (ys[i] > ys[i + 1] - minGap) {
-          ys[i] = ys[i + 1] - minGap;
-        }
-      }
-    }
-    if (ys[0] < topBound) {
-      ys[0] = topBound;
-      for (let i = 1; i < ys.length; i++) {
-        ys[i] = Math.max(ys[i], ys[i - 1] + minGap);
-      }
-    }
+    const ys = relaxVerticalPositions(
+      sorted.map((entry) => entry.haloY),
+      minGap,
+      topBound,
+      bottomBound
+    );
 
     const railX = cx + side * (maxRadius + railOffset);
     const landingX = cx + side * (maxRadius + landingOffset);
@@ -505,26 +465,16 @@ export interface TreemapOptions {
   height: number;
 }
 
-function worstAspectRatio(rowAreas: number[], side: number): number {
-  if (rowAreas.length === 0 || side <= 0) return Number.POSITIVE_INFINITY;
-  let sum = 0;
-  let maxA = 0;
-  let minA = Number.POSITIVE_INFINITY;
-  for (const area of rowAreas) {
-    sum += area;
-    if (area > maxA) maxA = area;
-    if (area < minA) minA = area;
-  }
-  if (sum <= 0 || minA <= 0) return Number.POSITIVE_INFINITY;
-  const s2 = side * side;
-  const sum2 = sum * sum;
-  return Math.max((s2 * maxA) / sum2, sum2 / (s2 * minA));
+interface RankedCategoryLeaf extends PositiveCategoryRow {
+  rank: number;
 }
 
+type TreemapNodeDatum = { children: RankedCategoryLeaf[] } | RankedCategoryLeaf;
+
 /**
- * Squarified treemap layout (Bruls–Huizing–van Wijk): packs descending categories
- * edge-to-edge inside [0, width] × [0, height] with tile area proportional to spending
- * while minimizing aspect ratios along the shorter remaining side.
+ * Squarified treemap layout via d3-hierarchy (`treemapSquarify`): packs descending
+ * categories edge-to-edge inside [0, width] × [0, height] with tile area proportional
+ * to spending.
  */
 export function buildTreemapTiles(
   items: CategoryAggregate[],
@@ -535,125 +485,39 @@ export function buildTreemapTiles(
     return [];
   }
 
-  const positive = items
-    .map((item) => {
-      const parsed = parseDecimalToCents(item.amountCny);
-      const amountCents = parsed !== null ? parsed : Math.round(decimalToNumber(item.amountCny) * 100);
-      return { item, amountCents };
-    })
-    .filter((row) => row.amountCents > 0)
-    .sort((a, b) =>
-      b.amountCents - a.amountCents ||
-      a.item.sortOrder - b.item.sortOrder ||
-      a.item.categoryId - b.item.categoryId
-    );
-
+  const positive: RankedCategoryLeaf[] = sortPositiveCategories(items).map((row, index) => ({
+    ...row,
+    rank: index + 1
+  }));
   if (positive.length === 0) return [];
 
   const totalCents = positive.reduce((sum, row) => sum + row.amountCents, 0);
   if (totalCents <= 0) return [];
 
-  const tiles: TreemapTile[] = [];
-  let rx = 0;
-  let ry = 0;
-  let rw = width;
-  let rh = height;
-  let remCents = totalCents;
-  let cursor = 0;
+  const root = hierarchy<TreemapNodeDatum>({ children: positive }).sum((d) =>
+    "amountCents" in d ? d.amountCents : 0
+  );
 
-  while (cursor < positive.length) {
-    const remaining = positive.length - cursor;
-    if (remaining === 1) {
-      const row = positive[cursor];
-      tiles.push({
-        item: row.item,
-        rank: cursor + 1,
-        amountCents: row.amountCents,
-        share: row.amountCents / totalCents,
-        x: rx,
-        y: ry,
-        width: rw,
-        height: rh
-      });
-      break;
-    }
+  const layout = d3Treemap<TreemapNodeDatum>()
+    .tile(treemapSquarify)
+    .size([width, height])
+    .round(false);
 
-    const verticalStrip = rw >= rh;
-    const shortSide = Math.min(rw, rh);
-    const areaScale = (rw * rh) / remCents;
-
-    let end = cursor + 1;
-    const stripAreas = [positive[cursor].amountCents * areaScale];
-    let bestWorst = worstAspectRatio(stripAreas, shortSide);
-
-    while (end < positive.length) {
-      const nextArea = positive[end].amountCents * areaScale;
-      stripAreas.push(nextArea);
-      const candidateWorst = worstAspectRatio(stripAreas, shortSide);
-      if (candidateWorst <= bestWorst) {
-        bestWorst = candidateWorst;
-        end++;
-      } else {
-        stripAreas.pop();
-        break;
-      }
-    }
-
-    let stripCents = 0;
-    for (let i = cursor; i < end; i++) {
-      stripCents += positive[i].amountCents;
-    }
-    const isLastStrip = end === positive.length;
-
-    if (verticalStrip) {
-      const stripW = isLastStrip ? rw : (stripCents / remCents) * rw;
-      let y = ry;
-      for (let i = cursor; i < end; i++) {
-        const row = positive[i];
-        const isLastInStrip = i === end - 1;
-        const h = isLastInStrip ? ry + rh - y : (row.amountCents / stripCents) * rh;
-        tiles.push({
-          item: row.item,
-          rank: i + 1,
-          amountCents: row.amountCents,
-          share: row.amountCents / totalCents,
-          x: rx,
-          y,
-          width: stripW,
-          height: h
-        });
-        y += h;
-      }
-      rx += stripW;
-      rw -= stripW;
-    } else {
-      const stripH = isLastStrip ? rh : (stripCents / remCents) * rh;
-      let x = rx;
-      for (let i = cursor; i < end; i++) {
-        const row = positive[i];
-        const isLastInStrip = i === end - 1;
-        const w = isLastInStrip ? rx + rw - x : (row.amountCents / stripCents) * rw;
-        tiles.push({
-          item: row.item,
-          rank: i + 1,
-          amountCents: row.amountCents,
-          share: row.amountCents / totalCents,
-          x,
-          y: ry,
-          width: w,
-          height: stripH
-        });
-        x += w;
-      }
-      ry += stripH;
-      rh -= stripH;
-    }
-
-    remCents -= stripCents;
-    cursor = end;
-  }
-
-  return tiles;
+  return layout(root)
+    .leaves()
+    .map((leaf) => {
+      const data = leaf.data as RankedCategoryLeaf;
+      return {
+        item: data.item,
+        rank: data.rank,
+        amountCents: data.amountCents,
+        share: data.amountCents / totalCents,
+        x: leaf.x0,
+        y: leaf.y0,
+        width: leaf.x1 - leaf.x0,
+        height: leaf.y1 - leaf.y0
+      };
+    });
 }
 
 export function cumulativeDays(days: DayAggregate[]) {

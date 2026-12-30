@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { scaleBand, scaleLinear } from "d3-scale";
+  import { line as d3Line } from "d3-shape";
   import { buildParetoSeries, niceAmountScale, paretoAxisLabel } from "@/lib/analytics";
   import { formatCNY, formatCompactCNYAxis } from "@/lib/format";
   import type { CategoryAggregate } from "@/lib/types";
@@ -24,12 +26,13 @@
 
   const top = 14;
   const bottom = $derived(Math.max(top + 40, height - 28));
-  const plotHeight = $derived(bottom - top);
   const scale = $derived(niceAmountScale(pareto.maxAmount, 4));
+  const amountScale = $derived(scaleLinear().domain([0, scale.max]).range([bottom, top]));
+  const pctScale = $derived(scaleLinear().domain([0, 100]).range([bottom, top]).clamp(true));
   const yTicks = $derived(
     scale.ticks.map((value) => ({
       value,
-      y: bottom - (scale.max > 0 ? (value / scale.max) * plotHeight : 0),
+      y: amountScale(value),
       label: formatCompactCNYAxis(value),
       zero: value === 0
     }))
@@ -38,25 +41,27 @@
   const rightMargin = 40;
   const svgWidth = $derived(Math.max(viewportWidth, left + rightMargin + entries.length * 24));
   const right = $derived(Math.max(left + 40, svgWidth - rightMargin));
-  const interval = $derived(entries.length > 0 ? Math.max(1, (right - left) / entries.length) : 1);
+  const xScale = $derived(
+    scaleBand<number>()
+      .domain(entries.map((entry) => entry.item.categoryId))
+      .range([left, right])
+  );
+  const interval = $derived(xScale.bandwidth() || 1);
   const barWidth = $derived(Math.max(8, Math.min(interval * 0.56, 36)));
 
   const pctTicks = [0, 50, 80, 100] as const;
-
-  function yPct(pct: number): number {
-    return bottom - (Math.min(100, Math.max(0, pct)) / 100) * plotHeight;
-  }
-
-  const y80 = $derived(yPct(80));
+  const y80 = $derived(pctScale(80));
 
   const bars = $derived(
     entries.map((entry, idx) => {
-      const x = left + interval * (idx + 0.5);
-      const amountY = bottom - (scale.max > 0 ? (entry.amount / scale.max) * plotHeight : 0);
+      const bandX = xScale(entry.item.categoryId) ?? left + interval * idx;
+      const x = bandX + interval / 2;
+      const amountY = amountScale(entry.amount);
       const barH = Math.max(2, bottom - amountY);
-      const cumY = yPct(entry.cumulativePct);
+      const cumY = pctScale(entry.cumulativePct);
       return {
         ...entry,
+        bandX,
         x,
         barX: x - barWidth / 2,
         barY: bottom - barH,
@@ -67,14 +72,13 @@
     })
   );
 
-  const fullCurvePoints = $derived(bars.map((bar) => `${bar.x},${bar.cumY}`).join(" "));
-  const activePrefixPoints = $derived(
-    active && active.rank >= 2
-      ? bars
-          .slice(0, active.rank)
-          .map((bar) => `${bar.x},${bar.cumY}`)
-          .join(" ")
-      : ""
+  const curveLine = d3Line<(typeof bars)[number]>()
+    .x((bar) => bar.x)
+    .y((bar) => bar.cumY)
+    .digits(2);
+  const fullCurvePath = $derived(curveLine(bars) ?? "");
+  const activePrefixPath = $derived(
+    active && active.rank >= 2 ? (curveLine(bars.slice(0, active.rank)) ?? "") : ""
   );
   const activeBar = $derived(active ? bars[active.rank - 1] ?? null : null);
 </script>
@@ -184,7 +188,7 @@
           {#each pctTicks as pct (pct)}
             <text
               x={right + 6}
-              y={yPct(pct) + 4}
+              y={pctScale(pct) + 4}
               text-anchor="start"
               class={["axis-tick", { "pareto-tick": pct === 80 && entries.length >= 2 }]}
             >
@@ -223,35 +227,35 @@
           {/each}
 
           <!-- Cumulative percentage curve (with subtle sheet halo for contrast over bars) -->
-          {#if bars.length >= 2}
-            <polyline
+          {#if bars.length >= 2 && fullCurvePath}
+            <path
               fill="none"
               stroke="var(--color-sheet)"
               stroke-width="4"
               stroke-linejoin="round"
               stroke-linecap="square"
               opacity="0.78"
-              points={fullCurvePoints}
+              d={fullCurvePath}
               pointer-events="none"
             />
-            <polyline
+            <path
               fill="none"
               stroke="var(--color-ink)"
               stroke-width="1.75"
               stroke-linejoin="round"
               stroke-linecap="square"
               opacity={active ? 0.32 : 0.9}
-              points={fullCurvePoints}
+              d={fullCurvePath}
               pointer-events="none"
             />
-            {#if activePrefixPoints}
-              <polyline
+            {#if activePrefixPath}
+              <path
                 fill="none"
                 stroke="var(--color-ink)"
                 stroke-width="2.25"
                 stroke-linejoin="round"
                 stroke-linecap="square"
-                points={activePrefixPoints}
+                d={activePrefixPath}
                 pointer-events="none"
               />
             {/if}
@@ -290,7 +294,7 @@
           <!-- Full-height interactive column hit targets -->
           {#each bars as bar (bar.item.categoryId)}
             <rect
-              x={bar.x - interval / 2}
+              x={bar.bandX}
               y="0"
               width={interval}
               {height}

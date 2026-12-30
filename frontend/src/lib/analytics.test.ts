@@ -11,6 +11,7 @@ import {
   ledgerDate,
   niceAmountScale,
   paretoAxisLabel,
+  relaxVerticalPositions,
   travelTotals,
   tripDays
 } from "@/lib/analytics";
@@ -108,7 +109,8 @@ test("niceAmountScale chooses clean ascending ticks covering maxAmount", () => {
   expect(s1.max).toBeGreaterThanOrEqual(3240);
 
   const s2 = niceAmountScale(96000);
-  expect(s2.ticks).toEqual([0, 25000, 50000, 75000, 100000]);
+  expect(s2.ticks).toEqual([0, 20000, 40000, 60000, 80000, 100000]);
+  expect(s2.max).toBeGreaterThanOrEqual(96000);
 
   const s3 = niceAmountScale(0.05);
   expect(s3.max).toBeGreaterThanOrEqual(0.05);
@@ -125,7 +127,7 @@ test("paretoAxisLabel adapts cleanly across desktop and narrow mobile widths", (
 });
 
 test("buildRoseSlices sorts descending with area-proportional radii and handles single category", () => {
-  const geo = { cx: 130, cy: 130, innerRadius: 18, maxRadius: 100, minOuterRadius: 28 };
+  const geo = { innerRadius: 18, maxRadius: 100, minOuterRadius: 28 };
   expect(buildRoseSlices([], geo)).toEqual([]);
 
   const slices = buildRoseSlices(
@@ -145,15 +147,22 @@ test("buildRoseSlices sorts descending with area-proportional radii and handles 
   expect(slices[1].outerRadius).toBeCloseTo(expectedMid, 5);
   // Clamped to minOuterRadius floor
   expect(slices[2].outerRadius).toBe(28);
-  expect(slices[0].capPath.startsWith("M ")).toBe(true);
-  expect(slices[0].capPath).toContain("A ");
+  expect(slices[0].capPath.startsWith("M")).toBe(true);
+  expect(slices[0].capPath).toContain("A");
 
   // Single category draws a full 360-degree annulus and closed outer cap arc
   const single = buildRoseSlices([makeCategory({ categoryId: 9, name: "餐饮", amountCny: "50.00" })], geo);
   expect(single).toHaveLength(1);
-  expect(single[0].path.match(/A /g)?.length).toBe(4);
-  expect(describeRingSectorPath(130, 130, 18, 100, 0, Math.PI * 2)).toBe(single[0].path);
-  expect(single[0].capPath).toBe(describeArcPath(130, 130, 99.25, 0, Math.PI * 2));
+  expect(single[0].path.match(/A/g)?.length).toBe(4);
+  expect(describeRingSectorPath(18, 100, 0, Math.PI * 2)).toBe(single[0].path);
+  expect(single[0].capPath).toBe(describeArcPath(99.25, 0, Math.PI * 2));
+});
+
+test("relaxVerticalPositions resolves overlapping label coordinates within bounds", () => {
+  expect(relaxVerticalPositions([], 20, 10, 200)).toEqual([]);
+  expect(relaxVerticalPositions([50, 52, 54], 20, 10, 200)).toEqual([50, 70, 90]);
+  expect(relaxVerticalPositions([190, 195, 200], 20, 10, 200)).toEqual([160, 180, 200]);
+  expect(relaxVerticalPositions([5, 10, 15], 20, 10, 200)).toEqual([10, 30, 50]);
 });
 
 test("buildRoseCallouts places left/right labels without overlap and keeps active category visible", () => {
@@ -165,7 +174,7 @@ test("buildRoseCallouts places left/right labels without overlap and keeps activ
       percentage: idx === 0 ? "15.38" : "5.12"
     })
   );
-  const slices = buildRoseSlices(categories, { cx: 280, cy: 170, innerRadius: 18, maxRadius: 118 });
+  const slices = buildRoseSlices(categories, { innerRadius: 18, maxRadius: 118 });
   const callouts = buildRoseCallouts(slices, {
     cx: 280,
     cy: 170,
@@ -205,7 +214,7 @@ test("buildRoseCallouts places left/right labels without overlap and keeps activ
   expect(tight.find((c) => c.slice.item.categoryId === 1)?.pctText).toBe("15%");
 
   // Single category anchors cleanly on the right rail instead of straight down at 6 o'clock
-  const singleSlice = buildRoseSlices([categories[0]], { cx: 280, cy: 170, innerRadius: 18, maxRadius: 118 });
+  const singleSlice = buildRoseSlices([categories[0]], { innerRadius: 18, maxRadius: 118 });
   const singleCallout = buildRoseCallouts(singleSlice, {
     cx: 280,
     cy: 170,

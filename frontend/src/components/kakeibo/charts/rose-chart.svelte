@@ -58,8 +58,6 @@
 
   const slices = $derived(
     buildRoseSlices(items, {
-      cx: layout.cx,
-      cy: layout.cy,
       innerRadius: layout.innerRadius,
       maxRadius: layout.maxRadius,
       minOuterRadius: layout.minOuterRadius,
@@ -87,10 +85,10 @@
           const sin = Math.sin(a);
           return {
             id: slice.item.categoryId,
-            x1: layout.cx + layout.innerRadius * cos,
-            y1: layout.cy + layout.innerRadius * sin,
-            x2: layout.cx + layout.maxRadius * cos,
-            y2: layout.cy + layout.maxRadius * sin
+            x1: layout.innerRadius * cos,
+            y1: layout.innerRadius * sin,
+            x2: layout.maxRadius * cos,
+            y2: layout.maxRadius * sin
           };
         })
       : []
@@ -178,154 +176,151 @@
             if (event.target === event.currentTarget) highlightedId = null;
           }}
         >
-          <!-- Evenly spaced concentric guides & slice-aligned radial tracks -->
-          <g pointer-events="none">
-            {#each guideRings as ring (ring.r)}
-              <circle
-                cx={layout.cx}
-                cy={layout.cy}
-                r={ring.r}
-                fill="none"
-                stroke="var(--color-rule)"
-                stroke-width="0.75"
-                stroke-dasharray={ring.outer ? undefined : "2 3"}
-                opacity={ring.outer ? 0.65 : 0.48}
-              />
-            {/each}
-            {#each spokes as spoke (spoke.id)}
-              <line
-                x1={spoke.x1}
-                y1={spoke.y1}
-                x2={spoke.x2}
-                y2={spoke.y2}
-                stroke="var(--color-rule)"
-                stroke-width="0.75"
-                opacity="0.38"
-              />
-            {/each}
-            {#if slices.length >= 2}
-              <!-- 12 o'clock clockwise origin index tick -->
-              <line
-                x1={layout.cx}
-                y1={layout.cy - layout.maxRadius}
-                x2={layout.cx}
-                y2={layout.cy - layout.maxRadius - 4}
-                stroke="var(--color-rule-2)"
-                stroke-width="1"
-                opacity="0.72"
-              />
-            {/if}
-          </g>
-
-          <!-- Nightingale Rose petals with crisp outer arc caps and smooth radial hover bloom -->
-          {#each slices as slice (slice.item.categoryId)}
-            {const selected = $derived(active?.item.categoryId === slice.item.categoryId)}
-            {const color = $derived(slice.item.color || "var(--color-ink)")}
-            <g
-              class={["petal-group", { selected }]}
-              style:transform-origin={`${layout.cx}px ${layout.cy}px`}
-              pointer-events="none"
-            >
-              <path
-                d={slice.path}
-                fill={color}
-                fill-opacity={active ? (selected ? 0.94 : 0.2) : 0.8}
-                fill-rule="evenodd"
-                stroke="var(--color-sheet)"
-                stroke-width="1"
-                stroke-linejoin="round"
-                class="petal-fill"
-              />
-              <path
-                d={slice.capPath}
-                fill="none"
-                stroke={color}
-                stroke-width={selected ? 2.5 : 2}
-                stroke-linecap="butt"
-                opacity={active ? (selected ? 1 : 0.26) : 1}
-                class="petal-cap"
-              />
+          <!-- Origin-centered polar canvas (d3-shape arcs centered at 0,0) -->
+          <g transform={`translate(${layout.cx}, ${layout.cy})`}>
+            <!-- Evenly spaced concentric guides & slice-aligned radial tracks -->
+            <g pointer-events="none">
+              {#each guideRings as ring (ring.r)}
+                <circle
+                  cx="0"
+                  cy="0"
+                  r={ring.r}
+                  fill="none"
+                  stroke="var(--color-rule)"
+                  stroke-width="0.75"
+                  stroke-dasharray={ring.outer ? undefined : "2 3"}
+                  opacity={ring.outer ? 0.65 : 0.48}
+                />
+              {/each}
+              {#each spokes as spoke (spoke.id)}
+                <line
+                  x1={spoke.x1}
+                  y1={spoke.y1}
+                  x2={spoke.x2}
+                  y2={spoke.y2}
+                  stroke="var(--color-rule)"
+                  stroke-width="0.75"
+                  opacity="0.38"
+                />
+              {/each}
+              {#if slices.length >= 2}
+                <!-- 12 o'clock clockwise origin index tick -->
+                <line
+                  x1="0"
+                  y1={-layout.maxRadius}
+                  x2="0"
+                  y2={-layout.maxRadius - 4}
+                  stroke="var(--color-rule-2)"
+                  stroke-width="1"
+                  opacity="0.72"
+                />
+              {/if}
             </g>
-          {/each}
 
-          <!-- Minimal precision center hub (masks tucked petal origins cleanly on hover) -->
-          <g pointer-events="none">
-            <circle
-              cx={layout.cx}
-              cy={layout.cy}
-              r={layout.innerRadius}
-              fill="var(--color-sheet)"
-              stroke={active ? active.item.color || "var(--color-accent-signal)" : "var(--color-rule)"}
-              stroke-width={active ? 1.5 : 1}
-              class="hub-ring"
-            />
-            {#if active}
-              <text
-                x={layout.cx}
-                y={layout.cy}
-                text-anchor="middle"
-                dominant-baseline="central"
-                class="hub-rank"
-              >
-                #{active.rank}
-              </text>
-            {:else}
+            <!-- Nightingale Rose petals with crisp outer arc caps and smooth radial hover bloom -->
+            {#each slices as slice (slice.item.categoryId)}
+              {const selected = $derived(active?.item.categoryId === slice.item.categoryId)}
+              {const color = $derived(slice.item.color || "var(--color-ink)")}
+              <g class={["petal-group", { selected }]} pointer-events="none">
+                <path
+                  d={slice.path}
+                  fill={color}
+                  fill-opacity={active ? (selected ? 0.94 : 0.2) : 0.8}
+                  fill-rule="evenodd"
+                  stroke="var(--color-sheet)"
+                  stroke-width="1"
+                  stroke-linejoin="round"
+                  class="petal-fill"
+                />
+                <path
+                  d={slice.capPath}
+                  fill="none"
+                  stroke={color}
+                  stroke-width={selected ? 2.5 : 2}
+                  stroke-linecap="butt"
+                  opacity={active ? (selected ? 1 : 0.26) : 1}
+                  class="petal-cap"
+                />
+              </g>
+            {/each}
+
+            <!-- Minimal precision center hub (masks tucked petal origins cleanly on hover) -->
+            <g pointer-events="none">
               <circle
-                cx={layout.cx}
-                cy={layout.cy}
-                r="2"
-                fill="var(--color-rule-2)"
-                opacity="0.7"
+                cx="0"
+                cy="0"
+                r={layout.innerRadius}
+                fill="var(--color-sheet)"
+                stroke={active ? active.item.color || "var(--color-accent-signal)" : "var(--color-rule)"}
+                stroke-width={active ? 1.5 : 1}
+                class="hub-ring"
               />
-            {/if}
-          </g>
+              {#if active}
+                <text
+                  x="0"
+                  y="0"
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                  class="hub-rank"
+                >
+                  #{active.rank}
+                </text>
+              {:else}
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="2"
+                  fill="var(--color-rule-2)"
+                  opacity="0.7"
+                />
+              {/if}
+            </g>
 
-          <!-- Full-wedge hit targets (placed beneath callout labels so both wedges and labels are interactive) -->
-          {#each slices as slice (slice.item.categoryId)}
-            {const hitPath = $derived(
-              describeRingSectorPath(
-                layout.cx,
-                layout.cy,
-                layout.innerRadius,
-                layout.maxRadius + Math.max(layout.haloOffset, 10),
-                slice.startAngle,
-                slice.endAngle
-              )
-            )}
-            <path
-              d={hitPath}
-              fill="transparent"
-              fill-rule="evenodd"
-              class="hit-sector cursor-pointer"
-              role="button"
-              tabindex="0"
-              aria-label={`第 ${slice.rank} 大支出 ${slice.item.name}，${formatCNY(slice.item.amountCny)}，占比 ${slice.item.percentage}%，${slice.item.count} 笔`}
-              onpointerenter={(event) => {
-                if (event.pointerType === "mouse") highlightedId = slice.item.categoryId;
-              }}
-              onpointerdown={(event) => {
-                previewTouch = event.pointerType === "touch" && highlightedId !== slice.item.categoryId;
-              }}
-              onfocus={() => (highlightedId = slice.item.categoryId)}
-              onblur={() => {
-                if (highlightedId === slice.item.categoryId) highlightedId = null;
-              }}
-              onclick={() => {
-                highlightedId = slice.item.categoryId;
-                if (!previewTouch) onSelect(slice.item);
-                previewTouch = false;
-              }}
-              onkeydown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onSelect(slice.item);
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  highlightedId = null;
-                }
-              }}
-            />
-          {/each}
+            <!-- Full-wedge hit targets (placed beneath callout labels so both wedges and labels are interactive) -->
+            {#each slices as slice (slice.item.categoryId)}
+              {const hitPath = $derived(
+                describeRingSectorPath(
+                  layout.innerRadius,
+                  layout.maxRadius + Math.max(layout.haloOffset, 10),
+                  slice.startAngle,
+                  slice.endAngle
+                )
+              )}
+              <path
+                d={hitPath}
+                fill="transparent"
+                fill-rule="evenodd"
+                class="hit-sector cursor-pointer"
+                role="button"
+                tabindex="0"
+                aria-label={`第 ${slice.rank} 大支出 ${slice.item.name}，${formatCNY(slice.item.amountCny)}，占比 ${slice.item.percentage}%，${slice.item.count} 笔`}
+                onpointerenter={(event) => {
+                  if (event.pointerType === "mouse") highlightedId = slice.item.categoryId;
+                }}
+                onpointerdown={(event) => {
+                  previewTouch = event.pointerType === "touch" && highlightedId !== slice.item.categoryId;
+                }}
+                onfocus={() => (highlightedId = slice.item.categoryId)}
+                onblur={() => {
+                  if (highlightedId === slice.item.categoryId) highlightedId = null;
+                }}
+                onclick={() => {
+                  highlightedId = slice.item.categoryId;
+                  if (!previewTouch) onSelect(slice.item);
+                  previewTouch = false;
+                }}
+                onkeydown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelect(slice.item);
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    highlightedId = null;
+                  }
+                }}
+              />
+            {/each}
+          </g>
 
           <!-- Editorial left/right leader-line callout labels -->
           {#each callouts as callout (callout.slice.item.categoryId)}
@@ -381,6 +376,7 @@
 <style>
   .petal-group {
     transform-box: view-box;
+    transform-origin: 0px 0px;
     transform: scale(1);
     transition: transform var(--dur-short) var(--ease-out);
   }

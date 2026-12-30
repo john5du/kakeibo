@@ -618,10 +618,11 @@ describe("layoutOfframpFlow & computeFlowHighlight", () => {
     expect(holdingLink!.sy0).toBeGreaterThan(col2Lowest);
     expect(holdingLink!.ty0).toBeGreaterThan(col2Lowest);
 
-    // Every link produces a valid closed Bézier path
+    // Every link produces a valid closed cubic Bézier ribbon path
     for (const l of layout.links) {
-      expect(l.path.startsWith("M ")).toBe(true);
-      expect(l.path.endsWith(" Z")).toBe(true);
+      expect(l.path.startsWith("M")).toBe(true);
+      expect(l.path).toContain("C");
+      expect(l.path.endsWith("Z")).toBe(true);
     }
   });
 
