@@ -1,12 +1,18 @@
 import { expect, test } from "bun:test";
 import {
   clampDayOfMonth,
+  daysInMonth,
   entryDraft,
   entryOptions,
   entryPayload,
+  firstWeekdayOfMonth,
   foreignCurrencies,
+  formatDateTimeLocal,
   formatTimeOfDay,
-  parseTimeOfDay
+  parseDateTimeLocal,
+  parseTimeOfDay,
+  shiftCalendarDate,
+  shiftCalendarMonth
 } from "@/lib/entry";
 import type { Account, RecurringRule } from "@/lib/types";
 
@@ -66,4 +72,25 @@ test("recurring schedule helpers normalize days and 24-hour times safely", () =>
   expect(formatTimeOfDay(23, 59)).toBe("23:59");
   expect(formatTimeOfDay(99, -4)).toBe("23:00");
 });
+
+test("calendar and datetime-local helpers handle leap years, month wraps, and validation", () => {
+  expect(daysInMonth(2024, 2)).toBe(29);
+  expect(daysInMonth(2026, 2)).toBe(28);
+  // 2026-12-01 is Tuesday -> Monday-first offset is 1
+  expect(firstWeekdayOfMonth(2026, 12)).toBe(1);
+
+  expect(shiftCalendarDate(2026, 1, 1, -1)).toEqual({ year: 2025, month: 12, day: 31 });
+  expect(shiftCalendarDate(2024, 3, 1, -1)).toEqual({ year: 2024, month: 2, day: 29 });
+  expect(shiftCalendarMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 });
+  expect(shiftCalendarMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 });
+
+  expect(parseDateTimeLocal("2026-12-30T07:52")).toEqual({
+    year: 2026, month: 12, day: 30, hour: 7, minute: 52
+  });
+  expect(parseDateTimeLocal("2026-02-29T10:00")).toBeNull();
+  expect(parseDateTimeLocal("bad")).toBeNull();
+
+  expect(formatDateTimeLocal({ year: 2026, month: 2, day: 31, hour: 8, minute: 5 })).toBe("2026-02-28T08:05");
+});
+
 

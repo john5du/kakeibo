@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
 
   import CategoryPicker from "./category-picker.svelte";
+  import DateTimeField from "./datetime-field.svelte";
   import PaymentFields from "./payment-fields.svelte";
   import { Button } from "@/components/ui/button";
   import {
@@ -127,8 +128,8 @@
 
     <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div class="space-y-1.5">
+        <div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          <div class="min-w-0 space-y-1.5">
             <label for="trip-exp-amount" class="block font-body text-sm font-medium text-foreground">
               消费全额（CNY）
             </label>
@@ -153,18 +154,12 @@
             </div>
           </div>
 
-          <div class="space-y-1.5">
-            <label for="trip-exp-time" class="block font-body text-sm font-medium text-foreground">
-              消费时间{ledgerTimezoneLabel()}
-            </label>
-            <Input
-              id="trip-exp-time"
-              type="datetime-local"
-              bind:value={occurredAt}
-              required
-              class="num font-mono"
-            />
-          </div>
+          <DateTimeField
+            id="trip-exp-time"
+            label={`消费时间${ledgerTimezoneLabel()}`}
+            bind:value={occurredAt}
+            dialogOpen={open}
+          />
         </div>
 
         <CategoryPicker label="支出分类" categories={expenseCategories} bind:categoryId={draft.categoryId} />

@@ -3,6 +3,7 @@
   import { Compass } from "@lucide/svelte";
 
   import CategoryPicker from "./category-picker.svelte";
+  import DateTimeField from "./datetime-field.svelte";
   import PaymentFields from "./payment-fields.svelte";
   import RecurringScheduleField from "./recurring-schedule-field.svelte";
   import { Button } from "@/components/ui/button";
@@ -387,7 +388,7 @@
         {/if}
 
         <!-- Amount & Schedule / DateTime -->
-        <div class={cn("grid gap-3", !recurring && "grid-cols-1 sm:grid-cols-2")}>
+        <div class={cn("grid gap-3", !recurring && "grid-cols-1 items-start sm:grid-cols-2")}>
           <div class="min-w-0 space-y-1.5">
             <label for="tx-amount" class="block font-body text-sm font-medium text-foreground">
               {isTripMode ? "消费全额（CNY）" : "金额（CNY）"}
@@ -414,12 +415,12 @@
           </div>
 
           {#if !recurring}
-            <div class="space-y-1.5">
-              <label for="tx-time" class="block font-body text-sm font-medium text-foreground">
-                {isTripMode ? "消费时间" : "交易时间"}{ledgerTimezoneLabel()}
-              </label>
-              <Input id="tx-time" type="datetime-local" bind:value={occurredAt} required class="num font-mono" />
-            </div>
+            <DateTimeField
+              id="tx-time"
+              label={`${isTripMode ? "消费时间" : "交易时间"}${ledgerTimezoneLabel()}`}
+              bind:value={occurredAt}
+              dialogOpen={open}
+            />
           {/if}
         </div>
 

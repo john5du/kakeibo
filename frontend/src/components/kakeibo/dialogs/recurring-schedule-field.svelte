@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { CalendarClock, Check, ChevronDown } from "@lucide/svelte";
+  import { CalendarClock, ChevronDown } from "@lucide/svelte";
 
+  import TimeWheelColumns from "./time-wheel-columns.svelte";
   import { Badge } from "@/components/ui/badge";
   import Switch from "@/components/ui/switch.svelte";
   import { clampDayOfMonth, formatTimeOfDay, parseTimeOfDay } from "@/lib/entry";
@@ -9,8 +10,6 @@
   import { cn } from "@/lib/utils";
 
   const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-  const HOURS = Array.from({ length: 24 }, (_, i) => i);
-  const MINUTES = Array.from({ length: 60 }, (_, i) => i);
   const TIME_PRESETS = ["00:00", "08:00", "09:00", "12:00", "18:00", "20:00"] as const;
 
   let {
@@ -29,8 +28,6 @@
 
   let openPicker = $state<"day" | "time" | null>(null);
   let panelEl = $state<HTMLDivElement | null>(null);
-  let hourListEl = $state<HTMLDivElement | null>(null);
-  let minuteListEl = $state<HTMLDivElement | null>(null);
 
   const safeDay = $derived(clampDayOfMonth(dayOfMonth));
   const parsedTime = $derived(parseTimeOfDay(timeOfDay));
@@ -46,22 +43,11 @@
     }
   });
 
-  function centerActiveOption(container: HTMLDivElement | null, selector: string) {
-    if (!container) return;
-    const active = container.querySelector<HTMLElement>(selector);
-    if (!active) return;
-    container.scrollTop = Math.max(0, active.offsetTop - (container.clientHeight - active.clientHeight) / 2);
-  }
-
   async function togglePicker(next: "day" | "time") {
     openPicker = openPicker === next ? null : next;
     if (!openPicker) return;
 
     await tick();
-    if (openPicker === "time") {
-      centerActiveOption(hourListEl, `[data-hour="${parsedTime.hour}"]`);
-      centerActiveOption(minuteListEl, `[data-minute="${parsedTime.minute}"]`);
-    }
     panelEl?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
@@ -247,73 +233,12 @@
         {/each}
       </div>
 
-      <div class="grid grid-cols-2 divide-x divide-border overflow-hidden rounded-pill border border-border bg-card">
-        <div class="min-w-0">
-          <div class="border-b border-border bg-surface-subtle/60 py-1 text-center font-body text-xs font-medium text-muted-foreground">
-            时
-          </div>
-          <div
-            bind:this={hourListEl}
-            role="group"
-            aria-label="选择小时"
-            class="relative h-40 touch-pan-y overflow-y-auto overscroll-contain p-1"
-          >
-            {#each HOURS as hour (hour)}
-              {const selected = $derived(parsedTime.hour === hour)}
-              <button
-                type="button"
-                data-hour={hour}
-                aria-pressed={selected}
-                onclick={() => selectHour(hour)}
-                class={cn(
-                  "num surface-transition focus-ring-inset relative flex min-h-9 w-full min-w-0 items-center justify-center rounded-pill border border-transparent font-mono text-sm",
-                  selected
-                    ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
-                    : "text-foreground hover:bg-surface-subtle"
-                )}
-              >
-                <span>{String(hour).padStart(2, "0")}</span>
-                {#if selected}
-                  <Check class="absolute right-2 size-3.5 text-primary-signal" aria-hidden="true" />
-                {/if}
-              </button>
-            {/each}
-          </div>
-        </div>
-
-        <div class="min-w-0">
-          <div class="border-b border-border bg-surface-subtle/60 py-1 text-center font-body text-xs font-medium text-muted-foreground">
-            分
-          </div>
-          <div
-            bind:this={minuteListEl}
-            role="group"
-            aria-label="选择分钟"
-            class="relative h-40 touch-pan-y overflow-y-auto overscroll-contain p-1"
-          >
-            {#each MINUTES as minute (minute)}
-              {const selected = $derived(parsedTime.minute === minute)}
-              <button
-                type="button"
-                data-minute={minute}
-                aria-pressed={selected}
-                onclick={() => selectMinute(minute)}
-                class={cn(
-                  "num surface-transition focus-ring-inset relative flex min-h-9 w-full min-w-0 items-center justify-center rounded-pill border border-transparent font-mono text-sm",
-                  selected
-                    ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
-                    : "text-foreground hover:bg-surface-subtle"
-                )}
-              >
-                <span>{String(minute).padStart(2, "0")}</span>
-                {#if selected}
-                  <Check class="absolute right-2 size-3.5 text-primary-signal" aria-hidden="true" />
-                {/if}
-              </button>
-            {/each}
-          </div>
-        </div>
-      </div>
+      <TimeWheelColumns
+        hour={parsedTime.hour}
+        minute={parsedTime.minute}
+        onHourChange={selectHour}
+        onMinuteChange={selectMinute}
+      />
     </div>
   {/if}
 

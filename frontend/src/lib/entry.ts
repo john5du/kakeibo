@@ -77,3 +77,60 @@ export function formatTimeOfDay(hour: number, minute: number): string {
   return `${String(safeHour).padStart(2, "0")}:${String(safeMinute).padStart(2, "0")}`;
 }
 
+export interface DateTimeLocalParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** Monday-first offset (0 = Mon .. 6 = Sun) for the 1st day of the given month. */
+export function firstWeekdayOfMonth(year: number, month: number): number {
+  return (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+}
+
+export function shiftCalendarDate(year: number, month: number, day: number, deltaDays: number) {
+  const date = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  return {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate()
+  };
+}
+
+export function shiftCalendarMonth(year: number, month: number, deltaMonths: number) {
+  const total = year * 12 + (month - 1) + deltaMonths;
+  return {
+    year: Math.floor(total / 12),
+    month: (((total % 12) + 12) % 12) + 1
+  };
+}
+
+export function parseDateTimeLocal(value: string): DateTimeLocalParts | null {
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  if (month < 1 || month > 12 || hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  const maxDay = daysInMonth(year, month);
+  if (day < 1 || day > maxDay) return null;
+  return { year, month, day, hour, minute };
+}
+
+export function formatDateTimeLocal(parts: DateTimeLocalParts): string {
+  const year = Math.min(2100, Math.max(1970, Math.trunc(parts.year)));
+  const month = Math.min(12, Math.max(1, Math.trunc(parts.month)));
+  const day = Math.min(daysInMonth(year, month), Math.max(1, Math.trunc(parts.day)));
+  const time = formatTimeOfDay(parts.hour, parts.minute);
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T${time}`;
+}
+
+

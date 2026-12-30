@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Calculator, CheckCircle2 } from "@lucide/svelte";
 
+  import DateTimeField from "./datetime-field.svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -306,19 +307,14 @@
         <div class="space-y-3 border-t border-border pt-3.5">
           <div class="font-body text-sm font-medium text-foreground">主账记录</div>
 
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div class="space-y-1.5">
-              <label for="settle-time" class="block font-body text-sm text-muted-foreground">
-                入账时间{ledgerTimezoneLabel()}
-              </label>
-              <Input
-                id="settle-time"
-                type="datetime-local"
-                bind:value={occurredAt}
-                required
-                class="num font-mono"
-              />
-            </div>
+          <div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+            <DateTimeField
+              id="settle-time"
+              label={`入账时间${ledgerTimezoneLabel()}`}
+              labelClass="text-muted-foreground"
+              bind:value={occurredAt}
+              dialogOpen={open}
+            />
 
             <div class="space-y-1.5">
               <span class="block font-body text-sm text-muted-foreground">入账类别</span>
