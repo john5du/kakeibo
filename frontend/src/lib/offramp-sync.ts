@@ -78,13 +78,13 @@ export function validateChannelSyncCurrencies(
   if (scope === "hkd") {
     const invalid = tokens.find((c) => c !== "HKD");
     if (invalid) {
-      return `HKD 消费池渠道的匹配币种仅支持 HKD（不支持 ${invalid}）`;
+      return `HKD 池渠道的匹配币种仅支持 HKD（不支持 ${invalid}）`;
     }
     return null;
   }
   const invalid = tokens.find((c) => !USD_STABLE_CURRENCIES.has(c));
   if (invalid) {
-    return `USDT/USDC 直刷渠道的匹配币种仅支持等值币种 USD,USDC,USDT（不支持 ${invalid}）`;
+    return `USDT 直刷渠道的匹配币种仅支持等值币种 USD,USDC,USDT（不支持 ${invalid}）`;
   }
   return null;
 }

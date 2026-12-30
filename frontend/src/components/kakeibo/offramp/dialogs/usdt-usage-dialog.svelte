@@ -129,7 +129,7 @@
       await batchCreateOfframpUSDTUsages(items);
       emitToast({
         level: "success",
-        message: `已按分段保存 ${items.length} 条直刷消费记录`
+        message: `已按分段保存 ${items.length} 条 USDT 直刷记录`
       });
       open = false;
       onSaved();
@@ -161,7 +161,7 @@
       );
       emitToast({
         level: "success",
-        message: editing ? `已更新 ${editing.usageCode}` : "已新增 USDT 直刷消费"
+        message: editing ? `已更新 ${editing.usageCode}` : "已新增 USDT 直刷记录"
       });
       open = false;
       onSaved();
@@ -176,9 +176,9 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑直刷消费 ${editing.usageCode}` : "新增 USDT/USDC 直刷消费"}</DialogTitle>
+      <DialogTitle>{editing ? `编辑 USDT 直刷 ${editing.usageCode}` : "新增 USDT 直刷"}</DialogTitle>
       <DialogDescription>
-        按上月末原池持仓均价在消费当月结转成本；若所选区间跨越自然月或返现率生效日，系统将自动拆分分段。
+        记录 USDT 直刷消费，按消费月上月末原池均价结转成本；支持从主账本 + 旅行明细一键同步，跨月或跨返现生效日将自动分段。
       </DialogDescription>
     </DialogHeader>
 
@@ -186,7 +186,7 @@
       <DialogBody class="space-y-4">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div class="space-y-1.5">
-            <label for="us-period" class="block font-body text-sm font-medium text-foreground">消费月份或日期</label>
+            <label for="us-period" class="block font-body text-sm font-medium text-foreground">消费月份 / 日期</label>
             <Input
               id="us-period"
               type="text"
@@ -198,14 +198,21 @@
           </div>
 
           <div class="space-y-1.5">
-            <span class="block font-body text-sm font-medium text-foreground">渠道</span>
+            <span class="block font-body text-sm font-medium text-foreground">消费渠道</span>
             <Select bind:value={channelCode}>
               <SelectTrigger>
-                <span>{selectedChannel?.code ?? channelCode}</span>
+                <span>
+                  {selectedChannel ? `${selectedChannel.code}${selectedChannel.accountName ? `（${selectedChannel.accountName}）` : ""}` : channelCode}
+                </span>
               </SelectTrigger>
               <SelectContent>
                 {#each usdtChannels as ch (ch.code)}
-                  <SelectItem value={ch.code} label={ch.code}>{ch.code}</SelectItem>
+                  <SelectItem value={ch.code} label={ch.code}>
+                    {ch.code}
+                    {#if ch.accountName}
+                      <span class="ml-1.5 text-xs text-muted-foreground">→ {ch.accountName}</span>
+                    {/if}
+                  </SelectItem>
                 {/each}
               </SelectContent>
             </Select>
@@ -217,7 +224,7 @@
               id="us-rate"
               type="text"
               inputmode="decimal"
-              placeholder="留空按生效日期表"
+              placeholder="留空按返现规则自动计算"
               bind:value={lockedCashbackRate}
               class="num"
             />
@@ -231,8 +238,8 @@
           {accounts}
           currencyLabel="USDC"
           allowDateRange={true}
-          description="聚合主账本 + 旅行明细中的 USD/USDC/USDT 消费，自动按月界与返现生效日切分。"
-          unmatchedLabel="缺少外币金额或币种不匹配。"
+          description="聚合主账本 + 旅行明细中的 USD/USDC/USDT 消费，按月界与返现生效日自动分段，填入后可手工微调。"
+          unmatchedLabel="未填外币原额或币种非 USD/USDC/USDT，未计入上述汇总。"
           showItemCurrency={true}
           canBatchSave={!editing}
           {batchSaving}
@@ -243,12 +250,12 @@
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="us-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY 金额</label>
-            <Input id="us-cny" type="text" inputmode="decimal" placeholder="0.00" bind:value={spendCny} class="num" required />
+            <label for="us-usdc" class="block font-body text-sm font-medium text-foreground">毛额 USDC（返现前，最多 3 位小数）</label>
+            <Input id="us-usdc" type="text" inputmode="decimal" placeholder="0.000" bind:value={grossUsdc} class="num" required />
           </div>
           <div class="space-y-1.5">
-            <label for="us-usdc" class="block font-body text-sm font-medium text-foreground">毛扣 USDC（最多 3 位小数）</label>
-            <Input id="us-usdc" type="text" inputmode="decimal" placeholder="0.000" bind:value={grossUsdc} class="num" required />
+            <label for="us-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY</label>
+            <Input id="us-cny" type="text" inputmode="decimal" placeholder="0.00" bind:value={spendCny} class="num" required />
           </div>
         </div>
 

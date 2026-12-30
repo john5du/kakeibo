@@ -1,7 +1,16 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "@lucide/svelte";
+  import { ChevronDown, ChevronRight, FileSpreadsheet, Pencil, Plus, Trash2 } from "@lucide/svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
+  import {
+    Dialog,
+    DialogBody,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle
+  } from "@/components/ui/dialog";
   import {
     checkBadgeVariant,
     entryModeBadgeVariant,
@@ -14,7 +23,7 @@
     HKD_USAGE_TYPE_LABELS,
     pnlTextClass
   } from "@/components/kakeibo/offramp/formatters";
-  import { formatCNY } from "@/lib/format";
+  import { decimalToNumber, formatCNY } from "@/lib/format";
   import type {
     ComputedAllocation,
     ComputedHKDUsage,
@@ -24,7 +33,7 @@
   import { cn } from "@/lib/utils";
 
   let {
-    subView = $bindable<"usdt" | "hkd" | "allocations">("usdt"),
+    subView = $bindable<"usdt" | "hkd">("usdt"),
     hkdUsages = [],
     usdtUsages = [],
     allocations = [],
@@ -35,7 +44,7 @@
     onEditUSDT,
     onDeleteUSDT
   }: {
-    subView?: "usdt" | "hkd" | "allocations";
+    subView?: "usdt" | "hkd";
     hkdUsages: ComputedHKDUsage[];
     usdtUsages: ComputedUSDTUsage[];
     allocations: ComputedAllocation[];
@@ -49,6 +58,10 @@
 
   let hkdFilter = $state<"all" | "card_spend" | "fx_to_cny" | "attention">("all");
   let expandedHkdId = $state<number | null>(null);
+  let expandedUsdtId = $state<number | null>(null);
+
+  let auditDialogOpen = $state(false);
+  let auditModeFilter = $state<"all" | "auto" | "pinned">("all");
 
   const attentionCount = $derived(hkdUsages.filter((u) => u.needsAttention).length);
 
@@ -68,6 +81,25 @@
 
   const reversedUSDT = $derived([...usdtUsages].reverse());
   const reversedAllocs = $derived([...allocations].reverse());
+
+  const filteredAuditAllocs = $derived.by(() => {
+    switch (auditModeFilter) {
+      case "auto":
+        return reversedAllocs.filter((a) => a.mode === "auto");
+      case "pinned":
+        return reversedAllocs.filter((a) => a.mode === "pinned");
+      default:
+        return reversedAllocs;
+    }
+  });
+
+  function toggleHkd(id: number) {
+    expandedHkdId = expandedHkdId === id ? null : id;
+  }
+
+  function toggleUsdt(id: number) {
+    expandedUsdtId = expandedUsdtId === id ? null : id;
+  }
 </script>
 
 <div class="space-y-4">
@@ -94,41 +126,40 @@
       >
         HKD 去向 <span class="num ml-1 opacity-75">{hkdUsages.length}</span>
       </button>
-      <button
-        type="button"
-        onclick={() => (subView = "allocations")}
-        class={cn(
-          "focus-ring-inset px-3 py-1.5 font-display text-xs font-medium sm:text-sm",
-          subView === "allocations" ? "bg-foreground text-card" : "text-muted-foreground hover:text-foreground"
-        )}
-      >
-        FIFO 分摊明细 <span class="num ml-1 opacity-75">{allocations.length}</span>
-      </button>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onclick={() => (auditDialogOpen = true)}
+      >
+        <FileSpreadsheet class="size-3.5" aria-hidden="true" />
+        <span>FIFO 分摊审计 <span class="num ml-0.5 opacity-75">({allocations.length})</span></span>
+      </Button>
       {#if subView === "usdt"}
         <Button type="button" variant="outline" size="sm" onclick={onAddUSDT}>
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>登记直刷消费</span>
+          <span>新增 USDT 直刷</span>
         </Button>
-      {:else if subView === "hkd"}
+      {:else}
         <Button type="button" variant="outline" size="sm" onclick={onAddHKD}>
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>登记 HKD 去向</span>
+          <span>新增 HKD 去向</span>
         </Button>
       {/if}
     </div>
   </div>
 
-  <!-- 1. HKD Usages -->
+  <!-- 1. HKD Usages (Expandable ledger rows) -->
   {#if subView === "hkd"}
     <div class="almanac-sheet overflow-hidden">
       <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div class="space-y-0.5">
-          <h2 class="font-display text-base font-semibold">HKD 资金去向</h2>
+          <h2 class="font-display text-base font-semibold">HKD 去向</h2>
           <p class="font-body text-xs text-muted-foreground">
-            刷卡消费支持从 Kakeibo 主账 + 旅行明细一键同步，按返现截断抵扣净用量后 FIFO 分摊（统一负数亏损）。
+            刷卡消费返现截断抵扣净用量后按入池顺序 FIFO 分摊。点击行展开详情。
           </p>
         </div>
 
@@ -156,302 +187,388 @@
       {#if filteredHKD.length === 0}
         <p class="px-6 py-12 text-center font-body text-sm text-muted-foreground">暂无匹配的 HKD 去向记录。</p>
       {:else}
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
-              <tr>
-                <th class="px-4 py-2 sm:px-6">流水 / 期间</th>
-                <th class="px-2.5 py-2">类型 / 渠道</th>
-                <th class="px-2.5 py-2 text-right">使用 / 返现 / 净用 HKD</th>
-                <th class="px-2.5 py-2 text-right">实际 CNY</th>
-                <th class="px-2.5 py-2 text-right">分摊成本 CNY</th>
-                <th class="px-2.5 py-2 text-right">成本差 / 比例</th>
-                <th class="px-2.5 py-2">状态</th>
-                <th class="px-4 py-2 text-right sm:px-6">操作</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border">
-              {#each filteredHKD as u (u.id)}
-                <tr class={cn("hover:bg-surface-subtle/40", u.entryMode === "excluded" && "opacity-60")}>
-                  <td class="px-4 py-2.5 whitespace-nowrap sm:px-6">
-                    <div class="flex items-center gap-1.5">
-                      {#if u.allocations.length > 0}
-                        <button
-                          type="button"
-                          onclick={() => (expandedHkdId = expandedHkdId === u.id ? null : u.id)}
-                          class="focus-ring inline-flex items-center gap-0.5 font-mono text-sm font-medium text-foreground hover:underline"
-                        >
-                          {#if expandedHkdId === u.id}
-                            <ChevronDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
-                          {:else}
-                            <ChevronRight class="size-3.5 text-muted-foreground" aria-hidden="true" />
-                          {/if}
-                          <span class="num">{u.usageCode}</span>
-                        </button>
+        <div class="divide-y divide-border">
+          {#each filteredHKD as u (u.id)}
+            <div class={cn(u.entryMode === "excluded" && "opacity-60")}>
+              <div class="flex flex-col gap-3 px-4 py-3.5 hover:bg-surface-subtle/40 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+                <!-- Left identity & metadata -->
+                <div class="min-w-0 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onclick={() => toggleHkd(u.id)}
+                      class="focus-ring inline-flex items-center gap-1 font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                    >
+                      {#if expandedHkdId === u.id}
+                        <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
                       {:else}
-                        <span class="num pl-4 font-mono text-sm font-medium text-foreground">{u.usageCode}</span>
+                        <ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
                       {/if}
-                      <Badge variant={entryModeBadgeVariant(u.entryMode)} class="text-[10px]">
-                        {HKD_ENTRY_MODE_LABELS[u.entryMode]}
-                      </Badge>
-                      {#if u.splitCount > 1}
-                        <Badge variant="outline" class="text-[10px]">跨 {u.splitCount} 批</Badge>
-                      {/if}
-                    </div>
-                    <p class="num pl-4 font-mono text-xs text-muted-foreground">
-                      {u.periodInput || "未填日期"}
-                      {#if u.ledgerTxCount}
-                        <span class="ml-1.5 font-body">· 账本 {u.ledgerTxCount} 笔</span>
-                      {/if}
-                    </p>
-                    {#if u.note || u.auditNote}
-                      <p class="max-w-52 truncate pl-4 font-body text-xs text-muted-foreground" title={u.auditNote || u.note}>
-                        {u.auditNote || u.note}
-                      </p>
+                      <span class="num">{u.usageCode}</span>
+                    </button>
+                    <Badge variant={entryModeBadgeVariant(u.entryMode)} class="text-[11px]">
+                      {HKD_ENTRY_MODE_LABELS[u.entryMode]}
+                    </Badge>
+                    {#if u.splitCount > 1}
+                      <Badge variant="outline" class="text-[11px]">跨 {u.splitCount} 批</Badge>
                     {/if}
-                  </td>
+                    <Badge variant={checkBadgeVariant(u.checkStatusCode)} class="text-[11px]">
+                      {u.checkStatus || "OK"}
+                    </Badge>
+                  </div>
 
-                  <td class="px-2.5 py-2.5 whitespace-nowrap">
-                    <span class="font-body text-foreground">{HKD_USAGE_TYPE_LABELS[u.usageType]}</span>
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-5 font-body text-xs text-muted-foreground">
+                    <span class="num font-mono">{u.periodInput || "未填日期"}</span>
+                    <span class="text-foreground">{HKD_USAGE_TYPE_LABELS[u.usageType]}</span>
                     {#if u.channelCode}
-                      <div class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                      <span>
                         <span class="font-mono font-medium text-foreground">{u.channelCode}</span>
                         {#if u.appliedCashbackRate}
-                          <span class="num">({formatCashbackRatePct(u.appliedCashbackRate)})</span>
+                          <span class="num ml-0.5">({formatCashbackRatePct(u.appliedCashbackRate)})</span>
                         {/if}
-                      </div>
+                      </span>
                     {/if}
-                  </td>
-
-                  <td class="num px-2.5 py-2.5 text-right font-mono whitespace-nowrap">
-                    <div class="text-foreground">{formatQty(u.netUsedHkd ?? u.usedHkd, 2)}</div>
-                    {#if u.cashbackHkd && Number(u.cashbackHkd) > 0}
-                      <div class="text-[11px] text-muted-foreground">
-                        毛 {formatQty(u.usedHkd, 2)} · 返 -{formatQty(u.cashbackHkd, 2)}
-                      </div>
+                    {#if u.ledgerTxCount}
+                      <span>账本 <span class="num text-foreground">{u.ledgerTxCount}</span> 笔</span>
                     {/if}
-                  </td>
-
-                  <td class="num px-2.5 py-2.5 text-right font-mono whitespace-nowrap">
-                    {u.realizedCny ? formatCNY(u.realizedCny) : "—"}
-                  </td>
-
-                  <td class="num px-2.5 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">
-                    {u.allocatedCostCny ? formatCNY(u.allocatedCostCny) : "—"}
-                  </td>
-
-                  <td class="num px-2.5 py-2.5 text-right font-mono whitespace-nowrap">
-                    <div class={pnlTextClass(u.costDiffCny)}>{formatSignedCNY(u.costDiffCny)}</div>
-                    {#if u.costDiffPct}
-                      <div class={cn("text-xs", pnlTextClass(u.costDiffPct))}>{formatSignedPct(u.costDiffPct)}</div>
+                    {#if u.allocations.length > 0}
+                      <span>分摊 <span class="num text-foreground">{u.allocations.length}</span> 批</span>
                     {/if}
-                  </td>
+                  </div>
+                  {#if u.note || u.auditNote}
+                    <p class="pl-5 font-body text-xs text-muted-foreground">{u.auditNote || u.note}</p>
+                  {/if}
+                </div>
 
-                  <td class="px-2.5 py-2.5 whitespace-nowrap">
-                    <Badge variant={checkBadgeVariant(u.checkStatusCode)}>{u.checkStatus || "OK"}</Badge>
-                  </td>
-
-                  <td class="px-4 py-2.5 text-right whitespace-nowrap sm:px-6">
-                    <div class="inline-flex items-center gap-1">
-                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEditHKD(u)} aria-label={`编辑 ${u.usageCode}`}>
-                        <Pencil class="size-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDeleteHKD(u)} aria-label={`删除 ${u.usageCode}`}>
-                        <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-
-                {#if expandedHkdId === u.id && u.allocations.length > 0}
-                  <tr class="bg-paper-2">
-                    <td colspan="8" class="px-4 py-3 sm:px-8">
-                      <div class="space-y-2 text-xs">
-                        <div class="flex flex-wrap items-center gap-4 text-muted-foreground">
-                          <span>有效汇率 <span class="num text-foreground">{formatRate(u.effectiveRateCnyPerHkd, 4)}</span> CNY/HKD</span>
-                          <span>成本汇率 <span class="num text-foreground">{formatRate(u.costRateCnyPerHkd, 4)}</span> CNY/HKD</span>
-                          <span>结算日 <span class="num text-foreground">{u.settlementDate}</span></span>
-                        </div>
-                        <div class="overflow-x-auto border border-border bg-card">
-                          <table class="w-full text-left text-xs">
-                            <thead class="border-b border-border bg-surface-subtle/50 font-body text-muted-foreground">
-                              <tr>
-                                <th class="px-3 py-1">来源批次</th>
-                                <th class="px-2 py-1 text-right">分摊 HKD</th>
-                                <th class="px-2 py-1 text-right">批次单价 (CNY/HKD)</th>
-                                <th class="px-2 py-1 text-right">分摊成本 CNY</th>
-                                <th class="px-2 py-1 text-right">实现 CNY</th>
-                                <th class="px-3 py-1 text-right">成本差 CNY</th>
-                              </tr>
-                            </thead>
-                            <tbody class="divide-y divide-border">
-                              {#each u.allocations as a (`${a.batchCode}-${a.legIndex}`)}
-                                <tr>
-                                  <td class="num px-3 py-1.5 font-mono font-medium">{a.batchCode}</td>
-                                  <td class="num px-2 py-1.5 text-right font-mono">{formatQty(a.allocatedHkd, 2)}</td>
-                                  <td class="num px-2 py-1.5 text-right font-mono text-muted-foreground">{formatRate(a.unitCostCny, 6)}</td>
-                                  <td class="num px-2 py-1.5 text-right font-mono">{formatCNY(a.allocatedCostCny)}</td>
-                                  <td class="num px-2 py-1.5 text-right font-mono">{formatCNY(a.realizedCny)}</td>
-                                  <td class={cn("num px-3 py-1.5 text-right font-mono", pnlTextClass(a.pnlCny))}>
-                                    {formatSignedCNY(a.pnlCny)}
-                                  </td>
-                                </tr>
-                              {/each}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                {/if}
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
-    </div>
-  {:else if subView === "usdt"}
-    <!-- 2. USDT Direct-Spend Usages -->
-    <div class="almanac-sheet overflow-hidden">
-      <div class="almanac-rule-firm px-4 py-3 sm:px-6">
-        <h2 class="font-display text-base font-semibold">USDT / USDC 加密卡直刷（ether.fi）</h2>
-        <p class="font-body text-xs text-muted-foreground">
-          直接扣减统一原池库存，按消费月的「上月末原池均价」结转成本。
-        </p>
-      </div>
-
-      {#if reversedUSDT.length === 0}
-        <p class="px-6 py-12 text-center font-body text-sm text-muted-foreground">暂无 USDT/USDC 直刷记录。</p>
-      {:else}
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
-              <tr>
-                <th class="px-4 py-2 sm:px-6">流水 / 期间</th>
-                <th class="px-2.5 py-2">渠道 / 返现</th>
-                <th class="px-2.5 py-2 text-right">毛扣 / 返现 / 净扣 USDC</th>
-                <th class="px-2.5 py-2 text-right">消费 CNY</th>
-                <th class="px-2.5 py-2 text-right">上月末均价 / 成本</th>
-                <th class="px-2.5 py-2 text-right">成本差 / 比例</th>
-                <th class="px-2.5 py-2">状态</th>
-                <th class="px-4 py-2 text-right sm:px-6">操作</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border">
-              {#each reversedUSDT as u (u.id)}
-                <tr class="hover:bg-surface-subtle/40">
-                  <td class="px-4 py-2.5 whitespace-nowrap sm:px-6">
-                    <div class="flex items-center gap-1.5">
-                      <span class="num font-mono font-medium text-foreground">{u.usageCode}</span>
-                      <span class="num font-mono text-xs text-muted-foreground">{u.periodInput}</span>
-                    </div>
-                    <p class="font-body text-xs text-muted-foreground">
-                      取价 <span class="num">{u.pricingPeriodCode}</span>
-                      {#if u.ledgerTxCount} · 账本 {u.ledgerTxCount} 笔{/if}
-                    </p>
-                    {#if u.note}
-                      <p class="max-w-48 truncate font-body text-xs text-muted-foreground" title={u.note}>{u.note}</p>
-                    {/if}
-                  </td>
-                  <td class="px-2.5 py-2.5 whitespace-nowrap">
-                    <span class="font-display font-medium text-foreground">{u.channelCode}</span>
-                    <div class="text-xs text-muted-foreground">
-                      <span class="num">{formatCashbackRatePct(u.appliedCashbackRate)}</span>
-                      {#if u.isCashbackRateLocked}
-                        <Badge variant="outline" class="ml-1 text-[10px]">锁定</Badge>
+                <!-- Right aligned metrics + actions -->
+                <div class="flex shrink-0 flex-wrap items-center justify-between gap-4 pl-5 lg:flex-nowrap lg:justify-end lg:pl-0">
+                  <div class="grid w-full grid-cols-3 items-start gap-x-3 gap-y-1 text-right md:w-auto md:grid-cols-[12.5rem_8.5rem_6.5rem] md:gap-x-5">
+                    <div>
+                      <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">净用 HKD</p>
+                      <p class="num font-mono text-sm font-medium whitespace-nowrap text-foreground">
+                        {formatQty(u.netUsedHkd ?? u.usedHkd, 2)}
+                      </p>
+                      {#if u.cashbackHkd && decimalToNumber(u.cashbackHkd) > 0}
+                        <p class="num font-mono text-[11px] whitespace-nowrap text-muted-foreground">
+                          毛 {formatQty(u.usedHkd, 2)} · 返 -{formatQty(u.cashbackHkd, 2)}
+                        </p>
                       {/if}
                     </div>
-                  </td>
-                  <td class="num px-2.5 py-2.5 text-right font-mono whitespace-nowrap">
-                    <div class="font-medium text-foreground">{formatQty(u.netUsdc, 3)}</div>
-                    <div class="text-[11px] text-muted-foreground">
-                      毛 {formatQty(u.grossUsdc, 3)} · 返 -{formatQty(u.cashbackUsdc, 2)}
+
+                    <div>
+                      <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">已实现 CNY</p>
+                      <p class="num font-mono text-sm whitespace-nowrap text-foreground">
+                        {u.realizedCny ? formatCNY(u.realizedCny) : "—"}
+                      </p>
+                      {#if u.allocatedCostCny}
+                        <p class="num font-mono text-[11px] whitespace-nowrap text-muted-foreground">
+                          成本 {formatCNY(u.allocatedCostCny)}
+                        </p>
+                      {/if}
                     </div>
-                  </td>
-                  <td class="num px-2.5 py-2.5 text-right font-mono whitespace-nowrap">
-                    <div>{formatCNY(u.spendCny)}</div>
-                    <div class="text-[11px] text-muted-foreground">实率 {formatRate(u.effectiveRateCny, 4)}</div>
-                  </td>
-                  <td class="num px-2.5 py-2.5 text-right font-mono whitespace-nowrap">
-                    <div>{u.netCostCny ? formatCNY(u.netCostCny) : "—"}</div>
-                    <div class="text-[11px] text-muted-foreground">均价 {formatRate(u.prevMonthUnitCost, 4)}</div>
-                  </td>
-                  <td class="num px-2.5 py-2.5 text-right font-mono whitespace-nowrap">
-                    <div class={pnlTextClass(u.costDiffCny)}>{formatSignedCNY(u.costDiffCny)}</div>
-                    {#if u.costDiffPct}
-                      <div class={cn("text-xs", pnlTextClass(u.costDiffPct))}>{formatSignedPct(u.costDiffPct)}</div>
-                    {/if}
-                  </td>
-                  <td class="px-2.5 py-2.5 whitespace-nowrap">
-                    <Badge variant={checkBadgeVariant(u.checkStatusCode)}>{u.checkStatus}</Badge>
-                  </td>
-                  <td class="px-4 py-2.5 text-right whitespace-nowrap sm:px-6">
-                    <div class="inline-flex items-center gap-1">
-                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEditUSDT(u)} aria-label={`编辑 ${u.usageCode}`}>
-                        <Pencil class="size-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDeleteUSDT(u)} aria-label={`删除 ${u.usageCode}`}>
-                        <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
-                      </Button>
+
+                    <div>
+                      <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">成本差 / 比例</p>
+                      <p class={cn("num font-mono text-sm font-medium whitespace-nowrap", pnlTextClass(u.costDiffCny))}>
+                        {formatSignedCNY(u.costDiffCny)}
+                      </p>
+                      {#if u.costDiffPct}
+                        <p class={cn("num font-mono text-[11px] whitespace-nowrap", pnlTextClass(u.costDiffPct))}>
+                          {formatSignedPct(u.costDiffPct)}
+                        </p>
+                      {/if}
                     </div>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
+                  </div>
+
+                  <div class="inline-flex shrink-0 items-center gap-1">
+                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEditHKD(u)} aria-label={`编辑 ${u.usageCode}`}>
+                      <Pencil class="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDeleteHKD(u)} aria-label={`删除 ${u.usageCode}`}>
+                      <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Expanded Detail -->
+              {#if expandedHkdId === u.id}
+                <div class="almanac-well space-y-3 px-4 py-3.5 sm:px-6">
+                  <div class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
+                    <div>
+                      <span class="font-body text-muted-foreground">毛额 HKD</span>
+                      <p class="num font-mono text-foreground">{formatQty(u.usedHkd, 2)}</p>
+                    </div>
+                    <div>
+                      <span class="font-body text-muted-foreground">返现 HKD</span>
+                      <p class="num font-mono text-foreground">{formatQty(u.cashbackHkd, 2)}</p>
+                    </div>
+                    <div>
+                      <span class="font-body text-muted-foreground">结转成本 CNY</span>
+                      <p class="num font-mono text-foreground">{u.allocatedCostCny ? formatCNY(u.allocatedCostCny) : "—"}</p>
+                    </div>
+                    <div>
+                      <span class="font-body text-muted-foreground">有效汇率 (CNY/HKD)</span>
+                      <p class="num font-mono text-foreground">{formatRate(u.effectiveRateCnyPerHkd, 4)}</p>
+                    </div>
+                    <div>
+                      <span class="font-body text-muted-foreground">成本汇率 (CNY/HKD)</span>
+                      <p class="num font-mono text-foreground">{formatRate(u.costRateCnyPerHkd, 4)}</p>
+                    </div>
+                    <div>
+                      <span class="font-body text-muted-foreground">结算日</span>
+                      <p class="num font-mono text-foreground">{u.settlementDate || "—"}</p>
+                    </div>
+                  </div>
+
+                  {#if u.allocations.length > 0}
+                    <div class="divide-y divide-border border border-border bg-card">
+                      {#each u.allocations as a (`${a.batchCode}-${a.legIndex}`)}
+                        <div class="flex flex-col gap-2 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <span class="num font-mono font-medium text-foreground">{a.batchCode}</span>
+                            <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-[10px]">
+                              {a.mode === "pinned" ? "原批次" : "FIFO"}
+                              {#if a.splitCount > 1} ({a.legIndex}/{a.splitCount}){/if}
+                            </Badge>
+                            <span class="num font-mono text-muted-foreground">
+                              单价 {formatRate(a.unitCostCny, 6)}
+                            </span>
+                          </div>
+                          <div class="grid w-full shrink-0 grid-cols-1 gap-1 text-right sm:w-auto sm:grid-cols-[7rem_15rem_6rem] sm:items-baseline sm:gap-x-4">
+                            <span class="num font-mono whitespace-nowrap text-foreground">{formatQty(a.allocatedHkd, 2)} HKD</span>
+                            <span class="num font-mono whitespace-nowrap text-muted-foreground">
+                              成本 {formatCNY(a.allocatedCostCny)} / 已实现 <span class="text-foreground">{formatCNY(a.realizedCny)}</span>
+                            </span>
+                            <span class={cn("num font-mono font-medium whitespace-nowrap", pnlTextClass(a.pnlCny))}>
+                              {formatSignedCNY(a.pnlCny)}
+                            </span>
+                          </div>
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+          {/each}
         </div>
       {/if}
     </div>
   {:else}
-    <!-- 3. Full FIFO Allocation Audit Ledger -->
+    <!-- 2. USDT Direct-Spend Usages (Expandable ledger rows) -->
     <div class="almanac-sheet overflow-hidden">
       <div class="almanac-rule-firm px-4 py-3 sm:px-6">
-        <h2 class="font-display text-base font-semibold">HKD 资金分摊审计明细</h2>
+        <h2 class="font-display text-base font-semibold">USDT 直刷</h2>
         <p class="font-body text-xs text-muted-foreground">
-          引擎每次实时计算生成。展示每笔 HKD 消费/换汇如何匹配到具体出金批次及其单位成本。
+          直接扣减 USDT 原池库存，按消费月上月末原池均价结转成本。点击行展开详情。
         </p>
       </div>
 
-      {#if reversedAllocs.length === 0}
-        <p class="px-6 py-12 text-center font-body text-sm text-muted-foreground">暂无已入账的 HKD 分摊记录。</p>
+      {#if reversedUSDT.length === 0}
+        <p class="px-6 py-12 text-center font-body text-sm text-muted-foreground">暂无 USDT 直刷记录。</p>
       {:else}
-        <div class="overflow-x-auto">
+        <div class="divide-y divide-border">
+          {#each reversedUSDT as u (u.id)}
+            <div>
+              <div class="flex flex-col gap-3 px-4 py-3.5 hover:bg-surface-subtle/40 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+                <!-- Left identity & metadata -->
+                <div class="min-w-0 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onclick={() => toggleUsdt(u.id)}
+                      class="focus-ring inline-flex items-center gap-1 font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                    >
+                      {#if expandedUsdtId === u.id}
+                        <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
+                      {:else}
+                        <ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
+                      {/if}
+                      <span class="num">{u.usageCode}</span>
+                    </button>
+                    <span class="num font-mono text-xs text-muted-foreground">{u.periodInput}</span>
+                    <Badge variant="outline" class="text-[11px]">{u.channelCode}</Badge>
+                    {#if u.isCashbackRateLocked}
+                      <Badge variant="secondary" class="text-[11px]">锁定</Badge>
+                    {/if}
+                    <Badge variant={checkBadgeVariant(u.checkStatusCode)} class="text-[11px]">
+                      {u.checkStatus}
+                    </Badge>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-5 font-body text-xs text-muted-foreground">
+                    <span>返现 <span class="num text-foreground">{formatCashbackRatePct(u.appliedCashbackRate)}</span></span>
+                    <span>取价 <span class="num font-mono text-foreground">{u.pricingPeriodCode}</span></span>
+                    {#if u.ledgerTxCount}
+                      <span>账本 <span class="num text-foreground">{u.ledgerTxCount}</span> 笔</span>
+                    {/if}
+                  </div>
+                  {#if u.note}
+                    <p class="pl-5 font-body text-xs text-muted-foreground">{u.note}</p>
+                  {/if}
+                </div>
+
+                <!-- Right aligned metrics + actions -->
+                <div class="flex shrink-0 flex-wrap items-center justify-between gap-4 pl-5 lg:flex-nowrap lg:justify-end lg:pl-0">
+                  <div class="grid w-full grid-cols-3 items-start gap-x-3 gap-y-1 text-right md:w-auto md:grid-cols-[12.5rem_8.5rem_6.5rem] md:gap-x-5">
+                    <div>
+                      <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">净用 USDC</p>
+                      <p class="num font-mono text-sm font-medium whitespace-nowrap text-foreground">{formatQty(u.netUsdc, 3)}</p>
+                      {#if u.cashbackUsdc && decimalToNumber(u.cashbackUsdc) > 0}
+                        <p class="num font-mono text-[11px] whitespace-nowrap text-muted-foreground">
+                          毛 {formatQty(u.grossUsdc, 3)} · 返 -{formatQty(u.cashbackUsdc, 2)}
+                        </p>
+                      {:else}
+                        <p class="num font-mono text-[11px] whitespace-nowrap text-muted-foreground">
+                          毛 {formatQty(u.grossUsdc, 3)}
+                        </p>
+                      {/if}
+                    </div>
+
+                    <div>
+                      <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">已实现 CNY</p>
+                      <p class="num font-mono text-sm whitespace-nowrap text-foreground">{formatCNY(u.spendCny)}</p>
+                      <p class="num font-mono text-[11px] whitespace-nowrap text-muted-foreground">
+                        {u.netCostCny ? `成本 ${formatCNY(u.netCostCny)}` : "成本 —"}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">成本差 / 比例</p>
+                      <p class={cn("num font-mono text-sm font-medium whitespace-nowrap", pnlTextClass(u.costDiffCny))}>
+                        {formatSignedCNY(u.costDiffCny)}
+                      </p>
+                      {#if u.costDiffPct}
+                        <p class={cn("num font-mono text-[11px] whitespace-nowrap", pnlTextClass(u.costDiffPct))}>
+                          {formatSignedPct(u.costDiffPct)}
+                        </p>
+                      {/if}
+                    </div>
+                  </div>
+
+                  <div class="inline-flex shrink-0 items-center gap-1">
+                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEditUSDT(u)} aria-label={`编辑 ${u.usageCode}`}>
+                      <Pencil class="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDeleteUSDT(u)} aria-label={`删除 ${u.usageCode}`}>
+                      <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Expanded Detail -->
+              {#if expandedUsdtId === u.id}
+                <div class="almanac-well grid grid-cols-2 gap-3 px-4 py-3.5 text-xs sm:grid-cols-3 sm:px-6 lg:grid-cols-6">
+                  <div>
+                    <span class="font-body text-muted-foreground">毛额 USDC</span>
+                    <p class="num font-mono text-foreground">{formatQty(u.grossUsdc, 3)}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">返现 USDC</span>
+                    <p class="num font-mono text-foreground">{formatQty(u.cashbackUsdc, 2)}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">结转成本 CNY</span>
+                    <p class="num font-mono text-foreground">{u.netCostCny ? formatCNY(u.netCostCny) : "—"}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">有效汇率 (CNY/USDC)</span>
+                    <p class="num font-mono text-foreground">{formatRate(u.effectiveRateCny, 4)}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">取价均价 (CNY/USDT)</span>
+                    <p class="num font-mono text-foreground">
+                      {formatRate(u.prevMonthUnitCost, 4)}
+                      <span class="ml-1 text-muted-foreground">({u.pricingPeriodCode})</span>
+                    </p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">结算日</span>
+                    <p class="num font-mono text-foreground">{u.consumeDate || "—"}</p>
+                  </div>
+                </div>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<!-- Full FIFO Allocation Audit Dialog -->
+<Dialog bind:open={auditDialogOpen}>
+  <DialogContent size="md" class="sm:w-[min(64rem,94vw)] sm:max-w-[64rem]">
+    <DialogHeader>
+      <DialogTitle>HKD 池分摊审计明细</DialogTitle>
+      <DialogDescription>
+        共 <span class="num font-mono text-foreground">{allocations.length}</span> 条记录。由引擎每次实时计算生成，展示每笔 HKD 去向如何匹配到具体出金批次。
+      </DialogDescription>
+    </DialogHeader>
+    <DialogBody class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex border border-border bg-surface-subtle p-0.5 text-xs">
+          {#each [
+            { id: "all", label: `全部 (${reversedAllocs.length})` },
+            { id: "auto", label: "自动 FIFO" },
+            { id: "pinned", label: "原批次" }
+          ] as f (f.id)}
+            <button
+              type="button"
+              onclick={() => (auditModeFilter = f.id as typeof auditModeFilter)}
+              class={cn(
+                "focus-ring-inset px-2.5 py-1 font-display font-medium transition-colors",
+                auditModeFilter === f.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {f.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      {#if filteredAuditAllocs.length === 0}
+        <p class="py-10 text-center font-body text-sm text-muted-foreground">暂无匹配的 HKD 分摊记录。</p>
+      {:else}
+        <div class="overflow-x-auto border border-border">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-border bg-surface-subtle/50 font-body text-muted-foreground">
               <tr>
-                <th class="px-4 py-2 sm:px-6">去向流水</th>
-                <th class="px-2 py-2">结算日</th>
-                <th class="px-2 py-2">类型 / 渠道</th>
-                <th class="px-2 py-2">出金批次</th>
-                <th class="px-2 py-2">方式</th>
-                <th class="px-2 py-2 text-right">分摊 HKD</th>
-                <th class="px-2 py-2 text-right">批次单价</th>
-                <th class="px-2 py-2 text-right">分摊成本 CNY</th>
-                <th class="px-2 py-2 text-right">实现 CNY</th>
-                <th class="px-4 py-2 text-right sm:px-6">成本差 / 比例</th>
+                <th class="px-3 py-2 whitespace-nowrap">去向流水</th>
+                <th class="px-2 py-2 whitespace-nowrap">结算日</th>
+                <th class="px-2 py-2 whitespace-nowrap">类型 / 渠道</th>
+                <th class="px-2 py-2 whitespace-nowrap">出金批次</th>
+                <th class="px-2 py-2 whitespace-nowrap">方式</th>
+                <th class="px-2 py-2 text-right whitespace-nowrap">分摊 HKD</th>
+                <th class="px-2 py-2 text-right whitespace-nowrap">批次单价</th>
+                <th class="px-2 py-2 text-right whitespace-nowrap">分摊成本 CNY</th>
+                <th class="px-2 py-2 text-right whitespace-nowrap">已实现 CNY</th>
+                <th class="px-3 py-2 text-right whitespace-nowrap">成本差 / 比例</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-border">
-              {#each reversedAllocs as a (`${a.usageCode}-${a.batchCode}-${a.legIndex}`)}
+            <tbody class="divide-y divide-border bg-card">
+              {#each filteredAuditAllocs as a (`${a.usageCode}-${a.batchCode}-${a.legIndex}`)}
                 <tr class="hover:bg-surface-subtle/40">
-                  <td class="num px-4 py-2 font-mono font-medium sm:px-6">{a.usageCode}</td>
-                  <td class="num px-2 py-2 font-mono text-muted-foreground">{a.settlementDate}</td>
-                  <td class="px-2 py-2 font-body">
+                  <td class="num px-3 py-2 font-mono font-medium whitespace-nowrap">{a.usageCode}</td>
+                  <td class="num px-2 py-2 font-mono text-muted-foreground whitespace-nowrap">{a.settlementDate}</td>
+                  <td class="px-2 py-2 font-body whitespace-nowrap">
                     {HKD_USAGE_TYPE_LABELS[a.usageType as OfframpHKDUsageType] ?? a.usageType}
                     {#if a.channelCode}<span class="ml-1 text-muted-foreground">· {a.channelCode}</span>{/if}
                   </td>
-                  <td class="num px-2 py-2 font-mono">{a.batchCode}</td>
-                  <td class="px-2 py-2">
+                  <td class="num px-2 py-2 font-mono whitespace-nowrap">{a.batchCode}</td>
+                  <td class="px-2 py-2 whitespace-nowrap">
                     <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-[10px]">
                       {a.mode === "pinned" ? "原批次" : "FIFO"}
                       {#if a.splitCount > 1} {a.legIndex}/{a.splitCount}{/if}
                     </Badge>
                   </td>
-                  <td class="num px-2 py-2 text-right font-mono">{formatQty(a.allocatedHkd, 2)}</td>
-                  <td class="num px-2 py-2 text-right font-mono text-muted-foreground">{formatRate(a.unitCostCny, 6)}</td>
-                  <td class="num px-2 py-2 text-right font-mono text-muted-foreground">{formatCNY(a.allocatedCostCny)}</td>
-                  <td class="num px-2 py-2 text-right font-mono">{formatCNY(a.realizedCny)}</td>
-                  <td class={cn("num px-4 py-2 text-right font-mono sm:px-6", pnlTextClass(a.pnlCny))}>
+                  <td class="num px-2 py-2 text-right font-mono whitespace-nowrap">{formatQty(a.allocatedHkd, 2)}</td>
+                  <td class="num px-2 py-2 text-right font-mono text-muted-foreground whitespace-nowrap">{formatRate(a.unitCostCny, 6)}</td>
+                  <td class="num px-2 py-2 text-right font-mono text-muted-foreground whitespace-nowrap">{formatCNY(a.allocatedCostCny)}</td>
+                  <td class="num px-2 py-2 text-right font-mono whitespace-nowrap">{formatCNY(a.realizedCny)}</td>
+                  <td class={cn("num px-3 py-2 text-right font-mono whitespace-nowrap", pnlTextClass(a.pnlCny))}>
                     {formatSignedCNY(a.pnlCny)} ({formatSignedPct(a.costDiffPct)})
                   </td>
                 </tr>
@@ -460,6 +577,9 @@
           </table>
         </div>
       {/if}
-    </div>
-  {/if}
-</div>
+    </DialogBody>
+    <DialogFooter>
+      <Button type="button" variant="outline" onclick={() => (auditDialogOpen = false)}>关闭</Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>

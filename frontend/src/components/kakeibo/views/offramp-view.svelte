@@ -73,7 +73,7 @@
   let loading = $state(initialWs === null);
   let error = $state<string | null>(null);
   let workspace = $state<OfframpWorkspace | null>(initialWs);
-  let usagesSubView = $state<"usdt" | "hkd" | "allocations">("usdt");
+  let usagesSubView = $state<"usdt" | "hkd">("usdt");
   let requestSeq = 0;
 
   // Dialog states
@@ -95,6 +95,7 @@
 
   let ruleDialogOpen = $state(false);
   let editingRule = $state<OfframpCashbackRule | null>(null);
+  let presetRuleChannel = $state<string | null>(null);
 
   let reconDialogOpen = $state(false);
   let editingRecon = $state<ComputedReconciliation | null>(null);
@@ -215,6 +216,7 @@
         break;
       case "rules":
         editingRule = null;
+        presetRuleChannel = null;
         ruleDialogOpen = true;
         break;
       default:
@@ -268,13 +270,13 @@
       case "cost":
         return "新增成本期次";
       case "batches":
-        return "登记出金批次";
+        return "新增出金批次";
       case "usages":
-        return usagesSubView === "usdt" ? "登记直刷消费" : "登记 HKD 去向";
+        return usagesSubView === "usdt" ? "新增 USDT 直刷" : "新增 HKD 去向";
       case "rules":
-        return "追加返现率";
+        return "新增返现规则";
       default:
-        return "登记资金去向";
+        return "新增资金去向";
     }
   });
 </script>
@@ -307,7 +309,7 @@
       {#if activeTab === "overview"}
         <Button type="button" variant="outline" size="sm" onclick={openAddBatch}>
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>登记出金</span>
+          <span>新增出金批次</span>
         </Button>
       {/if}
       <Button type="button" size="sm" onclick={handlePrimaryCTA}>
@@ -418,7 +420,7 @@
         onDeleteHKD={(u) =>
           requestConfirm(
             `删除 HKD 去向「${u.usageCode}」？`,
-            "删除后将自动重新执行 HKD 资金池 FIFO 分摊。",
+            "删除后将自动重新计算 HKD 池 FIFO 分摊。",
             async () => {
               await deleteOfframpHKDUsage(u.id);
               emitToast({ level: "success", message: `已删除 ${u.usageCode}` });
@@ -428,7 +430,7 @@
         onEditUSDT={openEditUSDT}
         onDeleteUSDT={(u) =>
           requestConfirm(
-            `删除直刷消费「${u.usageCode}」？`,
+            `删除 USDT 直刷「${u.usageCode}」？`,
             "删除后将自动重新结转成本池库存与均价。",
             async () => {
               await deleteOfframpUSDTUsage(u.id);
@@ -460,12 +462,14 @@
               emitToast({ level: "success", message: `已删除渠道 ${ch.code}` });
             }
           )}
-        onAddRule={() => {
+        onAddRule={(channelCode) => {
           editingRule = null;
+          presetRuleChannel = channelCode ?? null;
           ruleDialogOpen = true;
         }}
         onEditRule={(r) => {
           editingRule = r;
+          presetRuleChannel = null;
           ruleDialogOpen = true;
         }}
         onDeleteRule={(r) =>
@@ -537,6 +541,7 @@
   {editingChannel}
   bind:ruleDialogOpen
   {editingRule}
+  {presetRuleChannel}
   bind:reconDialogOpen
   {editingRecon}
   channels={workspace?.channels ?? []}

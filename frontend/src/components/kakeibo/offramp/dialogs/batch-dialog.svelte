@@ -136,7 +136,7 @@
       );
       emitToast({
         level: "success",
-        message: editing ? `已更新批次「${batchCode.trim()}」` : `已登记出金批次「${batchCode.trim()}」`
+        message: editing ? `已更新批次「${batchCode.trim()}」` : `已新增出金批次「${batchCode.trim()}」`
       });
       open = false;
       onSaved();
@@ -151,7 +151,7 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑出金批次 ${editing.batchCode}` : "登记出金批次"}</DialogTitle>
+      <DialogTitle>{editing ? `编辑出金批次 ${editing.batchCode}` : "新增出金批次"}</DialogTitle>
       <DialogDescription>
         记录从 USDT 统一原池转出的批次。在途期间计入在途出金池，到账 HKD 后请切换为「只到 HKD」或「已完成」。
       </DialogDescription>

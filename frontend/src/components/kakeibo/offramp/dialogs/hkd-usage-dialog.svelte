@@ -130,7 +130,10 @@
       note = nextAutoNote;
       lastAutoNote = nextAutoNote;
     }
-    emitToast({ level: "success", message: `已填入 ${segment.matchedCount} 笔流水汇总，可继续微调` });
+    emitToast({
+      level: "success",
+      message: `已填入 ${segment.periodInput}（${segment.matchedCount} 笔），可继续微调`
+    });
   }
 
   async function saveAllSegments(preview: OfframpLedgerSyncPreview) {
@@ -230,7 +233,7 @@
     <DialogHeader>
       <DialogTitle>{editing ? `编辑 HKD 去向 ${editing.usageCode}` : "新增 HKD 去向"}</DialogTitle>
       <DialogDescription>
-        支持刷卡消费（可一键从主账+旅行账本流水同步）、换成 CNY 及计划换汇，默认自动按入池时间 FIFO 分摊。
+        记录 HKD 池刷卡消费、换成 CNY 或计划换汇；消费支持从主账本 + 旅行明细一键同步，默认按入池顺序 FIFO 分摊。
       </DialogDescription>
     </DialogHeader>
 
@@ -264,12 +267,12 @@
 
           <div class="space-y-1.5">
             <label for="hk-period" class="block font-body text-sm font-medium text-foreground">
-              {usageType === "card_spend" ? "消费月份/日期" : "换汇日期/月份"}
+              {usageType === "card_spend" ? "消费月份 / 日期" : "换汇日期 / 月份"}
             </label>
             <Input
               id="hk-period"
               type="text"
-              placeholder={usageType === "card_spend" ? "2026-12" : "2026-12-30"}
+              placeholder={usageType === "card_spend" ? "2026-12 或 2026-12-15" : "2026-12-30"}
               bind:value={periodInput}
               class="num"
             />
@@ -279,7 +282,7 @@
         {#if usageType === "card_spend"}
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
-              <span class="block font-body text-sm font-medium text-foreground">返现卡渠道</span>
+              <span class="block font-body text-sm font-medium text-foreground">消费渠道</span>
               <Select bind:value={channelCode}>
                 <SelectTrigger>
                   <span>
@@ -307,7 +310,7 @@
                 id="hk-lockrate"
                 type="text"
                 inputmode="decimal"
-                placeholder="留空按参数表自动计算"
+                placeholder="留空按返现规则自动计算"
                 bind:value={lockedCashbackRate}
                 class="num"
               />
@@ -320,7 +323,8 @@
             {periodInput}
             {accounts}
             currencyLabel="HKD"
-            unmatchedLabel="未填港币原额或币种非 HKD，未计入上述汇总。"
+            description="聚合主账本 + 旅行明细中的 HKD 消费，按月界与返现生效日自动分段，填入后可手工微调。"
+            unmatchedLabel="未填外币原额或币种非 HKD，未计入上述汇总。"
             canBatchSave={!editing && entryMode === "auto" && usageType === "card_spend"}
             {batchSaving}
             disableBatchSave={submitting}
@@ -331,7 +335,9 @@
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="hk-used" class="block font-body text-sm font-medium text-foreground">使用 HKD（返现前）</label>
+            <label for="hk-used" class="block font-body text-sm font-medium text-foreground">
+              {usageType === "card_spend" ? "毛额 HKD（返现前）" : "使用 HKD"}
+            </label>
             <Input
               id="hk-used"
               type="text"
@@ -344,7 +350,7 @@
 
           {#if usageType === "card_spend"}
             <div class="space-y-1.5">
-              <label for="hk-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY 金额</label>
+              <label for="hk-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY</label>
               <Input
                 id="hk-cny"
                 type="text"
@@ -357,7 +363,7 @@
           {:else}
             <div class="space-y-1.5">
               <label for="hk-fxcny" class="block font-body text-sm font-medium text-foreground">
-                {usageType === "planned_fx" ? "换汇 CNY 到账（计划阶段留空）" : "换汇 CNY 到账"}
+                {usageType === "planned_fx" ? "换汇到账 CNY（计划阶段留空）" : "换汇到账 CNY"}
               </label>
               <Input
                 id="hk-fxcny"
@@ -409,7 +415,7 @@
                 {#each pinnedSplits as sp, idx (idx)}
                   <div class="flex items-center gap-2">
                     <Input type="text" placeholder="批次号 WD-..." bind:value={sp.batchCode} class="num flex-1" />
-                    <Input type="text" inputmode="decimal" placeholder="分摊净HKD" bind:value={sp.allocatedHkd} class="num w-32" />
+                    <Input type="text" inputmode="decimal" placeholder="分摊净 HKD" bind:value={sp.allocatedHkd} class="num w-32" />
                     <Button type="button" variant="ghost" size="icon-sm" onclick={() => removePinnedSplit(idx)} aria-label="移除拆分">
                       <Trash2 class="size-4 text-destructive-muted" aria-hidden="true" />
                     </Button>

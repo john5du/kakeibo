@@ -27,8 +27,8 @@
     accounts = [],
     currencyLabel,
     allowDateRange = false,
-    description = "聚合主账本支出 + 旅行账本明细（自动排除旅行结账重复），填入后仍可手工微调。",
-    unmatchedLabel = "缺少外币金额或币种不匹配。",
+    description = "聚合主账本 + 旅行明细中的消费，按月界与返现生效日自动分段，填入后可手工微调。",
+    unmatchedLabel = "未填外币原额或币种不匹配，未计入上述汇总。",
     showItemCurrency = false,
     canBatchSave = false,
     batchSaving = false,
@@ -360,7 +360,7 @@
                   <th class="px-2 py-1">日期</th>
                   <th class="px-2 py-1">来源 / 备注</th>
                   <th class="px-2 py-1 text-right">{showItemCurrency ? "外币" : currencyLabel}</th>
-                  <th class="px-2 py-1 text-right">实际 CNY</th>
+                  <th class="px-2 py-1 text-right">已实现 CNY</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-border">

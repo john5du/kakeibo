@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ShieldAlert } from "@lucide/svelte";
+  import { AlertTriangle, CheckCircle2, ShieldAlert } from "@lucide/svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import {
@@ -27,18 +27,10 @@
 
   const ov = $derived(workspace.overview);
 
-  let showClosedArchive = $state(false);
-
   const priorityBatches = $derived(
     workspace.batches
       .filter((b) => b.priorityScore < 1_000_000_000)
       .sort((a, b) => a.priorityScore - b.priorityScore)
-  );
-
-  const closedBatches = $derived(
-    workspace.batches
-      .filter((b) => b.closureStatusCode === "closed" && b.recordStatus !== "void")
-      .reverse()
   );
 
   const allowanceUsedPct = $derived.by(() => {
@@ -47,6 +39,28 @@
     const loss = Math.max(0, -decimalToNumber(ov.realizedCostDiffCny));
     return Math.min(100, Math.round((loss / total) * 1000) / 10);
   });
+
+  // Strictly mutually-exclusive segments matching the cost conservation identity
+  const conservationSegments = $derived.by(() => {
+    const raw = [
+      { key: "usdt", label: "USDT 原池", value: Math.max(0, decimalToNumber(ov.holdingCostCny)), color: "var(--chart-swatch-2)" },
+      { key: "hkd", label: "HKD 池", value: Math.max(0, decimalToNumber(ov.hkdPoolRemainingCost)), color: "var(--chart-swatch-6)" },
+      { key: "transit", label: "在途出金", value: Math.max(0, decimalToNumber(ov.inTransitCostCny)), color: "var(--chart-swatch-4)" },
+      { key: "realized", label: "累计已结转", value: Math.max(0, decimalToNumber(ov.totalRealizedCostCny)), color: "var(--chart-swatch-3)" }
+    ];
+    const sum = raw.reduce((acc, s) => acc + s.value, 0);
+    const total = Math.max(decimalToNumber(ov.totalInvestedCny), sum);
+    return raw.map((s) => ({
+      ...s,
+      pct: total > 0 ? Math.round((s.value / total) * 1000) / 10 : 0
+    }));
+  });
+
+  const breakdownItems = $derived(ov.realizedBreakdown.filter((r) => r.key !== "total"));
+  const breakdownTotal = $derived(ov.realizedBreakdown.find((r) => r.key === "total") ?? null);
+  const breakdownPeak = $derived(
+    breakdownItems.reduce((max, row) => Math.max(max, Math.max(0, decimalToNumber(row.realizedCny))), 0)
+  );
 
   function alertTargetTab(alert: OfframpAlert): OfframpTab {
     switch (alert.source) {
@@ -82,6 +96,10 @@
         return "";
     }
   });
+
+  function routeBarColor(index: number): string {
+    return index === 0 ? "var(--color-accent-signal)" : "var(--chart-swatch-2)";
+  }
 </script>
 
 <div class="space-y-4 sm:space-y-6">
@@ -221,84 +239,140 @@
     </div>
   {/if}
 
-  <!-- Pools + Realized Breakdown (2-column Almanac print layout) -->
+  <!-- Pools Stacked Distribution + Realized Breakdown (2-column Almanac layout) -->
   <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
-    <!-- Left: Pools Breakdown -->
-    <div class="almanac-sheet overflow-hidden">
+    <!-- Left: Pools Distribution -->
+    <div class="almanac-sheet flex flex-col overflow-hidden">
       <div class="almanac-rule-firm flex items-baseline justify-between px-4 py-3 sm:px-6">
-        <h2 class="font-display text-base font-semibold">各资金池余额与成本</h2>
+        <h2 class="font-display text-base font-semibold">各资金池与成本分布</h2>
         <span class="font-body text-xs text-muted-foreground">已入账口径</span>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
-            <tr>
-              <th class="px-4 py-2 sm:px-6">资金类别</th>
-              <th class="px-3 py-2 text-right">余额数量</th>
-              <th class="px-3 py-2">币种</th>
-              <th class="px-4 py-2 text-right sm:px-6">对应成本 CNY</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-border">
-            {#each ov.pools as row (row.key)}
-              <tr class="hover:bg-surface-subtle/40">
-                <td class="px-4 py-2.5 font-body text-foreground sm:px-6">{row.label}</td>
-                <td class="num px-3 py-2.5 text-right font-mono text-foreground">{formatQty(row.quantity, 4)}</td>
-                <td class="num px-3 py-2.5 font-mono text-xs text-muted-foreground">{row.currency}</td>
-                <td class="num px-4 py-2.5 text-right font-mono text-foreground sm:px-6">{formatCNY(row.costCny)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+
+      <!-- Cost Conservation Stacked Bar -->
+      <div class="space-y-2 border-b border-border bg-surface-subtle/35 px-4 py-3.5 sm:px-6">
+        <div
+          class="flex h-2.5 w-full overflow-hidden bg-paper-3"
+          role="img"
+          aria-label="成本守恒构成比例条"
+        >
+          {#each conservationSegments as seg (seg.key)}
+            {#if seg.pct > 0}
+              <div
+                class="h-full transition-all"
+                style={`width: ${seg.pct}%; background-color: ${seg.color}`}
+                title={`${seg.label}: ${seg.pct.toFixed(1)}%`}
+              ></div>
+            {/if}
+          {/each}
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          {#each conservationSegments as seg (seg.key)}
+            <span class="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span class="size-2 shrink-0" style={`background-color: ${seg.color}`} aria-hidden="true"></span>
+              <span class="font-body">{seg.label}</span>
+              <span class="num font-mono text-foreground">{seg.pct.toFixed(1)}%</span>
+            </span>
+          {/each}
+        </div>
+      </div>
+
+      <!-- 2x2 Metric Grid -->
+      <div class="grid flex-1 grid-cols-1 gap-px bg-border sm:grid-cols-2">
+        {#each ov.pools as row (row.key)}
+          <div class="flex flex-col justify-between gap-2 bg-card p-4 sm:p-5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-body text-xs text-muted-foreground">{row.label}</span>
+              {#if row.key === "direct_spend"}
+                <span class="rounded-pill bg-surface-subtle px-1.5 py-0.5 font-display text-[10px] text-muted-foreground">
+                  已结转
+                </span>
+              {/if}
+            </div>
+            <div class="space-y-0.5">
+              <p class="num font-mono text-lg font-medium tracking-tight text-foreground">
+                {formatQty(row.quantity, 4)}
+                <span class="ml-1 text-xs font-normal text-muted-foreground">{row.currency}</span>
+              </p>
+              <p class="font-body text-xs text-muted-foreground">
+                对应成本 <span class="num font-mono text-foreground">{formatCNY(row.costCny)}</span>
+              </p>
+            </div>
+          </div>
+        {/each}
       </div>
     </div>
 
-    <!-- Right: Realized P&L by Usage -->
-    <div class="almanac-sheet overflow-hidden">
+    <!-- Right: Realized P&L by Usage (bar breakdown list) -->
+    <div class="almanac-sheet flex flex-col overflow-hidden">
       <div class="almanac-rule-firm flex items-baseline justify-between px-4 py-3 sm:px-6">
         <h2 class="font-display text-base font-semibold">已实现盈亏按用途拆解</h2>
         <span class="font-body text-xs text-muted-foreground">统一负数亏损</span>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
-            <tr>
-              <th class="px-4 py-2 sm:px-6">用途</th>
-              <th class="px-2 py-2 text-right">已实现</th>
-              <th class="px-2 py-2 text-right">结转成本</th>
-              <th class="px-2 py-2 text-right">成本差</th>
-              <th class="px-4 py-2 text-right sm:px-6">比例 / 笔</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-border">
-            {#each ov.realizedBreakdown as row (row.key)}
-              <tr class={cn("hover:bg-surface-subtle/40", row.key === "total" && "bg-surface-subtle/50 font-medium")}>
-                <td class="px-4 py-2.5 font-body text-foreground sm:px-6">
-                  <span>{row.label}</span>
-                  {#if row.netQuantity && decimalToNumber(row.netQuantity) > 0}
-                    <span class="num ml-1.5 font-mono text-xs text-muted-foreground">
-                      ({formatQty(row.netQuantity, 2)} {row.currency})
-                    </span>
-                  {/if}
-                </td>
-                <td class="num px-2 py-2.5 text-right font-mono text-foreground whitespace-nowrap">{formatCNY(row.realizedCny)}</td>
-                <td class="num px-2 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">{formatCNY(row.realizedCostCny)}</td>
-                <td class={cn("num px-2 py-2.5 text-right font-mono whitespace-nowrap", pnlTextClass(row.costDiffCny))}>
+
+      <div class="flex-1 divide-y divide-border">
+        {#each breakdownItems as row, idx (row.key)}
+          {const share = $derived(breakdownPeak > 0 ? Math.max(0, decimalToNumber(row.realizedCny)) / breakdownPeak : 0)}
+          <div class="space-y-2 px-4 py-3 hover:bg-surface-subtle/35 sm:px-6">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span class="font-body text-sm font-medium text-foreground">{row.label}</span>
+                {#if row.netQuantity && decimalToNumber(row.netQuantity) > 0}
+                  <span class="num font-mono text-xs text-muted-foreground">
+                    {formatQty(row.netQuantity, 2)} {row.currency}
+                  </span>
+                {/if}
+                <span class="num font-mono text-xs text-muted-foreground">({row.count} 笔)</span>
+              </div>
+              <div class="num flex items-baseline gap-1.5 font-mono text-sm">
+                <span class={cn("font-medium", pnlTextClass(row.costDiffCny))}>
                   {formatSignedCNY(row.costDiffCny)}
-                </td>
-                <td class="num px-4 py-2.5 text-right font-mono text-xs whitespace-nowrap sm:px-6">
-                  <span class={pnlTextClass(row.costDiffPct)}>{formatSignedPct(row.costDiffPct)}</span>
-                  <span class="ml-1.5 text-muted-foreground">({row.count})</span>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+                </span>
+                {#if row.costDiffPct}
+                  <span class={cn("text-xs", pnlTextClass(row.costDiffPct))}>
+                    {formatSignedPct(row.costDiffPct)}
+                  </span>
+                {/if}
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+              <div class="h-1.5 min-w-0 flex-1 overflow-hidden bg-paper-3" aria-hidden="true">
+                <div
+                  class="h-full"
+                  style={`width: ${share * 100}%; min-width: ${share > 0 ? "2px" : "0"}; background-color: ${routeBarColor(idx)}`}
+                ></div>
+              </div>
+              <span class="num shrink-0 font-mono text-[11px] text-muted-foreground">
+                已实现 <span class="text-foreground">{formatCNY(row.realizedCny)}</span> / 成本 {formatCNY(row.realizedCostCny)}
+              </span>
+            </div>
+          </div>
+        {/each}
       </div>
+
+      {#if breakdownTotal}
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle/50 px-4 py-3 sm:px-6">
+          <div class="flex items-baseline gap-2">
+            <span class="font-display text-sm font-semibold text-foreground">{breakdownTotal.label}</span>
+            <span class="num font-mono text-xs text-muted-foreground">({breakdownTotal.count} 笔)</span>
+          </div>
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-right">
+            <span class="num font-mono text-xs text-muted-foreground">
+              已实现 <span class="text-foreground">{formatCNY(breakdownTotal.realizedCny)}</span> / 成本 {formatCNY(breakdownTotal.realizedCostCny)}
+            </span>
+            <span class={cn("num font-mono text-sm font-semibold", pnlTextClass(breakdownTotal.costDiffCny))}>
+              {formatSignedCNY(breakdownTotal.costDiffCny)}
+              {#if breakdownTotal.costDiffPct}
+                <span class="ml-1 text-xs font-normal">{formatSignedPct(breakdownTotal.costDiffPct)}</span>
+              {/if}
+            </span>
+          </div>
+        </div>
+      {/if}
     </div>
   </div>
 
-  <!-- Route Performance Table -->
+  <!-- Route Performance Cards -->
   <div class="almanac-sheet overflow-hidden">
     <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 sm:px-6">
       <h2 class="font-display text-base font-semibold">出金路线表现对比</h2>
@@ -308,165 +382,120 @@
         跨批消费 <span class="num text-foreground">{ov.spendCrossBatchUsages}</span> 笔
       </span>
     </div>
-    <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm">
-        <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
-          <tr>
-            <th class="px-4 py-2 sm:px-6">路线来源</th>
-            <th class="px-3 py-2 text-right">笔数</th>
-            <th class="px-3 py-2 text-right">总 USDT</th>
-            <th class="px-3 py-2 text-right">已闭环 USDT</th>
-            <th class="px-3 py-2 text-right">已实现 CNY</th>
-            <th class="px-3 py-2 text-right">闭环汇率</th>
-            <th class="px-3 py-2 text-right">成本差 CNY</th>
-            <th class="px-4 py-2 text-right sm:px-6">已闭环 / 未完成</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border">
-          {#each ov.routeStats as st (st.routeSource)}
-            <tr class="hover:bg-surface-subtle/40">
-              <td class="px-4 py-2.5 font-display font-medium text-foreground sm:px-6">{st.routeSource}</td>
-              <td class="num px-3 py-2.5 text-right font-mono">{st.count}</td>
-              <td class="num px-3 py-2.5 text-right font-mono">{formatQty(st.totalUsdt, 3)}</td>
-              <td class="num px-3 py-2.5 text-right font-mono text-muted-foreground">{formatQty(st.closedUsdt, 3)}</td>
-              <td class="num px-3 py-2.5 text-right font-mono">{formatCNY(st.realizedCny)}</td>
-              <td class="num px-3 py-2.5 text-right font-mono text-foreground">{formatRate(st.closedRate, 4)}</td>
-              <td class={cn("num px-3 py-2.5 text-right font-mono", pnlTextClass(st.costDiffCny))}>
+
+    <div class="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 xl:grid-cols-4">
+      {#each ov.routeStats as st (st.routeSource)}
+        {const closedRatio = $derived(st.count > 0 ? Math.min(100, Math.round((st.closedCount / st.count) * 1000) / 10) : 0)}
+        <div class="flex flex-col justify-between gap-3.5 bg-card p-4 hover:bg-surface-subtle/35 sm:p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-display text-sm font-semibold text-foreground">{st.routeSource}</span>
+            <Badge variant="secondary" class="num font-mono text-[11px]">{st.count} 笔</Badge>
+          </div>
+
+          <div class="flex items-baseline justify-between gap-3">
+            <div>
+              <p class="font-body text-[11px] text-muted-foreground">闭环汇率</p>
+              <p class="num font-mono text-xl font-medium tracking-tight text-foreground">
+                {formatRate(st.closedRate, 4)}
+              </p>
+            </div>
+            <div class="text-right">
+              <p class="font-body text-[11px] text-muted-foreground">成本差 CNY</p>
+              <p class={cn("num font-mono text-sm font-medium", pnlTextClass(st.costDiffCny))}>
                 {formatSignedCNY(st.costDiffCny)}
-                {#if st.costDiffPct}
-                  <span class="ml-1 text-xs">({formatSignedPct(st.costDiffPct)})</span>
-                {/if}
-              </td>
-              <td class="num px-4 py-2.5 text-right font-mono text-xs text-muted-foreground sm:px-6">
-                {st.closedCount} / {st.openCount}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+              </p>
+              {#if st.costDiffPct}
+                <p class={cn("num font-mono text-[11px]", pnlTextClass(st.costDiffPct))}>
+                  {formatSignedPct(st.costDiffPct)}
+                </p>
+              {/if}
+            </div>
+          </div>
+
+          <div class="space-y-1 border-t border-border pt-2.5 text-xs">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="font-body text-muted-foreground">总 / 已闭环 USDT</span>
+              <span class="num font-mono text-foreground">
+                {formatQty(st.totalUsdt, 2)}
+                <span class="text-muted-foreground"> / {formatQty(st.closedUsdt, 2)}</span>
+              </span>
+            </div>
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="font-body text-muted-foreground">已实现 CNY</span>
+              <span class="num font-mono text-foreground">{formatCNY(st.realizedCny)}</span>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-baseline justify-between text-[11px] text-muted-foreground">
+              <span class="font-body">闭环进度</span>
+              <span class="num font-mono text-foreground">{st.closedCount} / {st.count}</span>
+            </div>
+            <div class="h-1.5 w-full bg-paper-3">
+              <div class="h-full bg-primary" style={`width: ${closedRatio}%`}></div>
+            </div>
+          </div>
+        </div>
+      {/each}
     </div>
   </div>
 
-  <!-- Priority Open Batches -->
-  <div class="almanac-sheet overflow-hidden">
-    <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
-      <div class="flex items-baseline gap-2">
-        <h2 class="font-display text-base font-semibold">未闭环与待处理批次</h2>
-        <span class="num font-mono text-xs text-muted-foreground">{priorityBatches.length} 笔</span>
+  <!-- Priority Open Batches (compact todo rows, shown only when non-empty) -->
+  {#if priorityBatches.length > 0}
+    <div class="almanac-sheet overflow-hidden">
+      <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+        <div class="flex items-baseline gap-2">
+          <h2 class="font-display text-base font-semibold">未闭环与待处理批次</h2>
+          <span class="num font-mono text-xs text-muted-foreground">{priorityBatches.length} 笔</span>
+        </div>
+        <Button type="button" variant="outline" size="sm" onclick={() => onJumpTab("batches")}>
+          管理全部批次
+        </Button>
       </div>
-      <Button type="button" variant="outline" size="sm" onclick={() => onJumpTab("batches")}>
-        管理全部批次
-      </Button>
-    </div>
 
-    {#if priorityBatches.length === 0}
-      <p class="px-6 py-8 text-center font-body text-sm text-muted-foreground">当前所有有效出金批次均已闭环。</p>
-    {:else}
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
-            <tr>
-              <th class="px-4 py-2 sm:px-6">批次号</th>
-              <th class="px-3 py-2">状态</th>
-              <th class="px-3 py-2 text-right">起始 USDT</th>
-              <th class="px-3 py-2 text-right">当前余额</th>
-              <th class="px-3 py-2 text-right">已实现 CNY</th>
-              <th class="px-3 py-2 text-right">成本差 CNY</th>
-              <th class="px-4 py-2 text-right sm:px-6">检查</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-border">
-            {#each priorityBatches as b (b.id)}
-              <tr class="hover:bg-surface-subtle/40">
-                <td class="px-4 py-2.5 sm:px-6">
-                  <button
-                    type="button"
-                    onclick={() => onEditBatch(b)}
-                    class="focus-ring num font-mono text-sm font-medium text-foreground hover:underline hover:decoration-primary-signal"
-                  >
-                    {b.batchCode}
-                  </button>
-                  <span class="ml-2 font-body text-xs text-muted-foreground">{b.routeSource}</span>
-                </td>
-                <td class="px-3 py-2.5">
-                  <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
-                </td>
-                <td class="num px-3 py-2.5 text-right font-mono">{formatQty(b.startUsdt, 2)}</td>
-                <td class="num px-3 py-2.5 text-right font-mono">
+      <div class="divide-y divide-border">
+        {#each priorityBatches as b (b.id)}
+          <div class="flex flex-col gap-2 px-4 py-3 hover:bg-surface-subtle/40 sm:px-6 md:flex-row md:items-center md:justify-between">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onclick={() => onEditBatch(b)}
+                class="focus-ring num font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+              >
+                {b.batchCode}
+              </button>
+              <span class="font-body text-xs text-muted-foreground">{b.routeSource}</span>
+              <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
+              {#if b.checkStatus && b.checkStatusCode !== "ok"}
+                <Badge variant={checkBadgeVariant(b.checkStatusCode)}>{b.checkStatus}</Badge>
+              {/if}
+            </div>
+
+            <div class="grid w-full shrink-0 grid-cols-3 items-start gap-x-3 gap-y-1 text-right md:w-auto md:grid-cols-[7.5rem_10.5rem_7rem] md:gap-x-5">
+              <div>
+                <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">起始 USDT</p>
+                <p class="num font-mono text-sm whitespace-nowrap text-foreground">{formatQty(b.startUsdt, 2)}</p>
+              </div>
+              <div>
+                <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">当前余额</p>
+                <p class="num font-mono text-sm whitespace-nowrap text-foreground">
                   {#if b.currentBalance}
                     {formatQty(b.currentBalance, 2)} <span class="text-xs text-muted-foreground">{b.currentCurrency}</span>
                   {:else}
                     <span class="text-muted-foreground">—</span>
                   {/if}
-                </td>
-                <td class="num px-3 py-2.5 text-right font-mono">{b.realizedCny ? formatCNY(b.realizedCny) : "—"}</td>
-                <td class={cn("num px-3 py-2.5 text-right font-mono", pnlTextClass(b.costDiffCny))}>
+                </p>
+              </div>
+              <div>
+                <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">成本差</p>
+                <p class={cn("num font-mono text-sm font-medium whitespace-nowrap", pnlTextClass(b.costDiffCny))}>
                   {formatSignedCNY(b.costDiffCny)}
-                </td>
-                <td class="px-4 py-2.5 text-right sm:px-6">
-                  <Badge variant={checkBadgeVariant(b.checkStatusCode)}>{b.checkStatus || "OK"}</Badge>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+                </p>
+              </div>
+            </div>
+          </div>
+        {/each}
       </div>
-    {/if}
-  </div>
-
-  <!-- Collapsible Closed Batches Archive -->
-  {#if closedBatches.length > 0}
-    <div class="almanac-sheet overflow-hidden">
-      <button
-        type="button"
-        onclick={() => (showClosedArchive = !showClosedArchive)}
-        class="focus-ring-inset flex w-full items-center justify-between px-4 py-3 text-left hover:bg-surface-subtle/50 sm:px-6"
-      >
-        <span class="flex items-center gap-2 font-display text-sm font-semibold text-foreground">
-          {#if showClosedArchive}
-            <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
-          {:else}
-            <ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
-          {/if}
-          <span>已闭环历史归档</span>
-          <span class="num font-mono text-xs font-normal text-muted-foreground">{closedBatches.length} 笔</span>
-        </span>
-        <span class="font-body text-xs text-muted-foreground">{showClosedArchive ? "收起" : "展开查看"}</span>
-      </button>
-
-      {#if showClosedArchive}
-        <div class="overflow-x-auto border-t border-border">
-          <table class="w-full text-left text-sm">
-            <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
-              <tr>
-                <th class="px-4 py-2 sm:px-6">批次号</th>
-                <th class="px-3 py-2">日期</th>
-                <th class="px-3 py-2 text-right">起始 USDT</th>
-                <th class="px-3 py-2 text-right">整批成本</th>
-                <th class="px-3 py-2 text-right">已实现 CNY</th>
-                <th class="px-3 py-2 text-right">实际综合汇率</th>
-                <th class="px-4 py-2 text-right sm:px-6">成本差 / 比例</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border">
-              {#each closedBatches as b (b.id)}
-                <tr class="hover:bg-surface-subtle/40">
-                  <td class="num px-4 py-2.5 font-mono font-medium sm:px-6">{b.batchCode}</td>
-                  <td class="num px-3 py-2.5 font-mono text-xs text-muted-foreground">{b.withdrawalDate}</td>
-                  <td class="num px-3 py-2.5 text-right font-mono">{formatQty(b.startUsdt, 2)}</td>
-                  <td class="num px-3 py-2.5 text-right font-mono text-muted-foreground">{b.batchTotalCostCny ? formatCNY(b.batchTotalCostCny) : "—"}</td>
-                  <td class="num px-3 py-2.5 text-right font-mono">{b.realizedCny ? formatCNY(b.realizedCny) : "—"}</td>
-                  <td class="num px-3 py-2.5 text-right font-mono text-foreground">{formatRate(b.actualCombinedRate, 4)}</td>
-                  <td class={cn("num px-4 py-2.5 text-right font-mono sm:px-6", pnlTextClass(b.costDiffCny))}>
-                    {formatSignedCNY(b.costDiffCny)}
-                    <span class="ml-1 text-xs">({formatSignedPct(b.costDiffPct)})</span>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
     </div>
   {/if}
 </div>

@@ -37,6 +37,7 @@
     editingChannel = null,
     ruleDialogOpen = $bindable(false),
     editingRule = null,
+    presetRuleChannel = null,
     reconDialogOpen = $bindable(false),
     editingRecon = null,
     channels = [],
@@ -47,6 +48,7 @@
     editingChannel?: OfframpChannel | null;
     ruleDialogOpen?: boolean;
     editingRule?: OfframpCashbackRule | null;
+    presetRuleChannel?: string | null;
     reconDialogOpen?: boolean;
     editingRecon?: ComputedReconciliation | null;
     channels?: OfframpChannel[];
@@ -154,7 +156,11 @@
       rNote = editingRule.note;
     } else {
       const today = ledgerToday();
-      rChannel = channels.find((c) => c.code === "ether.fi")?.code ?? channels[0]?.code ?? "ether.fi";
+      rChannel =
+        presetRuleChannel ??
+        channels.find((c) => c.code === "ether.fi")?.code ??
+        channels[0]?.code ??
+        "ether.fi";
       rDate = `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`;
       rRatePct = "";
       rNote = "";
@@ -258,7 +264,7 @@
     <DialogHeader>
       <DialogTitle>{editingChannel ? `配置渠道 ${editingChannel.code}` : "新增出金消费渠道"}</DialogTitle>
       <DialogDescription>
-        将渠道绑定至 Kakeibo 外币账户后，即可在登记刷卡去向时一键同步消费汇总。
+        绑定 Kakeibo 外币账户后，在新增资金去向时可一键同步主账本 + 旅行明细消费汇总。
       </DialogDescription>
     </DialogHeader>
     <form onsubmit={submitChannel} oninput={() => (chError = null)} class="flex min-h-0 flex-1 flex-col">
@@ -278,10 +284,10 @@
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">归属池类型</span>
             <Select bind:value={chScope}>
-              <SelectTrigger><span>{chScope === "hkd" ? "HKD 消费池" : "USDT/USDC 直刷"}</span></SelectTrigger>
+              <SelectTrigger><span>{chScope === "hkd" ? "HKD 池" : "USDT 直刷"}</span></SelectTrigger>
               <SelectContent>
-                <SelectItem value="hkd" label="HKD 消费池">HKD 消费池</SelectItem>
-                <SelectItem value="usdt" label="USDT/USDC 直刷">USDT/USDC 直刷</SelectItem>
+                <SelectItem value="hkd" label="HKD 池">HKD 池</SelectItem>
+                <SelectItem value="usdt" label="USDT 直刷">USDT 直刷</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -295,7 +301,7 @@
               class="num"
             />
             <p class="font-body text-[11px] text-muted-foreground">
-              {chScope === "hkd" ? "HKD 消费池仅支持匹配 HKD" : "仅支持等值币种：USD, USDC, USDT"}
+              {chScope === "hkd" ? "HKD 池仅支持匹配 HKD" : "仅支持等值币种：USD, USDC, USDT"}
             </p>
           </div>
         </div>
@@ -336,7 +342,7 @@
 <Dialog bind:open={ruleDialogOpen}>
   <DialogContent size="sm">
     <DialogHeader>
-      <DialogTitle>{editingRule ? "编辑返现率规则" : "追加返现率生效记录"}</DialogTitle>
+      <DialogTitle>{editingRule ? "编辑返现规则" : "新增返现规则"}</DialogTitle>
       <DialogDescription>
         调整返现率时请保留历史记录并按新日期追加，系统将自动按生效日期分段核算。
       </DialogDescription>

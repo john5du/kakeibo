@@ -89,7 +89,7 @@
 <Dialog bind:open>
   <DialogContent size="sm">
     <DialogHeader>
-      <DialogTitle>{editing ? "编辑成本期次" : presetZeroMonth ? "补零买入期次" : "新增成本期次"}</DialogTitle>
+      <DialogTitle>{editing ? "编辑成本期次" : presetZeroMonth ? "补 0 买入月" : "新增成本期次"}</DialogTitle>
       <DialogDescription>
         按月记录人民币买入 USDT 投入。无买入但存在加密卡直刷的月份请填 0 / 0。
       </DialogDescription>
