@@ -100,10 +100,10 @@
   }
 </script>
 
-<div class="almanac-sheet overflow-hidden">
-  <div class="almanac-rule-firm flex items-center justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4">
-    <div class="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-x-3">
-      <h2 class="text-base">每月自动记账</h2>
+<section class="recurring-panel space-y-2.5">
+  <div class="flex items-center justify-between gap-3">
+    <div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+      <h2 class="font-display text-base font-semibold text-foreground">每月自动记账</h2>
       {#if rules?.length}
         <span class="text-xs text-muted-foreground">已启用 <span class="num">{activeCount} / {rules.length}</span></span>
       {/if}
@@ -113,6 +113,8 @@
       添加规则
     </Button>
   </div>
+
+  <div class="almanac-sheet overflow-hidden">
 
   {#if loadError}
     <ErrorPanel embedded title="无法加载自动记账规则" error={loadError} reset={load} />
@@ -131,7 +133,7 @@
       {#each rows as { rule, category, account, label, unavailable } (rule.id)}
         <li
           class={cn(
-            "rule-row surface-transition px-4 py-3.5 text-sm hover:bg-surface-subtle/40 sm:px-6 sm:py-4",
+            "rule-row surface-transition px-4 py-3.5 text-sm hover:bg-surface-subtle/40 sm:px-5 sm:py-4",
             !rule.isActive && "bg-surface-subtle/35"
           )}
         >
@@ -143,7 +145,7 @@
                 </span>
                 {#if !rule.isActive}<Badge variant="outline">已暂停</Badge>{/if}
               </div>
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground md:text-sm">
+              <div class="rule-meta flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <span>{rule.direction === "income" ? "收入" : "支出"}{rule.note && category ? ` · ${category.name}` : ""}</span>
                 {#if account?.name}
                   <Badge variant="secondary" class="px-1.5 py-0.5">{account.name}</Badge>
@@ -154,7 +156,7 @@
             <div class="amount num shrink-0 space-y-0.5 text-right">
               <div
                 class={cn(
-                  "text-[0.9375rem] font-medium leading-snug md:text-sm",
+                  "amount-cny text-[0.9375rem] font-medium leading-snug",
                   !rule.isActive
                     ? "text-muted-foreground"
                     : rule.direction === "income"
@@ -173,15 +175,15 @@
           </div>
 
           {#if unavailable}
-            <p class="unavailable mt-2 border-l-2 border-warning bg-warning-soft/65 px-2.5 py-1 text-xs leading-relaxed text-warning-muted md:mt-1 md:border-l-0 md:bg-transparent md:p-0">
+            <p class="unavailable mt-2 border-l-2 border-warning bg-warning-soft/65 px-2.5 py-1 text-xs leading-relaxed text-warning-muted">
               分类或账户已停用，请编辑规则后再启用。
             </p>
           {/if}
 
           <div class="rule-footer mt-2.5 flex items-center justify-between gap-x-2 gap-y-1.5 border-t border-dashed border-border pt-2">
             <div class="schedule min-w-0 space-y-0.5">
-              <div class="flex items-center gap-1.5 text-xs font-medium text-foreground md:text-sm md:font-normal">
-                <CalendarClock class="size-3.5 shrink-0 text-muted-foreground md:hidden" aria-hidden="true" />
+              <div class="schedule-time flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <CalendarClock class="schedule-icon size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span>每月 <span class="num">{rule.dayOfMonth}</span> 日 <span class="num">{rule.timeOfDay}</span></span>
               </div>
               {#if rule.nextRunAt}
@@ -191,11 +193,11 @@
               {/if}
             </div>
 
-            <div class="actions flex shrink-0 items-center justify-end text-muted-foreground md:gap-1">
-              <Switch checked={rule.isActive} disabled={busy || unavailable} class="md:mr-1"
+            <div class="actions flex shrink-0 items-center justify-end text-muted-foreground">
+              <Switch checked={rule.isActive} disabled={busy || unavailable} class="rule-switch"
                 title={rule.isActive ? "暂停" : "恢复"} aria-label={`启用自动记账 ${label}`}
                 onCheckedChange={(active) => toggle(rule, active)} />
-              <div class="action-buttons flex items-center md:gap-1">
+              <div class="action-buttons flex items-center">
                 <Button type="button" variant="ghost" size="icon-sm" disabled={busy} title="编辑"
                   aria-label={`编辑自动记账 ${label}`} class="text-inherit hover:text-foreground" onclick={() => openEditor(rule)}>
                   <Pencil class="size-3.5" aria-hidden="true" />
@@ -213,10 +215,11 @@
     </ul>
   {/if}
 
-  <p class="border-t border-border bg-surface-subtle/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-6 sm:text-sm">
+  <p class="border-t border-border bg-surface-subtle/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5 sm:text-sm">
     每月按账本时区{ledgerTimezoneLabel()}记入主账本。若当月没有指定日期，改在月末记账。暂停期间不补记。
   </p>
-</div>
+  </div>
+</section>
 
 <TransactionDialog
   bind:open={editorOpen}
@@ -237,6 +240,9 @@
 />
 
 <style>
+  .recurring-panel {
+    container-type: inline-size;
+  }
   .action-buttons {
     margin-right: -0.5rem;
   }
@@ -245,12 +251,14 @@
       margin-right: -0.75rem;
     }
   }
-  @media (width < 48rem) and (pointer: coarse) {
-    .actions {
-      margin-block: -0.375rem;
+  @container (width < 42rem) {
+    @media (pointer: coarse) {
+      .actions {
+        margin-block: -0.375rem;
+      }
     }
   }
-  @media (width < 22rem) {
+  @container (width < 22rem) {
     .rule-footer {
       flex-wrap: wrap;
     }
@@ -262,13 +270,13 @@
       justify-content: space-between;
     }
   }
-  @media (width >= 48rem) {
+  @container (width >= 42rem) {
     .rule-row {
       display: grid;
       grid-template-areas: "details schedule amount actions";
-      grid-template-columns: minmax(0, 1.3fr) minmax(11rem, 1fr) minmax(9rem, auto) auto;
+      grid-template-columns: minmax(0, 1.3fr) minmax(10.5rem, 1fr) minmax(8rem, auto) auto;
       align-items: center;
-      column-gap: var(--space-lg);
+      column-gap: var(--space-md);
     }
     .rule-main,
     .rule-footer {
@@ -277,7 +285,33 @@
     .details { grid-area: details; }
     .schedule { grid-area: schedule; }
     .amount { grid-area: amount; }
-    .actions { grid-area: actions; }
-    .unavailable { grid-column: 1 / -1; }
+    .actions {
+      grid-area: actions;
+      gap: 0.25rem;
+    }
+    .action-buttons {
+      gap: 0.25rem;
+    }
+    .actions :global(.rule-switch) {
+      margin-right: 0.25rem;
+    }
+    .rule-meta,
+    .amount-cny,
+    .schedule-time {
+      font-size: var(--text-sm);
+    }
+    .schedule-time {
+      font-weight: 400;
+    }
+    .schedule-icon {
+      display: none;
+    }
+    .unavailable {
+      grid-column: 1 / -1;
+      margin-top: 0.25rem;
+      border-left: 0;
+      background: transparent;
+      padding: 0;
+    }
   }
 </style>

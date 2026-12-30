@@ -94,7 +94,7 @@
   let searchInput = $state<string>("");
   let appliedQuery = $state<string>("");
   let page = $state<number>(1);
-  let panel: HTMLDivElement;
+  let panel: HTMLElement;
 
   let loading = $state<boolean>(true);
   let refreshing = $state<boolean>(false);
@@ -208,14 +208,14 @@
   }
 </script>
 
-<div bind:this={panel} class="almanac-sheet overflow-hidden">
+<section bind:this={panel} class="space-y-2.5">
   <!-- Header -->
-  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex items-center gap-2">
       <History class="size-4 text-muted-foreground" aria-hidden="true" />
-      <h2 class="text-base">操作日志</h2>
+      <h2 class="font-display text-base font-semibold text-foreground">操作日志</h2>
       {#if result}
-        <span class="num text-xs text-muted-foreground" aria-live="polite">{result.total} 条</span>
+        <span class="num font-mono text-xs text-muted-foreground" aria-live="polite">{result.total} 条</span>
       {/if}
     </div>
 
@@ -231,9 +231,10 @@
     </Button>
   </div>
 
+  <div class="almanac-sheet overflow-hidden">
   <!-- Filter Bar -->
-  <div class="grid grid-cols-2 items-center gap-2 border-b border-border bg-surface-subtle/40 px-4 py-3 sm:flex sm:px-6">
-    <div class="min-w-0 sm:w-32">
+  <div class="grid grid-cols-2 items-center gap-2 border-b border-border bg-surface-subtle/40 px-4 py-3 sm:px-5 lg:flex">
+    <div class="min-w-0 lg:w-32">
       <Select
         value={filterSource}
         onValueChange={(v) => {
@@ -252,7 +253,7 @@
       </Select>
     </div>
 
-    <div class="min-w-0 sm:w-36">
+    <div class="min-w-0 lg:w-36">
       <Select
         value={filterResource}
         onValueChange={(v) => {
@@ -311,7 +312,7 @@
   {:else}
     <div class="divide-y divide-border">
       {#each displayItems as { item, meta } (item.id)}
-        <div class="surface-transition space-y-2 px-4 py-3.5 hover:bg-surface-subtle/40 sm:px-6">
+        <div class="surface-transition space-y-2 px-4 py-3.5 hover:bg-surface-subtle/40 sm:px-5">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <div class="min-w-0 flex-1 space-y-1.5">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -387,7 +388,8 @@
     </div>
 
     {#if totalPages > 1}
-      <Pagination {result} {page} {totalPages} onChange={changePage} class="bg-surface-subtle/40 px-4 py-3 sm:px-6" />
+      <Pagination {result} {page} {totalPages} onChange={changePage} class="bg-surface-subtle/40 px-4 py-3 sm:px-5" />
     {/if}
   {/if}
-</div>
+  </div>
+</section>

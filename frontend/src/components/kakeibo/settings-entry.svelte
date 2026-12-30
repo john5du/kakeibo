@@ -21,7 +21,7 @@
 </script>
 
 <div class="settings-entry">
-  <div class="row flex flex-wrap items-center gap-x-1 gap-y-1 px-3 py-2 sm:px-6 sm:py-2.5">
+  <div class="row flex flex-wrap items-center gap-x-1 gap-y-1 px-4 py-2.5 sm:px-5 sm:py-3">
     <div class="name flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
       {#if "emoji" in item}
         <span class="size-2.5 shrink-0 border border-rule-2" style:background-color={item.color || "var(--color-ink)"} aria-hidden="true"></span>
