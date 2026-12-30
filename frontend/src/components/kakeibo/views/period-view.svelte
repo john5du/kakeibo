@@ -1,0 +1,136 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import { ChevronDown } from "@lucide/svelte";
+  import ErrorPanel from "@/components/error-panel.svelte";
+  import CategoryBreakdown from "@/components/kakeibo/charts/category-breakdown.svelte";
+  import PeriodCharts from "@/components/kakeibo/charts/period-charts.svelte";
+  import MonthlySummary from "@/components/kakeibo/monthly-summary.svelte";
+  import LedgerTotals from "@/components/kakeibo/ledger-totals.svelte";
+  import PeriodPicker from "@/components/kakeibo/period-picker.svelte";
+  import { fetchMonthlyAnalytics, fetchYearlyAnalytics } from "@/lib/api";
+  import { ledgerDate } from "@/lib/analytics";
+  import { getCachedMonthly, getCachedYearly, setCachedMonthly, setCachedYearly } from "@/lib/view-cache";
+  import type { CategoryAggregate, Direction, MonthlyAnalytics, TransactionDrilldown, YearlyAnalytics } from "@/lib/types";
+
+  let {
+    ledgerTabs, monthly, year = $bindable(), month = $bindable(), availableYears,
+    refreshSignal, onDrilldownTransactions, onSelectMonth
+  }: {
+    ledgerTabs: Snippet;
+    monthly: boolean;
+    year: number;
+    month: number;
+    availableYears: number[];
+    refreshSignal: number;
+    onDrilldownTransactions: (filter: TransactionDrilldown) => void;
+    onSelectMonth: (month: number) => void;
+  } = $props();
+
+  const directions: Direction[] = ["expense", "income"];
+  let data = $state<YearlyAnalytics | MonthlyAnalytics | null>(null);
+  let error = $state<string | null>(null);
+  let retry = $state(0);
+  const period = $derived(monthly ? `${year} 年 ${month} 月` : `${year} 年`);
+
+  $effect(() => {
+    const y = year;
+    const m = monthly ? month : null;
+    void refreshSignal;
+    void retry;
+    let outdated = false;
+    error = null;
+    data = m === null ? getCachedYearly(y) : getCachedMonthly(y, m);
+    const request = m === null ? fetchYearlyAnalytics(y) : fetchMonthlyAnalytics(y, m);
+    request.then((report) => {
+      if (outdated) return;
+      if ("months" in report) setCachedYearly(y, report);
+      else setCachedMonthly(y, report.month, report);
+      data = report;
+    }).catch((err) => {
+      if (!outdated) error = err instanceof Error ? err.message : "加载收支统计失败";
+    });
+    return () => { outdated = true; };
+  });
+
+  function drillToCategory(direction: Direction, cat?: CategoryAggregate) {
+    onDrilldownTransactions({ year, month: monthly ? month : undefined, direction, categoryId: cat?.categoryId });
+  }
+
+  function selectPeriod(index: number) {
+    if (monthly) onDrilldownTransactions({ date: ledgerDate(year, month, index) });
+    else onSelectMonth(index);
+  }
+</script>
+
+<section class="space-y-4 sm:space-y-5">
+  <h1 class="sr-only">{period}收支分析</h1>
+  <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+    {@render ledgerTabs()}
+    {#if data}
+      <div class="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground lg:order-none lg:ml-auto lg:mr-3 lg:w-auto lg:text-sm">
+        {#if "months" in data}
+          <span>记账起始 <span class="num">{data.trackingStartDate ?? "—"}</span></span>
+          <span>已记 <span class="num">{data.trackedDays}</span> 天</span>
+        {:else}
+          <span>本月记账 <span class="num">{data.days.filter((day) => day.count > 0).length}</span> 天</span>
+        {/if}
+        <span class="ml-auto"><span class="num">{data.transactionCount}</span> 笔流水</span>
+      </div>
+    {/if}
+    {#if monthly}
+      <PeriodPicker bind:year bind:month {availableYears} />
+    {:else}
+      <PeriodPicker bind:year availableYears={data && "availableYears" in data ? data.availableYears : availableYears} />
+    {/if}
+  </div>
+
+  {#if error}
+    <ErrorPanel {error} title="加载收支统计失败" reset={() => retry++} />
+  {:else if !data}
+    <div role="status" aria-label="正在汇总收支" class="almanac-sheet grid gap-3 p-4 sm:grid-cols-3 sm:p-6">
+      {#each [1, 2, 3] as col (col)}
+        <div class="almanac-skeleton h-11 sm:h-20"></div>
+      {/each}
+    </div>
+    <div class="almanac-sheet h-64 p-5"><div class="almanac-skeleton h-full"></div></div>
+  {:else}
+    <div class="almanac-sheet">
+      <LedgerTotals {data} onSelect={drillToCategory} />
+    </div>
+    {#if data.transactionCount}
+      <PeriodCharts {data} onSelect={selectPeriod} />
+      {@render breakdown(data)}
+    {:else}
+      <div class="almanac-sheet space-y-2 px-4 py-6 sm:px-6">
+        <h2 class="text-base">{period}暂无流水</h2>
+        <p class="text-sm text-muted-foreground">切换{monthly ? "月份" : "年份"}查看其他账单，或用「记一笔」记录收支。</p>
+      </div>
+      {#if !monthly}
+        <details class="group space-y-4 sm:space-y-5">
+          <summary class="almanac-well focus-ring-inset flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium sm:px-6 [&::-webkit-details-marker]:hidden">
+            查看全年分类与月度汇总
+            <ChevronDown class="size-4 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          {@render breakdown(data)}
+        </details>
+      {/if}
+    {/if}
+  {/if}
+</section>
+
+{#snippet breakdown(report: YearlyAnalytics | MonthlyAnalytics)}
+  <div class="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
+    {#each directions as direction (direction)}
+      <CategoryBreakdown
+        {direction}
+        items={direction === "expense" ? report.expenseCategories : report.incomeCategories}
+        total={direction === "expense" ? report.expenseCny : report.incomeCny}
+        {monthly}
+        onSelect={(cat) => drillToCategory(direction, cat)}
+      />
+    {/each}
+  </div>
+  {#if "months" in report}
+    <MonthlySummary data={report} onSelect={onSelectMonth} />
+  {/if}
+{/snippet}

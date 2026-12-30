@@ -186,6 +186,34 @@
     }
   }
 
+  .ledger-metric {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3xs) var(--space-xs);
+    min-width: 0;
+    padding: 0.625rem var(--space-md);
+  }
+
+  .ledger-metric .ledger-total {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+  }
+
+  @media (width >= 40rem) {
+    .ledger-metric {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      gap: var(--space-xs);
+      padding: var(--space-md) clamp(var(--space-sm), 2vw, var(--space-lg));
+    }
+
+    .ledger-metric .ledger-total {
+      grid-area: auto;
+    }
+  }
+
   .almanac-rule-firm {
     border-bottom: var(--rule-bar) solid var(--color-rule-2);
   }

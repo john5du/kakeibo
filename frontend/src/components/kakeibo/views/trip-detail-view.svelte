@@ -11,6 +11,7 @@
   } from "@lucide/svelte";
 
   import CategoryBarChart from "@/components/kakeibo/charts/category-bar-chart.svelte";
+  import TripDayChart from "@/components/kakeibo/charts/trip-day-chart.svelte";
   import LedgerEntry from "@/components/kakeibo/ledger-entry.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import TripDialog from "@/components/kakeibo/dialogs/trip-dialog.svelte";
@@ -31,9 +32,11 @@
     formatCNY,
     maxCNYLength,
     formatForeign,
+    formatDateOnly,
     formatFullDateTime,
     formatShortDateTime
   } from "@/lib/format";
+  import { tripDays } from "@/lib/analytics";
   import { emitToast } from "@/lib/toast";
   import type { Account, Category, TripDetail, TripExpense } from "@/lib/types";
 
@@ -60,6 +63,12 @@
   let error = $state<string | null>(null);
   let detail = $state<TripDetail | null>(null);
   let requestSeq = 0;
+  let dayFilter = $state<string | null>(null);
+  const days = $derived(tripDays(detail?.expenses ?? []));
+  const activeDate = $derived(days.find((day) => day.date === dayFilter)?.date ?? null);
+  const visibleExpenses = $derived((detail?.expenses ?? []).filter((item) =>
+    !activeDate || formatDateOnly(item.occurredAt) === activeDate
+  ));
 
   let editTripOpen = $state(false);
   let expenseDialogOpen = $state(false);
@@ -420,6 +429,7 @@
           {/if}
         </div>
       </div>
+      <TripDayChart {days} {activeDate} onSelect={(date) => (dayFilter = date)} />
     {/if}
 
     <!-- Trip Expenses Ledger Sheet -->
@@ -428,10 +438,14 @@
         <div class="flex items-baseline gap-2.5">
           <h2 class="font-display text-base font-semibold text-foreground">旅行消费明细</h2>
           <span class="font-body text-sm text-muted-foreground">
-            共 <span class="num font-mono text-foreground">{detail.expenses.length}</span> 笔
+            共 <span class="num font-mono text-foreground">{visibleExpenses.length}</span> 笔
           </span>
         </div>
-
+        {#if activeDate}
+          <Button type="button" variant="outline" size="sm" onclick={() => (dayFilter = null)}>
+            <span class="num">{activeDate}</span> 清除筛选
+          </Button>
+        {/if}
         <Button
           type="button"
           variant="ghost"
@@ -453,7 +467,7 @@
         </div>
       {:else}
         <div class="divide-y divide-border">
-          {#each detail.expenses as exp (exp.id)}
+          {#each visibleExpenses as exp (exp.id)}
             <LedgerEntry
               entry={exp}
               onEdit={() => openEditExpense(exp)}
@@ -484,6 +498,7 @@
       {categories}
       {accounts}
       onSaved={() => {
+        dayFilter = null;
         void loadDetail(tripId, order);
         onDataChanged();
       }}

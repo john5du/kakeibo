@@ -1,6 +1,8 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { CalendarRange, ChevronRight, Compass, Pencil, Plus, Trash2 } from "@lucide/svelte";
 
+  import TravelComparison from "@/components/kakeibo/charts/travel-comparison.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import TripDialog from "@/components/kakeibo/dialogs/trip-dialog.svelte";
   import TripDetailView from "@/components/kakeibo/views/trip-detail-view.svelte";
@@ -15,14 +17,18 @@
   import { cn } from "@/lib/utils";
 
   let {
-    selectedTripId = $bindable<number | null>(null),
+    ledgerTabs,
+    selectedTripId,
+    selectTrip,
     categories,
     accounts,
     defaultTripCategoryId,
     refreshSignal = 0,
     onDataChanged
   }: {
-    selectedTripId?: number | null;
+    ledgerTabs: Snippet;
+    selectedTripId: number | null;
+    selectTrip: (id: number | null) => void;
     categories: Category[];
     accounts: Account[];
     defaultTripCategoryId: number | null;
@@ -79,11 +85,6 @@
     }
   });
 
-  function selectTrip(id: number | null) {
-    selectedTripId = id;
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
   function openCreateTrip() {
     editingTrip = null;
     tripDialogOpen = true;
@@ -123,28 +124,16 @@
   }
 </script>
 
-{#if selectedTripId !== null}
-  <TripDetailView
-    tripId={selectedTripId}
-    {categories}
-    {accounts}
-    {defaultTripCategoryId}
-    {refreshSignal}
-    onBack={() => selectTrip(null)}
-    {onDataChanged}
-  />
-{:else}
-  <section class="space-y-4 sm:space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 class="text-xl sm:text-2xl">旅行账本</h1>
-        {#if trips.length}
-          <span class="text-sm text-muted-foreground">
-            已结束 <span class="num text-foreground">{settledCount}</span> 次
-          </span>
-        {/if}
-      </div>
-
+<section class="space-y-4 sm:space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+    {@render ledgerTabs()}
+    {#if selectedTripId === null}
+      <h1 class="sr-only">旅行账本</h1>
+      {#if trips.length}
+        <span class="text-sm text-muted-foreground sm:ml-auto sm:mr-3">
+          已结束 <span class="num text-foreground">{settledCount}</span> 次
+        </span>
+      {/if}
       {#if ongoing}
         <Button type="button" size="sm" class="gap-1 px-2 sm:gap-2 sm:px-3.5" onclick={() => selectTrip(ongoing?.id ?? null)}>
           <Compass class="size-4" aria-hidden="true" />
@@ -156,8 +145,21 @@
           <span>新建旅行</span>
         </Button>
       {/if}
-    </div>
-
+    {/if}
+  </div>
+  {#if selectedTripId !== null}
+    {#key selectedTripId}
+      <TripDetailView
+        tripId={selectedTripId}
+        {categories}
+        {accounts}
+        {defaultTripCategoryId}
+        {refreshSignal}
+        onBack={() => selectTrip(null)}
+        {onDataChanged}
+      />
+    {/key}
+  {:else}
     {#if loading && trips.length === 0}
       <div role="status" aria-label="正在加载旅行账本" class="almanac-sheet divide-y divide-border">
         {#each [1, 2, 3] as row (row)}
@@ -185,7 +187,7 @@
         </Button>
       </div>
     {:else}
-      <!-- Printed Almanac Trip Register (non-nested interactive controls for Gate 26a) -->
+      <TravelComparison {trips} onSelect={selectTrip} />
       <div class="almanac-sheet overflow-hidden">
         <div class="almanac-rule-firm hidden grid-cols-[minmax(0,1fr)_auto] items-center gap-6 bg-surface-subtle/50 px-6 py-2.5 font-body text-sm font-medium text-muted-foreground lg:grid">
           <span>行程与周期</span>
@@ -335,8 +337,10 @@
         {/if}
       </div>
     {/if}
-  </section>
+  {/if}
+</section>
 
+{#if selectedTripId === null}
   <TripDialog
     bind:open={tripDialogOpen}
     editing={editingTrip}

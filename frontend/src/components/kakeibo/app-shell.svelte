@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
+    BookOpen,
     CalendarDays,
     CalendarRange,
     Compass,
@@ -13,11 +14,9 @@
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
   import MobileHeaderMenu from "@/components/kakeibo/mobile-header-menu.svelte";
-  import MonthlyView from "@/components/kakeibo/views/monthly-view.svelte";
-  import SettingsView from "@/components/kakeibo/views/settings-view.svelte";
+  import PeriodView from "@/components/kakeibo/views/period-view.svelte";
   import TransactionsView from "@/components/kakeibo/views/transactions-view.svelte";
   import TripsView from "@/components/kakeibo/views/trips-view.svelte";
-  import YearlyView from "@/components/kakeibo/views/yearly-view.svelte";
   import PwaStatusBar from "@/components/pwa/pwa-status-bar.svelte";
   import { Button } from "@/components/ui/button";
   import { fetchBootstrapData, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
@@ -28,6 +27,7 @@
   import type {
     AuthVerifyResponse,
     BootstrapData,
+    LedgerView,
     NavSection,
     SettingsTab,
     TransactionDrilldown
@@ -37,14 +37,15 @@
   const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "recurring", "shortcuts", "logs", "export"];
 
   const NAV_ITEMS = [
-    { id: "yearly", label: "年度", icon: CalendarRange },
-    { id: "monthly", label: "月度", icon: CalendarDays },
+    { id: "ledger", label: "账本", icon: BookOpen },
     { id: "transactions", label: "流水", icon: ReceiptText },
-    { id: "trips", label: "旅行", icon: Compass },
     { id: "settings", label: "设置", icon: Settings }
   ] as const;
-
-  const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.id !== "settings");
+  const LEDGER_VIEWS = [
+    { id: "yearly", label: "年度", icon: CalendarRange },
+    { id: "monthly", label: "月度", icon: CalendarDays },
+    { id: "trips", label: "旅行", icon: Compass }
+  ] as const;
 
   let {
     authRequired,
@@ -62,7 +63,8 @@
   function readUrlState() {
     if (typeof window === "undefined") {
       return {
-        section: "yearly" as NavSection,
+        section: "ledger" as NavSection,
+        ledgerView: "yearly" as LedgerView,
         year: now.year,
         month: now.month,
         tripId: null as number | null,
@@ -72,7 +74,9 @@
     }
     const params = new URLSearchParams(window.location.search);
     const rawView = params.get("view");
-    const section = NAV_ITEMS.find((item) => item.id === rawView)?.id ?? "yearly";
+    // Keep existing PWA shortcuts and bookmarks as the canonical view URLs.
+    const section = NAV_ITEMS.find((item) => item.id === rawView)?.id ?? "ledger";
+    const ledgerView = LEDGER_VIEWS.find((item) => item.id === rawView)?.id ?? "yearly";
     const parsedYear = Number(params.get("year"));
     const year = Number.isInteger(parsedYear) && parsedYear >= 1970 && parsedYear <= 2100
       ? parsedYear
@@ -86,7 +90,7 @@
     const rawTab = params.get("tab") as SettingsTab | null;
     const settingsTab: SettingsTab = rawTab && VALID_SETTINGS_TABS.includes(rawTab) ? rawTab : "general";
     const quickAdd = params.get("action") === "quick-add";
-    return { section, year, month, tripId, settingsTab, quickAdd };
+    return { section, ledgerView, year, month, tripId, settingsTab, quickAdd };
   }
 
   const initialUrl = readUrlState();
@@ -98,11 +102,11 @@
   let availableYears = $state<number[]>([now.year]);
 
   // Cross-view shared navigation state
-  let yearlyYear = $state<number>(initialUrl.year);
-  let monthlyYear = $state<number>(initialUrl.year);
-  let monthlyMonth = $state<number>(initialUrl.month);
+  let ledgerView = $state<LedgerView>(initialUrl.ledgerView);
+  let selectedYear = $state(initialUrl.year);
+  let selectedMonth = $state<number>(initialUrl.month);
   let txDrilldown = $state<TransactionDrilldown | null>(null);
-  let selectedTripId = $state<number | null>(initialUrl.section === "trips" ? initialUrl.tripId : null);
+  let selectedTripId = $state<number | null>(initialUrl.ledgerView === "trips" ? initialUrl.tripId : null);
   let settingsTab = $state<SettingsTab>(initialUrl.settingsTab);
   let refreshSignal = $state<number>(0);
 
@@ -110,14 +114,10 @@
   let quickAddOpen = $state(false);
   let pendingQuickAddFromShortcut = initialUrl.quickAdd;
 
-  // Track navigation vs in-place URL updates so browser Back/Forward works cleanly
-  let pendingHistoryPush = false;
-  let applyingPopState = false;
-  let lastTripForHistory: number | null = initialUrl.section === "trips" ? initialUrl.tripId : null;
-
   // Context-aware masthead CTA: filled primary on main-ledger views, quiet ink outline when view owns a different primary action
+  const currentView = $derived(activeSection === "ledger" ? ledgerView : activeSection);
   const mastheadQuickAddVariant = $derived(
-    activeSection === "trips" || activeSection === "settings" ? "outline" : "default"
+    currentView === "trips" || activeSection === "settings" ? "outline" : "default"
   );
 
   function currentSearch() {
@@ -125,52 +125,38 @@
     const params = activeSection === "transactions"
       ? new URLSearchParams(window.location.search)
       : new URLSearchParams();
-    params.set("view", activeSection);
-    if (activeSection === "yearly") {
-      params.set("year", String(yearlyYear));
-    } else if (activeSection === "monthly") {
-      params.set("year", String(monthlyYear));
-      params.set("month", String(monthlyMonth));
-    } else if (activeSection === "trips") {
+    params.set("view", currentView);
+    if (currentView === "yearly" || currentView === "monthly") {
+      params.set("year", String(selectedYear));
+      if (currentView === "monthly") params.set("month", String(selectedMonth));
+    } else if (currentView === "trips") {
       if (selectedTripId !== null) params.set("trip", String(selectedTripId));
-    } else if (activeSection === "settings") {
+    } else if (currentView === "settings") {
       params.set("tab", settingsTab);
     }
     return `?${params.toString()}`;
   }
 
   $effect(() => {
-    // Read the active view's filters even when restoring a history entry.
-    const nextSearch = currentSearch();
-    const shouldPush = pendingHistoryPush || selectedTripId !== lastTripForHistory;
-    lastTripForHistory = selectedTripId;
-    pendingHistoryPush = false;
-    if (applyingPopState) {
-      applyingPopState = false;
-      return;
-    }
-    if (window.location.search === nextSearch) return;
-    const url = `${window.location.pathname}${nextSearch}`;
-    if (shouldPush) {
-      window.history.pushState(null, "", url);
-    } else {
-      window.history.replaceState(null, "", url);
+    // Picker changes update the current entry in place.
+    const search = currentSearch();
+    if (window.location.search !== search) {
+      window.history.replaceState(null, "", search);
     }
   });
 
   onMount(() => {
     const onPopState = () => {
-      applyingPopState = true;
       const next = readUrlState();
       // The history entry contains the user’s latest filters, including searches after a drilldown.
       txDrilldown = null;
       activeSection = next.section;
-      if (next.section === "yearly") yearlyYear = next.year;
-      if (next.section === "monthly") {
-        monthlyYear = next.year;
-        monthlyMonth = next.month;
+      if (next.section === "ledger") {
+        ledgerView = next.ledgerView;
+        if (ledgerView !== "trips") selectedYear = next.year;
+        if (ledgerView === "monthly") selectedMonth = next.month;
+        selectedTripId = ledgerView === "trips" ? next.tripId : null;
       }
-      selectedTripId = next.section === "trips" ? next.tripId : null;
       if (next.section === "settings") settingsTab = next.settingsTab;
     };
     window.addEventListener("popstate", onPopState);
@@ -222,7 +208,7 @@
 
   function handleDataChanged() {
     refreshSignal += 1;
-    const year = yearlyYear;
+    const year = selectedYear;
     void fetchYearlyAnalytics(year)
       .then((res) => {
         setCachedYearly(year, res);
@@ -245,45 +231,41 @@
       .catch(() => {});
   }
 
-  function handleDrilldownTransactions(filter: TransactionDrilldown) {
-    pendingHistoryPush = true;
-    txDrilldown = { ...filter };
-    activeSection = "transactions";
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  function handleSelectMonth(year: number, month: number) {
-    pendingHistoryPush = true;
-    monthlyYear = year;
-    monthlyMonth = month;
-    activeSection = "monthly";
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  function handleOpenTrip(tripId: number) {
-    pendingHistoryPush = true;
-    selectedTripId = tripId;
-    activeSection = "trips";
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  function navigateSection(section: NavSection) {
-    if (section === "trips" && activeSection === "trips") {
-      if (selectedTripId !== null) {
-        pendingHistoryPush = true;
-        selectedTripId = null;
-        window.scrollTo({ top: 0, behavior: "instant" });
-      }
-      return;
-    }
-    if (section !== activeSection) {
-      txDrilldown = null;
-      pendingHistoryPush = true;
-      window.scrollTo({ top: 0, behavior: "instant" });
-    }
+  function navigateSection(section: NavSection, filter: TransactionDrilldown | null = null) {
+    txDrilldown = filter;
     activeSection = section;
+    // Push before the destination mounts. Its own filter sync (especially
+    // TransactionsView) may immediately replace the new entry.
+    const search = currentSearch();
+    if (window.location.search !== search) window.history.pushState(null, "", search);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function selectLedgerView(view: LedgerView, tripId: number | null = null) {
+    ledgerView = view;
+    selectedTripId = tripId;
+    navigateSection("ledger");
   }
 </script>
+
+{#snippet ledgerTabs()}
+  <nav aria-label="账本视图" class="grid w-full grid-cols-3 divide-x divide-border rounded-pill border border-input bg-sheet sm:w-auto">
+    {#each LEDGER_VIEWS as item (item.id)}
+      <button
+        type="button"
+        aria-current={ledgerView === item.id ? "page" : undefined}
+        onclick={() => selectLedgerView(item.id)}
+        class={cn(
+          "focus-ring-inset inline-flex min-h-9 items-center justify-center gap-2 px-2 font-display text-sm font-semibold sm:px-5 lg:min-h-10 pointer-coarse:min-h-11",
+          ledgerView === item.id ? "bg-foreground text-background" : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+        )}
+      >
+        <item.icon class="size-4" aria-hidden="true" />
+        {item.label}
+      </button>
+    {/each}
+  </nav>
+{/snippet}
 
 <div class="flex min-h-dvh flex-col bg-background text-foreground">
   <a class="skip-link" href="#main-workspace">跳至正文</a>
@@ -293,7 +275,7 @@
     <div class="mx-auto flex h-14 max-w-[1320px] items-center gap-2 page-gutter sm:gap-4">
       <button
         type="button"
-        onclick={() => navigateSection("yearly")}
+        onclick={() => selectLedgerView("yearly")}
         aria-label="返回年度记账本首页"
         title={bootstrap?.settings.bookName}
         class="focus-ring-inset flex h-11 min-w-0 items-center gap-2 whitespace-nowrap rounded-pill text-left"
@@ -364,9 +346,7 @@
         </div>
 
         <MobileHeaderMenu
-          settingsActive={activeSection === "settings"}
           {authRequired}
-          onOpenSettings={() => navigateSection("settings")}
           {onSignOut}
         />
       </div>
@@ -406,20 +386,19 @@
     {:else if loadError}
       <ErrorPanel error={loadError} title="加载基础数据失败" reset={loadBootstrap} />
     {:else if bootstrap}
-      {#if activeSection === "yearly"}
-        <YearlyView
-          bind:selectedYear={yearlyYear}
-          {refreshSignal}
-          onDrilldownTransactions={handleDrilldownTransactions}
-          onSelectMonth={handleSelectMonth}
-        />
-      {:else if activeSection === "monthly"}
-        <MonthlyView
-          bind:selectedYear={monthlyYear}
-          bind:selectedMonth={monthlyMonth}
+      {#if currentView === "yearly" || currentView === "monthly"}
+        <PeriodView
+          {ledgerTabs}
+          monthly={currentView === "monthly"}
+          bind:year={selectedYear}
+          bind:month={selectedMonth}
           {availableYears}
           {refreshSignal}
-          onDrilldownTransactions={handleDrilldownTransactions}
+          onDrilldownTransactions={(filter) => navigateSection("transactions", filter)}
+          onSelectMonth={(month) => {
+            selectedMonth = month;
+            selectLedgerView("monthly");
+          }}
         />
       {:else if activeSection === "transactions"}
         <TransactionsView
@@ -429,11 +408,13 @@
           drilldown={txDrilldown}
           {refreshSignal}
           onDataChanged={handleDataChanged}
-          onOpenTrip={handleOpenTrip}
+          onOpenTrip={(id) => selectLedgerView("trips", id)}
         />
-      {:else if activeSection === "trips"}
+      {:else if currentView === "trips"}
         <TripsView
-          bind:selectedTripId
+          {ledgerTabs}
+          {selectedTripId}
+          selectTrip={(id) => selectLedgerView("trips", id)}
           categories={bootstrap.categories}
           accounts={bootstrap.accounts}
           defaultTripCategoryId={bootstrap.settings.defaultTripCategoryId}
@@ -441,18 +422,24 @@
           onDataChanged={handleDataChanged}
         />
       {:else}
-        <SettingsView
-          bind:activeTab={settingsTab}
-          settings={bootstrap.settings}
-          categories={bootstrap.categories}
-          accounts={bootstrap.accounts}
-          {availableYears}
-          {refreshSignal}
-          {meta}
-          {authRequired}
-          {onSignOut}
-          onBootstrapChanged={refreshBootstrapQuietly}
-        />
+        {#await import("@/components/kakeibo/views/settings-view.svelte")}
+          <div role="status" aria-label="正在加载设置" class="almanac-skeleton h-40"></div>
+        {:then { default: SettingsView }}
+          <SettingsView
+            bind:activeTab={settingsTab}
+            settings={bootstrap.settings}
+            categories={bootstrap.categories}
+            accounts={bootstrap.accounts}
+            {availableYears}
+            {refreshSignal}
+            {meta}
+            {authRequired}
+            {onSignOut}
+            onBootstrapChanged={refreshBootstrapQuietly}
+          />
+        {:catch error}
+          <ErrorPanel {error} title="加载设置失败" reset={() => window.location.reload()} />
+        {/await}
       {/if}
     {/if}
   </div>
@@ -470,8 +457,8 @@
     aria-label="移动端主导航"
     class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-rule-strong bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
   >
-    <div class="grid grid-cols-4 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-      {#each MOBILE_NAV_ITEMS as item (item.id)}
+    <div class="grid grid-cols-3 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+      {#each NAV_ITEMS as item (item.id)}
         <button
           type="button"
           data-nav-tab
