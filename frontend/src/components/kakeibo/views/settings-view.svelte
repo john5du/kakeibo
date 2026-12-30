@@ -1,21 +1,26 @@
 <script lang="ts">
   import {
-    BookOpen,
     CalendarClock,
+    CalendarDays,
     Check,
     ChevronDown,
     Copy,
+    Database,
     Download,
     FileJson,
     FileSpreadsheet,
+    Globe,
     History,
     KeyRound,
     Layers,
+    LogOut,
     Plane,
     Plus,
     RefreshCw,
     ShieldAlert,
+    SlidersHorizontal,
     Smartphone,
+    Tag,
     Trash2,
     Wallet
   } from "@lucide/svelte";
@@ -56,14 +61,17 @@
     updateCategory,
     updateSettings
   } from "@/lib/api";
+  import { APP_VERSION } from "@/lib/app-version";
   import { CURRENCY_OPTIONS } from "@/lib/entry";
   import { formatFullDateTime, ledgerToday } from "@/lib/format";
   import { usePWA } from "@/lib/pwa";
+  import { THEME_LABELS, useTheme, type ThemePreference } from "@/lib/theme";
   import { emitToast } from "@/lib/toast";
   import { getCachedAPITokens, setCachedAPITokens } from "@/lib/view-cache";
   import type {
     Account,
     APIToken,
+    AuthVerifyResponse,
     Category,
     CreatedAPIToken,
     Direction,
@@ -84,6 +92,7 @@
   };
 
   const COLOR_SWATCHES = Object.keys(SWATCH_LABELS);
+  const THEME_OPTIONS: ThemePreference[] = ["system", "light", "dark"];
 
   let {
     activeTab = $bindable<SettingsTab>("general"),
@@ -92,6 +101,9 @@
     accounts,
     availableYears = [],
     refreshSignal = 0,
+    meta,
+    authRequired = false,
+    onSignOut,
     onBootstrapChanged
   }: {
     activeTab?: SettingsTab;
@@ -100,15 +112,51 @@
     accounts: Account[];
     availableYears?: number[];
     refreshSignal?: number;
+    meta?: AuthVerifyResponse;
+    authRequired?: boolean;
+    onSignOut?: () => void;
     onBootstrapChanged: () => Promise<void> | void;
   } = $props();
 
-  // --- General Settings State ---
+  // --- Layout Orientation State ---
+  let isDesktopNav = $state(
+    typeof window !== "undefined" && window.matchMedia
+      ? window.matchMedia("(min-width: 48rem)").matches
+      : true
+  );
+
+  $effect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(min-width: 48rem)");
+    isDesktopNav = mq.matches;
+    const onChange = (event: MediaQueryListEvent) => {
+      isDesktopNav = event.matches;
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  });
+
+  $effect(() => {
+    const id = `settings-tab-${activeTab}`;
+    if (isDesktopNav || typeof document === "undefined") return;
+    document.getElementById(id)?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  });
+
+  // --- General, Appearance & System State ---
   const pwa = usePWA();
+  const theme = useTheme();
   let bookName = $state("");
   let defaultTripCategoryId = $state<string>("none");
   let savingGeneral = $state(false);
   let installingPwa = $state(false);
+
+  const initialTripCategoryId = $derived(
+    settings.defaultTripCategoryId ? String(settings.defaultTripCategoryId) : "none"
+  );
+
+  const generalDirty = $derived(
+    bookName.trim() !== settings.bookName || defaultTripCategoryId !== initialTripCategoryId
+  );
 
   const pwaSwStatusLabel = $derived.by(() => {
     switch (pwa.swStatus) {
@@ -126,6 +174,33 @@
         return "当前浏览器不支持";
     }
   });
+
+  const pwaModeDescription = $derived.by(() => {
+    if (pwa.standalone) {
+      return "已作为独立应用运行，支持长按图标快速「记一笔」。";
+    }
+    if (pwa.canInstall) {
+      return "可安装到桌面或主屏幕全屏运行，支持长按图标快速「记一笔」。";
+    }
+    if (pwa.isIOS) {
+      return "在 iOS Safari 中点击底部「分享」，选择「添加到主屏幕」即可独立运行。";
+    }
+    if (!pwa.secureContext) {
+      return "通过 HTTPS 反向代理或本机 localhost 访问后，浏览器将自动启用应用安装。";
+    }
+    return "可在浏览器地址栏右侧点击安装图标，或在浏览器菜单中选择「安装应用」。";
+  });
+
+  const databaseTypeLabel = $derived.by(() => {
+    const raw = meta?.databaseType?.trim();
+    if (!raw || raw.toLowerCase() === "postgres" || raw.toLowerCase() === "postgresql") {
+      return "PostgreSQL";
+    }
+    return raw;
+  });
+
+  const timezoneLabel = $derived(meta?.timezone?.trim() || "Asia/Shanghai");
+  const appVersionLabel = $derived(`v${meta?.version ?? APP_VERSION}`);
 
   async function handleInstallPwa() {
     installingPwa = true;
@@ -155,6 +230,11 @@
       : "none";
   });
 
+  function resetGeneral() {
+    bookName = settings.bookName;
+    defaultTripCategoryId = initialTripCategoryId;
+  }
+
   // --- Category Management State ---
   let catDialogOpen = $state(false);
   let editingCat = $state<Category | null>(null);
@@ -177,6 +257,7 @@
     categories.filter((c) => c.direction === "income").sort((a, b) => a.sortOrder - b.sortOrder)
   );
   const activeExpenseCategories = $derived(expenseCategories.filter((c) => c.isActive));
+  const activeIncomeCount = $derived(incomeCategories.filter((c) => c.isActive).length);
 
   // --- Account Management State ---
   let accDialogOpen = $state(false);
@@ -190,6 +271,7 @@
   let accReorderBusy = $state(false);
 
   const sortedAccounts = $derived([...accounts].sort((a, b) => a.sortOrder - b.sortOrder));
+  const activeAccountCount = $derived(accounts.filter((a) => a.isActive).length);
 
   // --- API Tokens State ---
   const initialTokens = getCachedAPITokens();
@@ -641,30 +723,43 @@
     }
   }
 
-  const TABS: { id: SettingsTab; label: string }[] = [
-    { id: "general", label: "账本配置" },
-    { id: "categories", label: "分类管理" },
-    { id: "accounts", label: "账户管理" },
-    { id: "recurring", label: "自动记账" },
-    { id: "shortcuts", label: "快捷指令" },
-    { id: "logs", label: "操作日志" },
-    { id: "export", label: "数据导出" }
-  ];
+  const TABS = [
+    { id: "general", label: "通用设置", icon: SlidersHorizontal },
+    { id: "categories", label: "分类管理", icon: Layers },
+    { id: "accounts", label: "账户管理", icon: Wallet },
+    { id: "recurring", label: "自动记账", icon: CalendarClock },
+    { id: "shortcuts", label: "快捷指令", icon: Smartphone },
+    { id: "logs", label: "操作日志", icon: History },
+    { id: "export", label: "数据导出", icon: Download }
+  ] as const satisfies readonly { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[];
 
   function handleTabKey(event: KeyboardEvent, index: number) {
-    const twoRows = window.matchMedia("(width < 40rem)").matches;
     let next: number;
     switch (event.key) {
-      case "ArrowRight": next = index + 1; break;
-      case "ArrowLeft": next = index - 1; break;
       case "ArrowDown":
-      case "ArrowUp":
-        if (!twoRows) return;
-        next = index < 4 ? Math.min(index + 4, TABS.length - 1) : index - 4;
+        if (!isDesktopNav) return;
+        next = index + 1;
         break;
-      case "Home": next = 0; break;
-      case "End": next = TABS.length - 1; break;
-      default: return;
+      case "ArrowUp":
+        if (!isDesktopNav) return;
+        next = index - 1;
+        break;
+      case "ArrowRight":
+        if (isDesktopNav) return;
+        next = index + 1;
+        break;
+      case "ArrowLeft":
+        if (isDesktopNav) return;
+        next = index - 1;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = TABS.length - 1;
+        break;
+      default:
+        return;
     }
     event.preventDefault();
     activeTab = TABS[(next + TABS.length) % TABS.length].id;
@@ -678,611 +773,687 @@
   });
 </script>
 
-<section class="space-y-4 sm:space-y-6">
-  <h1 class="text-xl sm:text-2xl">系统设置</h1>
-  <div
-    role="tablist"
-    aria-label="设置分组"
-    class="grid grid-cols-8 border-b-2 border-rule-2 sm:grid-cols-7 lg:flex lg:gap-1"
-  >
-    {#each TABS as tab, index (tab.id)}
-      <button
-        type="button"
-        role="tab"
-        id={`settings-tab-${tab.id}`}
-        aria-controls="settings-panel"
-        tabindex={activeTab === tab.id ? 0 : -1}
-        onkeydown={(event) => handleTabKey(event, index)}
-        aria-selected={activeTab === tab.id}
-        onclick={() => (activeTab = tab.id)}
-        class={cn(
-          "ui-control surface-transition focus-ring-inset inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1 font-display text-sm font-medium max-sm:col-span-2 max-[24rem]:[&>svg]:hidden sm:-mb-[2px] lg:px-4",
-          index === 4 && "max-sm:col-start-2",
-          activeTab === tab.id
-            ? "border-primary-signal bg-sheet text-primary-signal"
-            : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-        )}
-      >
-        {#if tab.id === "general"}
-          <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
-        {:else if tab.id === "categories"}
-          <Layers class="size-3.5 shrink-0" aria-hidden="true" />
-        {:else if tab.id === "accounts"}
-          <Wallet class="size-3.5 shrink-0" aria-hidden="true" />
-        {:else if tab.id === "recurring"}
-          <CalendarClock class="size-3.5 shrink-0" aria-hidden="true" />
-        {:else if tab.id === "shortcuts"}
-          <Smartphone class="size-3.5 shrink-0" aria-hidden="true" />
-        {:else if tab.id === "logs"}
-          <History class="size-3.5 shrink-0" aria-hidden="true" />
-        {:else}
-          <Download class="size-3.5 shrink-0" aria-hidden="true" />
-        {/if}
-        <span>{tab.label}</span>
-      </button>
-    {/each}
-  </div>
+<section class="space-y-5 sm:space-y-6">
+  <header class="border-b border-border pb-3.5 sm:pb-5">
+    <h1 class="text-xl sm:text-2xl">设置</h1>
+  </header>
 
-  <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${activeTab}`}>
-    {#if activeTab === "general"}
-      <div class="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-12">
-        <form onsubmit={handleSaveGeneral} class="almanac-sheet lg:col-span-8">
-          <div class="almanac-rule-firm px-4 py-4 sm:px-6">
-            <h2 class="font-display text-base font-semibold text-foreground">账本基础信息</h2>
-            <p class="mt-0.5 font-body text-sm text-muted-foreground">
-              旅行结账时会默认选中下方分类，可在入账前更改。
-            </p>
-          </div>
+  <div class="flex flex-col gap-5 md:flex-row md:items-start md:gap-8 lg:gap-10">
+    <!-- Left Navigation Sidebar (horizontal scroll strip on mobile, sticky rail on desktop) -->
+    <div
+      role="tablist"
+      aria-label="设置分组"
+      aria-orientation={isDesktopNav ? "vertical" : "horizontal"}
+      class="flex shrink-0 items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:sticky md:top-20 md:w-48 md:flex-col md:items-stretch md:gap-1 md:overflow-visible md:pb-0 lg:w-56"
+    >
+      {#each TABS as tab, index (tab.id)}
+        <button
+          type="button"
+          role="tab"
+          id={`settings-tab-${tab.id}`}
+          aria-controls="settings-panel"
+          tabindex={activeTab === tab.id ? 0 : -1}
+          onkeydown={(event) => handleTabKey(event, index)}
+          aria-selected={activeTab === tab.id}
+          onclick={() => (activeTab = tab.id)}
+          class={cn(
+            "ui-control surface-transition focus-ring-inset relative flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-pill border px-3.5 py-2 font-display text-sm md:w-full md:justify-start md:gap-3",
+            activeTab === tab.id
+              ? "border-border bg-sheet font-semibold text-foreground"
+              : "border-transparent bg-transparent font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+          )}
+        >
+          {#if activeTab === tab.id}
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] rounded-pill bg-primary-signal md:inset-x-auto md:inset-y-2 md:bottom-auto md:left-0 md:h-auto md:w-[3px]"
+            ></span>
+          {/if}
+          <tab.icon
+            class={cn(
+              "size-4 shrink-0",
+              activeTab === tab.id ? "text-primary-signal" : "text-muted-foreground"
+            )}
+            aria-hidden="true"
+          />
+          <span>{tab.label}</span>
+        </button>
+      {/each}
+    </div>
 
-          <div class="space-y-5 p-4 sm:p-6">
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div class="space-y-1.5">
-                <label for="setting-book-name" class="block font-body text-sm font-medium text-foreground">
+    <!-- Right Content Panel -->
+    <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${activeTab}`} class="min-w-0 flex-1">
+      {#if activeTab === "general"}
+        <div class="space-y-6 sm:space-y-7">
+          <!-- Section: Ledger Config -->
+          <section class="space-y-2.5">
+            <h2 class="font-display text-base font-semibold text-foreground">账本</h2>
+            <form onsubmit={handleSaveGeneral} class="almanac-sheet divide-y divide-border">
+              <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+                <label for="setting-book-name" class="min-w-0 font-display text-sm font-medium text-foreground">
                   账本名称
                 </label>
-                <Input id="setting-book-name" bind:value={bookName} placeholder="我的账本" required />
+                <div class="w-full shrink-0 sm:w-60">
+                  <Input id="setting-book-name" bind:value={bookName} placeholder="我的账本" required />
+                </div>
               </div>
 
-              <div class="space-y-1.5">
-                <span class="block font-body text-sm font-medium text-foreground">旅行结账默认分类</span>
-                <Select value={defaultTripCategoryId} onValueChange={(v) => (defaultTripCategoryId = v)}>
-                  <SelectTrigger aria-label="选择旅行默认结账分类">
-                    <span>{selectedDefaultTripCatLabel}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none" label="不设置默认分类">不设置默认分类</SelectItem>
-                    {#each activeExpenseCategories as cat (cat.id)}
-                      <SelectItem value={String(cat.id)} label={`${cat.emoji}${cat.name}`}>
-                        <span class="inline-flex items-center gap-1.5">
-                          <span aria-hidden="true">{cat.emoji}</span>
-                          <span>{cat.name}</span>
-                        </span>
-                      </SelectItem>
-                    {/each}
-                  </SelectContent>
-                </Select>
+              <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+                <div class="min-w-0 space-y-0.5">
+                  <span class="block font-display text-sm font-medium text-foreground">旅行结账默认分类</span>
+                  <p class="font-body text-xs text-muted-foreground">
+                    旅行结账时默认选中，可在入账前更改。
+                  </p>
+                </div>
+                <div class="w-full shrink-0 sm:w-60">
+                  <Select value={defaultTripCategoryId} onValueChange={(v) => (defaultTripCategoryId = v)}>
+                    <SelectTrigger aria-label="选择旅行默认结账分类">
+                      <span>{selectedDefaultTripCatLabel}</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none" label="不设置默认分类">不设置默认分类</SelectItem>
+                      {#each activeExpenseCategories as cat (cat.id)}
+                        <SelectItem value={String(cat.id)} label={`${cat.emoji}${cat.name}`}>
+                          <span class="inline-flex items-center gap-1.5">
+                            <span aria-hidden="true">{cat.emoji}</span>
+                            <span>{cat.name}</span>
+                          </span>
+                        </SelectItem>
+                      {/each}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
+                <div class="min-w-0 space-y-0.5">
+                  <span class="block font-display text-sm font-medium text-foreground">记账起始</span>
+                  <p class="font-body text-xs text-muted-foreground">
+                    自动取主账和旅行明细中最早一笔记录的日期。
+                  </p>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span class="inline-flex items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                    <CalendarDays class="size-3.5 shrink-0" aria-hidden="true" />
+                    <span class="num">{settings.trackingStartDate || "—"}</span>
+                  </span>
+                  <span class="inline-flex items-center rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                    {settings.baseCurrency || "CNY"}
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 bg-surface-subtle/50 px-4 py-3 sm:px-5">
+                <p class="font-body text-xs text-muted-foreground">
+                  {#if generalDirty}
+                    <span class="font-medium text-primary-signal">有未保存的更改</span>
+                  {:else}
+                    已启用 <span class="num text-foreground">{activeExpenseCategories.length + activeIncomeCount}</span> / <span class="num">{categories.length}</span> 个分类，<span class="num text-foreground">{activeAccountCount}</span> / <span class="num">{accounts.length}</span> 个账户
+                  {/if}
+                </p>
+                <div class="flex items-center gap-2">
+                  {#if generalDirty}
+                    <Button type="button" variant="ghost" size="sm" disabled={savingGeneral} onclick={resetGeneral}>
+                      重置
+                    </Button>
+                  {/if}
+                  <Button type="submit" size="sm" disabled={savingGeneral || !generalDirty}>
+                    {#if savingGeneral}
+                      <Spinner class="size-3.5" />
+                    {/if}
+                    <span>保存配置</span>
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </section>
+
+          <!-- Section: Appearance -->
+          <section class="space-y-2.5">
+            <h2 class="font-display text-base font-semibold text-foreground">外观</h2>
+            <div class="almanac-sheet divide-y divide-border">
+              <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+                <span class="min-w-0 font-display text-sm font-medium text-foreground">主题</span>
+                <div class="w-full shrink-0 sm:w-60">
+                  <Select
+                    value={theme.theme}
+                    onValueChange={(v) => theme.setTheme(v as ThemePreference)}
+                  >
+                    <SelectTrigger aria-label="选择外观主题">
+                      <span>{THEME_LABELS[theme.theme]}</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {#each THEME_OPTIONS as pref (pref)}
+                        <SelectItem value={pref} label={THEME_LABELS[pref]}>
+                          {THEME_LABELS[pref]}
+                        </SelectItem>
+                      {/each}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="flex items-center justify-end border-t border-border bg-surface-subtle/50 px-4 py-3.5 sm:px-6">
-            <Button type="submit" disabled={savingGeneral}>
-              {#if savingGeneral}
-                <Spinner class="size-4" />
+          <!-- Section: PWA -->
+          <section class="space-y-2.5">
+            <h2 class="font-display text-base font-semibold text-foreground">应用（PWA）</h2>
+            <div class="almanac-sheet divide-y divide-border">
+              <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+                <div class="min-w-0 space-y-0.5">
+                  <span class="block font-display text-sm font-medium text-foreground">运行模式</span>
+                  <p class="font-body text-xs leading-relaxed text-muted-foreground">
+                    {pwaModeDescription}
+                  </p>
+                </div>
+                <div class="flex shrink-0 flex-wrap items-center gap-2">
+                  <Badge variant={pwa.standalone ? "success" : "secondary"} class="px-2.5 py-1">
+                    {pwa.standalone ? "独立应用" : "浏览器标签页"}
+                  </Badge>
+                  {#if pwa.canInstall && !pwa.standalone}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={installingPwa}
+                      onclick={handleInstallPwa}
+                    >
+                      <Smartphone class="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{installingPwa ? "正在打开安装…" : "安装到设备"}</span>
+                    </Button>
+                  {/if}
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+                <div class="min-w-0 space-y-0.5">
+                  <span class="block font-display text-sm font-medium text-foreground">离线应用壳</span>
+                  <p class="font-body text-xs text-muted-foreground">
+                    仅缓存静态资源，所有账目 API 请求始终直连服务端。
+                  </p>
+                </div>
+                <div class="flex shrink-0 flex-wrap items-center gap-2">
+                  <Badge variant={pwa.swStatus === "ready" ? "success" : "secondary"} class="px-2.5 py-1">
+                    {pwaSwStatusLabel}
+                  </Badge>
+                  {#if pwa.updateAvailable}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pwa.applyingUpdate}
+                      onclick={pwa.applyUpdate}
+                    >
+                      <RefreshCw class="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{pwa.applyingUpdate ? "正在更新…" : "更新至最新版本"}</span>
+                    </Button>
+                  {:else if pwa.swStatus === "ready"}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pwa.checkingUpdate}
+                      onclick={handleCheckPwaUpdate}
+                    >
+                      <RefreshCw class={cn("size-3.5 shrink-0", pwa.checkingUpdate && "animate-spin")} aria-hidden="true" />
+                      <span>{pwa.checkingUpdate ? "正在检查…" : "检查更新"}</span>
+                    </Button>
+                  {/if}
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
+                <span class="min-w-0 font-display text-sm font-medium text-foreground">网络连接</span>
+                <Badge variant={pwa.online ? "success" : "warning"} class="shrink-0 px-2.5 py-1">
+                  {pwa.online ? "在线" : "离线"}
+                </Badge>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section: System -->
+          <section class="space-y-2.5">
+            <h2 class="font-display text-base font-semibold text-foreground">系统</h2>
+            <div class="almanac-sheet divide-y divide-border">
+              <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
+                <span class="min-w-0 font-display text-sm font-medium text-foreground">数据库类型</span>
+                <span class="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                  <Database class="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{databaseTypeLabel}</span>
+                </span>
+              </div>
+
+              <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
+                <span class="min-w-0 font-display text-sm font-medium text-foreground">账本时区</span>
+                <span class="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                  <Globe class="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{timezoneLabel}</span>
+                </span>
+              </div>
+
+              <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
+                <span class="min-w-0 font-display text-sm font-medium text-foreground">Kakeibo</span>
+                <span class="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                  <Tag class="size-3.5 shrink-0" aria-hidden="true" />
+                  <span class="num">{appVersionLabel}</span>
+                </span>
+              </div>
+
+              {#if authRequired && onSignOut}
+                <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
+                  <span class="min-w-0 font-display text-sm font-medium text-foreground">当前会话</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onclick={onSignOut}
+                    class="shrink-0 border-destructive-border text-destructive-muted hover:bg-destructive-soft hover:text-destructive-muted"
+                  >
+                    <LogOut class="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>退出登录</span>
+                  </Button>
+                </div>
               {/if}
-              <span>保存配置</span>
+            </div>
+          </section>
+        </div>
+
+      <!-- Tab 2: Categories -->
+      {:else if activeTab === "categories"}
+        <div class="space-y-6 sm:space-y-7">
+          {#each [
+            { dir: "expense" as Direction, title: "支出分类", list: expenseCategories },
+            { dir: "income" as Direction, title: "收入分类", list: incomeCategories }
+          ] as section (section.dir)}
+            <section class="space-y-2.5">
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-baseline gap-2">
+                  <h2 class="font-display text-base font-semibold text-foreground">{section.title}</h2>
+                  <span class="num font-mono text-xs text-muted-foreground">{section.list.length}</span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`新增${section.title}`}
+                  onclick={() => openCreateCategory(section.dir)}
+                >
+                  <Plus class="size-3.5" aria-hidden="true" />
+                  <span>新增</span>
+                </Button>
+              </div>
+
+              <div class="almanac-sheet divide-y divide-border overflow-hidden">
+                {#each section.list as cat, idx (cat.id)}
+                  <SettingsEntry
+                    item={cat}
+                    index={idx}
+                    count={section.list.length}
+                    reordering={catReorderBusy}
+                    onMove={(delta) => moveCategory(section.list, idx, delta)}
+                    onToggle={(value) => toggleCategoryActive(cat, value)}
+                    onEdit={() => openEditCategory(cat)}
+                    onDelete={() => {
+                      catDeleting = cat;
+                      catDeleteOpen = true;
+                    }}
+                  />
+                {:else}
+                  <p class="px-4 py-6 text-center text-sm text-muted-foreground">暂无{section.title}</p>
+                {/each}
+              </div>
+            </section>
+          {/each}
+        </div>
+
+      <!-- Tab 3: Accounts -->
+      {:else if activeTab === "accounts"}
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-baseline gap-2">
+              <h2 class="font-display text-base font-semibold text-foreground">支付账户</h2>
+              <span class="num font-mono text-xs text-muted-foreground">{sortedAccounts.length}</span>
+            </div>
+            <Button type="button" size="sm" onclick={openCreateAccount}>
+              <Plus class="size-3.5" aria-hidden="true" />
+              <span>新增账户</span>
             </Button>
           </div>
-        </form>
 
-        <aside class="almanac-well flex flex-col justify-between gap-4 p-4 sm:p-6 lg:col-span-4">
-          <div class="space-y-3">
-            <h3 class="almanac-rule-firm pb-2.5 font-display text-base font-semibold text-foreground">当前账本摘要</h3>
-            <dl class="divide-y divide-border text-sm">
-              <div class="flex items-center justify-between gap-2 py-2.5">
-                <dt class="font-body text-muted-foreground">记账起始</dt>
-                <dd class="num font-mono font-medium text-foreground">{settings.trackingStartDate || "—"}</dd>
-              </div>
-              <div class="flex items-center justify-between gap-2 py-2.5">
-                <dt class="font-body text-muted-foreground">本位币</dt>
-                <dd class="font-mono font-medium text-foreground">{settings.baseCurrency || "CNY"}</dd>
-              </div>
-              <div class="flex items-center justify-between gap-2 py-2.5">
-                <dt class="font-body text-muted-foreground">启用支出分类</dt>
-                <dd class="num font-mono font-medium text-foreground">
-                  {activeExpenseCategories.length} / {expenseCategories.length}
-                </dd>
-              </div>
-              <div class="flex items-center justify-between gap-2 py-2.5">
-                <dt class="font-body text-muted-foreground">启用收入分类</dt>
-                <dd class="num font-mono font-medium text-foreground">
-                  {incomeCategories.filter((c) => c.isActive).length} / {incomeCategories.length}
-                </dd>
-              </div>
-              <div class="flex items-center justify-between gap-2 py-2.5">
-                <dt class="font-body text-muted-foreground">启用账户数</dt>
-                <dd class="num font-mono font-medium text-foreground">
-                  {accounts.filter((a) => a.isActive).length} / {accounts.length}
-                </dd>
-              </div>
-            </dl>
-          </div>
-          <p class="font-body text-sm leading-relaxed text-muted-foreground">
-            记账起始日取主账和旅行明细中最早一笔的日期。
-          </p>
-        </aside>
-
-        <section class="almanac-sheet lg:col-span-12">
-          <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-            <div>
-              <h2 class="font-display text-base font-semibold text-foreground">安装为应用（PWA）</h2>
-              <p class="mt-0.5 font-body text-sm text-muted-foreground">
-                安装到桌面或手机主屏幕后可全屏独立运行，支持应用壳缓存与长按图标快速「记一笔」。所有账目 API 请求始终直连服务端，不缓存在本地。
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              {#if pwa.canInstall && !pwa.standalone}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={installingPwa}
-                  onclick={handleInstallPwa}
-                >
-                  <Smartphone class="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{installingPwa ? "正在打开安装…" : "安装到设备"}</span>
-                </Button>
-              {/if}
-
-              {#if pwa.updateAvailable}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={pwa.applyingUpdate}
-                  onclick={pwa.applyUpdate}
-                >
-                  <RefreshCw class="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{pwa.applyingUpdate ? "正在更新…" : "更新至最新版本"}</span>
-                </Button>
-              {:else if pwa.swStatus === "ready"}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={pwa.checkingUpdate}
-                  onclick={handleCheckPwaUpdate}
-                >
-                  <RefreshCw class={cn("size-3.5 shrink-0", pwa.checkingUpdate && "animate-spin")} aria-hidden="true" />
-                  <span>{pwa.checkingUpdate ? "正在检查…" : "检查更新"}</span>
-                </Button>
-              {/if}
-            </div>
-          </div>
-
-          <div class="space-y-4 p-4 sm:p-6">
-            <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div class="almanac-well p-3.5">
-                <dt class="font-body text-xs text-muted-foreground">运行模式</dt>
-                <dd class="mt-1 font-display text-sm font-medium text-foreground">
-                  {pwa.standalone ? "独立应用（Standalone）" : "浏览器标签页"}
-                </dd>
-              </div>
-              <div class="almanac-well p-3.5">
-                <dt class="font-body text-xs text-muted-foreground">离线应用壳（Service Worker）</dt>
-                <dd class="mt-1 font-display text-sm font-medium text-foreground">
-                  {pwaSwStatusLabel}
-                </dd>
-              </div>
-              <div class="almanac-well p-3.5">
-                <dt class="font-body text-xs text-muted-foreground">网络连接</dt>
-                <dd class="mt-1 font-display text-sm font-medium text-foreground">
-                  {pwa.online ? "在线" : "离线"}
-                </dd>
-              </div>
-            </dl>
-
-            {#if !pwa.standalone && !pwa.canInstall}
-              <p class="font-body text-sm leading-relaxed text-muted-foreground">
-                {#if pwa.isIOS}
-                  在 iOS Safari 中点击底部「分享」按钮，选择「添加到主屏幕」，即可作为独立应用使用。
-                {:else if !pwa.secureContext}
-                  当前使用非 HTTPS 地址访问。通过 HTTPS 反向代理或本机 localhost 访问后，浏览器将自动启用 PWA 安装与离线应用壳缓存。
-                {:else}
-                  可在浏览器地址栏右侧点击安装图标，或在浏览器菜单中选择「安装应用 / 添加到主屏幕」。
-                {/if}
-              </p>
-            {/if}
+          <div class="almanac-sheet divide-y divide-border overflow-hidden">
+            {#each sortedAccounts as acc, idx (acc.id)}
+              <SettingsEntry
+                item={acc}
+                index={idx}
+                count={sortedAccounts.length}
+                reordering={accReorderBusy}
+                onMove={(delta) => moveAccount(idx, delta)}
+                onToggle={(value) => toggleAccountActive(acc, value)}
+                onEdit={() => openEditAccount(acc)}
+                onDelete={() => {
+                  accDeleting = acc;
+                  accDeleteOpen = true;
+                }}
+              />
+            {:else}
+              <p class="px-4 py-6 text-center text-sm text-muted-foreground">暂无支付账户</p>
+            {/each}
           </div>
         </section>
-      </div>
 
-    <!-- Tab 2: Categories -->
-    {:else if activeTab === "categories"}
-      <div class="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-2">
-        {#each [
-          { dir: "expense" as Direction, title: "支出分类", list: expenseCategories },
-          { dir: "income" as Direction, title: "收入分类", list: incomeCategories }
-        ] as section (section.dir)}
-          <div class="almanac-sheet overflow-hidden">
-            <div class="almanac-rule-firm flex items-center justify-between px-4 py-3.5 sm:px-6">
-              <div class="flex items-baseline gap-2.5">
-                <h2 class="font-display text-base font-semibold text-foreground">{section.title}</h2>
-                <span class="num font-mono text-xs text-muted-foreground">{section.list.length}</span>
+      <!-- Tab 4: Recurring Rules -->
+      {:else if activeTab === "recurring"}
+        <RecurringRulesPanel {categories} {accounts} />
+
+      <!-- Tab 5: iOS Shortcuts & API Tokens -->
+      {:else if activeTab === "shortcuts"}
+        <div class="space-y-6 sm:space-y-7">
+          <!-- Apple Shortcuts Downloads -->
+          <section class="space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 space-y-0.5">
+                <h2 class="font-display text-base font-semibold text-foreground">Apple 快捷指令</h2>
+                <p class="font-body text-xs text-muted-foreground">
+                  首次运行时填写服务器地址和 Token。配置保存在 iCloud，更新指令后无需重填。
+                </p>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={`新增${section.title}`}
-                onclick={() => openCreateCategory(section.dir)}
+                title={apiOrigin}
+                class="shrink-0"
+                onclick={() => copyText("api-origin", apiOrigin)}
               >
-                <Plus class="size-3.5" aria-hidden="true" />
-                <span>新增</span>
+                {#if copiedKey === "api-origin"}
+                  <Check class="size-3.5" aria-hidden="true" />
+                  <span>已复制地址</span>
+                {:else}
+                  <Copy class="size-3.5" aria-hidden="true" />
+                  <span>复制服务器地址</span>
+                {/if}
               </Button>
             </div>
 
-            <div class="divide-y divide-border">
-              {#each section.list as cat, idx (cat.id)}
-                <SettingsEntry
-                  item={cat}
-                  index={idx}
-                  count={section.list.length}
-                  reordering={catReorderBusy}
-                  onMove={(delta) => moveCategory(section.list, idx, delta)}
-                  onToggle={(value) => toggleCategoryActive(cat, value)}
-                  onEdit={() => openEditCategory(cat)}
-                  onDelete={() => {
-                    catDeleting = cat;
-                    catDeleteOpen = true;
-                  }}
-                />
-              {:else}
-                <p class="px-4 py-6 text-center text-sm text-muted-foreground">暂无{section.title}</p>
+            <div class="almanac-sheet divide-y divide-border overflow-hidden">
+              {#each SHORTCUT_DOWNLOADS as sc (sc.id)}
+                <div class="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+                  <div class="min-w-0 space-y-0.5">
+                    <div class="flex items-center gap-2">
+                      {#if sc.id === "trip-control"}
+                        <Plane class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      {:else}
+                        <Smartphone class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      {/if}
+                      <h3 class="font-display text-sm font-medium text-foreground">{sc.title}</h3>
+                    </div>
+                    <p class="font-body text-xs leading-relaxed text-muted-foreground">{sc.description}</p>
+                  </div>
+                  <a
+                    aria-label={`下载${sc.title}`}
+                    href={sc.href}
+                    download={sc.download}
+                    class={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 self-start no-underline sm:self-center")}
+                  >
+                    <Download class="size-3.5" aria-hidden="true" />
+                    <span>下载</span>
+                  </a>
+                </div>
               {/each}
             </div>
-          </div>
-        {/each}
-      </div>
+          </section>
 
-    <!-- Tab 3: Accounts -->
-    {:else if activeTab === "accounts"}
-      <div class="almanac-sheet overflow-hidden">
-        <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <h2 class="text-base">支付账户</h2>
-          <Button type="button" size="sm" onclick={openCreateAccount}>
-            <Plus class="size-3.5" aria-hidden="true" />
-            <span>新增账户</span>
-          </Button>
-        </div>
-
-        <div class="divide-y divide-border">
-          {#each sortedAccounts as acc, idx (acc.id)}
-            <SettingsEntry
-              item={acc}
-              index={idx}
-              count={sortedAccounts.length}
-              reordering={accReorderBusy}
-              onMove={(delta) => moveAccount(idx, delta)}
-              onToggle={(value) => toggleAccountActive(acc, value)}
-              onEdit={() => openEditAccount(acc)}
-              onDelete={() => {
-                accDeleting = acc;
-                accDeleteOpen = true;
-              }}
-            />
-          {:else}
-            <p class="px-4 py-6 text-center text-sm text-muted-foreground">暂无支付账户</p>
-          {/each}
-        </div>
-      </div>
-
-    {:else if activeTab === "recurring"}
-      <RecurringRulesPanel {categories} {accounts} />
-
-    <!-- iOS Shortcuts & API Tokens -->
-    {:else if activeTab === "shortcuts"}
-      <div class="space-y-4 sm:space-y-6">
-        <!-- Apple Shortcuts Download Sheet -->
-        <div class="almanac-sheet overflow-hidden">
-          <div class="almanac-rule-firm flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <!-- API Tokens -->
+          <section class="space-y-2.5">
             <div class="space-y-0.5">
-              <h2 class="font-display text-base font-semibold text-foreground">Apple 快捷指令</h2>
-              <p class="font-body text-sm text-muted-foreground">
-                首次运行时填写服务器地址和 Token。配置保存在 iCloud，更新指令后无需重填。
-              </p>
+              <div class="flex items-center gap-1.5">
+                <KeyRound class="size-4 text-muted-foreground" aria-hidden="true" />
+                <h2 class="font-display text-base font-semibold text-foreground">API Token</h2>
+              </div>
+              <p class="font-body text-xs text-muted-foreground">仅限快捷指令写入，可随时吊销或删除。</p>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              title={apiOrigin}
-              class="self-start sm:self-center"
-              onclick={() => copyText("api-origin", apiOrigin)}
-            >
-              {#if copiedKey === "api-origin"}
-                <Check class="size-3.5" aria-hidden="true" />
-                <span>已复制地址</span>
-              {:else}
-                <Copy class="size-3.5" aria-hidden="true" />
-                <span>复制服务器地址</span>
-              {/if}
-            </Button>
-          </div>
 
-          <div class="grid grid-cols-1 divide-y divide-border md:grid-cols-2 md:divide-x md:divide-y-0">
-            {#each SHORTCUT_DOWNLOADS as sc (sc.id)}
-              <div class="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
-                <div class="min-w-0 space-y-1">
-                  <div class="flex items-center gap-2">
-                    {#if sc.id === "trip-control"}
-                      <Plane class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    {:else}
-                      <Smartphone class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    {/if}
-                    <h3 class="font-display text-sm font-semibold text-foreground">{sc.title}</h3>
+            <div class="almanac-sheet overflow-hidden">
+              <form onsubmit={handleCreateToken} class="flex flex-col gap-2 border-b border-border bg-surface-subtle/40 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5">
+                <Input
+                  type="text"
+                  size="sm"
+                  aria-label="Token 设备备注"
+                  placeholder="设备备注，例如 iPhone"
+                  bind:value={newTokenName}
+                  class="sm:max-w-xs"
+                />
+                <Button type="submit" size="sm" disabled={creatingToken}>
+                  {#if creatingToken}
+                    <Spinner class="size-3.5" />
+                  {:else}
+                    <Plus class="size-3.5" aria-hidden="true" />
+                  {/if}
+                  <span>生成 Token</span>
+                </Button>
+              </form>
+
+              {#if justCreatedToken}
+                <div
+                  role="status"
+                  class="surface-status-warning space-y-2 border-b border-warning-border px-4 py-3.5 sm:px-5"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1.5 font-display text-sm font-semibold">
+                      <ShieldAlert class="size-4 shrink-0" aria-hidden="true" />
+                      <span>仅展示一次，请立即复制</span>
+                    </span>
+                    <button
+                      type="button"
+                      class="focus-ring whitespace-nowrap font-display text-xs underline"
+                      onclick={() => (justCreatedToken = null)}
+                    >
+                      关闭
+                    </button>
                   </div>
-                  <p class="font-body text-sm text-muted-foreground">{sc.description}</p>
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <code class="block min-w-0 flex-1 break-all select-all border border-warning-border bg-sheet px-3 py-1.5 font-mono text-xs text-foreground">
+                      {justCreatedToken.token}
+                    </code>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onclick={() => justCreatedToken && copyText("new-token", justCreatedToken.token)}
+                    >
+                      {#if copiedKey === "new-token"}
+                        <Check class="size-3.5" aria-hidden="true" />
+                        <span>已复制</span>
+                      {:else}
+                        <Copy class="size-3.5" aria-hidden="true" />
+                        <span>复制</span>
+                      {/if}
+                    </Button>
+                  </div>
                 </div>
-                <a
-                  aria-label={`下载${sc.title}`}
-                  href={sc.href}
-                  download={sc.download}
-                  class={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 no-underline")}
-                >
-                  <Download class="size-3.5" aria-hidden="true" />
-                  <span>下载</span>
-                </a>
-              </div>
-            {/each}
-          </div>
-        </div>
-
-        <!-- API Token Sheet -->
-        <div class="almanac-sheet overflow-hidden">
-          <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 px-4 py-4 sm:px-6">
-            <div class="flex items-center gap-2">
-              <KeyRound class="size-4 text-muted-foreground" aria-hidden="true" />
-              <h2 class="font-display text-base font-semibold text-foreground">API Token</h2>
-            </div>
-            <p class="font-body text-sm text-muted-foreground">仅限快捷指令写入，可随时吊销或删除。</p>
-          </div>
-
-          <form onsubmit={handleCreateToken} class="flex flex-col gap-2 border-b border-border bg-surface-subtle/40 px-4 py-3.5 sm:flex-row sm:items-center sm:px-6">
-            <Input
-              type="text"
-              size="sm"
-              aria-label="Token 设备备注"
-              placeholder="设备备注，例如 iPhone"
-              bind:value={newTokenName}
-              class="sm:max-w-xs"
-            />
-            <Button type="submit" size="sm" disabled={creatingToken}>
-              {#if creatingToken}
-                <Spinner class="size-3.5" />
-              {:else}
-                <Plus class="size-3.5" aria-hidden="true" />
               {/if}
-              <span>生成 Token</span>
-            </Button>
-          </form>
 
-          {#if justCreatedToken}
-            <div
-              role="status"
-              class="surface-status-warning space-y-2 border-b border-warning-border px-4 py-3.5 sm:px-6"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="inline-flex items-center gap-1.5 font-display text-sm font-semibold">
-                  <ShieldAlert class="size-4 shrink-0" aria-hidden="true" />
-                  <span>仅展示一次，请立即复制</span>
-                </span>
-                <button
-                  type="button"
-                  class="focus-ring whitespace-nowrap font-display text-xs underline"
-                  onclick={() => (justCreatedToken = null)}
-                >
-                  关闭
-                </button>
-              </div>
-              <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <code class="block min-w-0 flex-1 break-all select-all border border-warning-border bg-sheet px-3 py-1.5 font-mono text-xs text-foreground">
-                  {justCreatedToken.token}
-                </code>
+              {#if tokensLoading && tokens.length === 0}
+                <div class="flex items-center justify-center gap-2 py-6 font-body text-sm text-muted-foreground">
+                  <Spinner class="size-4" />
+                  <span>加载中…</span>
+                </div>
+              {:else if tokensError}
+                <ErrorPanel embedded error={tokensError} title="加载 Token 列表失败" reset={loadTokens} />
+              {:else if tokens.length === 0}
+                <p class="py-6 text-center font-body text-sm text-muted-foreground">
+                  暂无 Token，输入设备备注即可生成。
+                </p>
+              {:else}
+                <div class="divide-y divide-border">
+                  {#each tokens as tok (tok.id)}
+                    <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                      <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        <span class="font-display text-sm font-medium text-foreground [overflow-wrap:anywhere]">{tok.name}</span>
+                        <code class="bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                          {tok.tokenPrefix}…
+                        </code>
+                        {#if tok.isActive}
+                          <Badge variant="success">生效中</Badge>
+                        {:else}
+                          <Badge variant="secondary">已吊销</Badge>
+                        {/if}
+                        <span class="font-body text-xs text-muted-foreground">
+                          {#if tok.lastUsedAt}
+                            最近使用 <span class="num font-mono">{formatFullDateTime(tok.lastUsedAt)}</span>
+                          {:else}
+                            创建于 <span class="num font-mono">{formatFullDateTime(tok.createdAt)}</span>
+                          {/if}
+                        </span>
+                      </div>
+
+                      <div class="flex shrink-0 items-center gap-1.5 self-start sm:self-center">
+                        {#if tok.isActive}
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            class="border-warning-border bg-warning-soft text-warning-muted hover:bg-warning-soft hover:text-warning-muted"
+                            onclick={() => {
+                              revokingToken = tok;
+                              revokeConfirmOpen = true;
+                            }}
+                          >
+                            吊销
+                          </Button>
+                        {/if}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          class="text-muted-foreground hover:text-destructive-muted"
+                          onclick={() => {
+                            deletingToken = tok;
+                            deleteTokenConfirmOpen = true;
+                          }}
+                        >
+                          <Trash2 class="size-3.5" aria-hidden="true" />
+                          <span>删除</span>
+                        </Button>
+                      </div>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          </section>
+
+          <!-- Optional Collapsible Developer API Reference -->
+          <details class="almanac-well group">
+            <summary class="focus-ring flex cursor-pointer list-none items-center justify-between px-4 py-3 font-display text-sm font-medium text-muted-foreground hover:text-foreground sm:px-5 [&::-webkit-details-marker]:hidden">
+              <span>开发者接口与 curl 测试</span>
+              <ChevronDown class="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div class="space-y-3 border-t border-border px-4 py-4 sm:px-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex min-w-0 flex-wrap gap-x-4 gap-y-1 font-mono text-muted-foreground [overflow-wrap:anywhere]">
+                  <span>GET /api/v1/ingest/options</span>
+                  <span>POST /api/v1/ingest/transaction</span>
+                  <span>POST /api/v1/ingest/trip</span>
+                </div>
                 <Button
                   type="button"
-                  size="sm"
                   variant="outline"
-                  onclick={() => justCreatedToken && copyText("new-token", justCreatedToken.token)}
+                  size="sm"
+                  onclick={() => copyText("ingest-curl", ingestCurlCommand)}
                 >
-                  {#if copiedKey === "new-token"}
+                  {#if copiedKey === "ingest-curl"}
                     <Check class="size-3.5" aria-hidden="true" />
                     <span>已复制</span>
                   {:else}
                     <Copy class="size-3.5" aria-hidden="true" />
-                    <span>复制</span>
+                    <span>复制 curl</span>
                   {/if}
                 </Button>
               </div>
+              <pre class="whitespace-pre-wrap [overflow-wrap:anywhere] border border-border bg-sheet p-3 font-mono text-xs leading-relaxed text-foreground">{ingestCurlCommand}</pre>
             </div>
-          {/if}
-
-          {#if tokensLoading && tokens.length === 0}
-            <div class="flex items-center justify-center gap-2 py-6 font-body text-sm text-muted-foreground">
-              <Spinner class="size-4" />
-              <span>加载中…</span>
-            </div>
-          {:else if tokensError}
-            <ErrorPanel embedded error={tokensError} title="加载 Token 列表失败" reset={loadTokens} />
-          {:else if tokens.length === 0}
-            <p class="py-6 text-center font-body text-sm text-muted-foreground">
-              暂无 Token，输入设备备注即可生成。
-            </p>
-          {:else}
-            <div class="divide-y divide-border">
-              {#each tokens as tok (tok.id)}
-                <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                  <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                    <span class="font-display text-sm font-medium text-foreground [overflow-wrap:anywhere]">{tok.name}</span>
-                    <code class="bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                      {tok.tokenPrefix}…
-                    </code>
-                    {#if tok.isActive}
-                      <Badge variant="success">生效中</Badge>
-                    {:else}
-                      <Badge variant="secondary">已吊销</Badge>
-                    {/if}
-                    <span class="font-body text-xs text-muted-foreground">
-                      {#if tok.lastUsedAt}
-                        最近使用 <span class="num font-mono">{formatFullDateTime(tok.lastUsedAt)}</span>
-                      {:else}
-                        创建于 <span class="num font-mono">{formatFullDateTime(tok.createdAt)}</span>
-                      {/if}
-                    </span>
-                  </div>
-
-                  <div class="flex shrink-0 items-center gap-1.5 self-start sm:self-center">
-                    {#if tok.isActive}
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        class="border-warning-border bg-warning-soft text-warning-muted hover:bg-warning-soft hover:text-warning-muted"
-                        onclick={() => {
-                          revokingToken = tok;
-                          revokeConfirmOpen = true;
-                        }}
-                      >
-                        吊销
-                      </Button>
-                    {/if}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      class="text-muted-foreground hover:text-destructive-muted"
-                      onclick={() => {
-                        deletingToken = tok;
-                        deleteTokenConfirmOpen = true;
-                      }}
-                    >
-                      <Trash2 class="size-3.5" aria-hidden="true" />
-                      <span>删除</span>
-                    </Button>
-                  </div>
-                </div>
-              {/each}
-            </div>
-          {/if}
+          </details>
         </div>
 
-        <!-- Optional Collapsible Developer API Reference -->
-        <details class="almanac-well group">
-          <summary class="focus-ring flex cursor-pointer list-none items-center justify-between px-4 py-3 font-display text-sm font-medium text-muted-foreground hover:text-foreground sm:px-6 [&::-webkit-details-marker]:hidden">
-            <span>开发者接口与 curl 测试</span>
-            <ChevronDown class="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <div class="space-y-3 border-t border-border px-4 py-4 sm:px-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex min-w-0 flex-wrap gap-x-4 gap-y-1 font-mono text-muted-foreground [overflow-wrap:anywhere]">
-                <span>GET /api/v1/ingest/options</span>
-                <span>POST /api/v1/ingest/transaction</span>
-                <span>POST /api/v1/ingest/trip</span>
+      <!-- Tab 6: Operation Logs -->
+      {:else if activeTab === "logs"}
+        <OperationLogsPanel {refreshSignal} />
+
+      <!-- Tab 7: Export -->
+      {:else if activeTab === "export"}
+        <section class="space-y-2.5">
+          <h2 class="font-display text-base font-semibold text-foreground">数据导出</h2>
+          <div class="almanac-sheet divide-y divide-border">
+            <div class="flex flex-col gap-3 px-4 py-3.5 sm:px-5 sm:py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+              <div class="min-w-0 space-y-0.5">
+                <div class="flex items-center gap-2">
+                  <FileSpreadsheet class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <h3 class="font-display text-sm font-medium text-foreground">导出交易流水 CSV</h3>
+                </div>
+                <p class="font-body text-xs leading-relaxed text-muted-foreground">
+                  导出主账流水，可用 Numbers 或 Excel 打开。如需按分类或账户导出，请在流水页筛选。
+                </p>
+              </div>
+              <div class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                <div class="w-full sm:w-36">
+                  <Select value={exportYear} onValueChange={(v) => (exportYear = v)}>
+                    <SelectTrigger size="sm" aria-label="选择导出年份">
+                      <span class="num font-mono">
+                        {exportYear === "all" ? "全部历史年份" : `${exportYear} 年`}
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all" label="全部历史年份">全部历史年份</SelectItem>
+                      {#each exportYearOptions as y (y)}
+                        <SelectItem value={String(y)} label={`${y} 年`}>
+                          <span class="num font-mono">{y} 年</span>
+                        </SelectItem>
+                      {/each}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button type="button" variant="outline" size="sm" class="shrink-0" disabled={exportingCSV} onclick={handleExportCSV}>
+                  {#if exportingCSV}
+                    <Spinner class="size-3.5" />
+                  {:else}
+                    <Download class="size-3.5" aria-hidden="true" />
+                  {/if}
+                  <span>下载 CSV</span>
+                </Button>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+              <div class="min-w-0 space-y-0.5">
+                <div class="flex items-center gap-2">
+                  <FileJson class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <h3 class="font-display text-sm font-medium text-foreground">全量 JSON 数据备份</h3>
+                </div>
+                <p class="font-body text-xs leading-relaxed text-muted-foreground">
+                  包含账本设置、分类、账户、全部主账流水、旅行与旅行明细，涵盖所有年份。
+                </p>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onclick={() => copyText("ingest-curl", ingestCurlCommand)}
+                class="shrink-0 self-start sm:self-center"
+                disabled={exportingJSON}
+                onclick={handleExportJSON}
               >
-                {#if copiedKey === "ingest-curl"}
-                  <Check class="size-3.5" aria-hidden="true" />
-                  <span>已复制</span>
+                {#if exportingJSON}
+                  <Spinner class="size-3.5" />
                 {:else}
-                  <Copy class="size-3.5" aria-hidden="true" />
-                  <span>复制 curl</span>
+                  <Download class="size-3.5" aria-hidden="true" />
                 {/if}
+                <span>下载 JSON</span>
               </Button>
             </div>
-            <pre class="whitespace-pre-wrap [overflow-wrap:anywhere] border border-border bg-sheet p-3 font-mono text-xs leading-relaxed text-foreground">{ingestCurlCommand}</pre>
           </div>
-        </details>
-      </div>
-
-    <!-- Operation Logs -->
-    {:else if activeTab === "logs"}
-      <OperationLogsPanel {refreshSignal} />
-
-    <!-- Export -->
-    {:else if activeTab === "export"}
-      <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
-        <div class="almanac-sheet flex flex-col justify-between">
-          <div class="space-y-3 p-4 sm:p-6">
-            <div class="almanac-rule-firm flex items-center gap-2 pb-3">
-              <FileSpreadsheet class="size-4 text-muted-foreground" aria-hidden="true" />
-              <h2 class="font-display text-base font-semibold text-foreground">导出交易流水 CSV</h2>
-            </div>
-            <p class="font-body text-sm leading-relaxed text-muted-foreground">
-              导出主账流水，可用 Numbers 或 Excel 打开。如需按分类或账户导出，请在流水页筛选。
-            </p>
-            <div class="pt-1">
-              <span class="mb-1.5 block font-body text-sm font-medium text-foreground">导出范围</span>
-              <div class="w-full sm:w-44">
-                <Select value={exportYear} onValueChange={(v) => (exportYear = v)}>
-                  <SelectTrigger size="sm" aria-label="选择导出年份">
-                    <span class="num font-mono">
-                      {exportYear === "all" ? "全部历史年份" : `${exportYear} 年`}
-                    </span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all" label="全部历史年份">全部历史年份</SelectItem>
-                    {#each exportYearOptions as y (y)}
-                      <SelectItem value={String(y)} label={`${y} 年`}>
-                        <span class="num font-mono">{y} 年</span>
-                      </SelectItem>
-                    {/each}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
-
-          <div class="border-t border-border bg-surface-subtle/50 px-4 py-3.5 sm:px-6">
-            <Button type="button" variant="outline" class="max-sm:w-full" disabled={exportingCSV} onclick={handleExportCSV}>
-              {#if exportingCSV}
-                <Spinner class="size-4" />
-              {:else}
-                <Download class="size-4" aria-hidden="true" />
-              {/if}
-              <span>下载 CSV 文件</span>
-            </Button>
-          </div>
-        </div>
-
-        <div class="almanac-sheet flex flex-col justify-between">
-          <div class="space-y-3 p-4 sm:p-6">
-            <div class="almanac-rule-firm flex items-center gap-2 pb-3">
-              <FileJson class="size-4 text-muted-foreground" aria-hidden="true" />
-              <h2 class="font-display text-base font-semibold text-foreground">全量 JSON 数据备份</h2>
-            </div>
-            <p class="font-body text-sm leading-relaxed text-muted-foreground">
-              包含账本设置、分类、账户、全部主账流水、旅行与旅行明细。备份涵盖所有年份。
-            </p>
-          </div>
-
-          <div class="border-t border-border bg-surface-subtle/50 px-4 py-3.5 sm:px-6">
-            <Button type="button" variant="outline" class="max-sm:w-full" disabled={exportingJSON} onclick={handleExportJSON}>
-              {#if exportingJSON}
-                <Spinner class="size-4" />
-              {:else}
-                <Download class="size-4" aria-hidden="true" />
-              {/if}
-              <span>下载全量 JSON 备份</span>
-            </Button>
-          </div>
-        </div>
-      </div>
-    {/if}
+        </section>
+      {/if}
+    </div>
   </div>
 </section>
 

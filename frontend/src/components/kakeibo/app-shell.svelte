@@ -432,6 +432,9 @@
             accounts={bootstrap.accounts}
             {availableYears}
             {refreshSignal}
+            {meta}
+            {authRequired}
+            {onSignOut}
             onBootstrapChanged={refreshBootstrapQuietly}
           />
         {:catch error}
