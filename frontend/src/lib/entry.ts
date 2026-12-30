@@ -54,3 +54,26 @@ export function entryPayload(draft: EntryDraft) {
     foreignCurrency: foreignAmount ? draft.foreignCurrency.trim().toUpperCase() : ""
   };
 }
+
+export function clampDayOfMonth(day: number): number {
+  if (!Number.isFinite(day)) return 1;
+  return Math.min(31, Math.max(1, Math.trunc(day)));
+}
+
+export function parseTimeOfDay(value: string): { hour: number; minute: number } {
+  const match = value.trim().match(/^(\d{1,2}):(\d{1,2})$/);
+  if (!match) return { hour: 9, minute: 0 };
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return { hour: 9, minute: 0 };
+  }
+  return { hour, minute };
+}
+
+export function formatTimeOfDay(hour: number, minute: number): string {
+  const safeHour = Math.min(23, Math.max(0, Math.trunc(Number.isFinite(hour) ? hour : 9)));
+  const safeMinute = Math.min(59, Math.max(0, Math.trunc(Number.isFinite(minute) ? minute : 0)));
+  return `${String(safeHour).padStart(2, "0")}:${String(safeMinute).padStart(2, "0")}`;
+}
+

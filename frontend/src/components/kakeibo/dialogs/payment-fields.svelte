@@ -120,7 +120,7 @@
           type="button"
           onclick={() => (draft.note = item.note)}
           title={item.note}
-          class="surface-transition focus-ring max-w-full truncate rounded-pill border border-border bg-surface-subtle px-2 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover"
+          class="surface-transition focus-ring min-h-8 min-w-0 max-w-full truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover sm:min-h-7 sm:py-0.5"
         >
           {item.note}
         </button>
@@ -142,17 +142,17 @@
         draft.showForeign = !draft.showForeign;
         if (!draft.showForeign) draft.foreignAmount = "";
       }}
-      class="focus-ring whitespace-nowrap px-2 py-0.5 font-display text-sm text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground hover:decoration-primary-signal"
+      class="focus-ring whitespace-nowrap px-2 py-0.5 font-display text-sm text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground hover:decoration-primary-signal pointer-coarse:-my-1.5"
     >
       {draft.showForeign ? "收起" : "展开填写"}
     </button>
   </div>
 
   {#if draft.showForeign}
-    <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-      <div class="space-y-1">
+    <div class="mt-3 grid grid-cols-[minmax(0,1fr)_6.75rem] gap-2.5 sm:grid-cols-2">
+      <div class="min-w-0 space-y-1">
         <label for={foreignId} class="block font-body text-sm text-muted-foreground">
-          原币金额（最多 4 位小数）
+          原币金额<span class="hidden text-xs sm:inline">（最多 4 位小数）</span>
         </label>
         <Input
           id={foreignId}
@@ -167,7 +167,7 @@
         />
       </div>
 
-      <div class="space-y-1">
+      <div class="min-w-0 space-y-1">
         <span class="block font-body text-sm text-muted-foreground">原币币种</span>
         <Select
           value={draft.foreignCurrency}

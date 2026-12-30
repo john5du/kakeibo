@@ -4,6 +4,7 @@
 
   import CategoryPicker from "./category-picker.svelte";
   import PaymentFields from "./payment-fields.svelte";
+  import RecurringScheduleField from "./recurring-schedule-field.svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -24,11 +25,18 @@
     saveRecurringRule,
     updateTransaction
   } from "@/lib/api";
-  import { entryDraft, entryOptions, entryPayload, foreignCurrencies } from "@/lib/entry";
+  import {
+    clampDayOfMonth,
+    entryDraft,
+    entryOptions,
+    entryPayload,
+    foreignCurrencies,
+    formatTimeOfDay,
+    parseTimeOfDay
+  } from "@/lib/entry";
   import {
     entryAmountError,
     fromDateTimeLocalValue,
-    getMonthGroupKey,
     ledgerTimezoneLabel,
     toDateTimeLocalValue
   } from "@/lib/format";
@@ -102,8 +110,9 @@
       submitting = false;
       isTrip = false;
       suggestions = [];
-      dayOfMonth = recurring?.rule?.dayOfMonth ?? 1;
-      timeOfDay = recurring?.rule?.timeOfDay ?? "09:00";
+      dayOfMonth = clampDayOfMonth(recurring?.rule?.dayOfMonth ?? 1);
+      const initialTime = parseTimeOfDay(recurring?.rule?.timeOfDay ?? "09:00");
+      timeOfDay = formatTimeOfDay(initialTime.hour, initialTime.minute);
       isActive = recurring?.rule?.isActive ?? true;
 
       direction = target?.direction ?? defDir;
@@ -225,7 +234,16 @@
     submitting = true;
     try {
       if (recurring) {
-        await saveRecurringRule({ ...fields, dayOfMonth: Number(dayOfMonth), timeOfDay, isActive }, recurring.rule?.id);
+        const parsed = parseTimeOfDay(timeOfDay);
+        await saveRecurringRule(
+          {
+            ...fields,
+            dayOfMonth: clampDayOfMonth(dayOfMonth),
+            timeOfDay: formatTimeOfDay(parsed.hour, parsed.minute),
+            isActive
+          },
+          recurring.rule?.id
+        );
         emitToast({ level: "success", message: recurring.rule ? "自动记账已更新" : "已添加自动记账" });
       } else if (editing) {
         await updateTransaction(editing.id, { ...fields, occurredAt: fromDateTimeLocalValue(occurredAt, editing.occurredAt) });
@@ -368,9 +386,9 @@
           </div>
         {/if}
 
-        <!-- Amount & DateTime -->
-        <div class={cn("grid gap-3", recurring ? "grid-cols-2 items-end sm:grid-cols-[1.4fr_1fr_1fr]" : "grid-cols-1 sm:grid-cols-2")}>
-          <div class={cn("min-w-0 space-y-1.5", recurring && "max-sm:col-span-2")}>
+        <!-- Amount & Schedule / DateTime -->
+        <div class={cn("grid gap-3", !recurring && "grid-cols-1 sm:grid-cols-2")}>
+          <div class="min-w-0 space-y-1.5">
             <label for="tx-amount" class="block font-body text-sm font-medium text-foreground">
               {isTripMode ? "消费全额（CNY）" : "金额（CNY）"}
             </label>
@@ -395,19 +413,7 @@
             </div>
           </div>
 
-          {#if recurring}
-            <div class="min-w-0 space-y-1.5">
-              <label for="tx-day" class="block font-body text-sm font-medium text-foreground">
-                每月记账日<span class="text-xs font-normal text-muted-foreground">（1–31）</span>
-              </label>
-              <Input id="tx-day" type="number" inputmode="numeric" min={1} max={31} step={1}
-                required bind:value={dayOfMonth} class="num font-mono" />
-            </div>
-            <div class="min-w-0 space-y-1.5">
-              <label for="tx-time" class="block font-body text-sm font-medium text-foreground">记账时间</label>
-              <Input id="tx-time" type="time" step={60} required bind:value={timeOfDay} class="num font-mono" />
-            </div>
-          {:else}
+          {#if !recurring}
             <div class="space-y-1.5">
               <label for="tx-time" class="block font-body text-sm font-medium text-foreground">
                 {isTripMode ? "消费时间" : "交易时间"}{ledgerTimezoneLabel()}
@@ -418,22 +424,13 @@
         </div>
 
         {#if recurring}
-          <div class="flex items-center justify-between gap-3 border border-border bg-surface-subtle/50 px-3 py-2">
-            <div class="min-w-0 space-y-0.5">
-              <label for="tx-active" class="block font-body text-sm font-medium text-foreground">启用自动记账</label>
-              <p class="text-xs leading-relaxed text-muted-foreground">
-                {#if !isActive}
-                  恢复后不会补记暂停期间的账目。
-                {:else if recurring.rule?.lastRunMonth === getMonthGroupKey(new Date().toISOString())}
-                  本月已记账，修改从下月生效。
-                {:else}
-                  按账本时区{ledgerTimezoneLabel()}执行。若本月记账时间已过，从下月开始。
-                {/if}
-                {#if dayOfMonth > 28}当月没有这一天时，改在月末记账。{/if}
-              </p>
-            </div>
-            <Switch id="tx-active" checked={isActive} onCheckedChange={(value) => (isActive = value)} />
-          </div>
+          <RecurringScheduleField
+            bind:dayOfMonth
+            bind:timeOfDay
+            bind:isActive
+            dialogOpen={open}
+            lastRunMonth={recurring.rule?.lastRunMonth}
+          />
         {:else if editing?.sourceType === "recurring"}
           <p class="text-sm text-muted-foreground">仅修改这笔流水，后续自动记账仍按原规则执行。</p>
         {/if}

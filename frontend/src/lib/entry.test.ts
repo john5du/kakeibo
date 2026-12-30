@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { entryDraft, entryOptions, entryPayload, foreignCurrencies } from "@/lib/entry";
+import {
+  clampDayOfMonth,
+  entryDraft,
+  entryOptions,
+  entryPayload,
+  foreignCurrencies,
+  formatTimeOfDay,
+  parseTimeOfDay
+} from "@/lib/entry";
 import type { Account, RecurringRule } from "@/lib/types";
 
 const card: Account = {
@@ -41,3 +49,21 @@ test("currency options combine presets, account preferences and historical curre
   expect(codes.slice(-2)).toEqual(["NZD", "THB"]);
   expect(new Set(codes).size).toBe(codes.length);
 });
+
+test("recurring schedule helpers normalize days and 24-hour times safely", () => {
+  expect(clampDayOfMonth(0)).toBe(1);
+  expect(clampDayOfMonth(15.9)).toBe(15);
+  expect(clampDayOfMonth(42)).toBe(31);
+  expect(clampDayOfMonth(Number.NaN)).toBe(1);
+
+  expect(parseTimeOfDay("00:00")).toEqual({ hour: 0, minute: 0 });
+  expect(parseTimeOfDay("20:30")).toEqual({ hour: 20, minute: 30 });
+  expect(parseTimeOfDay("23:59")).toEqual({ hour: 23, minute: 59 });
+  expect(parseTimeOfDay("24:00")).toEqual({ hour: 9, minute: 0 });
+  expect(parseTimeOfDay("invalid")).toEqual({ hour: 9, minute: 0 });
+
+  expect(formatTimeOfDay(0, 5)).toBe("00:05");
+  expect(formatTimeOfDay(23, 59)).toBe("23:59");
+  expect(formatTimeOfDay(99, -4)).toBe("23:00");
+});
+
