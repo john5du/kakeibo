@@ -136,6 +136,27 @@
   const mastheadQuickAddVariant = $derived(
     currentView === "trips" || activeSection === "offramp" || activeSection === "settings" ? "outline" : "default"
   );
+  const pageTitle = $derived.by(() => {
+    switch (currentView) {
+      case "monthly":
+        return `${selectedYear} 年 ${selectedMonth} 月`;
+      case "yearly":
+        return `${selectedYear} 年`;
+      case "trips":
+        return "旅行";
+      case "transactions":
+        return "流水";
+      case "offramp":
+        return "出金";
+      case "settings":
+        return "设置";
+    }
+  });
+
+  $effect(() => {
+    const bookName = bootstrap?.settings.bookName?.trim() || "家计簿";
+    document.title = `${pageTitle} · ${bookName}`;
+  });
 
   function currentSearch() {
     // Transactions view owns its own extended filter query parameters once active
@@ -180,7 +201,10 @@
       if (next.section === "settings") settingsTab = next.settingsTab;
     };
     window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      document.title = "家计簿 · Kakeibo";
+    };
   });
 
   async function loadBootstrap() {

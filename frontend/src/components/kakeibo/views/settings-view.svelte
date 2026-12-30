@@ -120,10 +120,8 @@
   }
 </script>
 
-<section class="space-y-5 sm:space-y-6">
-  <header class="border-b border-border pb-3.5 sm:pb-5">
-    <h1 class="text-xl sm:text-2xl">设置</h1>
-  </header>
+<section class="space-y-3 md:space-y-0">
+  <h1 class="text-xl md:sr-only">设置</h1>
 
   <div class="flex flex-col gap-5 md:flex-row md:items-start md:gap-8 lg:gap-10">
     <!-- Left Navigation Sidebar (horizontal scroll strip on mobile, sticky rail on desktop) -->

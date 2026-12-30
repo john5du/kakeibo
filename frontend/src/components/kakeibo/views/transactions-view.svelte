@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { Download, Plus } from "@lucide/svelte";
+  import { Plus } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
@@ -9,7 +9,6 @@
   import TransactionsFilterBar from "@/components/kakeibo/transactions/transactions-filter-bar.svelte";
   import { Button } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
-  import Spinner from "@/components/ui/spinner.svelte";
   import {
     deleteTransaction,
     downloadTransactionsCSV,
@@ -425,20 +424,8 @@
   }
 </script>
 
-<section class="space-y-4 sm:space-y-6">
-  <div class="flex items-center justify-between gap-3">
-    <h1 class="text-xl sm:text-2xl">交易流水</h1>
-    <div class="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" size="sm" disabled={exporting || invalidRange} onclick={handleExportCSV}>
-        {#if exporting}
-          <Spinner class="size-3.5" />
-        {:else}
-          <Download class="size-3.5" aria-hidden="true" />
-        {/if}
-        <span>导出 CSV</span>
-      </Button>
-    </div>
-  </div>
+<section class="space-y-4 sm:space-y-5">
+  <h1 class="sr-only">交易流水</h1>
 
   <TransactionsFilterBar
     bind:searchInput
@@ -463,6 +450,8 @@
     {result}
     {activeForeignSummaries}
     {loading}
+    {exporting}
+    onExportCSV={handleExportCSV}
     onReset={resetFilters}
   />
 

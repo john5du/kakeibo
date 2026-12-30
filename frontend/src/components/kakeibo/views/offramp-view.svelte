@@ -284,72 +284,77 @@
   });
 </script>
 
-<section class="space-y-4 sm:space-y-6">
-  <!-- View Masthead: title + conservation status + single filled primary CTA -->
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-2.5">
-      <h1 class="text-xl sm:text-2xl">出金资金池</h1>
+<section class="space-y-4 sm:space-y-5">
+  <h1 class="sr-only">出金资金池</h1>
+
+  <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-4 lg:border-b lg:border-border">
+    <!-- Horizontal Almanac Underline Sub-Tabs -->
+    <div
+      role="tablist"
+      aria-label="出金模块分页"
+      class="flex min-w-0 gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:-mb-px lg:border-b-0"
+    >
+      {#each TABS as tab, idx (tab.id)}
+        <button
+          id={`offramp-tab-${tab.id}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === tab.id}
+          aria-controls={`offramp-panel-${tab.id}`}
+          tabindex={activeTab === tab.id ? 0 : -1}
+          onclick={() => (activeTab = tab.id)}
+          onkeydown={(e) => handleTabKeydown(e, idx)}
+          class={cn(
+            "surface-transition focus-ring-inset inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 font-display text-sm font-medium whitespace-nowrap",
+            activeTab === tab.id
+              ? "border-primary-signal text-primary-signal"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <tab.icon class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{tab.label}</span>
+          {#if alertCountByTab[tab.id] > 0}
+            <span class="num rounded-pill bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] text-warning-muted">
+              {alertCountByTab[tab.id]}
+            </span>
+          {/if}
+        </button>
+      {/each}
+    </div>
+
+    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 lg:justify-end lg:pb-1.5">
       {#if workspace}
-        {#if workspace.overview.conservationBalanced}
-          <Badge variant="success" class="gap-1">
-            <CheckCircle2 class="size-3" aria-hidden="true" />
-            <span>守恒 0.00</span>
-          </Badge>
-        {:else}
-          <Badge variant="destructive" class="gap-1">
-            <AlertTriangle class="size-3" aria-hidden="true" />
-            <span>差额 {workspace.overview.conservationDiffCny}</span>
-          </Badge>
-        {/if}
-
-        {#if workspace.overview.pendingAlertCount > 0}
-          <Badge variant="warning">待核 {workspace.overview.pendingAlertCount}</Badge>
-        {/if}
+        <div class="flex flex-wrap items-center gap-1.5">
+          {#if workspace.overview.conservationBalanced}
+            <Badge variant="success" class="gap-1">
+              <CheckCircle2 class="size-3" aria-hidden="true" />
+              <span>守恒 0.00</span>
+            </Badge>
+          {:else}
+            <Badge variant="destructive" class="gap-1">
+              <AlertTriangle class="size-3" aria-hidden="true" />
+              <span>差额 {workspace.overview.conservationDiffCny}</span>
+            </Badge>
+          {/if}
+          {#if workspace.overview.pendingAlertCount > 0}
+            <Badge variant="warning">待核 {workspace.overview.pendingAlertCount}</Badge>
+          {/if}
+        </div>
       {/if}
-    </div>
 
-    <div class="flex flex-wrap items-center gap-2">
-      {#if activeTab === "overview"}
-        <Button type="button" variant="outline" size="sm" onclick={openAddBatch}>
+      <div class="flex flex-wrap items-center gap-2">
+        {#if activeTab === "overview"}
+          <Button type="button" variant="outline" size="sm" onclick={openAddBatch}>
+            <Plus class="size-3.5" aria-hidden="true" />
+            <span>新增出金批次</span>
+          </Button>
+        {/if}
+        <Button type="button" size="sm" onclick={handlePrimaryCTA}>
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>新增出金批次</span>
+          <span>{primaryCTALabel}</span>
         </Button>
-      {/if}
-      <Button type="button" size="sm" onclick={handlePrimaryCTA}>
-        <Plus class="size-3.5" aria-hidden="true" />
-        <span>{primaryCTALabel}</span>
-      </Button>
+      </div>
     </div>
-  </div>
-
-  <!-- Horizontal Almanac Underline Sub-Tabs -->
-  <div role="tablist" aria-label="出金模块分页" class="flex gap-1 overflow-x-auto border-b border-border">
-    {#each TABS as tab, idx (tab.id)}
-      <button
-        id={`offramp-tab-${tab.id}`}
-        type="button"
-        role="tab"
-        aria-selected={activeTab === tab.id}
-        aria-controls={`offramp-panel-${tab.id}`}
-        tabindex={activeTab === tab.id ? 0 : -1}
-        onclick={() => (activeTab = tab.id)}
-        onkeydown={(e) => handleTabKeydown(e, idx)}
-        class={cn(
-          "surface-transition focus-ring-inset inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 font-display text-sm font-medium whitespace-nowrap",
-          activeTab === tab.id
-            ? "border-primary-signal text-primary-signal"
-            : "border-transparent text-muted-foreground hover:text-foreground"
-        )}
-      >
-        <tab.icon class="size-3.5 shrink-0" aria-hidden="true" />
-        <span>{tab.label}</span>
-        {#if alertCountByTab[tab.id] > 0}
-          <span class="num rounded-pill bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] text-warning-muted">
-            {alertCountByTab[tab.id]}
-          </span>
-        {/if}
-      </button>
-    {/each}
   </div>
 
   <!-- Tab Body -->

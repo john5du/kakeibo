@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { RotateCcw, Search, SlidersHorizontal } from "@lucide/svelte";
+  import { Download, RotateCcw, Search, SlidersHorizontal } from "@lucide/svelte";
 
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+  import Spinner from "@/components/ui/spinner.svelte";
   import {
     formatCNY,
     formatForeign,
@@ -50,6 +51,8 @@
     result,
     activeForeignSummaries,
     loading,
+    exporting,
+    onExportCSV,
     onReset
   }: {
     searchInput: string;
@@ -74,6 +77,8 @@
     result: TransactionListResult | null;
     activeForeignSummaries: CurrencySummary[];
     loading: boolean;
+    exporting: boolean;
+    onExportCSV: () => void;
     onReset: () => void;
   } = $props();
 
@@ -121,6 +126,17 @@
   ].filter(Boolean).join(" / "));
 </script>
 
+{#snippet exportButton()}
+  <Button type="button" variant="outline" size="sm" disabled={exporting || invalidRange} onclick={onExportCSV}>
+    {#if exporting}
+      <Spinner class="size-3.5" />
+    {:else}
+      <Download class="size-3.5" aria-hidden="true" />
+    {/if}
+    <span>导出 CSV</span>
+  </Button>
+{/snippet}
+
 <!-- Stepped-down Almanac Workbench Well (Filter + Live Summary Strip) -->
 <div class="almanac-well">
   <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 sm:p-4 lg:grid-cols-12 lg:gap-3 lg:px-5">
@@ -154,11 +170,14 @@
     {#if !filtersOpen}
       <div class="col-span-2 flex items-center justify-between gap-2 text-sm lg:hidden">
         <span class="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{filterDescription}</span>
-        {#if hasActiveFilters}
-          <Button type="button" variant="ghost" size="sm" onclick={onReset} class="gap-1 px-1">
-            <RotateCcw class="size-3.5" aria-hidden="true" />重置
-          </Button>
-        {/if}
+        <div class="ml-auto flex shrink-0 items-center gap-1.5">
+          {#if hasActiveFilters}
+            <Button type="button" variant="ghost" size="sm" onclick={onReset} class="gap-1 px-1">
+              <RotateCcw class="size-3.5" aria-hidden="true" />重置
+            </Button>
+          {/if}
+          {@render exportButton()}
+        </div>
       </div>
     {/if}
 
@@ -425,12 +444,15 @@
           </div>
         {/if}
 
-        {#if hasActiveFilters}
-          <Button type="button" variant="ghost" size="sm" onclick={onReset} class="ml-auto text-muted-foreground">
-            <RotateCcw class="size-3.5" aria-hidden="true" />
-            <span>重置筛选</span>
-          </Button>
-        {/if}
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          {#if hasActiveFilters}
+            <Button type="button" variant="ghost" size="sm" onclick={onReset} class="text-muted-foreground">
+              <RotateCcw class="size-3.5" aria-hidden="true" />
+              <span>重置筛选</span>
+            </Button>
+          {/if}
+          {@render exportButton()}
+        </div>
       </div>
     </div>
   </div>
