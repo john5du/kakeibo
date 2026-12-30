@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "家计簿 · Kakeibo",
-  "short_name": "家计簿",
+  "name": "Kakeibo",
+  "short_name": "Kakeibo",
   "description": "个人自用记账本：年度与月度账单看板、交易流水、专项旅行账本与快捷指令记账。",
   "lang": "zh-CN",
   "dir": "ltr",
