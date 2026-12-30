@@ -58,6 +58,7 @@
   });
 
   const allowanceDirty = $derived(allowanceInput.trim() !== settings.monthlyFxLossAllowanceCny);
+  const reversedReconciliations = $derived([...reconciliations].reverse());
 
   async function saveAllowance(e: SubmitEvent) {
     e.preventDefault();
@@ -252,7 +253,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-border">
-            {#each reconciliations as rec (rec.id)}
+            {#each reversedReconciliations as rec (rec.id)}
               <tr class="hover:bg-surface-subtle/40">
                 <td class="num px-4 py-2.5 font-mono font-medium sm:px-6">{rec.reconcileDate}</td>
                 <td class="num px-2.5 py-2.5 text-right font-mono">{formatQty(rec.appTotalCashbackUsd, 2)}</td>
