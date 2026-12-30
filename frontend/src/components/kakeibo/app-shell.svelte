@@ -20,11 +20,11 @@
   import TripsView from "@/components/kakeibo/views/trips-view.svelte";
   import PwaStatusBar from "@/components/pwa/pwa-status-bar.svelte";
   import { Button } from "@/components/ui/button";
-  import { fetchBootstrapData, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
+  import { fetchBootstrapData, fetchMonthlyAnalytics, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
   import { APP_VERSION } from "@/lib/app-version";
   import ThemeToggle from "@/components/theme-toggle.svelte";
-  import { setCachedTrips, setCachedYearly } from "@/lib/view-cache";
+  import { setCachedMonthly, setCachedTrips, setCachedYearly } from "@/lib/view-cache";
   import type {
     AuthVerifyResponse,
     BootstrapData,
@@ -46,8 +46,8 @@
     { id: "settings", label: "设置", icon: Settings }
   ] as const;
   const LEDGER_VIEWS = [
-    { id: "yearly", label: "年度", icon: CalendarRange },
     { id: "monthly", label: "月度", icon: CalendarDays },
+    { id: "yearly", label: "年度", icon: CalendarRange },
     { id: "trips", label: "旅行", icon: Compass }
   ] as const;
 
@@ -68,7 +68,7 @@
     if (typeof window === "undefined") {
       return {
         section: "ledger" as NavSection,
-        ledgerView: "yearly" as LedgerView,
+        ledgerView: "monthly" as LedgerView,
         year: now.year,
         month: now.month,
         tripId: null as number | null,
@@ -81,7 +81,7 @@
     const rawView = params.get("view");
     // Keep existing PWA shortcuts and bookmarks as the canonical view URLs.
     const section = NAV_ITEMS.find((item) => item.id === rawView)?.id ?? "ledger";
-    const ledgerView = LEDGER_VIEWS.find((item) => item.id === rawView)?.id ?? "yearly";
+    const ledgerView = LEDGER_VIEWS.find((item) => item.id === rawView)?.id ?? "monthly";
     const parsedYear = Number(params.get("year"));
     const year = Number.isInteger(parsedYear) && parsedYear >= 1970 && parsedYear <= 2100
       ? parsedYear
@@ -181,9 +181,10 @@
     loading = true;
     loadError = null;
     try {
-      const [data, yearlyProbe, tripsProbe] = await Promise.all([
+      const [data, yearlyProbe, monthlyProbe, tripsProbe] = await Promise.all([
         fetchBootstrapData(),
         fetchYearlyAnalytics(now.year).catch(() => null),
+        fetchMonthlyAnalytics(initialUrl.year, initialUrl.month).catch(() => null),
         fetchTrips().catch(() => null)
       ]);
       bootstrap = data;
@@ -196,6 +197,9 @@
         if (yearlyProbe.availableYears?.length) {
           availableYears = yearlyProbe.availableYears;
         }
+      }
+      if (monthlyProbe) {
+        setCachedMonthly(monthlyProbe.year, monthlyProbe.month, monthlyProbe);
       }
       if (tripsProbe) {
         setCachedTrips(tripsProbe);
@@ -289,8 +293,8 @@
     <div class="mx-auto flex h-14 max-w-[1320px] items-center gap-2 page-gutter sm:gap-4">
       <button
         type="button"
-        onclick={() => selectLedgerView("yearly")}
-        aria-label="返回年度记账本首页"
+        onclick={() => selectLedgerView("monthly")}
+        aria-label="返回月度记账本首页"
         title={bootstrap?.settings.bookName}
         class="focus-ring-inset flex h-11 min-w-0 items-center gap-2 whitespace-nowrap rounded-pill text-left"
       >

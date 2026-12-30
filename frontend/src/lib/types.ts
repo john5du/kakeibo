@@ -4,7 +4,7 @@ export type TripStatus = "ongoing" | "settled";
 
 export type TransactionSourceType = "normal" | "trip_settlement" | "recurring";
 
-export type LedgerView = "yearly" | "monthly" | "trips";
+export type LedgerView = "monthly" | "yearly" | "trips";
 export type NavSection = "ledger" | "transactions" | "offramp" | "settings";
 
 export type OfframpTab = "overview" | "cost" | "batches" | "usages" | "rules";

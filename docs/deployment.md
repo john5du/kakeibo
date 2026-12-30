@@ -137,7 +137,7 @@ curl -fsS http://127.0.0.1:9310/api/health
 curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:9310/api/v1/auth/verify
 ```
 
-随后在浏览器打开 `http://<NAS-IP>:9310`，输入 `ADMIN_TOKEN` 即可进入年度记账本。
+随后在浏览器打开 `http://<NAS-IP>:9310`，输入 `ADMIN_TOKEN` 即可进入月度记账本。
 
 ---
 
