@@ -335,6 +335,44 @@ class TestImportWithdrawal(unittest.TestCase):
             _, expected = mod.parse_workbook(cached_xlsx)
             self.assertIsNone(expected["closedOfframpRate"])
 
+    def test_reconciliation_trailing_notes_block_skipped_while_bad_rows_rejected(self) -> None:
+        wb = _FakeWorkbook()
+        populate_synthetic_workbook(wb)
+        ws_usdt = wb["USDT去向"]
+        # Footer explanation block below the reconciliation subtable (mirrors real workbook Q34:Q39)
+        ws_usdt.cell(34, 17, "返现核对说明：独立记录，不参与原有USDT计算。")
+        ws_usdt.cell(35, 17, "每次核对新增一行，不按月；各行是快照，不相加。")
+        ws_usdt.cell(36, 17, "差额=R−S−T；较基准变化=本行差额−首行差额。")
+        # Main USDT direct-spend rows at or below row 34 must still be parsed
+        ws_usdt.cell(35, 2, "2026-10")
+        ws_usdt.cell(35, 3, "ether.fi")
+        ws_usdt.cell(35, 4, 350.00)
+        ws_usdt.cell(35, 5, 50.000)
+        ws_usdt.cell(35, 6, "记账本 3 笔")
+        ws_usdt.cell(35, 26, 2)
+
+        payload, _ = mod.parse_workbook_object(wb)
+        self.assertEqual(len(payload["reconciliations"]), 1)
+        self.assertEqual(len(payload["usdtUsages"]), 2)
+        self.assertEqual(payload["usdtUsages"][1]["periodInput"], "2026-10")
+
+        # Malformed date inside the reconciliation table (before notes header) must still fail
+        wb_bad = _FakeWorkbook()
+        populate_synthetic_workbook(wb_bad)
+        wb_bad["USDT去向"].cell(4, 17, "2026-13-40")
+        with self.assertRaises(mod.WorkbookValidationError) as ctx:
+            mod.parse_workbook_object(wb_bad)
+        self.assertIn("USDT去向!Q4", str(ctx.exception))
+
+        # A row with notes-like text in Q but numeric cells in R..W must still fail
+        wb_mixed = _FakeWorkbook()
+        populate_synthetic_workbook(wb_mixed)
+        wb_mixed["USDT去向"].cell(34, 17, "返现核对说明：误填数值")
+        wb_mixed["USDT去向"].cell(34, 18, 12.34)
+        with self.assertRaises(mod.WorkbookValidationError) as ctx_mixed:
+            mod.parse_workbook_object(wb_mixed)
+        self.assertIn("USDT去向!Q34", str(ctx_mixed.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

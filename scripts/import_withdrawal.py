@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 LEDGER_COUNT_RE = re.compile(r"记账本\s*(\d+)\s*笔")
+RECON_NOTES_HEADER_RE = re.compile(r"^(?:(?:返现核对|返现|核对|使用|填表)?说明|注意事项|备注|注)(?:[:：]|\s|$)")
 GROUPED_DECIMAL_RE = re.compile(r"^[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]+)?$")
 STRICT_DECIMAL_RE = re.compile(r"^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$")
 
@@ -263,6 +264,14 @@ class _CellReader:
             coord = f"{_col_letter(col)}{row}"
             return (sheet, coord) in self.uncached_formula_cells
         return not _is_blank(fval)
+
+    def is_plain_text_matching(self, sheet: str, row: int, col: int, pattern: re.Pattern[str]) -> bool:
+        val, fval = self._raw(sheet, row, col)
+        if not isinstance(val, str):
+            return False
+        if _is_formula(val) or _is_formula(fval) or _is_excel_error(val):
+            return False
+        return bool(pattern.match(clean_text(val)))
 
     def _check_formula_or_error(self, sheet: str, row: int, col: int, val: Any, fval: Any) -> bool:
         addr = _cell_addr(sheet, row, col)
@@ -696,6 +705,7 @@ def parse_workbook_object(
     ws_usdt = wb["USDT去向"]
     usdt_usages: list[dict[str, Any]] = []
     reconciliations: list[dict[str, Any]] = []
+    recon_notes_started = False
     for r in range(2, ws_usdt.max_row + 1):
         # Main USDT direct-spend rows (B..F)
         if any(reader.has_cell_content("USDT去向", r, c) for c in range(2, 7)):
@@ -727,26 +737,31 @@ def parse_workbook_object(
                 u_item["ledgerTxCount"] = tx_cnt
             usdt_usages.append(u_item)
 
-        # Cashback reconciliation subtable (Q=17..W=23)
-        if any(reader.has_cell_content("USDT去向", r, c) for c in (17, 18, 19, 20, 23)):
-            rec_date = reader.read_date("USDT去向", r, 17, required=True, label="返现核对日期")
-            app_total = reader.read_decimal("USDT去向", r, 18, 2, required=True, allow_zero=True, label="App累计返现USD")
-            redeemed = reader.read_decimal("USDT去向", r, 19, 2, required=True, allow_zero=True, label="累计兑换USDC")
-            unredeemed = reader.read_decimal("USDT去向", r, 20, 2, required=True, allow_zero=True, label="未兑换USD")
-            tok = reader.read_decimal("USDT去向", r, 23, 4, required=False, allow_zero=True, label="累计已兑换代币数")
-            if rec_date and app_total is not None and redeemed is not None and unredeemed is not None:
-                rec_item: dict[str, Any] = {
-                    "importKey": f"recon:row:{r}",
-                    "channelCode": "ether.fi",
-                    "reconcileDate": rec_date,
-                    "appTotalCashbackUsd": app_total,
-                    "redeemedUsdc": redeemed,
-                    "unredeemedUsd": unredeemed,
-                    "note": "",
-                }
-                if tok is not None:
-                    rec_item["redeemedTokenQty"] = tok
-                reconciliations.append(rec_item)
+        # Cashback reconciliation subtable (Q=17..W=23); stop scanning once the trailing notes block starts
+        if not recon_notes_started:
+            has_q = reader.has_cell_content("USDT去向", r, 17)
+            has_recon_nums = any(reader.has_cell_content("USDT去向", r, c) for c in (18, 19, 20, 23))
+            if has_q and not has_recon_nums and reader.is_plain_text_matching("USDT去向", r, 17, RECON_NOTES_HEADER_RE):
+                recon_notes_started = True
+            elif has_q or has_recon_nums:
+                rec_date = reader.read_date("USDT去向", r, 17, required=True, label="返现核对日期")
+                app_total = reader.read_decimal("USDT去向", r, 18, 2, required=True, allow_zero=True, label="App累计返现USD")
+                redeemed = reader.read_decimal("USDT去向", r, 19, 2, required=True, allow_zero=True, label="累计兑换USDC")
+                unredeemed = reader.read_decimal("USDT去向", r, 20, 2, required=True, allow_zero=True, label="未兑换USD")
+                tok = reader.read_decimal("USDT去向", r, 23, 4, required=False, allow_zero=True, label="累计已兑换代币数")
+                if rec_date and app_total is not None and redeemed is not None and unredeemed is not None:
+                    rec_item: dict[str, Any] = {
+                        "importKey": f"recon:row:{r}",
+                        "channelCode": "ether.fi",
+                        "reconcileDate": rec_date,
+                        "appTotalCashbackUsd": app_total,
+                        "redeemedUsdc": redeemed,
+                        "unredeemedUsd": unredeemed,
+                        "note": "",
+                    }
+                    if tok is not None:
+                        rec_item["redeemedTokenQty"] = tok
+                    reconciliations.append(rec_item)
 
     if reader.errors:
         raise WorkbookValidationError(reader.errors)
