@@ -208,13 +208,29 @@ uv run --with numbers-parser scripts/import_numbers.py \
 
 > **隐私安全提醒**：切勿将个人 `.numbers` 文件、导出 CSV 或全量 JSON 备份放入 Git 仓库目录内提交。
 
+如需迁移历史出金汇总工作簿（`withdrawal_summary.xlsx`），可使用 `scripts/import_withdrawal.py`（支持 `--dry-run` 本地校验与 `--server-dry-run` 服务端试运行回滚）：
+
+```bash
+# 1. 本地解析并校验所有公式缓存值与汇总指标
+uv run --with openpyxl scripts/import_withdrawal.py \
+  /path/to/withdrawal_summary.xlsx --dry-run
+
+# 2. 服务端试运行或原子替换导入（自动与 Excel 汇总指标逐项对账）
+uv run --with openpyxl scripts/import_withdrawal.py \
+  /path/to/withdrawal_summary.xlsx \
+  --api-base https://kakeibo.example.com \
+  --token "$ADMIN_TOKEN" --replace
+```
+
+详见 [出金与成本池核算文档](./offramp.md)。
+
 ---
 
 ## 7. 备份、恢复与升级
 
 ### 数据备份
 
-- **应用内导出**：登录 Web →「设置」→「数据导出」，可按年或全部历史导出 UTF-8 BOM CSV（兼容 Apple Numbers / Excel），或下载包含设置、分类、账户、自动记账规则、旅行与全部流水的全量 JSON 备份。
+- **应用内导出**：登录 Web →「设置」→「数据导出」，可按年或全部历史导出 UTF-8 BOM CSV（兼容 Apple Numbers / Excel），或下载包含设置、分类、账户、自动记账规则、旅行、全部流水与出金数据的全量 JSON 备份。
 - **PostgreSQL 定时备份（推荐）**：
 
 ```bash
@@ -228,6 +244,12 @@ docker exec -i kakeibo-postgres pg_restore -U kakeibo -d kakeibo --clean --if-ex
 ```
 
 ### 版本升级
+
+数据库迁移 v10 为账户增加可选交易手续费规则（`fee_enabled`、`fee_rate`、`fee_threshold_cny`），升级后已有账户默认不启用手续费，历史流水不受影响。
+
+数据库迁移 v9 为出金导入记录增加来源与幂等键字段（`import_source`、`import_key`），用于支持重复导入时的来源溯源与幂等校验，已有出金记录原样保留。
+
+数据库迁移 v8 增加出金与成本池核算相关表（渠道、返现规则、成本期次、出金批次、HKD 去向、USDT 去向与返现核对）。升级后默认为空，已有主账与旅行数据不受影响。
 
 数据库迁移 v7 增加每月自动记账。升级后默认没有规则，已有流水保持原样。进入「设置 → 自动记账」添加规则即可，调度器随 Go 服务启动，无需额外配置 cron。服务离线时错过的账目会在下次启动时按原计划时间逐月补记。若希望某个时段不记账，请提前暂停对应规则。
 
@@ -251,11 +273,11 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 项目通过 GitHub Actions 提供与 `subtitle-ui` 一致的 CI 与手动发布流水线：
 
-- **持续集成（`.github/workflows/ci.yml`）**：在 `push` 到 `main` 与所有 `pull_request` 自动运行，连接 `postgres:19-alpine` 服务容器依次校验版本号一致性、`go vet`、`go test -race ./backend/...`、Python 脚本单测以及前端 `bun ci` / `bun test` / `bun run lint` / `bun run typecheck` / `bun run build`。
+- **持续集成（`.github/workflows/ci.yml`）**：在 `push` 到 `main` 与所有 `pull_request` 自动调用可复用工作流 `.github/workflows/verify.yml`，连接 `postgres:19-alpine` 服务容器依次校验版本号一致性、`go vet`、`go test -race ./backend/...`、Python 脚本单测与 `ruff` 检查，以及前端 `bun ci` / `bun test` / `bun run lint` / `bun run typecheck` / `bun run build`。
 - **手动发布与镜像推送（`.github/workflows/docker-publish.yml`）**：仅通过 GitHub Actions 手动 `workflow_dispatch` 触发（推送到 `main` 不会自动发布）：
   1. 在 `main` 分支按 Conventional Commits 提交改动（提交标题会按时间正序自动汇编为 Release Notes）。
   2. 在 GitHub Actions 运行 **Release Container Image**，选择版本号递增级别 `level`：`patch`（默认）、`minor` 或 `major`。
-  3. 流水线先运行全量后端、脚本与前端检查，确认通过后基于 `backend/internal/version/version.go` 与 `frontend/package.json` 计算新版本 `X.Y.Z` 并检查 `vX.Y.Z` 标签未冲突。
+  3. 流水线先通过 `verify` 任务调用 `.github/workflows/verify.yml` 运行全量后端、脚本与前端检查，确认通过后在 `release` 任务中基于 `backend/internal/version/version.go` 与 `frontend/package.json` 计算新版本 `X.Y.Z` 并检查 `vX.Y.Z` 标签未冲突。
   4. 同步写入版本文件后，使用 Docker Buildx + QEMU 构建并推送多架构镜像（`linux/amd64` + `linux/arm64`）至 `ghcr.io/john5du/kakeibo`，同时打标 `vX.Y.Z`、`X.Y.Z`、`latest`、`sha-<short>`。
   5. 镜像推送成功后，自动提交 `chore: sync version files for vX.Y.Z` 回 `main`、推送标签 `vX.Y.Z` 并创建对应的 GitHub Release（避免镜像构建失败留下孤立标签）。
 

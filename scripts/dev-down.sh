@@ -115,9 +115,21 @@ ensure_port_closed() {
 require_cmd lsof
 
 repo_root="$(cd "$script_dir/.." && pwd)"
+# shellcheck source=lib/load-env.sh
+source "$script_dir/lib/load-env.sh"
+
+env_file="$script_dir/.env"
+env_local_file="$script_dir/.env.local"
+if [ -f "$env_file" ]; then
+  load_dotenv "$env_file"
+fi
+if [ -f "$env_local_file" ]; then
+  load_dotenv "$env_local_file"
+fi
+
 tmp_dir="$repo_root/tmp"
-backend_port=9310
-frontend_port=3310
+backend_port="$(extract_port_from_addr "${SERVER_ADDR:-}" 9310)"
+frontend_port="${PORT:-3310}"
 
 backend_pid_file="$tmp_dir/backend.pid"
 frontend_pid_file="$tmp_dir/frontend.pid"

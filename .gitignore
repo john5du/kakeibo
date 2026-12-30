@@ -39,4 +39,5 @@ scripts/.env.*.local
 .codex/
 .playwright-mcp/
 .hallmark/
+.ruff_cache/
 output/playwright/

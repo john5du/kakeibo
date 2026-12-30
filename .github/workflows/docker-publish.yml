@@ -23,27 +23,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify.yml
+    with:
+      check_version_sync: true
+      ref: ${{ github.event.repository.default_branch }}
+
   release:
+    needs: verify
     runs-on: ubuntu-latest
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       RELEASE_LEVEL: ${{ inputs.level }}
-      TEST_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
-    services:
-      postgres:
-        image: postgres:19-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
-          TZ: Asia/Shanghai
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -51,41 +44,6 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           ref: ${{ github.event.repository.default_branch }}
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-
-      - name: Go vet
-        run: go vet ./backend/...
-
-      - name: Run unit tests
-        run: go test -race ./backend/...
-
-      - name: Python script tests
-        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-
-      - name: Frontend install
-        working-directory: frontend
-        run: bun ci
-
-      - name: Frontend test
-        working-directory: frontend
-        run: bun test
-
-      - name: Frontend lint
-        working-directory: frontend
-        run: bun run lint
-
-      - name: Frontend typecheck
-        working-directory: frontend
-        run: bun run typecheck
 
       - name: Resolve release context
         id: release
@@ -260,9 +218,24 @@ jobs:
           echo "Building with version $VERSION"
 
       - name: Sync build version files
+        shell: bash
         run: |
-          bun -e "const fs=require('fs'); const version=process.env.VERSION; const pkgPath='frontend/package.json'; const pkg=JSON.parse(fs.readFileSync(pkgPath,'utf8')); pkg.version=version; fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');"
-          sed -i -E "s/const Value = \".*\"/const Value = \"${VERSION}\"/" backend/internal/version/version.go
+          python3 <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          pkg_path = Path("frontend/package.json")
+          pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
+          pkg["version"] = version
+          pkg_path.write_text(json.dumps(pkg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+          ver_path = Path("backend/internal/version/version.go")
+          text = ver_path.read_text(encoding="utf-8")
+          ver_path.write_text(re.sub(r'const Value = ".*"', f'const Value = "{version}"', text), encoding="utf-8")
+          PY
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4

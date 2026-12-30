@@ -17,6 +17,17 @@ is_integer() {
   [[ "${1:-}" =~ ^[0-9]+$ ]]
 }
 
+extract_port_from_addr() {
+  local addr="${1:-}"
+  local fallback="$2"
+  local port="${addr##*:}"
+  if [ -n "$addr" ] && is_integer "$port"; then
+    printf '%s\n' "$port"
+  else
+    printf '%s\n' "$fallback"
+  fi
+}
+
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     die "Required command not found: $1"

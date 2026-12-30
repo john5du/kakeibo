@@ -27,15 +27,23 @@ import json
 import os
 import re
 import sys
-import urllib.error
-import urllib.request
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
-ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from lib.import_common import (  # noqa: E402
+    clean_text,
+    parse_decimal_raw,
+    post_json,
+)
+
 SPACED_DT_RE = re.compile(
     r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?$"
 )
@@ -89,14 +97,6 @@ GENERIC_TABLE_NAMES = {
 }
 
 
-def clean_text(value: Any) -> str:
-    if value is None:
-        return ""
-    text = str(value)
-    text = ZERO_WIDTH_RE.sub("", text)
-    return text.strip()
-
-
 def normalize_header(value: Any) -> str:
     cleaned = clean_text(value).lower()
     cleaned = cleaned.replace("（", "(").replace("）", ")")
@@ -104,30 +104,8 @@ def normalize_header(value: Any) -> str:
 
 
 def parse_decimal_exact(value: Any, scale: int = 2) -> Decimal | None:
-    if value is None:
-        return None
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, Decimal):
-        dec = value
-    elif isinstance(value, (int, float)):
-        dec = Decimal(str(value))
-    else:
-        raw = clean_text(value)
-        if not raw:
-            return None
-        raw = raw.lstrip("¥￥").strip()
-        if "," in raw:
-            if not re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", raw):
-                return None
-            raw = raw.replace(",", "")
-        if not raw:
-            return None
-        try:
-            dec = Decimal(raw)
-        except InvalidOperation:
-            return None
-    if not dec.is_finite():
+    dec = parse_decimal_raw(value, allow_trailing_dot=True)
+    if dec is None:
         return None
     quant = Decimal("1").scaleb(-scale)
     return dec.quantize(quant, rounding=ROUND_HALF_UP)
@@ -276,7 +254,7 @@ def make_idempotency_key(prefix: str, canonical_parts: list[str], seen_counts: d
     base = "|".join(canonical_parts)
     seen_counts[base] += 1
     occurrence = seen_counts[base]
-    digest = hashlib.sha256(f"{prefix}|{base}|#{occurrence}".encode("utf-8")).hexdigest()[:24]
+    digest = hashlib.sha256(f"{prefix}|{base}|#{occurrence}".encode()).hexdigest()[:24]
     return f"{prefix}_{digest}"
 
 
@@ -828,23 +806,14 @@ def load_numbers_tables(
 
 
 def post_import_bundle(api_base: str, token: str, bundle: dict[str, Any]) -> dict[str, Any]:
-    url = api_base.rstrip("/") + "/api/v1/import/bundle"
-    body = json.dumps(bundle, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=body,
-        method="POST",
-        headers={
-            "Content-Type": "application/json; charset=utf-8",
-            "Authorization": f"Bearer {token}",
-        },
+    return post_json(
+        api_base,
+        "/api/v1/import/bundle",
+        token,
+        bundle,
+        timeout=120,
+        error_prefix="导入 API 返回 HTTP",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"导入 API 返回 HTTP {exc.code}: {detail}") from exc
 
 
 def reconcile_import(

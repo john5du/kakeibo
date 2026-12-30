@@ -121,9 +121,10 @@ fi
 
 frontend_dir="$repo_root/frontend"
 tmp_dir="$repo_root/tmp"
-backend_port=9310
+backend_port="$(extract_port_from_addr "${SERVER_ADDR:-}" 9310)"
 export SERVER_ADDR="${SERVER_ADDR:-127.0.0.1:$backend_port}"
-frontend_port=3310
+frontend_port="${PORT:-3310}"
+export PORT="$frontend_port"
 backend_health_url="http://127.0.0.1:$backend_port/api/health"
 frontend_url="http://127.0.0.1:$frontend_port/"
 default_cors_allowed_origins="http://localhost:$frontend_port,http://127.0.0.1:$frontend_port"

@@ -23,22 +23,27 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import json
 import os
 import re
 import sys
-import urllib.error
-import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from lib.import_common import (  # noqa: E402
+    clean_text,
+    parse_decimal_raw,
+    post_json,
+)
+
 LEDGER_COUNT_RE = re.compile(r"记账本\s*(\d+)\s*笔")
 RECON_NOTES_HEADER_RE = re.compile(r"^(?:(?:返现核对|返现|核对|使用|填表)?说明|注意事项|备注|注)(?:[:：]|\s|$)")
-GROUPED_DECIMAL_RE = re.compile(r"^[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]+)?$")
-STRICT_DECIMAL_RE = re.compile(r"^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$")
 
 EXCEL_ERROR_VALUES = {
     "#REF!",
@@ -138,48 +143,11 @@ def _is_excel_error(val: Any) -> bool:
 
 
 def _is_blank(val: Any) -> bool:
-    if val is None:
-        return True
-    if isinstance(val, str) and clean_text(val) == "":
-        return True
-    return False
-
-
-def clean_text(val: Any) -> str:
-    if val is None:
-        return ""
-    return str(val).replace("\u200b", "").replace("\ufeff", "").strip()
+    return val is None or (isinstance(val, str) and clean_text(val) == "")
 
 
 def to_decimal(val: Any) -> Decimal | None:
-    if val is None or isinstance(val, bool):
-        return None
-    if isinstance(val, Decimal):
-        return val if val.is_finite() else None
-    if isinstance(val, (int, float)):
-        try:
-            d = Decimal(str(val))
-            return d if d.is_finite() else None
-        except InvalidOperation:
-            return None
-    s = clean_text(val)
-    if not s:
-        return None
-    if s.startswith("¥") or s.startswith("￥"):
-        s = s[1:].strip()
-    if not s:
-        return None
-    if "," in s:
-        if not GROUPED_DECIMAL_RE.fullmatch(s):
-            return None
-        s = s.replace(",", "")
-    if not STRICT_DECIMAL_RE.fullmatch(s):
-        return None
-    try:
-        d = Decimal(s)
-        return d if d.is_finite() else None
-    except InvalidOperation:
-        return None
+    return parse_decimal_raw(val, allow_trailing_dot=False)
 
 
 def fmt_dec(val: Any, scale: int) -> str | None:
@@ -467,11 +435,12 @@ def _scan_uncached_formula_cells(path: Path) -> set[tuple[str, str]]:
                     for child in c_el:
                         if child.tag.endswith("}f") or child.tag == "f":
                             has_f = True
-                        elif child.tag.endswith("}v") or child.tag == "v":
+                        elif (child.tag.endswith("}v") or child.tag == "v") and (
                             # Excel caches empty-string formula results with t="str" and <v/>;
                             # openpyxl writes uncached formulas as <f>...</f><v/> without t="str".
-                            if (child.text is not None and child.text != "") or cell_type == "str":
-                                has_cached_v = True
+                            (child.text is not None and child.text != "") or cell_type == "str"
+                        ):
+                            has_cached_v = True
                     if has_f and not has_cached_v:
                         coord = c_el.attrib.get("r", "")
                         if coord:
@@ -782,18 +751,7 @@ def parse_workbook_object(
 
 
 def post_import(api_base: str, token: str, payload: dict[str, Any]) -> dict[str, Any]:
-    url = f"{api_base.rstrip('/')}/api/v1/offramp/import"
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    headers = {"Content-Type": "application/json; charset=utf-8"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"HTTP {exc.code} from {url}: {body}") from exc
+    return post_json(api_base, "/api/v1/offramp/import", token, payload, timeout=30)
 
 
 def evaluate_parity(expected: dict[str, Any], actual_overview: dict[str, Any]) -> tuple[list[str], int, int]:
