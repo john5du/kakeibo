@@ -1,9 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import {
-    AlertTriangle,
     ArrowLeftRight,
-    CheckCircle2,
     ClipboardCheck,
     Coins,
     Layers,
@@ -28,7 +26,6 @@
   import OfframpOverviewPanel from "@/components/kakeibo/offramp/offramp-overview-panel.svelte";
   import OfframpReconciliationsPanel from "@/components/kakeibo/offramp/offramp-reconciliations-panel.svelte";
   import OfframpUsagesPanel from "@/components/kakeibo/offramp/offramp-usages-panel.svelte";
-  import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
   import {
@@ -54,7 +51,7 @@
   import { cn } from "@/lib/utils";
 
   const TABS = [
-    { id: "overview", label: "总览看板", icon: LayoutDashboard },
+    { id: "overview", label: "总览", icon: LayoutDashboard },
     { id: "cost", label: "成本池", icon: Coins },
     { id: "batches", label: "出金批次", icon: Layers },
     { id: "usages", label: "资金去向", icon: ArrowLeftRight },
@@ -287,12 +284,12 @@
 <section class="space-y-4 sm:space-y-5">
   <h1 class="sr-only">出金资金池</h1>
 
-  <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-4 lg:border-b lg:border-border">
-    <!-- Horizontal Almanac Underline Sub-Tabs -->
+  <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+    <!-- Segmented Sub-Tabs matching Ledger views -->
     <div
       role="tablist"
       aria-label="出金模块分页"
-      class="flex min-w-0 gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:-mb-px lg:border-b-0"
+      class="flex max-w-full divide-x divide-border overflow-x-auto rounded-pill border border-input bg-sheet [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {#each TABS as tab, idx (tab.id)}
         <button
@@ -305,16 +302,23 @@
           onclick={() => (activeTab = tab.id)}
           onkeydown={(e) => handleTabKeydown(e, idx)}
           class={cn(
-            "surface-transition focus-ring-inset inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 font-display text-sm font-medium whitespace-nowrap",
+            "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 font-display text-sm font-semibold sm:px-4 lg:min-h-10 pointer-coarse:min-h-11",
             activeTab === tab.id
-              ? "border-primary-signal text-primary-signal"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+              ? "bg-foreground text-background"
+              : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
           )}
         >
-          <tab.icon class="size-3.5 shrink-0" aria-hidden="true" />
+          <tab.icon class="size-4 shrink-0" aria-hidden="true" />
           <span>{tab.label}</span>
           {#if alertCountByTab[tab.id] > 0}
-            <span class="num rounded-pill bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] text-warning-muted">
+            <span
+              class={cn(
+                "num rounded-pill px-1.5 py-0.5 font-mono text-[11px] leading-none",
+                activeTab === tab.id
+                  ? "bg-background/20 text-background"
+                  : "bg-warning-soft text-warning-muted"
+              )}
+            >
               {alertCountByTab[tab.id]}
             </span>
           {/if}
@@ -322,38 +326,17 @@
       {/each}
     </div>
 
-    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 lg:justify-end lg:pb-1.5">
-      {#if workspace}
-        <div class="flex flex-wrap items-center gap-1.5">
-          {#if workspace.overview.conservationBalanced}
-            <Badge variant="success" class="gap-1">
-              <CheckCircle2 class="size-3" aria-hidden="true" />
-              <span>守恒 0.00</span>
-            </Badge>
-          {:else}
-            <Badge variant="destructive" class="gap-1">
-              <AlertTriangle class="size-3" aria-hidden="true" />
-              <span>差额 {workspace.overview.conservationDiffCny}</span>
-            </Badge>
-          {/if}
-          {#if workspace.overview.pendingAlertCount > 0}
-            <Badge variant="warning">待核 {workspace.overview.pendingAlertCount}</Badge>
-          {/if}
-        </div>
-      {/if}
-
-      <div class="flex flex-wrap items-center gap-2">
-        {#if activeTab === "overview"}
-          <Button type="button" variant="outline" size="sm" onclick={openAddBatch}>
-            <Plus class="size-3.5" aria-hidden="true" />
-            <span>新增出金批次</span>
-          </Button>
-        {/if}
-        <Button type="button" size="sm" onclick={handlePrimaryCTA}>
+    <div class="ml-auto flex flex-wrap items-center gap-2">
+      {#if activeTab === "overview"}
+        <Button type="button" variant="outline" size="sm" onclick={openAddBatch}>
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>{primaryCTALabel}</span>
+          <span>新增出金批次</span>
         </Button>
-      </div>
+      {/if}
+      <Button type="button" size="sm" onclick={handlePrimaryCTA}>
+        <Plus class="size-3.5" aria-hidden="true" />
+        <span>{primaryCTALabel}</span>
+      </Button>
     </div>
   </div>
 

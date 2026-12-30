@@ -71,23 +71,29 @@
 <div class="space-y-4">
   <!-- Sub-view Switcher -->
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="inline-flex border border-rule-2 bg-card p-0.5 text-sm">
+    <div class="inline-flex rounded-pill border border-border bg-surface-subtle p-0.5 text-sm">
       <button
         type="button"
+        aria-pressed={subView === "usdt"}
         onclick={() => (subView = "usdt")}
         class={cn(
-          "focus-ring-inset px-3 py-1.5 font-display text-xs font-medium sm:text-sm",
-          subView === "usdt" ? "bg-foreground text-card" : "text-muted-foreground hover:text-foreground"
+          "surface-transition focus-ring-inset rounded-pill px-3 py-1.5 font-display text-xs sm:text-sm",
+          subView === "usdt"
+            ? "bg-sheet font-semibold text-foreground ring-1 ring-border"
+            : "font-medium text-muted-foreground hover:text-foreground"
         )}
       >
         USDT 直刷 <span class="num ml-1 opacity-75">{usdtUsages.length}</span>
       </button>
       <button
         type="button"
+        aria-pressed={subView === "hkd"}
         onclick={() => (subView = "hkd")}
         class={cn(
-          "focus-ring-inset px-3 py-1.5 font-display text-xs font-medium sm:text-sm",
-          subView === "hkd" ? "bg-foreground text-card" : "text-muted-foreground hover:text-foreground"
+          "surface-transition focus-ring-inset rounded-pill px-3 py-1.5 font-display text-xs sm:text-sm",
+          subView === "hkd"
+            ? "bg-sheet font-semibold text-foreground ring-1 ring-border"
+            : "font-medium text-muted-foreground hover:text-foreground"
         )}
       >
         HKD 去向 <span class="num ml-1 opacity-75">{hkdUsages.length}</span>
