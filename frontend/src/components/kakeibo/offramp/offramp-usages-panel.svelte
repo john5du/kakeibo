@@ -24,6 +24,7 @@
   import { cn } from "@/lib/utils";
 
   let {
+    subView = $bindable<"usdt" | "hkd" | "allocations">("usdt"),
     hkdUsages = [],
     usdtUsages = [],
     allocations = [],
@@ -34,6 +35,7 @@
     onEditUSDT,
     onDeleteUSDT
   }: {
+    subView?: "usdt" | "hkd" | "allocations";
     hkdUsages: ComputedHKDUsage[];
     usdtUsages: ComputedUSDTUsage[];
     allocations: ComputedAllocation[];
@@ -45,7 +47,6 @@
     onDeleteUSDT: (u: ComputedUSDTUsage) => void;
   } = $props();
 
-  let subView = $state<"hkd" | "usdt" | "allocations">("hkd");
   let hkdFilter = $state<"all" | "card_spend" | "fx_to_cny" | "attention">("all");
   let expandedHkdId = $state<number | null>(null);
 
@@ -75,16 +76,6 @@
     <div class="inline-flex border border-rule-2 bg-card p-0.5 text-sm">
       <button
         type="button"
-        onclick={() => (subView = "hkd")}
-        class={cn(
-          "focus-ring-inset px-3 py-1.5 font-display text-xs font-medium sm:text-sm",
-          subView === "hkd" ? "bg-foreground text-card" : "text-muted-foreground hover:text-foreground"
-        )}
-      >
-        HKD 去向 <span class="num ml-1 opacity-75">{hkdUsages.length}</span>
-      </button>
-      <button
-        type="button"
         onclick={() => (subView = "usdt")}
         class={cn(
           "focus-ring-inset px-3 py-1.5 font-display text-xs font-medium sm:text-sm",
@@ -92,6 +83,16 @@
         )}
       >
         USDT 直刷 <span class="num ml-1 opacity-75">{usdtUsages.length}</span>
+      </button>
+      <button
+        type="button"
+        onclick={() => (subView = "hkd")}
+        class={cn(
+          "focus-ring-inset px-3 py-1.5 font-display text-xs font-medium sm:text-sm",
+          subView === "hkd" ? "bg-foreground text-card" : "text-muted-foreground hover:text-foreground"
+        )}
+      >
+        HKD 去向 <span class="num ml-1 opacity-75">{hkdUsages.length}</span>
       </button>
       <button
         type="button"
@@ -106,15 +107,15 @@
     </div>
 
     <div class="flex items-center gap-2">
-      {#if subView === "hkd"}
-        <Button type="button" variant="outline" size="sm" onclick={onAddHKD}>
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>登记 HKD 去向</span>
-        </Button>
-      {:else if subView === "usdt"}
+      {#if subView === "usdt"}
         <Button type="button" variant="outline" size="sm" onclick={onAddUSDT}>
           <Plus class="size-3.5" aria-hidden="true" />
           <span>登记直刷消费</span>
+        </Button>
+      {:else if subView === "hkd"}
+        <Button type="button" variant="outline" size="sm" onclick={onAddHKD}>
+          <Plus class="size-3.5" aria-hidden="true" />
+          <span>登记 HKD 去向</span>
         </Button>
       {/if}
     </div>

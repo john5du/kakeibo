@@ -73,6 +73,7 @@
   let loading = $state(initialWs === null);
   let error = $state<string | null>(null);
   let workspace = $state<OfframpWorkspace | null>(initialWs);
+  let usagesSubView = $state<"usdt" | "hkd" | "allocations">("usdt");
   let requestSeq = 0;
 
   // Dialog states
@@ -206,14 +207,18 @@
         openAddBatch();
         break;
       case "usages":
-        openAddHKD();
+        if (usagesSubView === "usdt") {
+          openAddUSDT();
+        } else {
+          openAddHKD();
+        }
         break;
       case "rules":
         editingRule = null;
         ruleDialogOpen = true;
         break;
       default:
-        openAddHKD();
+        openAddUSDT();
         break;
     }
   }
@@ -225,7 +230,7 @@
       case "batches":
         return "登记出金批次";
       case "usages":
-        return "登记 HKD 去向";
+        return usagesSubView === "usdt" ? "登记直刷消费" : "登记 HKD 去向";
       case "rules":
         return "追加返现率";
       default:
@@ -355,6 +360,7 @@
       />
     {:else if activeTab === "usages"}
       <OfframpUsagesPanel
+        bind:subView={usagesSubView}
         hkdUsages={workspace.hkdUsages}
         usdtUsages={workspace.usdtUsages}
         allocations={workspace.allocations}
