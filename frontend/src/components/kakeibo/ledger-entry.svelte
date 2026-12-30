@@ -35,9 +35,12 @@
 
   <div class="description min-w-0 space-y-1 [overflow-wrap:anywhere]">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span class="font-medium"><span aria-hidden="true">{entry.categoryEmoji ?? ""}</span> {entry.categoryName ?? "未分类"}</span>
+      <span class="inline-flex items-center gap-1 font-display font-medium leading-snug">
+        {#if entry.categoryEmoji}<span class="leading-none" aria-hidden="true">{entry.categoryEmoji}</span>{/if}
+        <span>{entry.categoryName ?? "未分类"}</span>
+      </span>
       {#if entry.accountName}
-        <Badge variant="secondary" class="px-1.5 py-0.5">{entry.accountName}</Badge>
+        <Badge variant="secondary" class="px-1.5">{entry.accountName}</Badge>
       {/if}
       {#if settlement}
         <Badge variant="info" class="gap-1 px-1.5">
