@@ -29,6 +29,16 @@
   const themeLabel = $derived(THEME_LABELS[theme.theme]);
 
   let open = $state(false);
+  let triggerEl = $state<HTMLElement | null>(null);
+
+  function handleCloseAutoFocus(event: Event) {
+    // Prevent bits-ui's default trigger.focus() from scrolling the page to clear
+    // html { scroll-padding-top } when the trigger sits inside the sticky header.
+    event.preventDefault();
+    if (triggerEl?.isConnected) {
+      triggerEl.focus({ preventScroll: true });
+    }
+  }
 
   $effect(() => {
     if (!open || typeof window === "undefined" || !window.matchMedia) return;
@@ -46,6 +56,7 @@
 
 <DropdownMenuPrimitive.Root bind:open>
   <DropdownMenuPrimitive.Trigger
+    bind:ref={triggerEl}
     type="button"
     aria-label="更多操作"
     title="更多操作"
@@ -65,6 +76,7 @@
       align="end"
       sideOffset={6}
       collisionPadding={12}
+      onCloseAutoFocus={handleCloseAutoFocus}
       class="z-[460] min-w-[12rem] overflow-hidden rounded-none border-2 border-rule-strong bg-popover p-1 text-popover-foreground data-[state=open]:animate-fade-in-fast data-[state=closed]:animate-fade-out-fast md:hidden"
     >
       <DropdownMenuPrimitive.Item

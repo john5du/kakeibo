@@ -1,11 +1,15 @@
 *, *::before, *::after { box-sizing: border-box; }
-html, body { overflow-x: clip; min-height: 100%; }
+html, body { min-height: 100%; }
 html {
+  /* Keep overflow visible on html so body overflow (including overlay scroll locks)
+     propagates to the viewport instead of turning body into a scroll container
+     that unsticks the sticky header. */
   scrollbar-color: var(--color-muted) var(--color-paper);
   scrollbar-gutter: stable;
   scroll-padding-top: calc(var(--space-2xl) + env(safe-area-inset-top));
 }
 body {
+  overflow-x: clip;
   margin: 0;
   background: var(--color-paper);
   color: var(--color-ink-2);
@@ -14,6 +18,9 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   caret-color: var(--color-accent-signal);
+}
+#app {
+  overflow-x: clip;
 }
 ::selection {
   background: var(--selection);
