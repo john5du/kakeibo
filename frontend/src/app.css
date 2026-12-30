@@ -85,15 +85,6 @@
   }
 }
 
-@keyframes toast-progress {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
 @keyframes skeleton-pulse {
   0%, 100% {
     opacity: 0.45;
@@ -136,10 +127,9 @@
     background-color: var(--overlay-strong);
   }
 
-  .toast-progress {
-    animation-name: toast-progress;
-    animation-timing-function: linear;
-    animation-fill-mode: forwards;
+  .toast-surface {
+    background-color: var(--toast-bg);
+    box-shadow: var(--toast-shadow);
   }
 
   .surface-transition {
