@@ -3,6 +3,7 @@
 
   import SettingsEntry from "@/components/kakeibo/settings-entry.svelte";
   import { Button } from "@/components/ui/button";
+  import ColorPicker from "@/components/ui/color-picker.svelte";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
   import {
     Dialog,
@@ -265,24 +266,14 @@
         </div>
         <div class="space-y-1.5">
           <label for="cat-color" class="block text-sm font-medium">自定义颜色</label>
-          <div class="relative">
-            <Input
-              id="cat-color"
-              aria-invalid={invalidColor}
-              aria-describedby={invalidColor ? "color-error" : undefined}
-              value={isPresetColor ? "" : catColor}
-              oninput={(event) => (catColor = event.currentTarget.value)}
-              placeholder="例如 #4D908E"
-              class="pr-10 font-mono"
-            />
-            {#if !isPresetColor && catColor && !invalidColor}
-              <span
-                class="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 rounded-pill border border-rule-2"
-                style:background-color={catColor}
-                aria-hidden="true"
-              ></span>
-            {/if}
-          </div>
+          <ColorPicker
+            id="cat-color"
+            bind:value={catColor}
+            isPreset={isPresetColor}
+            invalid={invalidColor}
+            errorId="color-error"
+            dialogOpen={catDialogOpen}
+          />
           {#if invalidColor}
             <p id="color-error" role="alert" class="text-sm text-destructive-muted">请输入有效的颜色值，或选择上方配色。</p>
           {/if}
