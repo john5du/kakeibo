@@ -4,7 +4,8 @@ export type TripStatus = "ongoing" | "settled";
 
 export type TransactionSourceType = "normal" | "trip_settlement" | "recurring";
 
-export type NavSection = "yearly" | "monthly" | "transactions" | "trips" | "settings";
+export type LedgerView = "yearly" | "monthly" | "trips";
+export type NavSection = "ledger" | "transactions" | "settings";
 
 export type SettingsTab = "general" | "categories" | "accounts" | "recurring" | "shortcuts" | "logs" | "export";
 
@@ -107,12 +108,21 @@ export interface YearlyAnalytics {
   months: MonthAggregate[];
 }
 
+export interface DayAggregate {
+  day: number;
+  incomeCny: string;
+  expenseCny: string;
+  count: number;
+}
+
 export interface MonthlyAnalytics {
+  days: DayAggregate[];
   year: number;
   month: number;
   incomeCny: string;
   expenseCny: string;
   balanceCny: string;
+  savingsRate: string | null;
   transactionCount: number;
   expenseCategories: CategoryAggregate[];
   incomeCategories: CategoryAggregate[];
@@ -372,6 +382,7 @@ export interface UpdateAccountPayload {
 }
 
 export interface TransactionDrilldown {
+  date?: string;
   year?: number;
   month?: number;
   direction?: Direction;

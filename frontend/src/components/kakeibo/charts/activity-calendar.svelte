@@ -1,0 +1,81 @@
+<script lang="ts">
+  import { decimalToNumber, formatCNY } from "@/lib/format";
+  import type { MonthlyAnalytics } from "@/lib/types";
+
+  let { data, period = $bindable(), onSelect }: {
+    data: MonthlyAnalytics;
+    period: number;
+    onSelect: (day: number) => void;
+  } = $props();
+
+  let income = $state(false);
+  const field = $derived(income ? "incomeCny" : "expenseCny");
+  const peak = $derived(Math.max(...data.days.map((day) => decimalToNumber(day[field]))));
+  const firstColumn = $derived(new Date(Date.UTC(data.year, data.month - 1, 1)).getUTCDay() || 7);
+  const active = $derived(data.days[period - 1]);
+
+  function level(value: string) {
+    const amount = decimalToNumber(value);
+    return peak && amount ? Math.ceil(4 * Math.sqrt(amount / peak)) : 0;
+  }
+</script>
+
+<section class={["almanac-sheet flex min-w-0 flex-col", { income }]}>
+  <div class="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-b border-border px-4 sm:px-6">
+    <h2 class="text-base">收支日历</h2>
+    <div class="flex text-sm font-medium">
+      {#each ["支出", "收入"] as label, i (label)}
+        <button type="button" class="focus-ring-inset min-h-10 px-3 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+          aria-pressed={income === Boolean(i)} onclick={() => (income = Boolean(i))}>{label}</button>
+      {/each}
+    </div>
+  </div>
+  <div class="flex flex-1 flex-col gap-1 px-4 py-3 sm:px-6">
+    <div class="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
+      {#each ["一", "二", "三", "四", "五", "六", "日"] as weekday (weekday)}
+        <span>{weekday}</span>
+      {/each}
+    </div>
+    <div class="grid flex-1 auto-rows-fr grid-cols-7 gap-1">
+      {#each data.days as day (day.day)}
+        <button
+          type="button"
+          class={["day num min-h-8 text-sm pointer-coarse:min-h-11", { current: day.day === period }]}
+          style:grid-column-start={day.day === 1 ? firstColumn : undefined}
+          data-level={level(day[field])}
+          aria-label={`${data.month} 月 ${day.day} 日，收入 ${formatCNY(day.incomeCny)}，支出 ${formatCNY(day.expenseCny)}，${day.count} 笔流水`}
+          onpointerenter={(e) => { if (e.pointerType === "mouse") period = day.day; }}
+          onfocus={() => (period = day.day)}
+          onclick={() => onSelect(day.day)}
+        >{day.day}</button>
+      {/each}
+    </div>
+    <div class="flex items-center justify-end gap-1 pt-1 text-xs text-muted-foreground">
+      {#if peak}
+        <span>少</span>
+        {#each [1, 2, 3, 4] as step (step)}
+          <span class="size-3" data-level={step}></span>
+        {/each}
+        <span>多</span>
+      {:else}
+        本月暂无{income ? "收入" : "支出"}
+      {/if}
+    </div>
+  </div>
+  <div class="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle/30 px-4 py-2 text-sm sm:px-6">
+    <span>{period} 日 <span class="num text-xs text-muted-foreground">{active.count} 笔</span></span>
+    <span>{income ? "收入" : "支出"} <span class="num font-medium">{formatCNY(active[field])}</span></span>
+  </div>
+</section>
+
+<style>
+  section { --tone: var(--color-accent-signal); }
+  section.income { --tone: var(--color-success); }
+  [aria-pressed="true"] { color: var(--tone); box-shadow: inset 0 -2px var(--tone); }
+  [data-level="0"] { background: color-mix(in oklab, var(--color-paper) 50%, transparent); }
+  [data-level="1"] { background: color-mix(in oklab, var(--tone) 18%, var(--color-sheet)); }
+  [data-level="2"] { background: color-mix(in oklab, var(--tone) 32%, var(--color-sheet)); }
+  [data-level="3"] { background: color-mix(in oklab, var(--tone) 50%, var(--color-sheet)); }
+  [data-level="4"] { background: var(--tone); color: var(--color-sheet); }
+  .day.current, .day:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 1px; }
+</style>

@@ -272,6 +272,21 @@ func TestTransactionsFilteringAnalyticsAndTimezoneBoundaries(t *testing.T) {
 		t.Fatalf("unexpected 2025-12 monthly analytics: %+v", monthly2025)
 	}
 
+	if monthly2025.SavingsRate != nil || len(monthly2025.Days) != 31 || monthly2025.Days[30] != (domain.DayAggregate{Day: 31, ExpenseCNY: "88.80", IncomeCNY: "0.00", Count: 1}) {
+		t.Fatalf("unexpected last day of December: %+v", monthly2025.Days)
+	}
+	monthly2026 := decodeResponse[domain.MonthlyAnalytics](t,
+		h.doJSON(http.MethodGet, "/api/v1/analytics/monthly?year=2026&month=12", testAdminToken, nil), http.StatusOK)
+	if len(monthly2026.Days) != 31 || monthly2026.SavingsRate == nil || *monthly2026.SavingsRate != "94.95" ||
+		monthly2026.Days[0].ExpenseCNY != "50.50" || monthly2026.Days[9].IncomeCNY != "1000.00" || monthly2026.BalanceCNY != "949.50" {
+		t.Fatalf("unexpected December daily totals: %+v", monthly2026)
+	}
+	leap := decodeResponse[domain.MonthlyAnalytics](t,
+		h.doJSON(http.MethodGet, "/api/v1/analytics/monthly?year=2024&month=2", testAdminToken, nil), http.StatusOK)
+	if len(leap.Days) != 29 || leap.Days[28] != (domain.DayAggregate{Day: 29, ExpenseCNY: "0.00", IncomeCNY: "0.00"}) {
+		t.Fatalf("expected a full empty leap month: %+v", leap.Days)
+	}
+
 	// Multi-filter + pagination: filter year=2026, pageSize=1, summary must cover ALL 3 matching rows
 	listRes := decodeResponse[domain.TransactionListResult](
 		t,

@@ -237,12 +237,21 @@ type YearlyAnalytics struct {
 	Months            []MonthAggregate    `json:"months"`
 }
 
+type DayAggregate struct {
+	Day        int    `json:"day"`
+	IncomeCNY  string `json:"incomeCny"`
+	ExpenseCNY string `json:"expenseCny"`
+	Count      int    `json:"count"`
+}
+
 type MonthlyAnalytics struct {
+	Days              []DayAggregate      `json:"days"`
 	Year              int                 `json:"year"`
 	Month             int                 `json:"month"`
 	IncomeCNY         string              `json:"incomeCny"`
 	ExpenseCNY        string              `json:"expenseCny"`
 	BalanceCNY        string              `json:"balanceCny"`
+	SavingsRate       *string             `json:"savingsRate"`
 	TransactionCount  int                 `json:"transactionCount"`
 	ExpenseCategories []CategoryAggregate `json:"expenseCategories"`
 	IncomeCategories  []CategoryAggregate `json:"incomeCategories"`

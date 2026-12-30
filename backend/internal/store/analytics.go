@@ -111,12 +111,6 @@ ORDER BY m ASC`,
 	}
 
 	balanceCents := totalIncomeCents - totalExpenseCents
-	var savingsRate *string
-	if totalIncomeCents > 0 {
-		rate := domain.FormatPercentRatio(balanceCents, totalIncomeCents)
-		savingsRate = &rate
-	}
-
 	trackedDays := computeTrackedDays(settings.TrackingStartDate, now.In(loc))
 
 	return domain.YearlyAnalytics{
@@ -128,12 +122,20 @@ ORDER BY m ASC`,
 		IncomeCNY:         domain.FormatCNYCents(totalIncomeCents),
 		ExpenseCNY:        domain.FormatCNYCents(totalExpenseCents),
 		BalanceCNY:        domain.FormatCNYCents(balanceCents),
-		SavingsRate:       savingsRate,
+		SavingsRate:       savingsRate(balanceCents, totalIncomeCents),
 		TransactionCount:  totalCount,
 		ExpenseCategories: expenseCats,
 		IncomeCategories:  incomeCats,
 		Months:            months,
 	}, nil
+}
+
+func savingsRate(balanceCents, incomeCents int64) *string {
+	if incomeCents <= 0 {
+		return nil
+	}
+	rate := domain.FormatPercentRatio(balanceCents, incomeCents)
+	return &rate
 }
 
 func (s *Store) GetMonthlyAnalytics(ctx context.Context, year int, month int, loc *time.Location) (domain.MonthlyAnalytics, error) {
@@ -143,31 +145,44 @@ func (s *Store) GetMonthlyAnalytics(ctx context.Context, year int, month int, lo
 	monthStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, loc)
 	monthEnd := monthStart.AddDate(0, 1, 0)
 
-	var (
-		incomeText  string
-		expenseText string
-		totalCount  int
-	)
-	if err := s.queryRowContext(
-		ctx,
-		`SELECT
-  COALESCE(SUM(CASE WHEN direction = 'income' THEN amount_cny ELSE 0 END), 0)::numeric(14, 2)::text,
-  COALESCE(SUM(CASE WHEN direction = 'expense' THEN amount_cny ELSE 0 END), 0)::numeric(14, 2)::text,
-  COUNT(1)
+	// Derive both the calendar and its totals from the same scan. A local
+	// calendar day can be shorter or longer than 24 hours across DST.
+	dayCount := time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	days := make([]domain.DayAggregate, dayCount)
+	for i := range days {
+		days[i] = domain.DayAggregate{Day: i + 1, IncomeCNY: "0.00", ExpenseCNY: "0.00"}
+	}
+	rows, err := s.queryContext(ctx, `SELECT
+  EXTRACT(DAY FROM occurred_at AT TIME ZONE ?)::int AS d,
+  (COALESCE(SUM(amount_cny) FILTER (WHERE direction = 'income'), 0) * 100)::bigint,
+  (COALESCE(SUM(amount_cny) FILTER (WHERE direction = 'expense'), 0) * 100)::bigint,
+  COUNT(*)
 FROM transactions
-WHERE occurred_at >= ? AND occurred_at < ?`,
-		monthStart,
-		monthEnd,
-	).Scan(&incomeText, &expenseText, &totalCount); err != nil {
-		return domain.MonthlyAnalytics{}, err
-	}
-
-	incomeCents, err := domain.ParseCNYCents(incomeText)
+WHERE occurred_at >= ? AND occurred_at < ?
+GROUP BY d`, loc.String(), monthStart, monthEnd)
 	if err != nil {
 		return domain.MonthlyAnalytics{}, err
 	}
-	expenseCents, err := domain.ParseCNYCents(expenseText)
-	if err != nil {
+	defer rows.Close()
+	var incomeCents, expenseCents int64
+	var totalCount int
+	for rows.Next() {
+		var day, count int
+		var income, expense int64
+		if err := rows.Scan(&day, &income, &expense, &count); err != nil {
+			return domain.MonthlyAnalytics{}, err
+		}
+		days[day-1] = domain.DayAggregate{
+			Day:        day,
+			IncomeCNY:  domain.FormatCNYCents(income),
+			ExpenseCNY: domain.FormatCNYCents(expense),
+			Count:      count,
+		}
+		incomeCents += income
+		expenseCents += expense
+		totalCount += count
+	}
+	if err := rows.Err(); err != nil {
 		return domain.MonthlyAnalytics{}, err
 	}
 
@@ -181,11 +196,13 @@ WHERE occurred_at >= ? AND occurred_at < ?`,
 	}
 
 	return domain.MonthlyAnalytics{
+		Days:              days,
 		Year:              year,
 		Month:             month,
 		IncomeCNY:         domain.FormatCNYCents(incomeCents),
 		ExpenseCNY:        domain.FormatCNYCents(expenseCents),
 		BalanceCNY:        domain.FormatCNYCents(incomeCents - expenseCents),
+		SavingsRate:       savingsRate(incomeCents-expenseCents, incomeCents),
 		TransactionCount:  totalCount,
 		ExpenseCategories: expenseCats,
 		IncomeCategories:  incomeCats,

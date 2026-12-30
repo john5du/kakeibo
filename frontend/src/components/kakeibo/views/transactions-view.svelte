@@ -251,7 +251,9 @@
   $effect(() => {
     if (drilldown && drilldown !== lastDrilldownRef) {
       lastDrilldownRef = drilldown;
-      if (drilldown.year) {
+      if (drilldown.date) {
+        timeMode = "range";
+      } else if (drilldown.year) {
         timeMode = "ym";
         filterYear = String(drilldown.year);
         filterMonth = drilldown.month ? String(drilldown.month) : "all";
@@ -260,8 +262,8 @@
         filterYear = "all";
         filterMonth = "all";
       }
-      startDate = "";
-      endDate = "";
+      startDate = drilldown.date ?? "";
+      endDate = drilldown.date ?? "";
       filterDirection = drilldown.direction ?? "all";
       filterCategoryId = drilldown.categoryId ? String(drilldown.categoryId) : "all";
       filterAccountId = drilldown.accountId ? String(drilldown.accountId) : "all";
