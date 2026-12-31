@@ -206,7 +206,7 @@ ON CONFLICT (code) DO UPDATE
       sort_order = EXCLUDED.sort_order`,
 			ch.Code, ch.Name, string(ch.UsageScope), ch.Currency, ch.SyncCurrencies, nullableInt64Arg(accID), ch.SortOrder,
 		); err != nil {
-			return mapPGError(err, "导入渠道失败")
+			return mapOfframpChannelPGError(err, "导入渠道失败")
 		}
 	}
 	return nil

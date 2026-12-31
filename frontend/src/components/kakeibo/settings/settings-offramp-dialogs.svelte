@@ -61,6 +61,16 @@
   let chError = $state<string | null>(null);
   let lastChScope: OfframpUsageScope = "hkd";
 
+  const boundChannelByAccountId = $derived.by(() => {
+    const map = new Map<number, OfframpChannel>();
+    for (const ch of channels) {
+      if (ch.accountId != null && ch.id !== editingChannel?.id) {
+        map.set(ch.accountId, ch);
+      }
+    }
+    return map;
+  });
+
   $effect(() => {
     if (!channelDialogOpen) return;
     chError = null;
@@ -108,6 +118,13 @@
     const defaults = defaultChannelCurrenciesForScope(chScope);
     const resolvedCurrency = chCurrency.trim().toUpperCase() || defaults.currency;
     const resolvedSync = chSyncCurrencies.trim().toUpperCase() || defaults.syncCurrencies;
+    if (chAccountId !== "none") {
+      const boundBy = boundChannelByAccountId.get(Number(chAccountId));
+      if (boundBy) {
+        chError = `该记账账户已绑定渠道「${boundBy.code}」，一个记账账户只能绑定一个渠道`;
+        return;
+      }
+    }
     chBusy = true;
     try {
       await saveOfframpChannel(
@@ -260,12 +277,16 @@
             <SelectContent>
               <SelectItem value="none" label="暂不绑定">暂不绑定</SelectItem>
               {#each accounts as acc (acc.id)}
-                <SelectItem value={String(acc.id)} label={acc.name}>
-                  {acc.name}（{acc.defaultCurrency}）
+                {const boundBy = $derived(boundChannelByAccountId.get(acc.id))}
+                <SelectItem value={String(acc.id)} label={acc.name} disabled={Boolean(boundBy)}>
+                  {acc.name}（{acc.defaultCurrency}）{#if boundBy}（已绑定 {boundBy.code}）{/if}
                 </SelectItem>
               {/each}
             </SelectContent>
           </Select>
+          <p class="font-body text-[11px] text-muted-foreground">
+            每个记账账户仅可绑定一个出金渠道，避免同步当月去向时重复计入。
+          </p>
         </div>
       </DialogBody>
       <DialogFooter error={chError}>

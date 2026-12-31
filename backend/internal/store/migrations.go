@@ -543,6 +543,11 @@ var migrations = []migration{
 			return execDDLScript(ctx, tx, migrationV11OfframpUsageFees)
 		},
 	},
+	{
+		version: 12,
+		name:    "unique_offramp_channel_account",
+		apply:   applyUniqueOfframpChannelAccountIndex,
+	},
 }
 
 func (s *Store) migrate() error {
@@ -699,6 +704,33 @@ ON CONFLICT (channel_code, effective_date) DO NOTHING`,
 		}
 	}
 
+	return nil
+}
+
+func applyUniqueOfframpChannelAccountIndex(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `
+WITH ranked AS (
+  SELECT id,
+         ROW_NUMBER() OVER (
+           PARTITION BY account_id
+           ORDER BY is_active DESC, sort_order ASC, id ASC
+         ) AS rn
+  FROM offramp_channels
+  WHERE account_id IS NOT NULL
+)
+UPDATE offramp_channels
+SET account_id = NULL
+WHERE id IN (SELECT id FROM ranked WHERE rn > 1)`); err != nil {
+		return fmt.Errorf("deduplicate offramp_channels account_id: %w", err)
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`CREATE UNIQUE INDEX IF NOT EXISTS uq_offramp_channels_account_id
+ON offramp_channels (account_id)
+WHERE account_id IS NOT NULL`,
+	); err != nil {
+		return fmt.Errorf("create uq_offramp_channels_account_id: %w", err)
+	}
 	return nil
 }
 

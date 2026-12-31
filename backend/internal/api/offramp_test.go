@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"kakeibo/backend/internal/domain"
@@ -896,4 +897,84 @@ func TestOfframpAPI_ReviewRegressions(t *testing.T) {
 			t.Fatalf("unexpected workspace USDT grossSpendCny: %+v", ws.USDTUsages[0])
 		}
 	})
+}
+
+func TestOfframpAPI_ChannelAccountUniqueBinding(t *testing.T) {
+	h := newTestHarness(t)
+
+	acc := decodeResponse[domain.Account](t, h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+		"name": "HSBC HKD Card", "defaultCurrency": "HKD",
+	}), http.StatusCreated)
+	ws := decodeResponse[domain.OfframpWorkspace](t, h.doJSON(http.MethodGet, "/api/v1/offramp/workspace", testAdminToken, nil), http.StatusOK)
+
+	var hsbcCh, zaCh domain.OfframpChannel
+	for _, ch := range ws.Channels {
+		switch ch.Code {
+		case "HSBC":
+			hsbcCh = ch
+		case "ZA":
+			zaCh = ch
+		}
+	}
+	if hsbcCh.ID == 0 || zaCh.ID == 0 {
+		t.Fatalf("expected seeded HSBC and ZA channels, got %+v", ws.Channels)
+	}
+
+	// 1. Bind HSBC to acc X -> 200 OK
+	decodeResponse[domain.OfframpChannel](t, h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/offramp/channels/%d", hsbcCh.ID), testAdminToken, map[string]any{
+		"code": "HSBC", "name": "HSBC", "usageScope": "hkd", "currency": "HKD", "syncCurrencies": "HKD",
+		"accountId": acc.ID,
+	}), http.StatusOK)
+
+	// 2. Create a new channel bound to acc X -> 409 Conflict mentioning HSBC
+	createRec := h.doJSON(http.MethodPost, "/api/v1/offramp/channels", testAdminToken, map[string]any{
+		"code": "DUP-CH", "name": "Dup", "usageScope": "hkd", "currency": "HKD", "syncCurrencies": "HKD",
+		"accountId": acc.ID,
+	})
+	if createRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on create with bound account, got %d: %s", createRec.Code, createRec.Body.String())
+	}
+	if !strings.Contains(createRec.Body.String(), "HSBC") {
+		t.Fatalf("expected conflict message to mention HSBC, got %s", createRec.Body.String())
+	}
+
+	// 3. Update ZA to bind acc X -> 409 Conflict mentioning HSBC
+	updateOtherRec := h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/offramp/channels/%d", zaCh.ID), testAdminToken, map[string]any{
+		"code": "ZA", "name": "ZA Bank", "usageScope": "hkd", "currency": "HKD", "syncCurrencies": "HKD",
+		"accountId": acc.ID,
+	})
+	if updateOtherRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on update with bound account, got %d: %s", updateOtherRec.Code, updateOtherRec.Body.String())
+	}
+	if !strings.Contains(updateOtherRec.Body.String(), "HSBC") {
+		t.Fatalf("expected conflict message to mention HSBC, got %s", updateOtherRec.Body.String())
+	}
+
+	// 4. Update HSBC keeping acc X -> 200 OK
+	decodeResponse[domain.OfframpChannel](t, h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/offramp/channels/%d", hsbcCh.ID), testAdminToken, map[string]any{
+		"code": "HSBC", "name": "HSBC Bank", "usageScope": "hkd", "currency": "HKD", "syncCurrencies": "HKD",
+		"accountId": acc.ID,
+	}), http.StatusOK)
+
+	// 5. Unbind HSBC -> 200 OK, then bind ZA to acc X -> 200 OK
+	decodeResponse[domain.OfframpChannel](t, h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/offramp/channels/%d", hsbcCh.ID), testAdminToken, map[string]any{
+		"code": "HSBC", "name": "HSBC Bank", "usageScope": "hkd", "currency": "HKD", "syncCurrencies": "HKD",
+		"accountId": nil,
+	}), http.StatusOK)
+	decodeResponse[domain.OfframpChannel](t, h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/offramp/channels/%d", zaCh.ID), testAdminToken, map[string]any{
+		"code": "ZA", "name": "ZA Bank", "usageScope": "hkd", "currency": "HKD", "syncCurrencies": "HKD",
+		"accountId": acc.ID,
+	}), http.StatusOK)
+
+	// 6. Bulk import with two channels sharing accountName -> 409 Conflict
+	importRec := h.doJSON(http.MethodPost, "/api/v1/offramp/import", testAdminToken, map[string]any{
+		"dryRun": true,
+		"channels": []map[string]any{
+			{"code": "ZA", "name": "ZA Bank", "usageScope": "hkd", "currency": "HKD", "syncCurrencies": "HKD", "accountName": "HSBC HKD Card"},
+			{"code": "BOCHK", "name": "BOCHK", "usageScope": "hkd", "currency": "HKD", "syncCurrencies": "HKD", "accountName": "hsbc hkd card"},
+		},
+	})
+	if importRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on import with duplicate accountName, got %d: %s", importRec.Code, importRec.Body.String())
+	}
 }

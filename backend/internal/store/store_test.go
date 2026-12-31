@@ -1,8 +1,11 @@
 package store
 
 import (
+	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"testing"
 	"time"
 
@@ -184,5 +187,87 @@ VALUES (NOW(), 'expense', ?, 100.00, 'trip_settlement', ?, '云南行重复')`,
 		`INSERT INTO trips (name, status) VALUES ('北海道行', 'settled')`,
 	); err != nil {
 		t.Fatalf("expected settled trip insert alongside ongoing trip to succeed: %v", err)
+	}
+}
+
+func TestOfframpChannelAccountUniqueIndexAndMigrationDedup(t *testing.T) {
+	st := openTestStore(t)
+	ctx := t.Context()
+
+	accounts, err := st.ListAccounts(ctx, false)
+	if err != nil || len(accounts) == 0 {
+		t.Fatalf("list accounts: %v (len=%d)", err, len(accounts))
+	}
+	accID := accounts[0].ID
+
+	// Multiple channels with NULL account_id must be allowed.
+	ch1, err := st.CreateOfframpChannel(ctx, OfframpChannelInput{
+		Code: "UNBOUND-1", Name: "Unbound 1", UsageScope: domain.OfframpScopeHKD,
+		Currency: "HKD", SyncCurrencies: "HKD", AccountID: nil, SortOrder: 10, IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("create first unbound channel: %v", err)
+	}
+	ch2, err := st.CreateOfframpChannel(ctx, OfframpChannelInput{
+		Code: "UNBOUND-2", Name: "Unbound 2", UsageScope: domain.OfframpScopeHKD,
+		Currency: "HKD", SyncCurrencies: "HKD", AccountID: nil, SortOrder: 20, IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("create second unbound channel: %v", err)
+	}
+
+	// Binding a second channel to the same non-null account_id must return ErrConflict.
+	if _, err := st.UpdateOfframpChannel(ctx, ch1.ID, OfframpChannelInput{
+		Code: ch1.Code, Name: ch1.Name, UsageScope: ch1.UsageScope,
+		Currency: ch1.Currency, SyncCurrencies: ch1.SyncCurrencies, AccountID: &accID, SortOrder: 10, IsActive: true,
+	}); err != nil {
+		t.Fatalf("bind ch1 to account: %v", err)
+	}
+	if _, err := st.CreateOfframpChannel(ctx, OfframpChannelInput{
+		Code: "DUP-ACC", Name: "Dup", UsageScope: domain.OfframpScopeHKD,
+		Currency: "HKD", SyncCurrencies: "HKD", AccountID: &accID, SortOrder: 30, IsActive: true,
+	}); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("expected ErrConflict for duplicate account binding, got %v", err)
+	}
+
+	// Simulate pre-v12 duplicate rows by dropping the unique index, assigning the same account to ch1 and ch2,
+	// and re-running applyUniqueOfframpChannelAccountIndex.
+	if _, err := st.execContext(ctx, `DROP INDEX IF EXISTS uq_offramp_channels_account_id`); err != nil {
+		t.Fatalf("drop unique index: %v", err)
+	}
+	if _, err := st.execContext(ctx, `UPDATE offramp_channels SET account_id = ? WHERE id IN (?, ?)`, accID, ch1.ID, ch2.ID); err != nil {
+		t.Fatalf("seed duplicate account_id: %v", err)
+	}
+	if err := st.withTx(ctx, func(tx *sql.Tx) error {
+		return applyUniqueOfframpChannelAccountIndex(context.Background(), tx)
+	}); err != nil {
+		t.Fatalf("applyUniqueOfframpChannelAccountIndex: %v", err)
+	}
+
+	after1, err := st.GetOfframpChannelByID(ctx, ch1.ID)
+	if err != nil {
+		t.Fatalf("get ch1: %v", err)
+	}
+	after2, err := st.GetOfframpChannelByID(ctx, ch2.ID)
+	if err != nil {
+		t.Fatalf("get ch2: %v", err)
+	}
+	if after1.AccountID == nil || *after1.AccountID != accID {
+		t.Fatalf("expected higher-priority ch1 (sortOrder=10) to retain account %d, got %v", accID, after1.AccountID)
+	}
+	if after2.AccountID != nil {
+		t.Fatalf("expected duplicate ch2 (sortOrder=20) account_id to be cleared, got %v", *after2.AccountID)
+	}
+
+	// Unique index must exist again and reject duplicates.
+	var idxExists bool
+	if err := st.queryRowContext(
+		ctx,
+		`SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'uq_offramp_channels_account_id')`,
+	).Scan(&idxExists); err != nil {
+		t.Fatalf("check unique index existence: %v", err)
+	}
+	if !idxExists {
+		t.Fatalf("expected uq_offramp_channels_account_id index to exist after migration")
 	}
 }

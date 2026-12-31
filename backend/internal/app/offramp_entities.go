@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -26,7 +27,7 @@ func (s *Service) CreateOfframpChannel(ctx context.Context, req SaveOfframpChann
 	if err := s.requireStore(); err != nil {
 		return domain.OfframpChannel{}, err
 	}
-	in, err := s.validateChannelInput(ctx, req, 100, true)
+	in, err := s.validateChannelInput(ctx, req, 0, 100, true)
 	if err != nil {
 		return domain.OfframpChannel{}, err
 	}
@@ -48,7 +49,7 @@ func (s *Service) UpdateOfframpChannel(ctx context.Context, id int64, req SaveOf
 	if err != nil {
 		return domain.OfframpChannel{}, err
 	}
-	in, err := s.validateChannelInput(ctx, req, existing.SortOrder, existing.IsActive)
+	in, err := s.validateChannelInput(ctx, req, id, existing.SortOrder, existing.IsActive)
 	if err != nil {
 		return domain.OfframpChannel{}, err
 	}
@@ -79,7 +80,7 @@ func (s *Service) DeleteOfframpChannel(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Service) validateChannelInput(ctx context.Context, req SaveOfframpChannelRequest, defaultSort int, defaultActive bool) (store.OfframpChannelInput, error) {
+func (s *Service) validateChannelInput(ctx context.Context, req SaveOfframpChannelRequest, excludeChannelID int64, defaultSort int, defaultActive bool) (store.OfframpChannelInput, error) {
 	code := domain.CleanText(req.Code)
 	if code == "" {
 		return store.OfframpChannelInput{}, fmt.Errorf("%w: 渠道标识不能为空", domain.ErrBadRequest)
@@ -100,6 +101,13 @@ func (s *Service) validateChannelInput(ctx context.Context, req SaveOfframpChann
 	if req.AccountID != nil && *req.AccountID > 0 {
 		if _, err := s.store.GetAccountByID(ctx, *req.AccountID); err != nil {
 			return store.OfframpChannelInput{}, fmt.Errorf("%w: 绑定的记账账户不存在", domain.ErrBadRequest)
+		}
+		bound, err := s.store.GetOfframpChannelByAccountID(ctx, *req.AccountID)
+		if err == nil && bound.ID != excludeChannelID {
+			return store.OfframpChannelInput{}, fmt.Errorf("%w: 该记账账户已绑定渠道「%s」，一个记账账户只能绑定一个渠道", domain.ErrConflict, bound.Code)
+		}
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return store.OfframpChannelInput{}, err
 		}
 		v := *req.AccountID
 		accID = &v

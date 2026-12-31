@@ -11,6 +11,15 @@ import (
 
 // --- Channels ---
 
+const uniqueOfframpChannelAccountConstraint = "uq_offramp_channels_account_id"
+
+func mapOfframpChannelPGError(err error, defaultConflictMsg string) error {
+	if isPGUniqueConstraint(err, uniqueOfframpChannelAccountConstraint) {
+		return fmt.Errorf("%w: 该记账账户已绑定其他渠道，一个记账账户只能绑定一个渠道", domain.ErrConflict)
+	}
+	return mapPGError(err, defaultConflictMsg)
+}
+
 const offrampChannelSelect = `SELECT
   c.id, c.code, c.name, c.usage_scope, c.currency, c.sync_currencies,
   c.account_id, COALESCE(a.name, ''), c.sort_order, c.is_active, c.created_at
@@ -70,6 +79,14 @@ func (s *Store) GetOfframpChannelByCode(ctx context.Context, code string) (domai
 	return item, err
 }
 
+func (s *Store) GetOfframpChannelByAccountID(ctx context.Context, accountID int64) (domain.OfframpChannel, error) {
+	item, err := scanOfframpChannel(s.queryRowContext(ctx, offrampChannelSelect+` WHERE c.account_id = ?`, accountID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return item, fmt.Errorf("%w: 渠道不存在", domain.ErrNotFound)
+	}
+	return item, err
+}
+
 type OfframpChannelInput struct {
 	Code           string
 	Name           string
@@ -91,7 +108,7 @@ RETURNING id`,
 		in.Code, in.Name, string(in.UsageScope), in.Currency, in.SyncCurrencies, nullableInt64Arg(in.AccountID), in.SortOrder, in.IsActive,
 	).Scan(&id)
 	if err != nil {
-		return domain.OfframpChannel{}, mapPGError(err, "渠道标识已存在")
+		return domain.OfframpChannel{}, mapOfframpChannelPGError(err, "渠道标识已存在")
 	}
 	return s.GetOfframpChannelByID(ctx, id)
 }
@@ -130,7 +147,7 @@ WHERE id = $9`,
 			in.Code, in.Name, string(in.UsageScope), in.Currency, in.SyncCurrencies,
 			nullableInt64Arg(in.AccountID), in.SortOrder, in.IsActive, id,
 		); err != nil {
-			return mapPGError(err, "渠道标识冲突或关联账户无效")
+			return mapOfframpChannelPGError(err, "渠道标识冲突或关联账户无效")
 		}
 
 		if in.Code != oldCode {

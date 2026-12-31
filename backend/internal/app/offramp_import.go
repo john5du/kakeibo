@@ -48,6 +48,7 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 		payload.MonthlyFXLossAllowanceCNY = &v
 	}
 
+	seenAccountNames := make(map[string]string)
 	for _, ch := range req.Channels {
 		scope := domain.OfframpUsageScope(strings.ToLower(domain.CleanText(ch.UsageScope)))
 		if scope != domain.OfframpScopeHKD && scope != domain.OfframpScopeUSDT {
@@ -57,17 +58,29 @@ func (s *Service) ImportOfframpBundle(ctx context.Context, req domain.OfframpImp
 		if err != nil {
 			return domain.OfframpImportResult{}, fmt.Errorf("渠道 %q: %w", ch.Code, err)
 		}
+		code := domain.CleanText(ch.Code)
 		name := domain.CleanText(ch.Name)
 		if name == "" {
-			name = domain.CleanText(ch.Code)
+			name = code
+		}
+		accName := domain.CleanText(ch.AccountName)
+		if accName != "" {
+			accKey := strings.ToLower(accName)
+			if prevCode, exists := seenAccountNames[accKey]; exists && prevCode != code {
+				return domain.OfframpImportResult{}, fmt.Errorf(
+					"%w: 记账账户「%s」不能同时绑定多个渠道（%s、%s）",
+					domain.ErrConflict, accName, prevCode, code,
+				)
+			}
+			seenAccountNames[accKey] = code
 		}
 		payload.Channels = append(payload.Channels, store.OfframpChannelImportItem{
-			Code:           domain.CleanText(ch.Code),
+			Code:           code,
 			Name:           name,
 			UsageScope:     scope,
 			Currency:       cur,
 			SyncCurrencies: syncCur,
-			AccountName:    domain.CleanText(ch.AccountName),
+			AccountName:    accName,
 			SortOrder:      ch.SortOrder,
 		})
 	}
