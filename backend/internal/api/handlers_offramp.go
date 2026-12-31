@@ -9,72 +9,13 @@ import (
 	"kakeibo/backend/internal/domain"
 )
 
-func handleOfframpCRUD[Req any, Resp any](
-	w http.ResponseWriter,
-	r *http.Request,
-	idLabel string,
-	createFn func(context.Context, Req) (Resp, error),
-	updateFn func(context.Context, int64, Req) (Resp, error),
-	deleteFn func(context.Context, int64) error,
-) {
-	idRaw := r.PathValue("id")
-	if idRaw == "" {
-		if r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req Req
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := createFn(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-		return
-	}
-
-	id, ok := parsePositiveID(idRaw)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid "+idLabel+" id")
-		return
-	}
-	switch r.Method {
-	case http.MethodPut:
-		var req Req
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := updateFn(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := deleteFn(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
-}
-
 func (s *Server) handleOfframpWorkspace(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	ws, err := s.service.GetOfframpWorkspace(r.Context())
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, ws)
+	writeResult(w, http.StatusOK, ws, err)
 }
 
 func (s *Server) handleOfframpLedgerSync(w http.ResponseWriter, r *http.Request) {
@@ -101,11 +42,7 @@ func (s *Server) handleOfframpLedgerSync(w http.ResponseWriter, r *http.Request)
 		EndDate:      q.Get("endDate"),
 		IncludeTrips: includeTrips,
 	})
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, preview)
+	writeResult(w, http.StatusOK, preview, err)
 }
 
 func (s *Server) handleOfframpSettings(w http.ResponseWriter, r *http.Request) {
@@ -118,15 +55,11 @@ func (s *Server) handleOfframpSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := s.service.UpdateOfframpSettings(r.Context(), req)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, updated)
+	writeResult(w, http.StatusOK, updated, err)
 }
 
 func (s *Server) handleOfframpChannels(w http.ResponseWriter, r *http.Request) {
-	handleOfframpCRUD(w, r, "channel",
+	handleResourceWrites(w, r, "channel",
 		s.service.CreateOfframpChannel,
 		s.service.UpdateOfframpChannel,
 		s.service.DeleteOfframpChannel,
@@ -134,7 +67,7 @@ func (s *Server) handleOfframpChannels(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOfframpCashbackRules(w http.ResponseWriter, r *http.Request) {
-	handleOfframpCRUD(w, r, "cashback rule",
+	handleResourceWrites(w, r, "cashback rule",
 		s.service.CreateOfframpCashbackRule,
 		s.service.UpdateOfframpCashbackRule,
 		s.service.DeleteOfframpCashbackRule,
@@ -142,7 +75,7 @@ func (s *Server) handleOfframpCashbackRules(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleOfframpCostPeriods(w http.ResponseWriter, r *http.Request) {
-	handleOfframpCRUD(w, r, "cost period",
+	handleResourceWrites(w, r, "cost period",
 		s.service.CreateOfframpCostPeriod,
 		s.service.UpdateOfframpCostPeriod,
 		s.service.DeleteOfframpCostPeriod,
@@ -150,7 +83,7 @@ func (s *Server) handleOfframpCostPeriods(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleOfframpBatches(w http.ResponseWriter, r *http.Request) {
-	handleOfframpCRUD(w, r, "batch",
+	handleResourceWrites(w, r, "batch",
 		s.service.CreateOfframpBatch,
 		s.service.UpdateOfframpBatch,
 		s.service.DeleteOfframpBatch,
@@ -171,11 +104,7 @@ func handleOfframpBatchCreate[Req any, Resp any](
 		return
 	}
 	created, err := createFn(r.Context(), req)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"items": created})
+	writeResult(w, http.StatusCreated, map[string]any{"items": created}, err)
 }
 
 func (s *Server) handleOfframpHKDUsagesBatch(w http.ResponseWriter, r *http.Request) {
@@ -183,7 +112,7 @@ func (s *Server) handleOfframpHKDUsagesBatch(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleOfframpHKDUsages(w http.ResponseWriter, r *http.Request) {
-	handleOfframpCRUD(w, r, "hkd usage",
+	handleResourceWrites(w, r, "hkd usage",
 		s.service.CreateOfframpHKDUsage,
 		s.service.UpdateOfframpHKDUsage,
 		s.service.DeleteOfframpHKDUsage,
@@ -195,7 +124,7 @@ func (s *Server) handleOfframpUSDTUsagesBatch(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Server) handleOfframpUSDTUsages(w http.ResponseWriter, r *http.Request) {
-	handleOfframpCRUD(w, r, "usdt usage",
+	handleResourceWrites(w, r, "usdt usage",
 		s.service.CreateOfframpUSDTUsage,
 		s.service.UpdateOfframpUSDTUsage,
 		s.service.DeleteOfframpUSDTUsage,
@@ -203,7 +132,7 @@ func (s *Server) handleOfframpUSDTUsages(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleOfframpReconciliations(w http.ResponseWriter, r *http.Request) {
-	handleOfframpCRUD(w, r, "reconciliation",
+	handleResourceWrites(w, r, "reconciliation",
 		s.service.CreateOfframpReconciliation,
 		s.service.UpdateOfframpReconciliation,
 		s.service.DeleteOfframpReconciliation,
@@ -220,9 +149,5 @@ func (s *Server) handleOfframpImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.service.ImportOfframpBundle(r.Context(), req)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
+	writeResult(w, http.StatusOK, res, err)
 }

@@ -98,3 +98,30 @@ func TestFilterBoundsForTransactionsAndExport(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceWriteValidation(t *testing.T) {
+	h := newTestHarness(t)
+	for _, tc := range []struct {
+		method, path string
+		status       int
+		message      string
+	}{
+		{http.MethodGet, "accounts/1", http.StatusMethodNotAllowed, "method not allowed"},
+		{http.MethodPost, "categories/1", http.StatusMethodNotAllowed, "method not allowed"},
+		{http.MethodDelete, "accounts", http.StatusMethodNotAllowed, "method not allowed"},
+		{http.MethodGet, "offramp/batches", http.StatusMethodNotAllowed, "method not allowed"},
+		{http.MethodPut, "accounts/0", http.StatusBadRequest, "invalid account id"},
+		{http.MethodGet, "categories/abc", http.StatusBadRequest, "invalid category id"},
+		{http.MethodPut, "offramp/cost-periods/-1", http.StatusBadRequest, "invalid cost period id"},
+		{http.MethodPost, "categories", http.StatusBadRequest, "invalid json body"},
+		{http.MethodPut, "offramp/batches/1", http.StatusBadRequest, "invalid json body"},
+		{http.MethodDelete, "accounts/999999", http.StatusNotFound, "not found"},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := h.doJSON(tc.method, "/api/v1/"+tc.path, testAdminToken, nil)
+			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.message) {
+				t.Fatalf("got %d %s, want %d containing %q", rec.Code, rec.Body, tc.status, tc.message)
+			}
+		})
+	}
+}

@@ -10,8 +10,7 @@ func (s *Server) handleRecurringRules(w http.ResponseWriter, r *http.Request) {
 	var id int64
 	if raw := r.PathValue("id"); raw != "" {
 		var ok bool
-		if id, ok = parsePositiveID(raw); !ok {
-			writeError(w, http.StatusBadRequest, "invalid recurring rule id")
+		if id, ok = readPathID(w, raw, "recurring rule"); !ok {
 			return
 		}
 	}
@@ -19,32 +18,20 @@ func (s *Server) handleRecurringRules(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case id == 0 && r.Method == http.MethodGet:
 		items, err := s.service.ListRecurringRules(r.Context())
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"items": items})
+		writeResult(w, http.StatusOK, map[string]any{"items": items}, err)
 	case id == 0 && r.Method == http.MethodPost, id != 0 && r.Method == http.MethodPut:
 		var req app.RecurringRuleRequest
 		if !decodeJSONBody(w, r, &req) {
 			return
 		}
 		item, err := s.service.SaveRecurringRule(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
 		status := http.StatusOK
 		if id == 0 {
 			status = http.StatusCreated
 		}
-		writeJSON(w, status, item)
+		writeResult(w, status, item, err)
 	case id != 0 && r.Method == http.MethodDelete:
-		if err := s.service.DeleteRecurringRule(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+		writeDeleted(w, s.service.DeleteRecurringRule(r.Context(), id))
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}

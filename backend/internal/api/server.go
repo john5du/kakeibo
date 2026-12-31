@@ -113,10 +113,10 @@ func NewServerWithConfig(service *app.Service, cfg config.Config) *Server {
 	// Metadata & Config
 	s.mux.HandleFunc("/api/v1/categories", s.requireService(s.handleCategories))
 	s.mux.HandleFunc("/api/v1/categories/reorder", s.requireService(s.handleCategoriesReorder))
-	s.mux.HandleFunc("/api/v1/categories/{id}", s.requireService(s.handleCategoryByID))
+	s.mux.HandleFunc("/api/v1/categories/{id}", s.requireService(s.handleCategories))
 	s.mux.HandleFunc("/api/v1/accounts", s.requireService(s.handleAccounts))
 	s.mux.HandleFunc("/api/v1/accounts/reorder", s.requireService(s.handleAccountsReorder))
-	s.mux.HandleFunc("/api/v1/accounts/{id}", s.requireService(s.handleAccountByID))
+	s.mux.HandleFunc("/api/v1/accounts/{id}", s.requireService(s.handleAccounts))
 	s.mux.HandleFunc("/api/v1/settings", s.requireService(s.handleSettings))
 	s.mux.HandleFunc("/api/v1/tokens", s.requireService(s.handleTokens))
 	s.mux.HandleFunc("/api/v1/tokens/{id}", s.requireService(s.handleTokenDelete))

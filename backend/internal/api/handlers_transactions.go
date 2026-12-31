@@ -65,11 +65,7 @@ func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		res, err := s.service.ListTransactions(r.Context(), filter)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, res)
+		writeResult(w, http.StatusOK, res, err)
 	case http.MethodPost:
 		var req app.CreateTransactionRequest
 		if !decodeJSONBody(w, r, &req) {
@@ -77,27 +73,11 @@ func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.IsTrip.Bool() {
 			created, duplicate, err := s.service.CreateActiveTripExpense(r.Context(), req)
-			if err != nil {
-				writeAppError(w, err)
-				return
-			}
-			status := http.StatusCreated
-			if duplicate {
-				status = http.StatusOK
-			}
-			writeJSON(w, status, created)
+			writeEntryResult(w, created, duplicate, err)
 			return
 		}
 		created, duplicate, err := s.service.CreateTransaction(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		status := http.StatusCreated
-		if duplicate {
-			status = http.StatusOK
-		}
-		writeJSON(w, status, created)
+		writeEntryResult(w, created, duplicate, err)
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
@@ -120,45 +100,23 @@ func (s *Server) handleTransactionNoteSuggestions(w http.ResponseWriter, r *http
 		return
 	}
 	items, err := s.service.NoteSuggestions(r.Context(), q.Get("q"), q.Get("direction"), catID, limit)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeResult(w, http.StatusOK, map[string]any{"items": items}, err)
 }
 
 func (s *Server) handleTransactionByID(w http.ResponseWriter, r *http.Request) {
-	id, ok := parsePositiveID(r.PathValue("id"))
+	id, ok := readPathID(w, r.PathValue("id"), "transaction")
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid transaction id")
 		return
 	}
 
 	switch r.Method {
 	case http.MethodGet:
 		item, err := s.service.GetTransaction(r.Context(), id)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, item)
+		writeResult(w, http.StatusOK, item, err)
 	case http.MethodPut:
-		var req app.UpdateTransactionRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateTransaction(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
+		handleUpdate(w, r, id, s.service.UpdateTransaction)
 	case http.MethodDelete:
-		if err := s.service.DeleteTransaction(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+		writeDeleted(w, s.service.DeleteTransaction(r.Context(), id))
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
@@ -177,11 +135,7 @@ func (s *Server) handleAnalyticsYearly(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, err := s.service.GetYearlyAnalytics(r.Context(), year)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, data)
+	writeResult(w, http.StatusOK, data, err)
 }
 
 func (s *Server) handleAnalyticsMonthly(w http.ResponseWriter, r *http.Request) {
@@ -201,9 +155,5 @@ func (s *Server) handleAnalyticsMonthly(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	data, err := s.service.GetMonthlyAnalytics(r.Context(), year, month)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, data)
+	writeResult(w, http.StatusOK, data, err)
 }

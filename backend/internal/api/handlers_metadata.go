@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"kakeibo/backend/internal/app"
@@ -13,172 +14,61 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		settings, err := s.service.GetSettings(r.Context())
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, settings)
+		writeResult(w, http.StatusOK, settings, err)
 	case http.MethodPut:
 		var req app.UpdateSettingsRequest
 		if !decodeJSONBody(w, r, &req) {
 			return
 		}
 		updated, err := s.service.UpdateSettings(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
+		writeResult(w, http.StatusOK, updated, err)
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+func handleReorder[Req any](w http.ResponseWriter, r *http.Request, reorder func(context.Context, Req) error) {
+	if r.Method != http.MethodPut {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req Req
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	writeResult(w, http.StatusOK, map[string]bool{"ok": true}, reorder(r.Context(), req))
 }
 
 // --- Categories ---
 
 func (s *Server) handleCategories(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		direction := r.URL.Query().Get("direction")
-		includeInactive := parseBoolQuery(r.URL.Query().Get("includeInactive"))
-		items, err := s.service.ListCategories(r.Context(), direction, includeInactive)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"items": items})
-	case http.MethodPost:
-		var req app.CreateCategoryRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateCategory(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if r.Method == http.MethodGet && r.PathValue("id") == "" {
+		q := r.URL.Query()
+		items, err := s.service.ListCategories(r.Context(), q.Get("direction"), parseBoolQuery(q.Get("includeInactive")))
+		writeResult(w, http.StatusOK, map[string]any{"items": items}, err)
+		return
 	}
+	handleResourceWrites(w, r, "category", s.service.CreateCategory, s.service.UpdateCategory, s.service.DeleteCategory)
 }
 
 func (s *Server) handleCategoriesReorder(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	var req app.ReorderCategoriesRequest
-	if !decodeJSONBody(w, r, &req) {
-		return
-	}
-	if err := s.service.ReorderCategories(r.Context(), req); err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-func (s *Server) handleCategoryByID(w http.ResponseWriter, r *http.Request) {
-	id, ok := parsePositiveID(r.PathValue("id"))
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid category id")
-		return
-	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.UpdateCategoryRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateCategory(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteCategory(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
+	handleReorder(w, r, s.service.ReorderCategories)
 }
 
 // --- Accounts ---
 
 func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
+	if r.Method == http.MethodGet && r.PathValue("id") == "" {
 		includeInactive := parseBoolQuery(r.URL.Query().Get("includeInactive"))
 		items, err := s.service.ListAccounts(r.Context(), includeInactive)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"items": items})
-	case http.MethodPost:
-		var req app.CreateAccountRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateAccount(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		writeResult(w, http.StatusOK, map[string]any{"items": items}, err)
+		return
 	}
+	handleResourceWrites(w, r, "account", s.service.CreateAccount, s.service.UpdateAccount, s.service.DeleteAccount)
 }
 
 func (s *Server) handleAccountsReorder(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	var req app.ReorderAccountsRequest
-	if !decodeJSONBody(w, r, &req) {
-		return
-	}
-	if err := s.service.ReorderAccounts(r.Context(), req); err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-func (s *Server) handleAccountByID(w http.ResponseWriter, r *http.Request) {
-	id, ok := parsePositiveID(r.PathValue("id"))
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid account id")
-		return
-	}
-	switch r.Method {
-	case http.MethodPut:
-		var req app.UpdateAccountRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		updated, err := s.service.UpdateAccount(r.Context(), id, req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, updated)
-	case http.MethodDelete:
-		if err := s.service.DeleteAccount(r.Context(), id); err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-	}
+	handleReorder(w, r, s.service.ReorderAccounts)
 }
 
 // --- API Tokens ---
@@ -187,48 +77,29 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		items, err := s.service.ListAPITokens(r.Context())
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"items": items})
+		writeResult(w, http.StatusOK, map[string]any{"items": items}, err)
 	case http.MethodPost:
-		var req app.CreateAPITokenRequest
-		if !decodeJSONBody(w, r, &req) {
-			return
-		}
-		created, err := s.service.CreateAPIToken(r.Context(), req)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
+		handleCreate(w, r, s.service.CreateAPIToken)
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
 }
 
 func (s *Server) handleTokenDelete(w http.ResponseWriter, r *http.Request) {
-	id, ok := parsePositiveID(r.PathValue("id"))
+	id, ok := readPathID(w, r.PathValue("id"), "token")
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid token id")
 		return
 	}
 	if r.Method != http.MethodDelete {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if err := s.service.DeleteAPIToken(r.Context(), id); err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+	writeDeleted(w, s.service.DeleteAPIToken(r.Context(), id))
 }
 
 func (s *Server) handleTokenRevoke(w http.ResponseWriter, r *http.Request) {
-	id, ok := parsePositiveID(r.PathValue("id"))
+	id, ok := readPathID(w, r.PathValue("id"), "token")
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid token id")
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -236,11 +107,7 @@ func (s *Server) handleTokenRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	revoked, err := s.service.RevokeAPIToken(r.Context(), id)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, revoked)
+	writeResult(w, http.StatusOK, revoked, err)
 }
 
 // --- Operation Logs ---
@@ -276,9 +143,5 @@ func (s *Server) handleOperationLogs(w http.ResponseWriter, r *http.Request) {
 		Page:         page,
 		PageSize:     pageSize,
 	})
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
+	writeResult(w, http.StatusOK, res, err)
 }

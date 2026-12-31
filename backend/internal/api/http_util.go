@@ -76,13 +76,10 @@ func decodeJSONBodyWithLimit(w http.ResponseWriter, r *http.Request, dest any, m
 	return false
 }
 
-func parsePositiveID(raw string) (int64, bool) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return 0, false
-	}
-	v, err := strconv.ParseInt(trimmed, 10, 64)
+func readPathID(w http.ResponseWriter, raw, label string) (int64, bool) {
+	v, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 	if err != nil || v <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid "+label+" id")
 		return 0, false
 	}
 	return v, true
@@ -151,6 +148,27 @@ func parseBoolQuery(raw string) bool {
 	default:
 		return false
 	}
+}
+
+func writeResult(w http.ResponseWriter, status int, data any, err error) {
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, status, data)
+}
+
+// Replaying an idempotent write returns the original record with 200.
+func writeEntryResult(w http.ResponseWriter, data any, duplicate bool, err error) {
+	status := http.StatusCreated
+	if duplicate {
+		status = http.StatusOK
+	}
+	writeResult(w, status, data, err)
+}
+
+func writeDeleted(w http.ResponseWriter, err error) {
+	writeResult(w, http.StatusOK, map[string]bool{"deleted": true}, err)
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {

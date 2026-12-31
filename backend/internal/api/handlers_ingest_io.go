@@ -14,11 +14,7 @@ func (s *Server) handleIngestOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.service.GetIngestOptions(r.Context())
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
+	writeResult(w, http.StatusOK, res, err)
 }
 
 func (s *Server) handleIngestTransaction(w http.ResponseWriter, r *http.Request) {
@@ -32,15 +28,7 @@ func (s *Server) handleIngestTransaction(w http.ResponseWriter, r *http.Request)
 	}
 	actor, _ := domain.OperationActorFromContext(r.Context())
 	res, err := s.service.IngestTransaction(r.Context(), actor.CallerID(), req)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	status := http.StatusCreated
-	if res.Duplicate {
-		status = http.StatusOK
-	}
-	writeJSON(w, status, res)
+	writeEntryResult(w, res, res.Duplicate, err)
 }
 
 func (s *Server) handleIngestTrip(w http.ResponseWriter, r *http.Request) {
@@ -53,15 +41,11 @@ func (s *Server) handleIngestTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.service.IngestTripControl(r.Context(), req)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
 	status := http.StatusOK
 	if res.Action == "start" {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, res)
+	writeResult(w, status, res, err)
 }
 
 func (s *Server) handleImportBundle(w http.ResponseWriter, r *http.Request) {
@@ -74,11 +58,7 @@ func (s *Server) handleImportBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := s.service.ImportBundle(r.Context(), req)
-	if err != nil {
-		writeAppError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
+	writeResult(w, http.StatusOK, res, err)
 }
 
 func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
