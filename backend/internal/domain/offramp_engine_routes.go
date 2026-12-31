@@ -146,6 +146,9 @@ func buildRouteStats(batchWorks []*batchWork, usdtWorks []*usdtWork) []OfframpRo
 		merged := newRouteAgg()
 		merged.merge(batchRouteAgg[rs])
 		merged.merge(directChannelAgg[rs])
+		if merged.count == 0 {
+			continue
+		}
 
 		var clRate *big.Rat
 		if merged.closedUSDT.Sign() > 0 {

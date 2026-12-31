@@ -73,6 +73,20 @@
     breakdownItems.reduce((max, row) => Math.max(max, Math.max(0, decimalToNumber(row.realizedCny))), 0)
   );
 
+  const visibleRouteStats = $derived(ov.routeStats.filter((st) => st.count > 0));
+  const routeGridClass = $derived.by(() => {
+    switch (visibleRouteStats.length) {
+      case 1:
+        return "grid-cols-1";
+      case 2:
+        return "grid-cols-1 sm:grid-cols-2";
+      case 3:
+        return "grid-cols-1 md:grid-cols-3";
+      default:
+        return "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4";
+    }
+  });
+
   function alertTargetTab(alert: OfframpAlert): OfframpTab {
     switch (alert.source) {
       case "cost_period":
@@ -452,10 +466,15 @@
       </span>
     </div>
 
-    <div class="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 xl:grid-cols-4">
-      {#each ov.routeStats as st (st.routeSource)}
-        {const closedRatio = $derived(st.count > 0 ? Math.min(100, Math.round((st.closedCount / st.count) * 1000) / 10) : 0)}
-        <div class="flex flex-col justify-between gap-3.5 bg-card p-4 hover:bg-surface-subtle/35 sm:p-5">
+    {#if visibleRouteStats.length === 0}
+      <p class="px-4 py-8 text-center font-body text-sm text-muted-foreground sm:px-6">
+        暂无有效出金路线记录
+      </p>
+    {:else}
+      <div class={cn("grid -mb-px -mr-px bg-card", routeGridClass)}>
+        {#each visibleRouteStats as st (st.routeSource)}
+          {const closedRatio = $derived(st.count > 0 ? Math.min(100, Math.round((st.closedCount / st.count) * 1000) / 10) : 0)}
+          <div class="flex flex-col justify-between gap-3.5 border-b border-r border-border bg-card p-4 hover:bg-surface-subtle/35 sm:p-5">
           <div class="flex items-center justify-between gap-2">
             <span class="font-display text-sm font-semibold text-foreground">{st.routeSource}</span>
             <Badge variant="secondary" class="num font-mono text-[11px]">{st.count} 笔</Badge>
@@ -506,7 +525,8 @@
           </div>
         </div>
       {/each}
-    </div>
+      </div>
+    {/if}
   </div>
 
   <!-- Priority Open Batches (compact todo rows, shown only when non-empty) -->

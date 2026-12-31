@@ -526,6 +526,9 @@ func TestComputeOfframpWorkspace_RouteStatsIncludeEtherfiBatchesAndCustomDirectC
 		t.Fatalf("expected overview realizedCny 282.00, got %s", ws.Overview.RealizedCNY)
 	}
 
+	if len(ws.Overview.RouteStats) != 2 || ws.Overview.RouteStats[0].RouteSource != "ether.fi" || ws.Overview.RouteStats[1].RouteSource != "RedotPay" {
+		t.Fatalf("expected only non-empty routes [ether.fi, RedotPay], got %+v", ws.Overview.RouteStats)
+	}
 	byRoute := make(map[string]OfframpRouteStat)
 	sumRealized := mustParseRat("0")
 	for _, st := range ws.Overview.RouteStats {
@@ -1180,7 +1183,7 @@ func TestComputeOfframpWorkspace_EmptyAndInputOrderDeterminism(t *testing.T) {
 	if !empty.Overview.ConservationBalanced || empty.Overview.ConservationDiffCNY != "0.000000" {
 		t.Fatalf("empty workspace should be balanced, got %v / %s", empty.Overview.ConservationBalanced, empty.Overview.ConservationDiffCNY)
 	}
-	if empty.Overview.PendingAlertCount != 0 || len(empty.Overview.Pools) != 4 || len(empty.Overview.RealizedBreakdown) != 5 || len(empty.Overview.RouteStats) != 4 {
+	if empty.Overview.PendingAlertCount != 0 || len(empty.Overview.Pools) != 4 || len(empty.Overview.RealizedBreakdown) != 5 || len(empty.Overview.RouteStats) != 0 {
 		t.Fatalf("unexpected empty overview dimensions: alerts=%d pools=%d breakdown=%d routes=%d",
 			empty.Overview.PendingAlertCount, len(empty.Overview.Pools), len(empty.Overview.RealizedBreakdown), len(empty.Overview.RouteStats))
 	}
