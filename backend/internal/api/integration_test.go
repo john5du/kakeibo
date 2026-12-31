@@ -1077,6 +1077,26 @@ func TestShortcutsIngestTokensAndIdempotency(t *testing.T) {
 	}
 }
 
+func TestImportBundleFeeErrorsIdentifyRecord(t *testing.T) {
+	h := newTestHarness(t)
+	for _, tc := range []struct {
+		key              string
+		item             map[string]any
+		location, reason string
+	}{
+		{"accounts", map[string]any{"name": "手续费测试", "feeEnabled": true, "feeRate": "0"}, "accounts[手续费测试]", "手续费比例必须大于 0"},
+		{"transactions", map[string]any{"occurredAt": "2026-05-01", "direction": "收入", "amountCny": "10", "feeCny": "1"}, "transactions[0]", "收入不支持设置手续费"},
+		{"trips", map[string]any{"name": "旅行测试", "expenses": []map[string]any{{"occurredAt": "2026-05-01", "amountCny": "10", "feeCny": "10"}}}, "trips[0].expenses[0]", "手续费必须小于总金额"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			rec := h.doJSON(http.MethodPost, "/api/v1/import/bundle", testAdminToken, map[string]any{tc.key: []map[string]any{tc.item}})
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), tc.location) || !strings.Contains(rec.Body.String(), tc.reason) {
+				t.Fatalf("unexpected error %d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+}
+
 func TestImportBundleIdempotencyAndExports(t *testing.T) {
 	h := newTestHarness(t)
 

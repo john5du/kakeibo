@@ -140,19 +140,9 @@ func (b *bundleImportSession) importAccounts(ctx context.Context, items []domain
 		if sortOrder <= 0 {
 			sortOrder = nextAccountSortTx(b.accList)
 		}
-		rateScaled, err := domain.ParseFeeRateScaled(in.FeeRate.String())
+		feeRate, threshold, err := domain.ParseAccountFeeConfig(in.FeeEnabled, in.FeeRate.String(), in.FeeThresholdCNY.String())
 		if err != nil {
 			return fmt.Errorf("accounts[%s]: %w", name, err)
-		}
-		if in.FeeEnabled && rateScaled <= 0 {
-			return fmt.Errorf("accounts[%s]: %w: 启用手续费时比例必须大于 0", name, domain.ErrBadRequest)
-		}
-		var thresholdCents int64
-		if raw := in.FeeThresholdCNY.String(); raw != "" {
-			thresholdCents, err = domain.ParseCNYCents(raw)
-			if err != nil || thresholdCents < 0 {
-				return fmt.Errorf("accounts[%s]: %w: 无效的手续费阈值 %q", name, domain.ErrBadRequest, raw)
-			}
 		}
 		created, err := scanAccount(b.tx.QueryRowContext(
 			ctx,
@@ -163,8 +153,8 @@ RETURNING `+accountColumns,
 			name,
 			cur,
 			in.FeeEnabled,
-			domain.FormatFeeRateScaled(rateScaled),
-			domain.FormatCNYCents(thresholdCents),
+			feeRate,
+			threshold,
 			sortOrder,
 		))
 		if err != nil {
@@ -289,7 +279,7 @@ func (b *bundleImportSession) importTransactions(ctx context.Context, items []do
 		if err != nil || amtCents <= 0 {
 			return fmt.Errorf("transactions[%d]: %w: invalid amountCny %q", idx, domain.ErrBadRequest, item.AmountCNY.String())
 		}
-		feeStr, err := parseOptionalFee(item.FeeCNY.String(), dir, amtCents)
+		feeStr, err := domain.ParseOptionalFee(item.FeeCNY.String(), dir, amtCents)
 		if err != nil {
 			return fmt.Errorf("transactions[%d]: %w", idx, err)
 		}
@@ -302,7 +292,7 @@ func (b *bundleImportSession) importTransactions(ctx context.Context, items []do
 			return fmt.Errorf("transactions[%d]: %w", idx, err)
 		}
 
-		foreignAmtArg, foreignCurArg, err := parseOptionalForeign(item.ForeignAmount.String(), item.ForeignCurrency)
+		foreignAmtArg, foreignCurArg, err := domain.ParseOptionalForeign(item.ForeignAmount.String(), item.ForeignCurrency, "")
 		if err != nil {
 			return fmt.Errorf("transactions[%d]: %w", idx, err)
 		}
@@ -425,7 +415,7 @@ func (b *bundleImportSession) importTripExpenses(ctx context.Context, tIdx int, 
 		if err != nil || amtCents <= 0 {
 			return fmt.Errorf("trips[%d].expenses[%d]: %w: invalid amountCny %q", tIdx, eIdx, domain.ErrBadRequest, exp.AmountCNY.String())
 		}
-		feeStr, err := parseOptionalFee(exp.FeeCNY.String(), domain.DirectionExpense, amtCents)
+		feeStr, err := domain.ParseOptionalFee(exp.FeeCNY.String(), domain.DirectionExpense, amtCents)
 		if err != nil {
 			return fmt.Errorf("trips[%d].expenses[%d]: %w", tIdx, eIdx, err)
 		}
@@ -437,7 +427,7 @@ func (b *bundleImportSession) importTripExpenses(ctx context.Context, tIdx int, 
 		if err != nil {
 			return fmt.Errorf("trips[%d].expenses[%d]: %w", tIdx, eIdx, err)
 		}
-		foreignAmtArg, foreignCurArg, err := parseOptionalForeign(exp.ForeignAmount.String(), exp.ForeignCurrency)
+		foreignAmtArg, foreignCurArg, err := domain.ParseOptionalForeign(exp.ForeignAmount.String(), exp.ForeignCurrency, "")
 		if err != nil {
 			return fmt.Errorf("trips[%d].expenses[%d]: %w", tIdx, eIdx, err)
 		}
@@ -656,37 +646,6 @@ func nextAccountSortTx(list []domain.Account) int {
 		}
 	}
 	return maxOrder + 10
-}
-
-func parseOptionalForeign(amountRaw string, currencyRaw string) (any, any, error) {
-	amt, cur, err := domain.ParseOptionalForeign(amountRaw, currencyRaw, "")
-	if err != nil {
-		return nil, nil, err
-	}
-	if amt == nil {
-		return nil, nil, nil
-	}
-	return *amt, *cur, nil
-}
-
-func parseOptionalFee(raw string, dir domain.Direction, amountCents int64) (string, error) {
-	cleaned := domain.CleanText(raw)
-	if cleaned == "" {
-		return "0.00", nil
-	}
-	feeCents, err := domain.ParseCNYCents(cleaned)
-	if err != nil || feeCents < 0 {
-		return "", fmt.Errorf("%w: invalid feeCny %q", domain.ErrBadRequest, raw)
-	}
-	if feeCents > 0 {
-		if dir != domain.DirectionExpense {
-			return "", fmt.Errorf("%w: income cannot have feeCny", domain.ErrBadRequest)
-		}
-		if feeCents >= amountCents {
-			return "", fmt.Errorf("%w: feeCny must be less than amountCny", domain.ErrBadRequest)
-		}
-	}
-	return domain.FormatCNYCents(feeCents), nil
 }
 
 func splitLeadingEmojiAndName(raw string) (emoji string, name string) {

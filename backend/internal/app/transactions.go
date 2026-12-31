@@ -102,7 +102,7 @@ func (s *Service) validateEntryFields(ctx context.Context, req TransactionFields
 	if err != nil || cents <= 0 {
 		return in, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
 	}
-	feeCNY, err := validateOptionalFee(req.FeeCNY.String(), dir, cents)
+	feeCNY, err := domain.ParseOptionalFee(req.FeeCNY.String(), dir, cents)
 	if err != nil {
 		return in, err
 	}

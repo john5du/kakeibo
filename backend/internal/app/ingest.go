@@ -232,7 +232,7 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 
 	feeCNY := "0.00"
 	if req.FeeCNY != nil {
-		feeCNY, err = validateOptionalFee(req.FeeCNY.String(), dir, cents)
+		feeCNY, err = domain.ParseOptionalFee(req.FeeCNY.String(), dir, cents)
 		if err != nil {
 			return IngestTransactionResult{}, err
 		}

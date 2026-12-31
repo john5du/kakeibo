@@ -434,7 +434,7 @@ func (s *Service) CreateAccount(ctx context.Context, req CreateAccountRequest) (
 	if req.FeeThresholdCNY != nil {
 		thresholdRaw = req.FeeThresholdCNY.String()
 	}
-	feeRate, feeThreshold, err := validateAccountFeeConfig(feeEnabled, rateRaw, thresholdRaw)
+	feeRate, feeThreshold, err := domain.ParseAccountFeeConfig(feeEnabled, rateRaw, thresholdRaw)
 	if err != nil {
 		return domain.Account{}, err
 	}
@@ -457,14 +457,7 @@ func (s *Service) CreateAccount(ctx context.Context, req CreateAccountRequest) (
 		"account",
 		&created.ID,
 		fmt.Sprintf("新增账户「%s」（%s%s）", created.Name, created.DefaultCurrency, formatAccountFeeNote(created)),
-		map[string]any{
-			"name":            created.Name,
-			"defaultCurrency": created.DefaultCurrency,
-			"feeEnabled":      created.FeeEnabled,
-			"feeRate":         created.FeeRate,
-			"feeThresholdCny": created.FeeThresholdCNY,
-			"isActive":        created.IsActive,
-		},
+		accountLogDetail(created),
 	)
 	return created, nil
 }
@@ -513,7 +506,7 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccount
 	if req.FeeThresholdCNY != nil {
 		thresholdRaw = req.FeeThresholdCNY.String()
 	}
-	feeRate, feeThreshold, err := validateAccountFeeConfig(feeEnabled, rateRaw, thresholdRaw)
+	feeRate, feeThreshold, err := domain.ParseAccountFeeConfig(feeEnabled, rateRaw, thresholdRaw)
 	if err != nil {
 		return domain.Account{}, err
 	}
@@ -545,22 +538,8 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, req UpdateAccount
 		&updated.ID,
 		fmt.Sprintf("更新账户「%s」（%s%s）%s", updated.Name, updated.DefaultCurrency, formatAccountFeeNote(updated), statusNote),
 		map[string]any{
-			"before": map[string]any{
-				"name":            existing.Name,
-				"defaultCurrency": existing.DefaultCurrency,
-				"feeEnabled":      existing.FeeEnabled,
-				"feeRate":         existing.FeeRate,
-				"feeThresholdCny": existing.FeeThresholdCNY,
-				"isActive":        existing.IsActive,
-			},
-			"after": map[string]any{
-				"name":            updated.Name,
-				"defaultCurrency": updated.DefaultCurrency,
-				"feeEnabled":      updated.FeeEnabled,
-				"feeRate":         updated.FeeRate,
-				"feeThresholdCny": updated.FeeThresholdCNY,
-				"isActive":        updated.IsActive,
-			},
+			"before": accountLogDetail(existing),
+			"after":  accountLogDetail(updated),
 		},
 	)
 	return updated, nil
@@ -730,42 +709,15 @@ func activationNote(wasActive, isActive bool, pausedRules int64) string {
 	return note
 }
 
-func validateAccountFeeConfig(enabled bool, rateRaw string, thresholdRaw string) (string, string, error) {
-	rateScaled, err := domain.ParseFeeRateScaled(rateRaw)
-	if err != nil {
-		return "", "", err
+func accountLogDetail(acc domain.Account) map[string]any {
+	return map[string]any{
+		"name":            acc.Name,
+		"defaultCurrency": acc.DefaultCurrency,
+		"feeEnabled":      acc.FeeEnabled,
+		"feeRate":         acc.FeeRate,
+		"feeThresholdCny": acc.FeeThresholdCNY,
+		"isActive":        acc.IsActive,
 	}
-	if enabled && rateScaled <= 0 {
-		return "", "", fmt.Errorf("%w: 启用手续费时，手续费比例必须大于 0", domain.ErrBadRequest)
-	}
-	var thresholdCents int64
-	if cleaned := domain.CleanText(thresholdRaw); cleaned != "" {
-		thresholdCents, err = domain.ParseCNYCents(cleaned)
-		if err != nil || thresholdCents < 0 {
-			return "", "", fmt.Errorf("%w: 手续费起收阈值必须为非负数字（最多 2 位小数）", domain.ErrBadRequest)
-		}
-	}
-	return domain.FormatFeeRateScaled(rateScaled), domain.FormatCNYCents(thresholdCents), nil
-}
-
-func validateOptionalFee(raw string, dir domain.Direction, amountCents int64) (string, error) {
-	cleaned := domain.CleanText(raw)
-	if cleaned == "" {
-		return "0.00", nil
-	}
-	feeCents, err := domain.ParseCNYCents(cleaned)
-	if err != nil || feeCents < 0 {
-		return "", fmt.Errorf("%w: 手续费必须为非负数字（最多 2 位小数）", domain.ErrBadRequest)
-	}
-	if feeCents > 0 {
-		if dir != domain.DirectionExpense {
-			return "", fmt.Errorf("%w: 收入不支持设置手续费", domain.ErrBadRequest)
-		}
-		if feeCents >= amountCents {
-			return "", fmt.Errorf("%w: 手续费必须小于总金额", domain.ErrBadRequest)
-		}
-	}
-	return domain.FormatCNYCents(feeCents), nil
 }
 
 func formatAccountFeeNote(acc domain.Account) string {

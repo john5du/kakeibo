@@ -69,6 +69,44 @@ func FormatFeeRatePercent(raw string) string {
 	return fmt.Sprintf("%d.%s%%", whole, fracStr)
 }
 
+func ParseAccountFeeConfig(enabled bool, rateRaw string, thresholdRaw string) (string, string, error) {
+	rateScaled, err := ParseFeeRateScaled(rateRaw)
+	if err != nil {
+		return "", "", err
+	}
+	if enabled && rateScaled <= 0 {
+		return "", "", fmt.Errorf("%w: 启用手续费时，手续费比例必须大于 0", ErrBadRequest)
+	}
+	var thresholdCents int64
+	if cleaned := CleanText(thresholdRaw); cleaned != "" {
+		thresholdCents, err = ParseCNYCents(cleaned)
+		if err != nil || thresholdCents < 0 {
+			return "", "", fmt.Errorf("%w: 手续费起收阈值必须为非负数字（最多 2 位小数）", ErrBadRequest)
+		}
+	}
+	return FormatFeeRateScaled(rateScaled), FormatCNYCents(thresholdCents), nil
+}
+
+func ParseOptionalFee(raw string, dir Direction, amountCents int64) (string, error) {
+	cleaned := CleanText(raw)
+	if cleaned == "" {
+		return "0.00", nil
+	}
+	feeCents, err := ParseCNYCents(cleaned)
+	if err != nil || feeCents < 0 {
+		return "", fmt.Errorf("%w: 手续费必须为非负数字（最多 2 位小数）", ErrBadRequest)
+	}
+	if feeCents > 0 {
+		if dir != DirectionExpense {
+			return "", fmt.Errorf("%w: 收入不支持设置手续费", ErrBadRequest)
+		}
+		if feeCents >= amountCents {
+			return "", fmt.Errorf("%w: 手续费必须小于总金额", ErrBadRequest)
+		}
+	}
+	return FormatCNYCents(feeCents), nil
+}
+
 // CalculateAccountFeeCents splits a total expense amount (in cents) into
 // (feeCents, actualCents) using exact half-up reverse calculation:
 //
