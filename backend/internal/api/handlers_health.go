@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"time"
+
+	"kakeibo/backend/internal/config"
 )
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +35,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		info := s.service.VersionInfo()
 		payload["version"] = info.Version
 		payload["timezone"] = info.Timezone
+		payload["environment"] = info.Environment
 	}
 
 	writeJSON(w, statusCode, payload)
@@ -47,12 +50,14 @@ func (s *Server) handleAuthVerify(w http.ResponseWriter, r *http.Request) {
 	payload := map[string]any{
 		"authenticated": true,
 		"authRequired":  s.adminToken != "",
+		"environment":   config.Environment(),
 	}
 	if s.service != nil {
 		info := s.service.VersionInfo()
 		payload["version"] = info.Version
 		payload["timezone"] = info.Timezone
 		payload["databaseType"] = info.DatabaseType
+		payload["environment"] = info.Environment
 	}
 	writeJSON(w, http.StatusOK, payload)
 }

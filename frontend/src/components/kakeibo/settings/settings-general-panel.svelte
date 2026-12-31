@@ -19,6 +19,7 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import { updateSettings } from "@/lib/api";
   import { APP_VERSION } from "@/lib/app-version";
+  import { isDevEnvironment } from "@/lib/environment";
   import { usePWA } from "@/lib/pwa";
   import { THEME_LABELS, useTheme, type ThemePreference } from "@/lib/theme";
   import { emitToast } from "@/lib/toast";
@@ -380,6 +381,13 @@
   <section class="space-y-2.5">
     <h2 class="font-display text-base font-semibold text-foreground">系统</h2>
     <div class="almanac-sheet divide-y divide-border">
+      {#if isDevEnvironment(meta)}
+        <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
+          <span class="min-w-0 font-display text-sm font-medium text-foreground">运行环境</span>
+          <Badge variant="warning" class="shrink-0 px-2.5 py-1 font-mono text-xs">开发环境 (DEV)</Badge>
+        </div>
+      {/if}
+
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
         <span class="min-w-0 font-display text-sm font-medium text-foreground">数据库类型</span>
         <span class="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">

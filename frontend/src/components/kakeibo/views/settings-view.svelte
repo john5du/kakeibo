@@ -148,7 +148,7 @@
 
   <div class="flex flex-col gap-5 md:flex-row md:items-start md:gap-8 lg:gap-10">
     <!-- Left Navigation Sidebar (horizontal scroll strip on mobile, sticky rail on desktop) -->
-    <div class="relative min-w-0 shrink-0 border-b border-border pb-2 md:sticky md:top-20 md:w-48 md:border-b-0 md:pb-0 lg:w-56">
+    <div class="relative min-w-0 shrink-0 border-b border-border pb-2 md:sticky md:top-[calc(5rem+var(--dev-banner-h,0px))] md:w-48 md:border-b-0 md:pb-0 lg:w-56">
       <div
         bind:this={tablistEl}
         onscroll={updateTabFades}

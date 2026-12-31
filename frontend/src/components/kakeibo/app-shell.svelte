@@ -12,6 +12,7 @@
     Settings
   } from "@lucide/svelte";
 
+  import DevBanner from "@/components/dev-banner.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
   import MobileHeaderMenu from "@/components/kakeibo/mobile-header-menu.svelte";
@@ -22,6 +23,13 @@
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
   import { slidingIndicator } from "@/lib/sliding-indicator";
   import { APP_VERSION, GITHUB_REPO_URL } from "@/lib/app-version";
+  import {
+    formatBaseDocumentTitle,
+    formatDocumentTitle,
+    isDevEnvironment,
+    syncDocumentDevOffset,
+    syncDocumentFavicon
+  } from "@/lib/environment";
   import ThemeToggle from "@/components/theme-toggle.svelte";
   import {
     invalidateLedgerViewCache,
@@ -133,6 +141,7 @@
   let pendingQuickAddFromShortcut = initialUrl.quickAdd;
 
   // Context-aware masthead CTA: filled primary on main-ledger views, quiet ink outline when view owns a different primary action
+  const isDev = $derived(isDevEnvironment(meta));
   const currentView = $derived(activeSection === "ledger" ? ledgerView : activeSection);
   const mastheadQuickAddVariant = $derived(
     currentView === "trips" || activeSection === "offramp" || activeSection === "settings" ? "outline" : "default"
@@ -155,8 +164,12 @@
   });
 
   $effect(() => {
-    const bookName = bootstrap?.settings.bookName?.trim() || "家计簿";
-    document.title = `${pageTitle} · ${bookName}`;
+    document.title = formatDocumentTitle(pageTitle, bootstrap?.settings.bookName, isDev);
+  });
+
+  $effect(() => {
+    syncDocumentFavicon(isDev);
+    syncDocumentDevOffset(isDev);
   });
 
   function currentSearch() {
@@ -204,7 +217,7 @@
     window.addEventListener("popstate", onPopState);
     return () => {
       window.removeEventListener("popstate", onPopState);
-      document.title = "家计簿 · Kakeibo";
+      document.title = formatBaseDocumentTitle(isDev);
     };
   });
 
@@ -343,26 +356,44 @@
   <a class="skip-link" href="#main-workspace">跳至正文</a>
 
   <!-- Almanac sticky masthead: crisp sheet bar with firm 2px bottom ink rule -->
-  <header class="sticky top-0 z-[300] border-b-2 border-rule-strong bg-sheet pt-[env(safe-area-inset-top)]">
+  <header
+    class={cn(
+      "sticky top-0 z-[300] border-b-2 border-rule-strong bg-sheet",
+      isDev ? "border-t-[3px] border-t-warning" : "pt-[env(safe-area-inset-top)]"
+    )}
+  >
+    {#if isDev}
+      <DevBanner />
+    {/if}
     <div class="mx-auto flex h-14 max-w-[1320px] items-center gap-2 page-gutter sm:gap-4">
-      <button
-        type="button"
-        onclick={() => selectLedgerView("monthly")}
-        aria-label="返回月度记账本首页"
-        title={bootstrap?.settings.bookName}
-        class="focus-ring-inset flex h-11 min-w-0 items-center gap-2 whitespace-nowrap rounded-pill text-left"
-      >
-        <img
-          src="/icon.svg"
-          alt=""
-          width={26}
-          height={26}
-          class="size-6 shrink-0 sm:size-[26px]"
-        />
-        <span class="truncate font-display text-base font-semibold tracking-tight text-foreground">
-          {bootstrap?.settings.bookName ?? "我的账本"}
-        </span>
-      </button>
+      <div class="flex min-w-0 items-center gap-2">
+        <button
+          type="button"
+          onclick={() => selectLedgerView("monthly")}
+          aria-label="返回月度记账本首页"
+          title={bootstrap?.settings.bookName}
+          class="focus-ring-inset flex h-11 min-w-0 items-center gap-2 whitespace-nowrap rounded-pill text-left"
+        >
+          <img
+            src="/icon.svg"
+            alt=""
+            width={26}
+            height={26}
+            class="size-6 shrink-0 sm:size-[26px]"
+          />
+          <span class="truncate font-display text-base font-semibold tracking-tight text-foreground">
+            {bootstrap?.settings.bookName ?? "我的账本"}
+          </span>
+        </button>
+        {#if isDev}
+          <span
+            title="当前为开发环境"
+            class="inline-flex shrink-0 items-center rounded-pill border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none tracking-wider text-warning-muted"
+          >
+            DEV
+          </span>
+        {/if}
+      </div>
 
       <!-- Desktop primary navigation: typographic Almanac underline tabs -->
       <nav
@@ -554,15 +585,25 @@
   <footer class="hidden border-t border-border bg-paper-2 md:block">
     <div class="mx-auto flex max-w-[1320px] items-center justify-between page-gutter py-3 text-sm text-muted-foreground">
       <span class="mr-4 truncate font-body">{bootstrap?.settings.bookName ?? "家计簿"}，个人单账本</span>
-      <a
-        href={GITHUB_REPO_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`GitHub 仓库（v${meta.version ?? APP_VERSION}）`}
-        class="num surface-transition focus-ring font-mono text-xs underline-offset-4 hover:text-foreground hover:underline"
-      >
-        {`v${meta.version ?? APP_VERSION}`}
-      </a>
+      <div class="flex shrink-0 items-center gap-2">
+        {#if isDev}
+          <span
+            title="当前为开发环境"
+            class="rounded-pill border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none tracking-wider text-warning-muted"
+          >
+            DEV
+          </span>
+        {/if}
+        <a
+          href={GITHUB_REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`GitHub 仓库（v${meta.version ?? APP_VERSION}）`}
+          class="num surface-transition focus-ring font-mono text-xs underline-offset-4 hover:text-foreground hover:underline"
+        >
+          {`v${meta.version ?? APP_VERSION}`}
+        </a>
+      </div>
     </div>
   </footer>
 

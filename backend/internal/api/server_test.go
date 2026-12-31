@@ -71,12 +71,38 @@ func TestHealthPublicAndAuthGuard(t *testing.T) {
 	})
 
 	t.Run("GET /api/v1/auth/verify accepts ADMIN_TOKEN", func(t *testing.T) {
+		t.Setenv("APP_ENV", "")
+		t.Setenv("ENV", "")
+
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/verify", nil)
 		req.Header.Set("Authorization", "Bearer secret-admin-token")
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200 with admin token, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var devPayload map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &devPayload); err != nil {
+			t.Fatalf("decode auth verify json: %v", err)
+		}
+		if devPayload["environment"] != "development" {
+			t.Fatalf("expected environment=development, got %v", devPayload["environment"])
+		}
+
+		t.Setenv("APP_ENV", "production")
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/v1/auth/verify", nil)
+		req.Header.Set("Authorization", "Bearer secret-admin-token")
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 with admin token in production, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var prodPayload map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &prodPayload); err != nil {
+			t.Fatalf("decode auth verify json (prod): %v", err)
+		}
+		if prodPayload["environment"] != "production" {
+			t.Fatalf("expected environment=production, got %v", prodPayload["environment"])
 		}
 	})
 

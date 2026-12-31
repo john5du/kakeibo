@@ -3,6 +3,14 @@
   import { untrack } from "svelte";
 
   import { APP_VERSION } from "@/lib/app-version";
+  import {
+    formatBaseDocumentTitle,
+    isDevEnvironment,
+    syncDocumentDevOffset,
+    syncDocumentFavicon
+  } from "@/lib/environment";
+  import { cn } from "@/lib/utils";
+  import DevBanner from "@/components/dev-banner.svelte";
   import ThemeToggle from "@/components/theme-toggle.svelte";
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
@@ -16,10 +24,18 @@
     initialError?: string;
   } = $props();
 
+  const isDev = isDevEnvironment();
+
   let token = $state("");
   let showToken = $state(false);
   let submitting = $state(false);
   let error = $state(untrack(() => initialError));
+
+  $effect(() => {
+    document.title = formatBaseDocumentTitle(isDev);
+    syncDocumentFavicon(isDev);
+    syncDocumentDevOffset(isDev);
+  });
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
@@ -41,7 +57,15 @@
 </script>
 
 <div class="flex min-h-dvh flex-col overflow-y-auto bg-background text-foreground">
-  <header class="border-b-2 border-rule-strong bg-sheet pt-[env(safe-area-inset-top)]">
+  <header
+    class={cn(
+      "border-b-2 border-rule-strong bg-sheet",
+      isDev ? "border-t-[3px] border-t-warning" : "pt-[env(safe-area-inset-top)]"
+    )}
+  >
+    {#if isDev}
+      <DevBanner />
+    {/if}
     <div class="mx-auto flex h-14 w-full max-w-[1320px] items-center justify-between page-gutter">
       <div class="flex items-center gap-2.5">
         <img
@@ -52,6 +76,14 @@
           class="size-6 shrink-0 sm:size-[26px]"
         />
         <span class="font-display text-base font-semibold tracking-tight text-foreground">家计簿</span>
+        {#if isDev}
+          <span
+            title="当前为开发环境"
+            class="inline-flex shrink-0 items-center rounded-pill border border-warning-border bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none tracking-wider text-warning-muted"
+          >
+            DEV
+          </span>
+        {/if}
       </div>
 
       <ThemeToggle showLabel />
@@ -74,7 +106,13 @@
         <dl class="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3 text-sm">
           <div>
             <dt class="font-body font-medium text-muted-foreground">部署方式</dt>
-            <dd class="mt-0.5 font-body text-foreground">自托管</dd>
+            <dd class="mt-0.5 font-body text-foreground">
+              {#if isDev}
+                <span class="text-warning-muted">本地开发 (DEV)</span>
+              {:else}
+                自托管
+              {/if}
+            </dd>
           </div>
           <div>
             <dt class="font-body font-medium text-muted-foreground">当前版本</dt>

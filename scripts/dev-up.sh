@@ -237,3 +237,13 @@ printf '  %s\n' "$frontend_out"
 printf '  %s\n' "$frontend_err"
 printf '  %s\n' "$backend_out"
 printf '  %s\n' "$backend_err"
+
+if [ "$no_open" = "false" ] && [ -z "${NO_OPEN:-}" ] && [ -z "${CI:-}" ]; then
+  open_url="http://localhost:$frontend_port"
+  printf '\n'
+  if open_browser_url "$open_url"; then
+    log_step "Opened $open_url in browser."
+  else
+    log_step "Could not automatically open browser; please visit $open_url."
+  fi
+fi

@@ -121,7 +121,7 @@
 
 {#if toasts.length > 0}
   <div
-    class="pointer-events-none fixed inset-x-3 top-[calc(3.625rem+0.75rem+env(safe-area-inset-top))] z-[500] flex flex-col items-center gap-2 sm:inset-x-4"
+    class="pointer-events-none fixed inset-x-3 top-[calc(3.625rem+0.75rem+var(--dev-banner-h,0px)+env(safe-area-inset-top))] z-[500] flex flex-col items-center gap-2 sm:inset-x-4"
   >
     {#each toasts as toast (toast.id)}
       <div

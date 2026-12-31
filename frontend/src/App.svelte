@@ -3,10 +3,17 @@
   import AuthGate from "@/components/auth/auth-gate.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import AppShell from "@/components/kakeibo/app-shell.svelte";
+  import { isDevEnvironment, syncDocumentDevOffset, syncDocumentFavicon } from "@/lib/environment";
   import { usePWA } from "@/lib/pwa";
 
   // Initialise PWA lifecycle store (Service Worker, install prompt, online status).
   usePWA();
+
+  $effect(() => {
+    const isDev = isDevEnvironment();
+    syncDocumentFavicon(isDev);
+    syncDocumentDevOffset(isDev);
+  });
 </script>
 
 <div class="flex min-h-dvh flex-col">

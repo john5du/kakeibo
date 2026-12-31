@@ -65,6 +65,7 @@ export interface AuthVerifyResponse {
   version?: string;
   timezone?: string;
   databaseType?: string;
+  environment?: "development" | "production" | string;
 }
 
 export interface BootstrapData {

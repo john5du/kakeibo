@@ -359,6 +359,7 @@ type VersionInfo struct {
 	Version      string `json:"version"`
 	Timezone     string `json:"timezone"`
 	DatabaseType string `json:"databaseType"`
+	Environment  string `json:"environment"`
 }
 
 // Import/Export models

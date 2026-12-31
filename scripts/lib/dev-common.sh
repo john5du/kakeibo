@@ -38,19 +38,49 @@ get_listener_pid() {
   lsof -nP -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -n 1 | tr -d '[:space:]' || true
 }
 
-# The calling scripts read option_enabled and wait_timeout_sec after parsing.
+open_browser_url() {
+  local url="$1"
+  if command -v open >/dev/null 2>&1; then
+    open "$url" >/dev/null 2>&1
+    return $?
+  fi
+  if command -v wslview >/dev/null 2>&1; then
+    wslview "$url" >/dev/null 2>&1
+    return $?
+  fi
+  if command -v xdg-open >/dev/null 2>&1; then
+    nohup xdg-open "$url" >/dev/null 2>&1 </dev/null &
+    disown $! 2>/dev/null || true
+    return 0
+  fi
+  return 1
+}
+
+# The calling scripts read option_enabled, no_open, and wait_timeout_sec after parsing.
 # shellcheck disable=SC2034
 parse_dev_args() {
   local option="$1"
   local usage="Usage: ./scripts/$dev_name.sh [$option] [--wait-timeout-sec N]"
+  if [ "$option" = "--skip-install" ]; then
+    usage="Usage: ./scripts/$dev_name.sh [$option] [--no-open] [--wait-timeout-sec N]"
+  fi
   wait_timeout_sec="$2"
   option_enabled=false
+  no_open=false
   shift 2
 
   while [ "$#" -gt 0 ]; do
     case "$1" in
       "$option")
         option_enabled=true
+        shift
+        ;;
+      --no-open)
+        if [ "$option" != "--skip-install" ]; then
+          echo "$usage"
+          die "Unknown argument: $1"
+        fi
+        no_open=true
         shift
         ;;
       --wait-timeout-sec)

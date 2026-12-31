@@ -84,6 +84,7 @@ func (s *Service) VersionInfo() domain.VersionInfo {
 		Version:      version.Value,
 		Timezone:     tz,
 		DatabaseType: "postgres",
+		Environment:  config.Environment(),
 	}
 }
 

@@ -26,4 +26,7 @@ up_args=(--wait-timeout-sec "$wait_timeout_sec")
 if [ "$skip_install" = "true" ]; then
   up_args=(--skip-install "${up_args[@]}")
 fi
+if [ "$no_open" = "true" ]; then
+  up_args=(--no-open "${up_args[@]}")
+fi
 "$up_script" "${up_args[@]}"

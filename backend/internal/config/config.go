@@ -65,6 +65,14 @@ func IsProduction() bool {
 	return env == "production" || env == "prod"
 }
 
+// Environment returns the canonical runtime environment name.
+func Environment() string {
+	if IsProduction() {
+		return "production"
+	}
+	return "development"
+}
+
 // AllowInsecureDefaultAdminToken reports whether the insecure default token is
 // explicitly allowed for local development.
 func AllowInsecureDefaultAdminToken() bool {
