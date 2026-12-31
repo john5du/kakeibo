@@ -117,6 +117,25 @@ func formatCategoryLabel(cat domain.Category) string {
 	return emoji + name
 }
 
+func normalizeIngestForeignInput(amountRaw string, currencyRaw string) (string, string, error) {
+	amtClean := domain.CleanText(amountRaw)
+	curClean := strings.ToUpper(domain.CleanText(currencyRaw))
+	if amtClean == "" {
+		return "", "", nil
+	}
+	units, err := domain.ParseForeignUnits(amtClean)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: 外币金额格式无效", domain.ErrBadRequest)
+	}
+	if units == 0 {
+		return "", "", nil
+	}
+	if units < 0 {
+		return "", "", fmt.Errorf("%w: 外币金额必须为大于 0 的数字（最多 4 位小数）", domain.ErrBadRequest)
+	}
+	return domain.FormatForeignUnits(units), curClean, nil
+}
+
 // fingerprint uses only normalized client input. In particular an omitted time
 // remains empty across retries, regardless of the server clock or active trip.
 func (req IngestTransactionRequest) fingerprint(dir domain.Direction, occurredAt time.Time, cents int64) ([32]byte, error) {
@@ -144,14 +163,12 @@ func (req IngestTransactionRequest) fingerprint(dir domain.Direction, occurredAt
 		req.FeeCNY = &norm
 	}
 	req.IsTrip = req.IsTrip.Canonical()
-	req.ForeignCurrency = strings.ToUpper(domain.CleanText(req.ForeignCurrency))
-	if req.ForeignAmount.String() != "" {
-		units, err := domain.ParseForeignUnits(req.ForeignAmount.String())
-		if err != nil {
-			return [32]byte{}, fmt.Errorf("%w: 外币金额格式无效", domain.ErrBadRequest)
-		}
-		req.ForeignAmount = domain.FlexibleDecimal(domain.FormatForeignUnits(units))
+	normAmt, normCur, err := normalizeIngestForeignInput(req.ForeignAmount.String(), req.ForeignCurrency)
+	if err != nil {
+		return [32]byte{}, err
 	}
+	req.ForeignAmount = domain.FlexibleDecimal(normAmt)
+	req.ForeignCurrency = normCur
 	data, err := json.Marshal(req)
 	if err != nil {
 		return [32]byte{}, err
@@ -204,7 +221,11 @@ func (s *Service) IngestTransaction(ctx context.Context, callerID int64, req Ing
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}
-	foreignAmt, foreignCur, err := domain.ParseOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	normForeignAmt, normForeignCur, err := normalizeIngestForeignInput(req.ForeignAmount.String(), req.ForeignCurrency)
+	if err != nil {
+		return IngestTransactionResult{}, err
+	}
+	foreignAmt, foreignCur, err := domain.ParseOptionalForeign(normForeignAmt, normForeignCur, acc.DefaultCurrency)
 	if err != nil {
 		return IngestTransactionResult{}, err
 	}

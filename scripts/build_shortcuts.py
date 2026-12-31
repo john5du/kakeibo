@@ -47,6 +47,10 @@ DATE_REGEX = (
     r"|\d{4}[-/]\d{1,2}[-/]\d{1,2}"
 )
 
+# Shortcuts' "Get Dictionary Value" treats "." as nested path syntax, so replace
+# literal dots in foreignCurrencies keys and the lookup key with a safe token.
+FOREIGN_KEY_DOT_PLACEHOLDER = "___DOT___"
+
 
 def build_auto_record_shortcut() -> dict[str, Any]:
     """Build Kakeibo 自动记账 shortcut (OCR + shared iCloud config + dynamic options + auto trip routing)."""
@@ -208,12 +212,23 @@ def build_auto_record_shortcut() -> dict[str, Any]:
             "WFInput": attachment(out_ref(opts_dict_uuid, "词典")),
         },
     )
+    opts_fx_sanitized_uuid = b.next_uuid("opts-fx-sanitize-dot")
+    b.add(
+        "is.workflow.actions.text.replace",
+        {
+            "UUID": opts_fx_sanitized_uuid,
+            "WFInput": token_string([out_ref(opts_fx_raw_uuid, "词典值")]),
+            "WFReplaceTextFind": ".",
+            "WFReplaceTextReplace": FOREIGN_KEY_DOT_PLACEHOLDER,
+            "WFReplaceTextRegularExpression": False,
+        },
+    )
     opts_fx_dict_uuid = b.next_uuid("opts-fx-dict")
     b.add(
         "is.workflow.actions.detect.dictionary",
         {
             "UUID": opts_fx_dict_uuid,
-            "WFInput": attachment(out_ref(opts_fx_raw_uuid, "词典值")),
+            "WFInput": attachment(out_ref(opts_fx_sanitized_uuid, "更新后的文本")),
         },
     )
 
@@ -491,12 +506,35 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         {"WFInput": attachment(out_ref(acc_pick_uuid, "所选项目")), "WFVariableName": "账户"},
     )
 
+    fx_init_empty_uuid = b.next_uuid("fx-init-empty")
+    b.add("is.workflow.actions.gettext", {"UUID": fx_init_empty_uuid, "WFTextActionText": ""})
+    b.add(
+        "is.workflow.actions.setvariable",
+        {"WFInput": attachment(out_ref(fx_init_empty_uuid, "文本")), "WFVariableName": "对手金额"},
+    )
+    b.add(
+        "is.workflow.actions.setvariable",
+        {"WFInput": attachment(out_ref(fx_init_empty_uuid, "文本")), "WFVariableName": "对手币种"},
+    )
+
+    acc_key_uuid = b.next_uuid("fx-account-key")
+    b.add(
+        "is.workflow.actions.text.replace",
+        {
+            "UUID": acc_key_uuid,
+            "WFInput": token_string([var_ref("账户")]),
+            "WFReplaceTextFind": ".",
+            "WFReplaceTextReplace": FOREIGN_KEY_DOT_PLACEHOLDER,
+            "WFReplaceTextRegularExpression": False,
+        },
+    )
+
     fx_cur_uuid = b.next_uuid("fx-account-currency")
     b.add(
         "is.workflow.actions.getvalueforkey",
         {
             "UUID": fx_cur_uuid,
-            "WFDictionaryKey": token_string([var_ref("账户")]),
+            "WFDictionaryKey": token_string([out_ref(acc_key_uuid, "更新后的文本")]),
             "WFGetDictionaryValueType": "Value",
             "WFInput": attachment(out_ref(opts_fx_dict_uuid, "词典")),
         },
@@ -516,18 +554,6 @@ def build_auto_record_shortcut() -> dict[str, Any]:
             },
         },
     )
-    empty_fx_amt = b.next_uuid("empty-fx-amt")
-    b.add("is.workflow.actions.gettext", {"UUID": empty_fx_amt, "WFTextActionText": ""})
-    b.add(
-        "is.workflow.actions.setvariable",
-        {"WFInput": attachment(out_ref(empty_fx_amt, "文本")), "WFVariableName": "对手金额"},
-    )
-    empty_fx_cur = b.next_uuid("empty-fx-cur")
-    b.add("is.workflow.actions.gettext", {"UUID": empty_fx_cur, "WFTextActionText": ""})
-    b.add(
-        "is.workflow.actions.setvariable",
-        {"WFInput": attachment(out_ref(empty_fx_cur, "文本")), "WFVariableName": "对手币种"},
-    )
 
     b.add(
         "is.workflow.actions.conditional",
@@ -539,17 +565,60 @@ def build_auto_record_shortcut() -> dict[str, Any]:
         {
             "UUID": fx_ask_uuid,
             "WFAllowsMultilineText": False,
-            "WFAskActionAllowsNegativeNumbers": False,
-            "WFInputType": "Number",
+            "WFInputType": "Text",
             "WFAskActionPrompt": token_string(
                 ["对手金额（", out_ref(fx_cur_uuid, "词典值"), "，可留空）"]
             ),
         },
     )
+    fx_strip_minus_uuid = b.next_uuid("fx-strip-minus")
+    b.add(
+        "is.workflow.actions.text.replace",
+        {
+            "UUID": fx_strip_minus_uuid,
+            "WFInput": token_string([out_ref(fx_ask_uuid, "请求输入")]),
+            "WFReplaceTextFind": "-",
+            "WFReplaceTextReplace": " ",
+            "WFReplaceTextRegularExpression": False,
+        },
+    )
     fx_num_uuid = b.next_uuid("fx-detect")
     b.add(
         "is.workflow.actions.detect.number",
-        {"UUID": fx_num_uuid, "WFInput": attachment(out_ref(fx_ask_uuid, "请求输入"))},
+        {"UUID": fx_num_uuid, "WFInput": attachment(out_ref(fx_strip_minus_uuid, "更新后的文本"))},
+    )
+
+    fx_empty_group = b.next_uuid("if-fx-num-empty")
+    b.add(
+        "is.workflow.actions.conditional",
+        {
+            "GroupingIdentifier": fx_empty_group,
+            "WFControlFlowMode": 0,
+            "WFCondition": 101,  # empty or non-numeric -> leave omitted
+            "WFInput": {
+                "Type": "Variable",
+                "Variable": attachment(out_ref(fx_num_uuid, "数字")),
+            },
+        },
+    )
+    b.add(
+        "is.workflow.actions.conditional",
+        {"GroupingIdentifier": fx_empty_group, "WFControlFlowMode": 1},
+    )
+
+    fx_pos_group = b.next_uuid("if-fx-positive")
+    b.add(
+        "is.workflow.actions.conditional",
+        {
+            "GroupingIdentifier": fx_pos_group,
+            "WFControlFlowMode": 0,
+            "WFCondition": 2,  # greater than 0
+            "WFNumberValue": "0",
+            "WFInput": {
+                "Type": "Variable",
+                "Variable": attachment(out_ref(fx_num_uuid, "数字")),
+            },
+        },
     )
     b.add(
         "is.workflow.actions.setvariable",
@@ -558,6 +627,22 @@ def build_auto_record_shortcut() -> dict[str, Any]:
     b.add(
         "is.workflow.actions.setvariable",
         {"WFInput": attachment(out_ref(fx_cur_uuid, "词典值")), "WFVariableName": "对手币种"},
+    )
+    b.add(
+        "is.workflow.actions.conditional",
+        {
+            "UUID": b.next_uuid("if-fx-positive-end"),
+            "GroupingIdentifier": fx_pos_group,
+            "WFControlFlowMode": 2,
+        },
+    )
+    b.add(
+        "is.workflow.actions.conditional",
+        {
+            "UUID": b.next_uuid("if-fx-num-empty-end"),
+            "GroupingIdentifier": fx_empty_group,
+            "WFControlFlowMode": 2,
+        },
     )
     b.add(
         "is.workflow.actions.conditional",

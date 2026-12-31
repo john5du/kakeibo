@@ -85,7 +85,7 @@ Kakeibo 原生提供统一的高容错快捷记账与旅行模式控制接口，
 | `direction` | 否 | String | `"支出"` / `"收入"` / `"expense"` / `"income"`，留空默认 `"支出"` |
 | `occurredAt` | 否 | String | 消费时间；留空默认服务端东八区当前时间 |
 | `note` | 否 | String | 备注，如 `"午餐"`、`"🅿️"` |
-| `foreignAmount` | 否 | Number / String | 外币原币金额（最多 4 位小数），如 `"6.88"` |
+| `foreignAmount` | 否 | Number / String | 外币原币金额（最多 4 位小数），如 `"6.88"`；留空或传 `0` 表示跳过外币记录 |
 | `foreignCurrency` | 否 | String | 外币代码（如 `"USD"`、`"HKD"`）；留空时若账户有外币偏好会自动补全 |
 | `idempotencyKey` | 否 | String | 可选幂等键（建议 UUID） |
 

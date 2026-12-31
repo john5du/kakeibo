@@ -168,6 +168,98 @@ class BuildShortcutsTest(unittest.TestCase):
         ]
         self.assertEqual(len(dynamic_fx_keys), 1)
 
+        # Literal dot sanitization protects accounts containing "." (e.g. "ether.fi")
+        # from Shortcuts' nested dictionary key path lookup.
+        dot_replaces = [
+            a["WFWorkflowActionParameters"]
+            for a in actions
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.text.replace"
+            and a["WFWorkflowActionParameters"].get("WFReplaceTextFind") == "."
+        ]
+        self.assertEqual(len(dot_replaces), 2)
+        for rep in dot_replaces:
+            self.assertIs(rep.get("WFReplaceTextRegularExpression"), False)
+            self.assertEqual(rep.get("WFReplaceTextReplace"), bs.FOREIGN_KEY_DOT_PLACEHOLDER)
+
+        fx_dict_replace, fx_acc_replace = dot_replaces
+        fx_dict_idx = next(
+            i for i, a in enumerate(actions)
+            if a["WFWorkflowActionParameters"].get("WFReplaceTextFind") == "."
+            and a["WFWorkflowActionParameters"] is fx_dict_replace
+        )
+        fx_detect_idx = next(
+            i for i, a in enumerate(actions)
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.detect.dictionary"
+            and fx_dict_replace["UUID"] in _collect_output_refs(a["WFWorkflowActionParameters"])
+        )
+        self.assertLess(fx_dict_idx, fx_detect_idx)
+
+        fx_acc_idx = next(
+            i for i, a in enumerate(actions)
+            if a["WFWorkflowActionParameters"] is fx_acc_replace
+        )
+        fx_lookup_idx = next(
+            i for i, a in enumerate(actions)
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.getvalueforkey"
+            and isinstance(a["WFWorkflowActionParameters"].get("WFDictionaryKey"), dict)
+        )
+        self.assertLess(fx_acc_idx, fx_lookup_idx)
+        self.assertIn(
+            fx_acc_replace["UUID"],
+            _collect_output_refs(actions[fx_lookup_idx]["WFWorkflowActionParameters"]["WFDictionaryKey"]),
+        )
+
+        # Foreign amount prompt accepts Text so blank skip works smoothly on iOS,
+        # strips "-", and only writes variables when detected number > 0.
+        fx_ask = next(
+            a["WFWorkflowActionParameters"]
+            for a in actions
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.ask"
+            and isinstance(a["WFWorkflowActionParameters"].get("WFAskActionPrompt"), dict)
+            and "对手金额" in a["WFWorkflowActionParameters"]["WFAskActionPrompt"]["Value"]["string"]
+        )
+        self.assertEqual(fx_ask["WFInputType"], "Text")
+        self.assertNotIn("WFAskActionAllowsNegativeNumbers", fx_ask)
+
+        fx_minus_replace = next(
+            a["WFWorkflowActionParameters"]
+            for a in actions
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.text.replace"
+            and a["WFWorkflowActionParameters"].get("WFReplaceTextFind") == "-"
+            and fx_ask["UUID"] in _collect_output_refs(a["WFWorkflowActionParameters"]["WFInput"])
+        )
+        self.assertIs(fx_minus_replace.get("WFReplaceTextRegularExpression"), False)
+
+        fx_detect_num = next(
+            a["WFWorkflowActionParameters"]
+            for a in actions
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.detect.number"
+            and fx_minus_replace["UUID"] in _collect_output_refs(a["WFWorkflowActionParameters"]["WFInput"])
+        )
+        fx_empty_if = next(
+            i for i, a in enumerate(actions)
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.conditional"
+            and a["WFWorkflowActionParameters"].get("WFControlFlowMode") == 0
+            and a["WFWorkflowActionParameters"].get("WFCondition") == 101
+            and fx_detect_num["UUID"] in _collect_output_refs(a["WFWorkflowActionParameters"].get("WFInput"))
+        )
+        fx_pos_if = next(
+            i for i, a in enumerate(actions)
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.conditional"
+            and a["WFWorkflowActionParameters"].get("WFControlFlowMode") == 0
+            and a["WFWorkflowActionParameters"].get("WFCondition") == 2
+            and a["WFWorkflowActionParameters"].get("WFNumberValue") == "0"
+            and fx_detect_num["UUID"] in _collect_output_refs(a["WFWorkflowActionParameters"].get("WFInput"))
+        )
+        self.assertLess(fx_empty_if, fx_pos_if)
+        fx_set_amt_idx = next(
+            i for i, a in enumerate(actions)
+            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.setvariable"
+            and a["WFWorkflowActionParameters"].get("WFVariableName") == "对手金额"
+            and fx_detect_num["UUID"] in _collect_output_refs(a["WFWorkflowActionParameters"].get("WFInput"))
+        )
+        self.assertLess(fx_pos_if, fx_set_amt_idx)
+
         # Two HTTP calls: GET /api/v1/ingest/options then POST /api/v1/ingest/transaction.
         http_actions = [
             a["WFWorkflowActionParameters"]

@@ -185,6 +185,12 @@ func TestIngestOptionsDynamicAccountsAndCategories(t *testing.T) {
 		}),
 		http.StatusCreated,
 	)
+	dotAcc := decodeResponse[domain.Account](t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name": "ether.fi", "defaultCurrency": "USDC", "sortOrder": 55,
+		}),
+		http.StatusCreated,
+	)
 	inactiveAcc := decodeResponse[domain.Account](t,
 		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
 			"name": "已停用账户", "defaultCurrency": "JPY", "sortOrder": 60,
@@ -241,13 +247,13 @@ func TestIngestOptionsDynamicAccountsAndCategories(t *testing.T) {
 		if slices.Contains(opts.IncomeCategories, inactiveCat.Emoji+inactiveCat.Name) {
 			t.Fatalf("%s: inactive income category must be excluded: %v", tc.name, opts.IncomeCategories)
 		}
-		if !slices.Contains(opts.Accounts, fxAcc.Name) || !slices.Contains(opts.Accounts, hkAcc.Name) {
+		if !slices.Contains(opts.Accounts, fxAcc.Name) || !slices.Contains(opts.Accounts, hkAcc.Name) || !slices.Contains(opts.Accounts, dotAcc.Name) {
 			t.Fatalf("%s: expected custom accounts in %v", tc.name, opts.Accounts)
 		}
 		if slices.Contains(opts.Accounts, inactiveAcc.Name) {
 			t.Fatalf("%s: inactive account must be excluded: %v", tc.name, opts.Accounts)
 		}
-		if opts.ForeignCurrencies[fxAcc.Name] != "USD" || opts.ForeignCurrencies[hkAcc.Name] != "HKD" {
+		if opts.ForeignCurrencies[fxAcc.Name] != "USD" || opts.ForeignCurrencies[hkAcc.Name] != "HKD" || opts.ForeignCurrencies[dotAcc.Name] != "USDC" {
 			t.Fatalf("%s: unexpected foreignCurrencies: %+v", tc.name, opts.ForeignCurrencies)
 		}
 		if _, hasCNY := opts.ForeignCurrencies["微信"]; hasCNY {
@@ -255,6 +261,82 @@ func TestIngestOptionsDynamicAccountsAndCategories(t *testing.T) {
 		}
 		if _, hasInactive := opts.ForeignCurrencies[inactiveAcc.Name]; hasInactive {
 			t.Fatalf("%s: inactive foreign account must not appear in foreignCurrencies: %+v", tc.name, opts.ForeignCurrencies)
+		}
+	}
+}
+
+func TestIngestForeignAmountDotAccountAndZeroOmission(t *testing.T) {
+	h := newTestHarness(t)
+
+	decodeResponse[domain.Account](t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name": "ether.fi", "defaultCurrency": "USDC", "sortOrder": 40,
+		}),
+		http.StatusCreated,
+	)
+
+	// 1. Dotted account name with omitted currency auto-fills account default currency.
+	fxRes := decodeResponse[app.IngestTransactionResult](t,
+		h.doJSON(http.MethodPost, ingestPath, testAdminToken, map[string]any{
+			"category": "餐饮", "account": "ether.fi", "amount": "50.00", "foreignAmount": "6.88",
+		}),
+		http.StatusCreated,
+	)
+	if fxRes.Transaction == nil || fxRes.Transaction.AccountName != "ether.fi" {
+		t.Fatalf("expected ether.fi transaction, got %+v", fxRes)
+	}
+	if fxRes.Transaction.ForeignAmount == nil || *fxRes.Transaction.ForeignAmount != "6.88" {
+		t.Fatalf("expected foreignAmount 6.88, got %+v", fxRes.Transaction.ForeignAmount)
+	}
+	if fxRes.Transaction.ForeignCurrency == nil || *fxRes.Transaction.ForeignCurrency != "USDC" {
+		t.Fatalf("expected foreignCurrency USDC, got %+v", fxRes.Transaction.ForeignCurrency)
+	}
+
+	// 2. Zero foreignAmount (with or without currency) is treated as omitted.
+	zeroReq := map[string]any{
+		"category": "餐饮", "account": "ether.fi", "amount": "20.00",
+		"foreignAmount": "0", "foreignCurrency": "USDC",
+		"idempotencyKey": "zero-fx",
+	}
+	zeroRes := decodeResponse[app.IngestTransactionResult](t,
+		h.doJSON(http.MethodPost, ingestPath, testAdminToken, zeroReq),
+		http.StatusCreated,
+	)
+	if zeroRes.Transaction == nil || zeroRes.Transaction.ForeignAmount != nil || zeroRes.Transaction.ForeignCurrency != nil {
+		t.Fatalf("expected omitted foreign fields for zero amount, got %+v", zeroRes.Transaction)
+	}
+
+	// Retrying with empty foreignAmount and foreignCurrency replays idempotently.
+	zeroReq["foreignAmount"] = ""
+	zeroReq["foreignCurrency"] = ""
+	retryRes := decodeResponse[app.IngestTransactionResult](t,
+		h.doJSON(http.MethodPost, ingestPath, testAdminToken, zeroReq),
+		http.StatusOK,
+	)
+	if !retryRes.Duplicate || retryRes.Transaction == nil || retryRes.Transaction.ID != zeroRes.Transaction.ID {
+		t.Fatalf("expected idempotent replay when retrying zero foreignAmount as empty, got %+v", retryRes)
+	}
+
+	// "0.00" without currency is also omitted.
+	zeroDecRes := decodeResponse[app.IngestTransactionResult](t,
+		h.doJSON(http.MethodPost, ingestPath, testAdminToken, map[string]any{
+			"category": "餐饮", "account": "ether.fi", "amount": "30.00",
+			"foreignAmount": "0.00",
+		}),
+		http.StatusCreated,
+	)
+	if zeroDecRes.Transaction == nil || zeroDecRes.Transaction.ForeignAmount != nil || zeroDecRes.Transaction.ForeignCurrency != nil {
+		t.Fatalf("expected omitted foreign fields for 0.00 amount, got %+v", zeroDecRes.Transaction)
+	}
+
+	// 3. Negative and malformed foreignAmount still return 400.
+	for _, bad := range []string{"-1.5", "1,,2"} {
+		rec := h.doJSON(http.MethodPost, ingestPath, testAdminToken, map[string]any{
+			"category": "餐饮", "account": "ether.fi", "amount": "10.00",
+			"foreignAmount": bad, "foreignCurrency": "USDC",
+		})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for foreignAmount %q, got %d %s", bad, rec.Code, rec.Body)
 		}
 	}
 }
