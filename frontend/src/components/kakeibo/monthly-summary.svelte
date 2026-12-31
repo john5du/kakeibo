@@ -14,8 +14,8 @@
 
 {#snippet amounts(row: MonthAggregate | YearlyAnalytics)}
   <td class="num text-success-muted">{formatCNY(row.incomeCny)}</td>
-  <td class="num">{formatCNY(row.expenseCny)}</td>
-  <td class={cn("num font-medium", isNegativeDecimal(row.balanceCny) && "text-destructive-muted")}>
+  <td class="num max-md:font-semibold max-md:text-primary-signal">{formatCNY(row.expenseCny)}</td>
+  <td class={cn("num md:font-medium", isNegativeDecimal(row.balanceCny) && "text-destructive-muted")}>
     {formatCNY(row.balanceCny)}
   </td>
   <td class="num text-xs text-muted-foreground">{"count" in row ? row.count : row.transactionCount}</td>
@@ -112,12 +112,12 @@
       justify-content: flex-start;
     }
     td:nth-child(2)::before { content: "收入"; }
-    td:nth-child(3) { grid-area: 2 / 3; }
-    td:nth-child(3)::before { content: "支出"; }
-    td:nth-child(4) {
+    td:nth-child(3) {
       grid-area: 1 / 3;
       font-size: var(--text-sm);
     }
+    td:nth-child(3)::before { content: "支出"; }
+    td:nth-child(4) { grid-area: 2 / 3; }
     td:nth-child(4)::before { content: "结余"; }
     td:last-child {
       grid-area: 1 / 2;
@@ -129,15 +129,15 @@
   }
   @media (width < 28rem) {
     table[data-long="true"] td:nth-child(2),
-    table[data-long="true"] td:nth-child(3) {
+    table[data-long="true"] td:nth-child(4) {
       grid-column: 1 / -1;
       justify-content: space-between;
     }
-    table[data-long="true"] td:nth-child(3) { grid-row: 3; }
-    table[data-long="true"] td:nth-child(4) { font-size: var(--text-xs); }
+    table[data-long="true"] td:nth-child(4) { grid-row: 3; }
+    table[data-long="true"] td:nth-child(3) { font-size: var(--text-xs); }
   }
   @media (width < 24rem) {
     tr { padding-inline: var(--space-sm); }
-    td:nth-child(4) { font-size: var(--text-xs); }
+    td:nth-child(3) { font-size: var(--text-xs); }
   }
 </style>
