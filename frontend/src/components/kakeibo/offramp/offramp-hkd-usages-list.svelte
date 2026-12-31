@@ -17,6 +17,7 @@
   } from "@/components/kakeibo/offramp/formatters";
   import OfframpExFeeStrip from "@/components/kakeibo/offramp/offramp-ex-fee-strip.svelte";
   import { decimalToNumber, formatCNY, parseDecimalToCents } from "@/lib/format";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import type { ComputedHKDUsage } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -92,7 +93,14 @@
         {/if}
       </label>
 
-      <div class="inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs">
+      <div
+        {@attach slidingIndicator()}
+        class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs"
+      >
+        <span
+          aria-hidden="true"
+          class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill bg-card ring-1 ring-border"
+        ></span>
         {#each [
           { id: "all", label: "全部" },
           { id: "card_spend", label: "刷卡消费" },
@@ -104,9 +112,9 @@
             aria-pressed={hkdFilter === f.id}
             onclick={() => (hkdFilter = f.id as typeof hkdFilter)}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
               hkdFilter === f.id
-                ? "bg-card font-semibold text-foreground ring-1 ring-border"
+                ? "font-semibold text-foreground"
                 : "font-medium text-muted-foreground hover:text-foreground"
             )}
           >

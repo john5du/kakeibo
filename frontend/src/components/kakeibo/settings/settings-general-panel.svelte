@@ -22,6 +22,7 @@
   import { isDevEnvironment } from "@/lib/environment";
   import { usePWA } from "@/lib/pwa";
   import { THEME_LABELS, useTheme, type ThemePreference } from "@/lib/theme";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import { emitToast } from "@/lib/toast";
   import type { Account, AuthVerifyResponse, Category, LedgerSettings } from "@/lib/types";
   import { cn } from "@/lib/utils";
@@ -277,19 +278,25 @@
         <div
           role="group"
           aria-label="选择外观主题"
-          class="grid w-full shrink-0 grid-cols-3 divide-x divide-border overflow-hidden rounded-pill border border-input bg-sheet sm:w-72"
+          {@attach slidingIndicator()}
+          class="relative grid w-full shrink-0 grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet sm:w-72"
         >
-          {#each THEME_OPTIONS as opt (opt.value)}
+          <span
+            aria-hidden="true"
+            class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
+          ></span>
+          {#each THEME_OPTIONS as opt, index (opt.value)}
             {const active = $derived(theme.theme === opt.value)}
             <button
               type="button"
               aria-pressed={active}
               onclick={() => theme.setTheme(opt.value)}
               class={cn(
-                "surface-transition focus-ring-inset inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap px-2 font-display text-sm pointer-coarse:min-h-11",
+                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap px-2 font-display text-sm pointer-coarse:min-h-11",
+                index > 0 && "border-l border-border",
                 active
-                  ? "bg-foreground font-semibold text-background"
-                  : "font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                  ? "font-semibold text-background"
+                  : "font-medium text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
               )}
             >
               <opt.icon class="size-3.5 shrink-0" aria-hidden="true" />

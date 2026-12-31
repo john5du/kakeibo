@@ -427,33 +427,35 @@
 <section class="space-y-4 sm:space-y-5">
   <h1 class="sr-only">交易流水</h1>
 
-  <TransactionsFilterBar
-    bind:searchInput
-    bind:filtersOpen
-    bind:timeMode
-    bind:filterYear
-    bind:filterMonth
-    bind:startDate
-    bind:endDate
-    bind:filterDirection
-    bind:filterCategoryId
-    bind:filterAccountId
-    bind:filterCurrency
-    bind:filterSource
-    bind:page
-    {categories}
-    {accounts}
-    {yearOptions}
-    {currencyFilterOptions}
-    {invalidRange}
-    {hasActiveFilters}
-    {result}
-    {activeForeignSummaries}
-    {loading}
-    {exporting}
-    onExportCSV={handleExportCSV}
-    onReset={resetFilters}
-  />
+  <div class="almanac-enter" style:--stagger={0}>
+    <TransactionsFilterBar
+      bind:searchInput
+      bind:filtersOpen
+      bind:timeMode
+      bind:filterYear
+      bind:filterMonth
+      bind:startDate
+      bind:endDate
+      bind:filterDirection
+      bind:filterCategoryId
+      bind:filterAccountId
+      bind:filterCurrency
+      bind:filterSource
+      bind:page
+      {categories}
+      {accounts}
+      {yearOptions}
+      {currencyFilterOptions}
+      {invalidRange}
+      {hasActiveFilters}
+      {result}
+      {activeForeignSummaries}
+      {loading}
+      {exporting}
+      onExportCSV={handleExportCSV}
+      onReset={resetFilters}
+    />
+  </div>
 
   <!-- Grouped Ledger Sheets -->
   {#if loading && !result}
@@ -491,7 +493,7 @@
       </div>
     </div>
   {:else if result}
-    <div class="space-y-5">
+    <div class="almanac-enter space-y-5" style:--stagger={1}>
       {#each groupedItems as group (group.key)}
         <div class="almanac-sheet overflow-hidden">
           <!-- Month Group Header -->

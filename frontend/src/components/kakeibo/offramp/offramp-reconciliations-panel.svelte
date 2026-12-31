@@ -3,6 +3,7 @@
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import { formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import type { ComputedReconciliation } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -61,15 +62,22 @@
     </div>
 
     {#if distinctChannels.length > 1}
-      <div class="inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs">
+      <div
+        {@attach slidingIndicator()}
+        class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs"
+      >
+        <span
+          aria-hidden="true"
+          class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill bg-card ring-1 ring-border"
+        ></span>
         <button
           type="button"
           aria-pressed={activeFilter === "all"}
           onclick={() => (channelFilter = "all")}
           class={cn(
-            "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
+            "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
             activeFilter === "all"
-              ? "bg-card font-semibold text-foreground ring-1 ring-border"
+              ? "font-semibold text-foreground"
               : "font-medium text-muted-foreground hover:text-foreground"
           )}
         >
@@ -81,9 +89,9 @@
             aria-pressed={activeFilter === code}
             onclick={() => (channelFilter = code)}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-mono pointer-coarse:min-h-10",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-mono pointer-coarse:min-h-10",
               activeFilter === code
-                ? "bg-card font-semibold text-foreground ring-1 ring-border"
+                ? "font-semibold text-foreground"
                 : "font-medium text-muted-foreground hover:text-foreground"
             )}
           >

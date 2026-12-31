@@ -19,6 +19,7 @@
   import { Input } from "@/components/ui/input";
   import Spinner from "@/components/ui/spinner.svelte";
   import Switch from "@/components/ui/switch.svelte";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import {
     createTransaction,
     fetchNoteSuggestions,
@@ -310,16 +311,23 @@
     <form id="tx-form" onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-3.5">
         <!-- Direction Segmented Control -->
-        <div class="grid grid-cols-2 divide-x divide-border overflow-hidden rounded-pill border border-input bg-sheet">
+        <div
+          {@attach slidingIndicator()}
+          class="relative grid grid-cols-2 overflow-hidden rounded-pill border border-input bg-sheet"
+        >
+          <span
+            aria-hidden="true"
+            class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
+          ></span>
           <button
             type="button"
             aria-pressed={direction === "expense"}
             onclick={() => switchDirection("expense")}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-9 items-center justify-center whitespace-nowrap font-display text-sm font-medium lg:min-h-10 pointer-coarse:min-h-11",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center whitespace-nowrap font-display text-sm font-medium lg:min-h-10 pointer-coarse:min-h-11",
               direction === "expense"
-                ? "bg-foreground font-semibold text-background"
-                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                ? "font-semibold text-background"
+                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
             支出
@@ -331,10 +339,10 @@
             aria-pressed={direction === "income"}
             onclick={() => switchDirection("income")}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-9 items-center justify-center whitespace-nowrap font-display text-sm font-medium disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-10 pointer-coarse:min-h-11",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center whitespace-nowrap border-l border-border font-display text-sm font-medium disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-10 pointer-coarse:min-h-11",
               direction === "income"
-                ? "bg-foreground font-semibold text-background"
-                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                ? "font-semibold text-background"
+                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
             收入

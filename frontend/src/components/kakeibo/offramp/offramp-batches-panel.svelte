@@ -17,6 +17,7 @@
     ROUTE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
   import { formatCNY } from "@/lib/format";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import type { ComputedBatch, OfframpHKDUsageType } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -63,7 +64,14 @@
       </p>
     </div>
 
-    <div class="inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs">
+    <div
+      {@attach slidingIndicator()}
+      class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs"
+    >
+      <span
+        aria-hidden="true"
+        class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill bg-card ring-1 ring-border"
+      ></span>
       {#each [
         { id: "all", label: `全部 (${batches.length})` },
         { id: "open", label: "未闭环" },
@@ -75,9 +83,9 @@
           aria-pressed={filter === tab.id}
           onclick={() => (filter = tab.id as typeof filter)}
           class={cn(
-            "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
+            "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
             filter === tab.id
-              ? "bg-card font-semibold text-foreground ring-1 ring-border"
+              ? "font-semibold text-foreground"
               : "font-medium text-muted-foreground hover:text-foreground"
           )}
         >

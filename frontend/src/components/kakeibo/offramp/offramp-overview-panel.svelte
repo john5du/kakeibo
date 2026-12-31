@@ -187,9 +187,9 @@
             剩余 <span class={cn("num font-medium", decimalToNumber(ov.remainingAllowanceCny) < 0 ? "text-destructive-muted" : "text-foreground")}>{formatCNY(ov.remainingAllowanceCny)}</span>
           </span>
         </div>
-        <div class="h-2 w-full bg-paper-3">
+        <div class="h-2 w-full overflow-hidden bg-paper-3">
           <div
-            class={cn("h-full transition-all", allowanceUsedPct >= 90 ? "bg-destructive" : "bg-primary")}
+            class={cn("almanac-bar-fill h-full", allowanceUsedPct >= 90 ? "bg-destructive" : "bg-primary")}
             style={`width: ${allowanceUsedPct}%`}
           ></div>
         </div>
@@ -277,15 +277,17 @@
           role="img"
           aria-label="成本守恒构成比例条"
         >
-          {#each conservationSegments as seg (seg.key)}
-            {#if seg.pct > 0}
-              <div
-                class="h-full transition-all"
-                style={`width: ${seg.pct}%; background-color: ${seg.color}`}
-                title={`${seg.label}: ${seg.pct.toFixed(1)}%`}
-              ></div>
-            {/if}
-          {/each}
+          <div class="almanac-bar-fill flex h-full w-full">
+            {#each conservationSegments as seg (seg.key)}
+              {#if seg.pct > 0}
+                <div
+                  class="h-full transition-[width] duration-[var(--dur-chart)] ease-[var(--ease-expo-out)]"
+                  style={`width: ${seg.pct}%; background-color: ${seg.color}`}
+                  title={`${seg.label}: ${seg.pct.toFixed(1)}%`}
+                ></div>
+              {/if}
+            {/each}
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           {#each conservationSegments as seg (seg.key)}
@@ -360,7 +362,8 @@
             <div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
               <div class="h-1.5 min-w-0 flex-1 overflow-hidden bg-paper-3" aria-hidden="true">
                 <div
-                  class="h-full"
+                  class="almanac-bar-fill h-full"
+                  style:--bar-index={idx}
                   style={`width: ${share * 100}%; min-width: ${share > 0 ? "2px" : "0"}; background-color: ${routeBarColor(idx)}`}
                 ></div>
               </div>

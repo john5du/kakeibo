@@ -327,7 +327,7 @@
 {#snippet ledgerTabs()}
   <nav
     aria-label="账本视图"
-    {@attach slidingIndicator()}
+    {@attach slidingIndicator({ persistKey: "ledger-tabs" })}
     class="relative grid w-full grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet sm:w-auto"
   >
     <span
@@ -612,7 +612,14 @@
     aria-label="移动端主导航"
     class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-rule-strong bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
   >
-    <div class="grid grid-cols-3 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+    <div
+      {@attach slidingIndicator()}
+      class="relative grid grid-cols-3 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
+    >
+      <span
+        aria-hidden="true"
+        class="almanac-indicator pointer-events-none absolute top-[-2px] left-0 h-[2px] bg-primary-signal"
+      ></span>
       {#each MOBILE_NAV_ITEMS as item (item.id)}
         <button
           type="button"
@@ -620,10 +627,10 @@
           onclick={() => handleMobileNavClick(item.id)}
           aria-current={activeSection === item.id ? "page" : undefined}
           class={cn(
-            "surface-transition focus-ring-inset relative -mt-[2px] flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap border-t-2 py-1.5 font-display text-xs font-medium",
+            "surface-transition focus-ring-inset relative -mt-[2px] flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap border-t-2 border-transparent py-1.5 font-display text-xs font-medium",
             activeSection === item.id
-              ? "border-primary-signal text-primary-signal"
-              : "border-transparent text-muted-foreground"
+              ? "text-primary-signal"
+              : "text-muted-foreground"
           )}
         >
           <item.icon class="size-[18px] shrink-0" aria-hidden="true" />

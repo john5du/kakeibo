@@ -121,6 +121,9 @@
 
   const maxLabels = $derived(Math.max(3, Math.floor(Math.max(120, right - left) / 56)));
   const labelStep = $derived(Math.max(1, Math.ceil(items.length / maxLabels)));
+  const animKey = $derived(
+    items.map((it) => `${it.period.id}:${it.endingAvg ?? ""}:${it.endingUsdt}`).join("|")
+  );
 
   function shouldShowLabel(idx: number): boolean {
     if (items.length <= maxLabels) return true;
@@ -212,42 +215,49 @@
           <!-- Baseline -->
           <line x1={left} x2={right} y1={bottom} y2={bottom} stroke="var(--color-rule-2)" />
 
-          <!-- Background ending USDT holding bars -->
-          {#each points as p (p.period.id)}
-            {#if p.barH > 0}
-              <rect
-                x={p.x - Math.min(interval * 0.34, 18)}
-                y={bottom - p.barH}
-                width={Math.min(interval * 0.68, 36)}
-                height={p.barH}
-                fill="var(--color-info)"
-                opacity={p.idx === activeIndex ? 0.32 : 0.16}
+          <!-- Background ending USDT holding bars & lines -->
+          {#key animKey}
+            {#each points as p (p.period.id)}
+              {#if p.barH > 0}
+                <rect
+                  x={p.x - Math.min(interval * 0.34, 18)}
+                  y={bottom - p.barH}
+                  width={Math.min(interval * 0.68, 36)}
+                  height={p.barH}
+                  fill="var(--color-info)"
+                  opacity={p.idx === activeIndex ? 0.32 : 0.16}
+                  style:--bar-index={p.idx}
+                  class="holding-bar"
+                />
+              {/if}
+            {/each}
+
+            <!-- Dashed line connecting month buy avg points -->
+            {#if buyLinePath}
+              <path
+                fill="none"
+                stroke="var(--color-info)"
+                stroke-width="1.5"
+                stroke-dasharray="4 3"
+                opacity="0.85"
+                d={buyLinePath}
+                class="buy-line"
               />
             {/if}
-          {/each}
 
-          <!-- Dashed line connecting month buy avg points -->
-          {#if buyLinePath}
-            <path
-              fill="none"
-              stroke="var(--color-info)"
-              stroke-width="1.5"
-              stroke-dasharray="4 3"
-              opacity="0.85"
-              d={buyLinePath}
-            />
-          {/if}
-
-          <!-- Solid ending average cost line (gaps skipped via d3 line().defined()) -->
-          {#if avgLinePath}
-            <path
-              fill="none"
-              stroke="var(--color-accent-signal)"
-              stroke-width="2.25"
-              stroke-linejoin="round"
-              d={avgLinePath}
-            />
-          {/if}
+            <!-- Solid ending average cost line (gaps skipped via d3 line().defined()) -->
+            {#if avgLinePath}
+              <path
+                fill="none"
+                stroke="var(--color-accent-signal)"
+                stroke-width="2.25"
+                stroke-linejoin="round"
+                pathLength="1"
+                d={avgLinePath}
+                class="cost-line"
+              />
+            {/if}
+          {/key}
 
           <!-- Active hairline, data points, X labels, and hit rects -->
           {#each points as p (p.period.id)}
@@ -270,6 +280,7 @@
                 fill="var(--color-sheet)"
                 stroke="var(--color-info)"
                 stroke-width="1.75"
+                class="plot-dot"
               />
             {/if}
 
@@ -281,6 +292,7 @@
                 fill="var(--color-sheet)"
                 stroke="var(--color-accent-signal)"
                 stroke-width="2"
+                class="plot-dot"
               />
             {/if}
 
@@ -334,11 +346,41 @@
     font-weight: 600;
     fill: var(--color-ink);
   }
+  .holding-bar {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transition: opacity var(--dur-micro) ease;
+    animation: almanac-bar-rise 360ms var(--ease-expo-out) calc(var(--bar-index, 0) * 18ms) both;
+  }
+  .cost-line {
+    stroke-dasharray: 1;
+    animation: almanac-stroke-draw 520ms var(--ease-expo-out) both;
+  }
+  .buy-line {
+    animation: fade-in-soft 380ms var(--ease-expo-out) 140ms both;
+  }
+  .plot-dot {
+    transition: r var(--dur-micro) var(--ease-expo-out), opacity var(--dur-micro) ease;
+  }
   rect {
     -webkit-tap-highlight-color: transparent;
   }
   rect:focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .holding-bar,
+    .cost-line,
+    .buy-line {
+      animation: none;
+    }
+    .cost-line {
+      stroke-dasharray: none;
+    }
+    .holding-bar,
+    .plot-dot {
+      transition: none;
+    }
   }
 </style>

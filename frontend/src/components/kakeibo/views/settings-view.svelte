@@ -18,6 +18,7 @@
   import SettingsShortcutsPanel from "@/components/kakeibo/settings/settings-shortcuts-panel.svelte";
   import OperationLogsPanel from "@/components/kakeibo/views/operation-logs-panel.svelte";
   import RecurringRulesPanel from "@/components/kakeibo/views/recurring-rules-panel.svelte";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import type {
     Account,
     AuthVerifyResponse,
@@ -152,11 +153,18 @@
       <div
         bind:this={tablistEl}
         onscroll={updateTabFades}
+        {@attach slidingIndicator()}
         role="tablist"
         aria-label="设置分组"
         aria-orientation={isDesktopNav ? "vertical" : "horizontal"}
-        class="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-col md:items-stretch md:gap-1 md:overflow-visible"
+        class="relative flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-col md:items-stretch md:gap-1 md:overflow-visible"
       >
+        <span
+          aria-hidden="true"
+          class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill border border-border bg-sheet"
+        >
+          <span class="absolute inset-x-3 bottom-0 h-[2px] rounded-pill bg-primary-signal md:inset-x-auto md:inset-y-2 md:bottom-auto md:left-0 md:h-auto md:w-[3px]"></span>
+        </span>
         {#each TABS as tab, index (tab.id)}
           <button
             type="button"
@@ -168,18 +176,12 @@
             aria-selected={activeTab === tab.id}
             onclick={() => (activeTab = tab.id)}
             class={cn(
-              "ui-control surface-transition focus-ring-inset relative flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-pill border px-3.5 py-2 font-display text-sm md:w-full md:justify-start md:gap-3",
+              "ui-control surface-transition focus-ring-inset relative z-10 flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-pill border border-transparent bg-transparent px-3.5 py-2 font-display text-sm md:w-full md:justify-start md:gap-3",
               activeTab === tab.id
-                ? "border-border bg-sheet font-semibold text-foreground"
-                : "border-transparent bg-transparent font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+                ? "font-semibold text-foreground"
+                : "font-medium text-muted-foreground hover:bg-surface-subtle/70 hover:text-foreground"
             )}
           >
-            {#if activeTab === tab.id}
-              <span
-                aria-hidden="true"
-                class="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] rounded-pill bg-primary-signal md:inset-x-auto md:inset-y-2 md:bottom-auto md:left-0 md:h-auto md:w-[3px]"
-              ></span>
-            {/if}
             <tab.icon
               class={cn(
                 "size-4 shrink-0",
@@ -207,31 +209,35 @@
 
     <!-- Right Content Panel -->
     <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${activeTab}`} class="min-w-0 flex-1">
-      {#if activeTab === "general"}
-        <SettingsGeneralPanel
-          {settings}
-          {categories}
-          {accounts}
-          {meta}
-          {authRequired}
-          {onSignOut}
-          {onBootstrapChanged}
-        />
-      {:else if activeTab === "categories"}
-        <SettingsCategoriesPanel {categories} {onBootstrapChanged} />
-      {:else if activeTab === "accounts"}
-        <SettingsAccountsPanel {accounts} {onBootstrapChanged} />
-      {:else if activeTab === "recurring"}
-        <RecurringRulesPanel {categories} {accounts} />
-      {:else if activeTab === "offramp"}
-        <SettingsOfframpPanel {accounts} {refreshSignal} />
-      {:else if activeTab === "shortcuts"}
-        <SettingsShortcutsPanel />
-      {:else if activeTab === "logs"}
-        <OperationLogsPanel {refreshSignal} />
-      {:else if activeTab === "export"}
-        <SettingsExportPanel {availableYears} />
-      {/if}
+      {#key activeTab}
+        <div class="almanac-enter">
+          {#if activeTab === "general"}
+            <SettingsGeneralPanel
+              {settings}
+              {categories}
+              {accounts}
+              {meta}
+              {authRequired}
+              {onSignOut}
+              {onBootstrapChanged}
+            />
+          {:else if activeTab === "categories"}
+            <SettingsCategoriesPanel {categories} {onBootstrapChanged} />
+          {:else if activeTab === "accounts"}
+            <SettingsAccountsPanel {accounts} {onBootstrapChanged} />
+          {:else if activeTab === "recurring"}
+            <RecurringRulesPanel {categories} {accounts} />
+          {:else if activeTab === "offramp"}
+            <SettingsOfframpPanel {accounts} {refreshSignal} />
+          {:else if activeTab === "shortcuts"}
+            <SettingsShortcutsPanel />
+          {:else if activeTab === "logs"}
+            <OperationLogsPanel {refreshSignal} />
+          {:else if activeTab === "export"}
+            <SettingsExportPanel {availableYears} />
+          {/if}
+        </div>
+      {/key}
     </div>
   </div>
 </section>

@@ -39,6 +39,7 @@
     fetchOfframpWorkspace
   } from "@/lib/api";
   import { emitToast } from "@/lib/toast";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import { getCachedOfframp, setCachedOfframp } from "@/lib/view-cache";
   import type {
     Account,
@@ -318,10 +319,15 @@
       <div
         bind:this={tablistEl}
         onscroll={updateTabFades}
+        {@attach slidingIndicator()}
         role="tablist"
         aria-label="出金模块分页"
-        class="flex max-w-full divide-x divide-border overflow-x-auto rounded-pill border border-input bg-sheet [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        class="relative flex max-w-full overflow-x-auto rounded-pill border border-input bg-sheet [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
+        <span
+          aria-hidden="true"
+          class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
+        ></span>
         {#each TABS as tab, idx (tab.id)}
           <button
             id={`offramp-tab-${tab.id}`}
@@ -333,10 +339,11 @@
             onclick={() => (activeTab = tab.id)}
             onkeydown={(e) => handleTabKeydown(e, idx)}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 font-display text-sm font-semibold sm:px-4 lg:min-h-10 pointer-coarse:min-h-11",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 font-display text-sm font-semibold sm:px-4 lg:min-h-10 pointer-coarse:min-h-11",
+              idx > 0 && "border-l border-border",
               activeTab === tab.id
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                ? "text-background"
+                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
             <tab.icon class="size-4 shrink-0" aria-hidden="true" />
@@ -425,98 +432,102 @@
   {:else if error && !workspace}
     <ErrorPanel {error} title="加载出金资金池失败" reset={() => loadWorkspace(false)} />
   {:else if workspace}
-    {#if activeTab === "overview"}
-      <OfframpOverviewPanel
-        {workspace}
-        onJumpTab={(tab) => (activeTab = tab)}
-        onEditBatch={openEditBatch}
-      />
-    {:else if activeTab === "cost"}
-      <OfframpCostPanel
-        periods={workspace.costPeriods}
-        onAdd={() => openAddCost(false)}
-        onAddZeroMonth={() => openAddCost(true)}
-        onEdit={openEditCost}
-        onDelete={(p) => {
-          const label = formatCostPeriodLabel(p.periodCode);
-          requestConfirm(
-            `删除成本期次「${label}」？`,
-            "删除后将自动重算后续各期持仓均价；若已有出金批次引用此期次，对应批次将提示「请核成本期次」。",
-            async () => {
-              await deleteOfframpCostPeriod(p.id);
-              emitToast({ level: "success", message: `已删除期次 ${label}` });
-            }
-          );
-        }}
-      />
-    {:else if activeTab === "batches"}
-      <OfframpBatchesPanel
-        batches={workspace.batches}
-        onAdd={openAddBatch}
-        onEdit={openEditBatch}
-        onDelete={(b) => {
-          const label = formatBatchLabel(b);
-          requestConfirm(
-            `删除出金批次「${label}」？`,
-            "删除后将重新计算成本池结转与 HKD FIFO 资金分摊。",
-            async () => {
-              await deleteOfframpBatch(b.id);
-              emitToast({ level: "success", message: `已删除批次 ${label}` });
-            }
-          );
-        }}
-      />
-    {:else if activeTab === "usages"}
-      <OfframpUsagesPanel
-        bind:subView={usagesSubView}
-        channels={workspace.channels}
-        batches={workspace.batches}
-        hkdUsages={workspace.hkdUsages}
-        usdtUsages={workspace.usdtUsages}
-        allocations={workspace.allocations}
-        onAddHKD={openAddHKD}
-        onEditHKD={openEditHKD}
-        onDeleteHKD={(u) => {
-          const label = formatHKDUsageLabel(u);
-          requestConfirm(
-            `删除 HKD 去向「${label}」？`,
-            "删除后将自动重新计算 HKD 池 FIFO 分摊。",
-            async () => {
-              await deleteOfframpHKDUsage(u.id);
-              emitToast({ level: "success", message: `已删除 HKD 去向 ${label}` });
-            }
-          );
-        }}
-        onAddUSDT={openAddUSDT}
-        onEditUSDT={openEditUSDT}
-        onDeleteUSDT={(u) => {
-          const label = formatUSDTUsageLabel(u);
-          requestConfirm(
-            `删除 USDT 去向「${label}」？`,
-            "删除后将自动重新结转成本池库存与均价。",
-            async () => {
-              await deleteOfframpUSDTUsage(u.id);
-              emitToast({ level: "success", message: `已删除 USDT 去向 ${label}` });
-            }
-          );
-        }}
-      />
-    {:else}
-      <OfframpReconciliationsPanel
-        reconciliations={workspace.reconciliations}
-        onAdd={openAddRecon}
-        onEdit={openEditRecon}
-        onDelete={(rec) =>
-          requestConfirm(
-            `删除 ${rec.reconcileDate} 的返现核对快照？`,
-            "此操作仅影响独立核对台账，不改变原池库存。",
-            async () => {
-              await deleteOfframpReconciliation(rec.id);
-              emitToast({ level: "success", message: "已删除返现核对快照" });
-            }
-          )}
-      />
-    {/if}
+    {#key activeTab}
+      <div class="almanac-enter">
+        {#if activeTab === "overview"}
+          <OfframpOverviewPanel
+            {workspace}
+            onJumpTab={(tab) => (activeTab = tab)}
+            onEditBatch={openEditBatch}
+          />
+        {:else if activeTab === "cost"}
+          <OfframpCostPanel
+            periods={workspace.costPeriods}
+            onAdd={() => openAddCost(false)}
+            onAddZeroMonth={() => openAddCost(true)}
+            onEdit={openEditCost}
+            onDelete={(p) => {
+              const label = formatCostPeriodLabel(p.periodCode);
+              requestConfirm(
+                `删除成本期次「${label}」？`,
+                "删除后将自动重算后续各期持仓均价；若已有出金批次引用此期次，对应批次将提示「请核成本期次」。",
+                async () => {
+                  await deleteOfframpCostPeriod(p.id);
+                  emitToast({ level: "success", message: `已删除期次 ${label}` });
+                }
+              );
+            }}
+          />
+        {:else if activeTab === "batches"}
+          <OfframpBatchesPanel
+            batches={workspace.batches}
+            onAdd={openAddBatch}
+            onEdit={openEditBatch}
+            onDelete={(b) => {
+              const label = formatBatchLabel(b);
+              requestConfirm(
+                `删除出金批次「${label}」？`,
+                "删除后将重新计算成本池结转与 HKD FIFO 资金分摊。",
+                async () => {
+                  await deleteOfframpBatch(b.id);
+                  emitToast({ level: "success", message: `已删除批次 ${label}` });
+                }
+              );
+            }}
+          />
+        {:else if activeTab === "usages"}
+          <OfframpUsagesPanel
+            bind:subView={usagesSubView}
+            channels={workspace.channels}
+            batches={workspace.batches}
+            hkdUsages={workspace.hkdUsages}
+            usdtUsages={workspace.usdtUsages}
+            allocations={workspace.allocations}
+            onAddHKD={openAddHKD}
+            onEditHKD={openEditHKD}
+            onDeleteHKD={(u) => {
+              const label = formatHKDUsageLabel(u);
+              requestConfirm(
+                `删除 HKD 去向「${label}」？`,
+                "删除后将自动重新计算 HKD 池 FIFO 分摊。",
+                async () => {
+                  await deleteOfframpHKDUsage(u.id);
+                  emitToast({ level: "success", message: `已删除 HKD 去向 ${label}` });
+                }
+              );
+            }}
+            onAddUSDT={openAddUSDT}
+            onEditUSDT={openEditUSDT}
+            onDeleteUSDT={(u) => {
+              const label = formatUSDTUsageLabel(u);
+              requestConfirm(
+                `删除 USDT 去向「${label}」？`,
+                "删除后将自动重新结转成本池库存与均价。",
+                async () => {
+                  await deleteOfframpUSDTUsage(u.id);
+                  emitToast({ level: "success", message: `已删除 USDT 去向 ${label}` });
+                }
+              );
+            }}
+          />
+        {:else}
+          <OfframpReconciliationsPanel
+            reconciliations={workspace.reconciliations}
+            onAdd={openAddRecon}
+            onEdit={openEditRecon}
+            onDelete={(rec) =>
+              requestConfirm(
+                `删除 ${rec.reconcileDate} 的返现核对快照？`,
+                "此操作仅影响独立核对台账，不改变原池库存。",
+                async () => {
+                  await deleteOfframpReconciliation(rec.id);
+                  emitToast({ level: "success", message: "已删除返现核对快照" });
+                }
+              )}
+          />
+        {/if}
+      </div>
+    {/key}
   {/if}
   </div>
 </section>

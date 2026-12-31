@@ -149,15 +149,17 @@
   </div>
   {#if selectedTripId !== null}
     {#key selectedTripId}
-      <TripDetailView
-        tripId={selectedTripId}
-        {categories}
-        {accounts}
-        {defaultTripCategoryId}
-        {refreshSignal}
-        onBack={() => selectTrip(null)}
-        {onDataChanged}
-      />
+      <div class="almanac-enter">
+        <TripDetailView
+          tripId={selectedTripId}
+          {categories}
+          {accounts}
+          {defaultTripCategoryId}
+          {refreshSignal}
+          onBack={() => selectTrip(null)}
+          {onDataChanged}
+        />
+      </div>
     {/key}
   {:else}
     {#if loading && trips.length === 0}
@@ -187,8 +189,10 @@
         </Button>
       </div>
     {:else}
-      <TravelComparison {trips} onSelect={selectTrip} />
-      <div class="almanac-sheet overflow-hidden">
+      <div class="almanac-enter space-y-4 sm:space-y-5" style:--stagger={0}>
+        <TravelComparison {trips} onSelect={selectTrip} />
+      </div>
+      <div class="almanac-sheet almanac-enter overflow-hidden" style:--stagger={1}>
         <div class="almanac-rule-firm hidden grid-cols-[minmax(0,1fr)_auto] items-center gap-6 bg-surface-subtle/50 px-6 py-2.5 font-body text-sm font-medium text-muted-foreground lg:grid">
           <span>行程与周期</span>
           <div class="grid grid-cols-[9.25rem_9.25rem_9.25rem_8.75rem] items-center gap-4 text-right">

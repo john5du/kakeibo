@@ -13,6 +13,7 @@
     ledgerToday,
     maxCNYLength
   } from "@/lib/format";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import {
     parseSourceFilter,
     SOURCE_LABELS,
@@ -414,7 +415,14 @@
       </div>
 
       <div class="col-span-full flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <div class="inline-flex min-h-9 w-full divide-x divide-border overflow-hidden rounded-pill border border-input bg-sheet text-sm sm:w-auto">
+        <div
+          {@attach slidingIndicator()}
+          class="relative inline-flex min-h-9 w-full overflow-hidden rounded-pill border border-input bg-sheet text-sm sm:w-auto"
+        >
+          <span
+            aria-hidden="true"
+            class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
+          ></span>
           <button
             type="button"
             aria-pressed={timeMode === "ym"}
@@ -423,10 +431,10 @@
               page = 1;
             }}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "ym"
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                ? "text-background"
+                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
             按年月
@@ -439,10 +447,10 @@
               page = 1;
             }}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "range"
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                ? "text-background"
+                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
             自定义日期
@@ -455,10 +463,10 @@
               page = 1;
             }}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "all"
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                ? "text-background"
+                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
             全部时间

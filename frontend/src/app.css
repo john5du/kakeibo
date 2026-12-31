@@ -162,6 +162,40 @@
       width var(--dur-tab) var(--ease-expo-out),
       opacity var(--dur-micro) ease;
   }
+
+  .almanac-indicator-pill {
+    top: 0;
+    left: 0;
+    transform: translate3d(var(--ind-x, 0px), var(--ind-y, 0px), 0);
+    width: var(--ind-w, 0px);
+    height: var(--ind-h, 0px);
+    opacity: var(--ind-visible, 0);
+    transition: none;
+    will-change: transform, width, height;
+  }
+
+  [data-indicator-ready="true"] > .almanac-indicator-pill {
+    transition:
+      transform var(--dur-tab) var(--ease-expo-out),
+      width var(--dur-tab) var(--ease-expo-out),
+      height var(--dur-tab) var(--ease-expo-out),
+      opacity var(--dur-micro) ease;
+  }
+
+  .almanac-bar-fill {
+    transform-origin: 0% 50%;
+    transition:
+      width var(--dur-chart) var(--ease-expo-out),
+      background-color var(--dur-tab) ease;
+    animation: almanac-bar-x var(--dur-chart) var(--ease-expo-out) calc(var(--bar-index, 0) * 30ms) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .almanac-bar-fill {
+      transition: none;
+      animation: none;
+    }
+  }
   .animate-fade-in-fast {
     animation: fade-in-soft var(--motion-menu) var(--motion-ease-out) both;
   }
@@ -386,6 +420,10 @@
 
 :is(button, .ui-control):not(:disabled, [role="tab"], [data-nav-tab], .row-link):active {
   transform: translateY(1px);
+}
+
+[data-sliding-group="true"] > :is(button, .ui-control):active {
+  transform: none;
 }
 
 @media (max-width: 639px), (pointer: coarse) {
