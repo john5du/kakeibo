@@ -46,13 +46,14 @@ func prepareUSDTUsages(
 		}
 
 		chRules := rulesByChannel[u.ChannelCode]
+		hasDefaultZero := len(chRules) == 0
 		if okDate {
 			for idx, rule := range chRules {
 				if rule.EffectiveDate <= dateStr {
 					w.tierIdx = idx + 1
 				}
 			}
-			if w.tierIdx > 0 {
+			if w.tierIdx > 0 || hasDefaultZero {
 				segKey := fmt.Sprintf("%s|%s|%d", u.ChannelCode, mKey, w.tierIdx)
 				segmentCounts[segKey]++
 			}
@@ -65,6 +66,8 @@ func prepareUSDTUsages(
 			if rr, ok := parseRatOpt(chRules[w.tierIdx-1].Rate); ok {
 				w.rate = rr
 			}
+		} else if hasDefaultZero {
+			w.rate = new(big.Rat)
 		}
 
 		if w.grossUSDC != nil && w.rate != nil {
@@ -99,7 +102,7 @@ func prepareUSDTUsages(
 			w.inputCheckCode, w.inputCheck = OfframpCheckError, "请核对返现率"
 		case midMonthChanges > 0 && w.isMonthOnly && !w.rateLocked:
 			w.inputCheckCode, w.inputCheck = OfframpCheckError, "月中变更，请按日期分段"
-		case w.tierIdx > 0 && segmentCounts[segKey] > 1:
+		case (w.tierIdx > 0 || len(rulesByChannel[u.ChannelCode]) == 0) && segmentCounts[segKey] > 1:
 			w.inputCheckCode, w.inputCheck = OfframpCheckError, "同月同档请合并"
 		case !periodExists[w.consumeCostCode]:
 			w.inputCheckCode, w.inputCheck = OfframpCheckError, "请补消费月成本期次"

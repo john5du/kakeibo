@@ -296,7 +296,7 @@
       case "batches":
         return "新增出金批次";
       case "usages":
-        return usagesSubView === "usdt" ? "新增 USDT 直刷" : "新增 HKD 去向";
+        return usagesSubView === "usdt" ? "新增 USDT 去向" : "新增 HKD 去向";
       case "reconciliations":
         return "新增核对快照";
       default:
@@ -451,6 +451,7 @@
     {:else if activeTab === "usages"}
       <OfframpUsagesPanel
         bind:subView={usagesSubView}
+        channels={workspace.channels}
         batches={workspace.batches}
         hkdUsages={workspace.hkdUsages}
         usdtUsages={workspace.usdtUsages}
@@ -473,11 +474,11 @@
         onDeleteUSDT={(u) => {
           const label = formatUSDTUsageLabel(u);
           requestConfirm(
-            `删除 USDT 直刷「${label}」？`,
+            `删除 USDT 去向「${label}」？`,
             "删除后将自动重新结转成本池库存与均价。",
             async () => {
               await deleteOfframpUSDTUsage(u.id);
-              emitToast({ level: "success", message: `已删除 USDT 直刷 ${label}` });
+              emitToast({ level: "success", message: `已删除 USDT 去向 ${label}` });
             }
           );
         }}
@@ -521,6 +522,8 @@
 <HKDUsageDialog
   bind:open={hkdDialogOpen}
   editing={editingHKD}
+  existingUsages={workspace?.hkdUsages ?? []}
+  cashbackRules={workspace?.cashbackRules ?? []}
   channels={workspace?.channels ?? []}
   {accounts}
   batches={workspace?.batches ?? []}
@@ -530,6 +533,8 @@
 <USDTUsageDialog
   bind:open={usdtDialogOpen}
   editing={editingUSDT}
+  existingUsages={workspace?.usdtUsages ?? []}
+  cashbackRules={workspace?.cashbackRules ?? []}
   channels={workspace?.channels ?? []}
   {accounts}
   onSaved={() => void loadWorkspace(true)}

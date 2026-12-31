@@ -4,6 +4,7 @@ import (
 	"math/big"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func strPtr(s string) *string { return &s }
@@ -830,6 +831,8 @@ func TestComputeOfframpWorkspace_USDTDirectSpendValidationAndLockedRate(t *testi
 			{ID: 8, SeqNo: 8, PeriodInput: "2026-09-10", ChannelCode: "ether.fi", SpendCNY: "100.00", GrossUSDC: "15.000"},
 			// Missing consume month cost period (2026-11)
 			{ID: 9, SeqNo: 9, PeriodInput: "2026-11", ChannelCode: "ether.fi", SpendCNY: "100.00", GrossUSDC: "15.000"},
+			// Before earliest rule on a channel that has rules (ether.fi starts 2026-09-01)
+			{ID: 10, SeqNo: 10, PeriodInput: "2026-08", ChannelCode: "ether.fi", SpendCNY: "100.00", GrossUSDC: "15.000"},
 		},
 	}
 
@@ -839,16 +842,20 @@ func TestComputeOfframpWorkspace_USDTDirectSpendValidationAndLockedRate(t *testi
 		"请核对渠道",
 		"请填消费和扣除金额",
 		"毛扣最多三位小数",
-		"请核对返现率",
+		"OK",
 		"OK",
 		"同月同档请合并",
 		"同月同档请合并",
 		"请补消费月成本期次",
+		"请核对返现率",
 	}
 	for i, w := range want {
 		if ws.USDTUsages[i].CheckStatus != w {
 			t.Fatalf("usage[%d] (SeqNo=%d): expected %q, got %q", i, ws.USDTUsages[i].SeqNo, w, ws.USDTUsages[i].CheckStatus)
 		}
+	}
+	if ws.USDTUsages[4].AppliedCashbackRate == nil || *ws.USDTUsages[4].AppliedCashbackRate != "0.0000" {
+		t.Fatalf("expected default 0.0000 cashback rate on NoRuleCard, got %v", ws.USDTUsages[4].AppliedCashbackRate)
 	}
 	if !ws.USDTUsages[5].IsCashbackRateLocked || ws.USDTUsages[5].AppliedCashbackRate == nil || *ws.USDTUsages[5].AppliedCashbackRate != "0.0250" {
 		t.Fatalf("expected locked cashback rate 0.0250 on usage[5], got locked=%v rate=%v",
@@ -1547,5 +1554,212 @@ func TestComputeOfframpWorkspace_PaymentFeeExFeeComparisonAndOverview(t *testing
 	}
 	if byKey["total"].FeeCNY != "25.95" || byKey["total"].ExFeeCostDiffCNY == nil || *byKey["total"].ExFeeCostDiffCNY != "13.55" {
 		t.Fatalf("unexpected total breakdown fee: %+v", byKey["total"])
+	}
+}
+
+func TestComputeOfframpWorkspace_MultipleUSDTChannelsBreakdown(t *testing.T) {
+	raw := OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+		Channels: []OfframpChannel{
+			{ID: 1, Code: "ether.fi", Name: "ether.fi", UsageScope: OfframpScopeUSDT, Currency: "USDC", SortOrder: 10, IsActive: true},
+			{ID: 2, Code: "onchain", Name: "链上直付", UsageScope: OfframpScopeUSDT, Currency: "USDT", SortOrder: 20, IsActive: true},
+		},
+		CashbackRules: []OfframpCashbackRule{
+			{ID: 1, ChannelCode: "ether.fi", EffectiveDate: "2026-01-01", Rate: "0.030000"},
+			{ID: 2, ChannelCode: "onchain", EffectiveDate: "2026-01-01", Rate: "0.000000"},
+		},
+		CostPeriods: []OfframpCostPeriod{
+			{ID: 1, PeriodCode: "COST-202609", InvestedCNY: "7000.00", PurchasedUSDT: "1000.0000"}, // 7.000000
+			{ID: 2, PeriodCode: "COST-202610", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+		},
+		USDTUsages: []OfframpUSDTUsage{
+			// 100.000 * 3% = 3.00 -> net 97.000 * 7.00 = 679.00; spend 690.00, fee 10.00 -> diff +11.00
+			{
+				ID:          1,
+				SeqNo:       1,
+				PeriodInput: "2026-10",
+				ChannelCode: "ether.fi",
+				SpendCNY:    "690.00",
+				FeeCNY:      "10.00",
+				GrossUSDC:   "100.000",
+			},
+			// 50.000 * 0% = 0.00 -> net 50.000 * 7.00 = 350.00; spend 345.00, fee 0.00 -> diff -5.00
+			{
+				ID:          2,
+				SeqNo:       2,
+				PeriodInput: "2026-10",
+				ChannelCode: "onchain",
+				SpendCNY:    "345.00",
+				FeeCNY:      "0.00",
+				GrossUSDC:   "50.000",
+			},
+		},
+	}
+
+	ws := ComputeOfframpWorkspace(raw)
+	if !ws.Overview.ConservationBalanced || ws.Overview.ConservationDiffCNY != "0.000000" {
+		t.Fatalf("expected balanced conservation, got balanced=%v diff=%s", ws.Overview.ConservationBalanced, ws.Overview.ConservationDiffCNY)
+	}
+
+	byKey := make(map[string]OfframpRealizedRow, len(ws.Overview.RealizedBreakdown))
+	for _, row := range ws.Overview.RealizedBreakdown {
+		byKey[row.Key] = row
+	}
+
+	eth, ok := byKey["etherfi_spend"]
+	if !ok {
+		t.Fatalf("missing etherfi_spend row: %+v", ws.Overview.RealizedBreakdown)
+	}
+	if eth.Label != "ether.fi 消费" || eth.Currency != "USDC" || eth.Count != 1 {
+		t.Fatalf("unexpected etherfi_spend row: %+v", eth)
+	}
+	if eth.RealizedCNY != "690.00" || eth.RealizedCostCNY != "679.00" || eth.CostDiffCNY != "11.00" || eth.FeeCNY != "10.00" {
+		t.Fatalf("unexpected etherfi_spend amounts: %+v", eth)
+	}
+
+	oc, ok := byKey["usdt_spend:onchain"]
+	if !ok {
+		t.Fatalf("missing usdt_spend:onchain row: %+v", ws.Overview.RealizedBreakdown)
+	}
+	if oc.Label != "链上直付 消费" || oc.Currency != "USDT" || oc.Count != 1 {
+		t.Fatalf("unexpected usdt_spend:onchain row: %+v", oc)
+	}
+	if oc.RealizedCNY != "345.00" || oc.RealizedCostCNY != "350.00" || oc.CostDiffCNY != "-5.00" || oc.FeeCNY != "0.00" {
+		t.Fatalf("unexpected usdt_spend:onchain amounts: %+v", oc)
+	}
+
+	tot := byKey["total"]
+	if tot.Count != 2 || tot.RealizedCNY != "1035.00" || tot.RealizedCostCNY != "1029.00" || tot.CostDiffCNY != "6.00" || tot.FeeCNY != "10.00" {
+		t.Fatalf("unexpected total row: %+v", tot)
+	}
+
+	routeByName := make(map[string]OfframpRouteStat, len(ws.Overview.RouteStats))
+	for _, st := range ws.Overview.RouteStats {
+		routeByName[st.RouteSource] = st
+	}
+	if routeByName["ether.fi"].Count != 1 || routeByName["ether.fi"].RealizedCNY != "690.00" {
+		t.Fatalf("unexpected ether.fi route stat: %+v", routeByName["ether.fi"])
+	}
+	if routeByName["onchain"].Count != 1 || routeByName["onchain"].RealizedCNY != "345.00" {
+		t.Fatalf("unexpected onchain route stat: %+v", routeByName["onchain"])
+	}
+}
+
+func TestComputeOfframpWorkspace_DefaultZeroCashbackWhenNoRules(t *testing.T) {
+	raw := OfframpRawData{
+		Settings: OfframpSettings{ID: 1, MonthlyFXLossAllowanceCNY: "200.00"},
+		Channels: []OfframpChannel{
+			{ID: 1, Code: "onchain", Name: "USDT 链上", UsageScope: OfframpScopeUSDT, Currency: "USDT", SortOrder: 10, IsActive: true},
+			{ID: 2, Code: "BOCHK", Name: "中银香港", UsageScope: OfframpScopeHKD, Currency: "HKD", SortOrder: 20, IsActive: true},
+		},
+		CostPeriods: []OfframpCostPeriod{
+			{ID: 1, PeriodCode: "COST-202611", InvestedCNY: "7000.00", PurchasedUSDT: "1000.0000"},
+			{ID: 2, PeriodCode: "COST-202612", InvestedCNY: "0.00", PurchasedUSDT: "0.0000"},
+		},
+		Batches: []OfframpBatch{
+			{
+				ID:                1,
+				BatchCode:         "WD-20261110-01",
+				WithdrawalDate:    "2026-11-10",
+				RouteSource:       "GBP路",
+				RouteType:         OfframpRouteToHKD,
+				RecordStatus:      OfframpStatusHKDOnly,
+				StartUSDT:         "100.0000",
+				CostPeriodCode:    "COST-202611",
+				WiseArrivalAmount: strPtr("780.0000"),
+				WiseFee:           strPtr("0.0000"),
+			},
+		},
+		HKDUsages: []OfframpHKDUsage{
+			{
+				ID:          1,
+				SeqNo:       1,
+				EntryMode:   OfframpEntryAuto,
+				PeriodInput: "2026-12",
+				UsageType:   OfframpHKDCardSpend,
+				ChannelCode: "BOCHK",
+				UsedHKD:     strPtr("100.00"),
+				SpendCNY:    strPtr("90.00"),
+			},
+		},
+		USDTUsages: []OfframpUSDTUsage{
+			{
+				ID:          1,
+				SeqNo:       1,
+				PeriodInput: "2026-12",
+				ChannelCode: "onchain",
+				SpendCNY:    "146.00",
+				GrossUSDC:   "22.114",
+			},
+		},
+	}
+
+	ws := ComputeOfframpWorkspace(raw)
+	if !ws.Overview.ConservationBalanced || ws.Overview.ConservationDiffCNY != "0.000000" {
+		t.Fatalf("expected balanced conservation, got balanced=%v diff=%s", ws.Overview.ConservationBalanced, ws.Overview.ConservationDiffCNY)
+	}
+
+	u := ws.USDTUsages[0]
+	if u.CheckStatus != "OK" || u.AppliedCashbackRate == nil || *u.AppliedCashbackRate != "0.0000" || u.CashbackUSDC == nil || *u.CashbackUSDC != "0.00" {
+		t.Fatalf("expected USDT usage OK with 0%% default cashback, got %+v", u)
+	}
+	h := ws.HKDUsages[0]
+	if h.CheckStatus != "OK" || h.AppliedCashbackRate == nil || *h.AppliedCashbackRate != "0.0000" || h.CashbackHKD == nil || *h.CashbackHKD != "0.00" {
+		t.Fatalf("expected HKD usage OK with 0%% default cashback, got %+v", h)
+	}
+
+	// Two USDT rows in the same month on a 0-rule channel must still trigger duplicate merge check
+	rawDup := raw
+	rawDup.USDTUsages = append(append([]OfframpUSDTUsage(nil), raw.USDTUsages...), OfframpUSDTUsage{
+		ID:          2,
+		SeqNo:       2,
+		PeriodInput: "2026-12-15",
+		ChannelCode: "onchain",
+		SpendCNY:    "100.00",
+		GrossUSDC:   "15.000",
+	})
+	wsDup := ComputeOfframpWorkspace(rawDup)
+	if wsDup.USDTUsages[0].CheckStatus != "同月同档请合并" || wsDup.USDTUsages[1].CheckStatus != "同月同档请合并" {
+		t.Fatalf("expected duplicate check for 0-rule USDT channel, got %q / %q", wsDup.USDTUsages[0].CheckStatus, wsDup.USDTUsages[1].CheckStatus)
+	}
+
+	// Whole-month ledger sync with no cashback rules returns a single YYYY-MM segment at 0.000000
+	usdtAmt := "22.114"
+	usdtCur := "USDT"
+	preview, err := BuildOfframpLedgerSyncPreview(OfframpLedgerSyncBuildInput{
+		ChannelCode:        "onchain",
+		AccountID:          1,
+		AccountName:        "链上钱包",
+		StartDate:          "2026-12-01",
+		EndDate:            "2026-12-31",
+		IncludeTrips:       true,
+		IsWholeMonthQuery:  true,
+		ExpectedCurrencies: []string{"USD", "USDC", "USDT"},
+		CashbackRules:      nil,
+		ForeignMaxScale:    3,
+		RawRows: []OfframpLedgerSyncRawRow{
+			{
+				OccurredAt: time.Date(2026, 12, 31, 2, 0, 0, 0, time.UTC),
+				LocalDate:  "2026-12-31",
+				Item: OfframpLedgerSyncItem{
+					Source:          "transaction",
+					ID:              1,
+					AmountCNY:       "146.00",
+					FeeCNY:          "0.00",
+					ForeignAmount:   &usdtAmt,
+					ForeignCurrency: &usdtCur,
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected sync preview error: %v", err)
+	}
+	if len(preview.Segments) != 1 || preview.HasMultipleSegments || preview.CrossesRateChange {
+		t.Fatalf("expected single segment without rate change, got %+v", preview)
+	}
+	seg := preview.Segments[0]
+	if seg.PeriodInput != "2026-12" || seg.CashbackRate == nil || *seg.CashbackRate != "0.000000" {
+		t.Fatalf("expected periodInput=2026-12 and cashbackRate=0.000000, got %+v", seg)
 	}
 }

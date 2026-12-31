@@ -211,6 +211,9 @@ func BuildOfframpLedgerSyncPreview(in OfframpLedgerSyncBuildInput) (OfframpLedge
 			cbRate = &rVal
 			effDate = matchedRule.EffectiveDate
 			distinctRateKeys[effDate+"|"+rVal] = true
+		} else if len(in.CashbackRules) == 0 {
+			zeroRate := "0.000000"
+			cbRate = &zeroRate
 		}
 
 		periodInput := sr.End

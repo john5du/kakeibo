@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { RefreshCw } from "@lucide/svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -17,11 +18,12 @@
   import { formatUSDTUsageLabel } from "@/components/kakeibo/offramp/formatters";
   import { batchCreateOfframpUSDTUsages, saveOfframpUSDTUsage } from "@/lib/api";
   import { formatCNY, formatCentsToDecimal, ledgerToday, parseDecimalToCents } from "@/lib/format";
-  import { formatSyncSegmentNote } from "@/lib/offramp-sync";
+  import { findMatchingUSDTUsage, formatSyncSegmentNote } from "@/lib/offramp-sync";
   import { emitToast } from "@/lib/toast";
   import type {
     Account,
     ComputedUSDTUsage,
+    OfframpCashbackRule,
     OfframpChannel,
     OfframpLedgerSyncPreview,
     OfframpLedgerSyncSegment
@@ -30,12 +32,16 @@
   let {
     open = $bindable(false),
     editing = null,
+    existingUsages = [],
+    cashbackRules = [],
     channels = [],
     accounts = [],
     onSaved
   }: {
     open?: boolean;
     editing?: ComputedUSDTUsage | null;
+    existingUsages?: ComputedUSDTUsage[];
+    cashbackRules?: OfframpCashbackRule[];
     channels?: OfframpChannel[];
     accounts?: Account[];
     onSaved: () => void;
@@ -58,6 +64,10 @@
   let lastAutoNote = "";
 
   const selectedChannel = $derived(usdtChannels.find((c) => c.code === channelCode) ?? null);
+  const selectedCurrency = $derived(selectedChannel?.currency?.trim().toUpperCase() || "USDC");
+  const matchedExisting = $derived(
+    !editing ? findMatchingUSDTUsage(existingUsages, cashbackRules, channelCode, periodInput) : null
+  );
   const grossSpendPreview = $derived.by(() => {
     const spendCents = parseDecimalToCents(spendCny);
     const feeCents = feeCny.trim() ? parseDecimalToCents(feeCny) : 0;
@@ -129,22 +139,56 @@
       const ratePct = lockedCashbackRate.trim();
       const lockedRatePayload = ratePct ? `${ratePct}%` : null;
       const customNotePrefix = note.trim() && note.trim() !== lastAutoNote ? `${note.trim()} · ` : "";
-      const items = preview.segments.map((seg) => ({
-        periodInput: seg.periodInput,
-        channelCode,
-        spendCny: seg.matchedCnyTotal,
-        feeCny: seg.matchedFeeCnyTotal ?? "0.00",
-        grossUsdc: seg.matchedForeignTotal,
-        lockedCashbackRate: lockedRatePayload,
-        ledgerTxCount: seg.matchedCount,
-        markLedgerSynced: true,
-        note: `${customNotePrefix}${formatSyncSegmentNote(seg, true)}`
-      }));
-      await batchCreateOfframpUSDTUsages(items);
-      emitToast({
-        level: "success",
-        message: `已按分段保存 ${items.length} 条 USDT 直刷记录`
-      });
+      const usedUpdateIds = new Set<number>();
+      const toCreate: {
+        periodInput: string;
+        channelCode: string;
+        spendCny: string;
+        feeCny: string;
+        grossUsdc: string;
+        lockedCashbackRate: string | null;
+        ledgerTxCount: number;
+        markLedgerSynced: boolean;
+        note: string;
+      }[] = [];
+      const toUpdate: { id: number; payload: (typeof toCreate)[number] }[] = [];
+
+      for (const seg of preview.segments) {
+        const segNote = `${customNotePrefix}${formatSyncSegmentNote(seg, true)}`;
+        const payload = {
+          periodInput: seg.periodInput,
+          channelCode,
+          spendCny: seg.matchedCnyTotal,
+          feeCny: seg.matchedFeeCnyTotal ?? "0.00",
+          grossUsdc: seg.matchedForeignTotal,
+          lockedCashbackRate: lockedRatePayload,
+          ledgerTxCount: seg.matchedCount,
+          markLedgerSynced: true,
+          note: segNote
+        };
+        const match = findMatchingUSDTUsage(existingUsages, cashbackRules, channelCode, seg.periodInput);
+        if (match && !usedUpdateIds.has(match.id)) {
+          usedUpdateIds.add(match.id);
+          toUpdate.push({ id: match.id, payload });
+        } else {
+          toCreate.push(payload);
+        }
+      }
+
+      for (const item of toUpdate) {
+        await saveOfframpUSDTUsage(item.payload, item.id);
+      }
+      if (toCreate.length > 0) {
+        await batchCreateOfframpUSDTUsages(toCreate);
+      }
+
+      const message =
+        toCreate.length > 0 && toUpdate.length > 0
+          ? `已同步 ${preview.segments.length} 段：新增 ${toCreate.length} 条、刷新 ${toUpdate.length} 条`
+          : toUpdate.length > 0
+            ? `已刷新 ${toUpdate.length} 条 USDT 去向记录`
+            : `已按分段保存 ${toCreate.length} 条 USDT 去向记录`;
+      emitToast({ level: "success", message });
       open = false;
       onSaved();
     } catch (err) {
@@ -160,6 +204,7 @@
     submitting = true;
     try {
       const ratePct = lockedCashbackRate.trim();
+      const targetId = editing?.id ?? matchedExisting?.id;
       await saveOfframpUSDTUsage(
         {
           periodInput: periodInput.trim(),
@@ -170,13 +215,17 @@
           lockedCashbackRate: ratePct ? `${ratePct}%` : null,
           ledgerTxCount,
           markLedgerSynced,
-          note: note.trim()
+          note: note.trim() || (!editing && matchedExisting ? matchedExisting.note : "")
         },
-        editing?.id
+        targetId
       );
       emitToast({
         level: "success",
-        message: editing ? "已更新 USDT 直刷记录" : "已新增 USDT 直刷记录"
+        message: editing
+          ? "已更新 USDT 去向记录"
+          : matchedExisting
+            ? "已刷新同月同档 USDT 去向记录"
+            : "已新增 USDT 去向记录"
       });
       open = false;
       onSaved();
@@ -191,9 +240,9 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑 USDT 直刷 · ${formatUSDTUsageLabel(editing)}` : "新增 USDT 直刷"}</DialogTitle>
+      <DialogTitle>{editing ? `编辑 USDT 去向 · ${formatUSDTUsageLabel(editing)}` : "新增 USDT 去向"}</DialogTitle>
       <DialogDescription>
-        记录 USDT 直刷消费，按消费月上月末原池均价结转成本；支持从主账本 + 旅行明细一键同步，跨月或跨返现生效日将自动分段。
+        记录 USDT 消费去向，按消费月上月末原池均价结转成本；支持从主账本 + 旅行明细一键同步，跨月或跨返现生效日将自动分段。
       </DialogDescription>
     </DialogHeader>
 
@@ -246,12 +295,21 @@
           </div>
         </div>
 
+        {#if matchedExisting}
+          <div class="flex items-start gap-2 border border-info-border bg-info-soft px-3 py-2 font-body text-xs text-info-muted">
+            <RefreshCw class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <p class="leading-relaxed">
+              已有 <span class="num font-mono font-medium">{matchedExisting.periodInput}</span>「{matchedExisting.channelCode}」同月同档记录（<span class="num font-mono">{formatCNY(matchedExisting.spendCny)}</span> / <span class="num font-mono">{matchedExisting.grossUsdc} {selectedCurrency}</span>），保存时将自动覆盖刷新。
+            </p>
+          </div>
+        {/if}
+
         <LedgerSyncPanel
           dialogOpen={open}
           {channelCode}
           {periodInput}
           {accounts}
-          currencyLabel="USDC"
+          currencyLabel={selectedCurrency}
           allowDateRange={true}
           description="聚合主账本 + 旅行明细中的 USD/USDC/USDT 消费，按月界与返现生效日自动分段，填入后可手工微调。"
           unmatchedLabel="未填外币原额或币种非 USD/USDC/USDT，未计入上述汇总。"
@@ -265,7 +323,7 @@
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="us-usdc" class="block font-body text-sm font-medium text-foreground">毛额 USDC（返现前，最多 3 位小数）</label>
+            <label for="us-usdc" class="block font-body text-sm font-medium text-foreground">毛额 {selectedCurrency}（返现前，最多 3 位小数）</label>
             <Input id="us-usdc" type="text" inputmode="decimal" placeholder="0.000" bind:value={grossUsdc} class="num" required />
           </div>
           <div class="space-y-1.5">
@@ -300,7 +358,7 @@
         </Button>
         <Button type="submit" disabled={submitting || batchSaving}>
           {#if submitting}<Spinner class="size-4" />{/if}
-          <span>{editing ? "保存修改" : "保存记录"}</span>
+          <span>{editing ? "保存修改" : matchedExisting ? "刷新已有记录" : "保存记录"}</span>
         </Button>
       </DialogFooter>
     </form>

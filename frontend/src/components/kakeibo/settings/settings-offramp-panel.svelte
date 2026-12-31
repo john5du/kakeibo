@@ -317,6 +317,7 @@
                           <Badge variant={ch.usageScope === "hkd" ? "info" : "default"} class="text-[11px]">
                             {ch.usageScope === "hkd" ? "HKD 池" : "USDT 直刷"}
                           </Badge>
+                          <Badge variant="outline" class="num font-mono text-[11px]">{ch.currency}</Badge>
                         </div>
                         <p class="font-body text-xs text-muted-foreground">{ch.name}</p>
                       </div>
@@ -384,7 +385,8 @@
                               {#if activeRule.effectiveDate > todayStr}（待生效）{/if}
                             </p>
                           {:else}
-                            <p class="font-body text-sm text-muted-foreground">未配置</p>
+                            <p class="num font-mono text-xl font-medium tracking-tight text-foreground">0.00%</p>
+                            <p class="font-body text-[11px] text-muted-foreground">默认无返现</p>
                           {/if}
                         </div>
                         <button

@@ -2,6 +2,8 @@ package domain
 
 import (
 	"math/big"
+	"sort"
+	"strings"
 )
 
 // =========================================================================
@@ -363,6 +365,8 @@ func buildPoolRows(
 
 func summarizeOfframpPnL(
 	settings OfframpSettings,
+	channels []OfframpChannel,
+	channelByCode map[string]OfframpChannel,
 	periodWorks []*periodWork,
 	batchWorks []*batchWork,
 	hkdWorks []*hkdWork,
@@ -394,11 +398,9 @@ func summarizeOfframpPnL(
 	realizedBreakdown, totalCashbackHKD, totalHKDPaymentFeeCNY, spendCrossUsages, fxCrossUsages := buildRealizedBreakdown(
 		allAllocs,
 		hkdWorks,
-		dm.totalDirectOutUSDT,
-		dm.totalDirectRealCNY,
-		dm.totalDirectCostCNY,
-		dm.totalUSDTPaymentFeeCNY,
-		dm.okDirectCount,
+		usdtWorks,
+		channels,
+		channelByCode,
 		bm.directCNYBatchUSDT,
 		bm.directCNYBatchReal,
 		bm.directCNYBatchCost,
@@ -504,14 +506,29 @@ func formatRealizedRow(key, label, cur string, qty *big.Rat, qtyMaxScale int, re
 	}
 }
 
+type directBreakdownAgg struct {
+	qty   *big.Rat
+	real  *big.Rat
+	cost  *big.Rat
+	fee   *big.Rat
+	count int
+}
+
+func newDirectBreakdownAgg() *directBreakdownAgg {
+	return &directBreakdownAgg{
+		qty:  new(big.Rat),
+		real: new(big.Rat),
+		cost: new(big.Rat),
+		fee:  new(big.Rat),
+	}
+}
+
 func buildRealizedBreakdown(
 	allAllocs []allocInternal,
 	hkdWorks []*hkdWork,
-	totalDirectOutUSDT *big.Rat,
-	totalDirectRealCNY *big.Rat,
-	totalDirectCostCNY *big.Rat,
-	totalUSDTPaymentFeeCNY *big.Rat,
-	okDirectCount int,
+	usdtWorks []*usdtWork,
+	channels []OfframpChannel,
+	channelByCode map[string]OfframpChannel,
 	directCNYBatchUSDT *big.Rat,
 	directCNYBatchReal *big.Rat,
 	directCNYBatchCost *big.Rat,
@@ -564,14 +581,91 @@ func buildRealizedBreakdown(
 		}
 	}
 
+	directBuckets := make(map[string]*directBreakdownAgg)
+	totalUSDTPaymentFeeCNY := new(big.Rat)
+	totalOKDirectCount := 0
+	for _, w := range usdtWorks {
+		if w.checkCode != OfframpCheckOK {
+			continue
+		}
+		code := strings.TrimSpace(w.usage.ChannelCode)
+		if code == "" {
+			code = OfframpDefaultUSDTChannel
+		}
+		b := directBuckets[code]
+		if b == nil {
+			b = newDirectBreakdownAgg()
+			directBuckets[code] = b
+		}
+		b.qty = ratAdd(b.qty, w.netUSDC)
+		b.real = ratAdd(b.real, w.spendCNY)
+		b.cost = ratAdd(b.cost, w.netCostCNY)
+		if w.feeCNY != nil && w.feeCNY.Sign() > 0 {
+			b.fee = ratAdd(b.fee, w.feeCNY)
+			totalUSDTPaymentFeeCNY = ratAdd(totalUSDTPaymentFeeCNY, w.feeCNY)
+		}
+		b.count++
+		totalOKDirectCount++
+	}
+
+	orderedDirectCodes := make([]string, 0, len(directBuckets)+1)
+	seenDirect := make(map[string]bool, len(directBuckets)+1)
+	for _, ch := range channels {
+		if ch.UsageScope != OfframpScopeUSDT {
+			continue
+		}
+		if seenDirect[ch.Code] {
+			continue
+		}
+		b := directBuckets[ch.Code]
+		if ch.Code == OfframpDefaultUSDTChannel || (b != nil && b.count > 0) {
+			seenDirect[ch.Code] = true
+			orderedDirectCodes = append(orderedDirectCodes, ch.Code)
+		}
+	}
+	var extraDirectCodes []string
+	for code, b := range directBuckets {
+		if !seenDirect[code] && b.count > 0 {
+			seenDirect[code] = true
+			extraDirectCodes = append(extraDirectCodes, code)
+		}
+	}
+	sort.Strings(extraDirectCodes)
+	orderedDirectCodes = append(orderedDirectCodes, extraDirectCodes...)
+	if len(orderedDirectCodes) == 0 {
+		orderedDirectCodes = []string{OfframpDefaultUSDTChannel}
+	}
+
 	totalFee := ratAdd(hkdSpendFee, totalUSDTPaymentFeeCNY)
-	rows := []OfframpRealizedRow{
+	rows := make([]OfframpRealizedRow, 0, 4+len(orderedDirectCodes))
+	rows = append(rows,
 		formatRealizedRow("hkd_spend", "HKD 消费", "HKD", hkdSpendQty, 2, hkdSpendReal, hkdSpendCost, hkdSpendFee, hkdSpendCount),
 		formatRealizedRow("hkd_fx", "HKD 换汇", "HKD", hkdFXQty, 2, hkdFXReal, hkdFXCost, ratZero, hkdFXCount),
-		formatRealizedRow("etherfi_spend", OfframpDefaultUSDTChannel+" 消费", "USDT/USDC", totalDirectOutUSDT, 3, totalDirectRealCNY, totalDirectCostCNY, totalUSDTPaymentFeeCNY, okDirectCount),
-		formatRealizedRow("direct_cny", "直出 CNY", "USDT", directCNYBatchUSDT, 3, directCNYBatchReal, directCNYBatchCost, ratZero, directCNYBatchCount),
-		formatRealizedRow("total", "合计", "", nil, 2, totalRealizedCNY, totalRealizedCostCNY, totalFee, hkdSpendCount+hkdFXCount+okDirectCount+directCNYBatchCount),
+	)
+	for _, code := range orderedDirectCodes {
+		b := directBuckets[code]
+		if b == nil {
+			b = newDirectBreakdownAgg()
+		}
+		key := "usdt_spend:" + code
+		if code == OfframpDefaultUSDTChannel {
+			key = "etherfi_spend"
+		}
+		ch, ok := channelByCode[code]
+		displayName := code
+		if ok && strings.TrimSpace(ch.Name) != "" {
+			displayName = strings.TrimSpace(ch.Name)
+		}
+		currency := "USDT/USDC"
+		if ok && strings.TrimSpace(ch.Currency) != "" {
+			currency = strings.ToUpper(strings.TrimSpace(ch.Currency))
+		}
+		rows = append(rows, formatRealizedRow(key, displayName+" 消费", currency, b.qty, 3, b.real, b.cost, b.fee, b.count))
 	}
+	rows = append(rows,
+		formatRealizedRow("direct_cny", "直出 CNY", "USDT", directCNYBatchUSDT, 3, directCNYBatchReal, directCNYBatchCost, ratZero, directCNYBatchCount),
+		formatRealizedRow("total", "合计", "", nil, 2, totalRealizedCNY, totalRealizedCostCNY, totalFee, hkdSpendCount+hkdFXCount+totalOKDirectCount+directCNYBatchCount),
+	)
 
 	return rows, totalCashbackHKD, hkdSpendFee, spendCrossUsages, fxCrossUsages
 }

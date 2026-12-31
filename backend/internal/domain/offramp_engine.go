@@ -352,7 +352,7 @@ func ComputeOfframpWorkspace(raw OfframpRawData) OfframpWorkspace {
 
 	// 4. Batch finalization and global P&L / route summary.
 	finalizeBatchMetrics(batchWorks, allocResult.accum, allocResult.pendingAuditBatches)
-	pnl := summarizeOfframpPnL(input.settings, periodWorks, batchWorks, allocResult.hkdWorks, allocResult.allAllocs, usdtWorks)
+	pnl := summarizeOfframpPnL(input.settings, input.channels, input.channelByCode, periodWorks, batchWorks, allocResult.hkdWorks, allocResult.allAllocs, usdtWorks)
 
 	// 5. Global cost conservation check and cross-table alert aggregation.
 	conservation := verifyCostConservation(pnl, periodWorks, batchWorks, allocResult.hkdWorks, usdtWorks)

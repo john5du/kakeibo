@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   clampDayOfMonth,
+  CURRENCY_OPTIONS,
   daysInMonth,
   entryDraft,
   entryOptions,
@@ -62,8 +63,12 @@ test("new entries use the account currency, edits preserve empty or custom forei
 });
 
 test("currency options combine presets, account preferences and historical currencies", () => {
+  expect(CURRENCY_OPTIONS).toContain("USDT");
+  expect(CURRENCY_OPTIONS).toContain("USDC");
   const codes = foreignCurrencies([card, { ...card, defaultCurrency: "NZD" }], "nzd", "CNY", "THB");
   expect(codes).toContain("USD");
+  expect(codes).toContain("USDT");
+  expect(codes).toContain("USDC");
   expect(codes).not.toContain("CNY");
   expect(codes.slice(-2)).toEqual(["NZD", "THB"]);
   expect(new Set(codes).size).toBe(codes.length);

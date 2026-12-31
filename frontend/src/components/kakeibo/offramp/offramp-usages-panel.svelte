@@ -13,12 +13,14 @@
     ComputedAllocation,
     ComputedBatch,
     ComputedHKDUsage,
-    ComputedUSDTUsage
+    ComputedUSDTUsage,
+    OfframpChannel
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   let {
     subView = $bindable<"usdt" | "hkd">("usdt"),
+    channels = [],
     batches = [],
     hkdUsages = [],
     usdtUsages = [],
@@ -31,6 +33,7 @@
     onDeleteUSDT
   }: {
     subView?: "usdt" | "hkd";
+    channels?: OfframpChannel[];
     batches?: ComputedBatch[];
     hkdUsages: ComputedHKDUsage[];
     usdtUsages: ComputedUSDTUsage[];
@@ -83,7 +86,7 @@
             : "font-medium text-muted-foreground hover:text-foreground"
         )}
       >
-        USDT 直刷 <span class="num ml-1 opacity-75">{usdtUsages.length}</span>
+        USDT <span class="num ml-1 opacity-75">{usdtUsages.length}</span>
       </button>
       <button
         type="button"
@@ -96,7 +99,7 @@
             : "font-medium text-muted-foreground hover:text-foreground"
         )}
       >
-        HKD 去向 <span class="num ml-1 opacity-75">{hkdUsages.length}</span>
+        HKD <span class="num ml-1 opacity-75">{hkdUsages.length}</span>
       </button>
     </div>
 
@@ -124,6 +127,7 @@
     />
   {:else}
     <OfframpUsdtUsagesList
+      {channels}
       {usdtUsages}
       bind:showExFeeCompare
       onAdd={onAddUSDT}

@@ -734,4 +734,76 @@ describe("layoutOfframpFlow & computeFlowHighlight", () => {
     expect(linkHl.nodeIds.has("route:batch:EUR路")).toBe(false);
     expect(linkHl.nodeIds.has("dest:hkd_spend:ZA")).toBe(false);
   });
+
+  it("separates multiple direct USDT channels with each channel's configured currency", () => {
+    const base = makeBaseWorkspace();
+    const onchainChannel = {
+      id: 4,
+      code: "onchain",
+      name: "链上直付",
+      usageScope: "usdt" as const,
+      currency: "USDT",
+      syncCurrencies: "USD,USDC,USDT",
+      sortOrder: 40,
+      isActive: true,
+      createdAt: "2025-01-01T00:00:00Z"
+    };
+    const onchainUsage = {
+      id: 3,
+      seqNo: 3,
+      periodInput: "2026-01",
+      channelCode: "onchain",
+      spendCny: "3450.00",
+      feeCny: "0.00",
+      grossUsdc: "500.000",
+      note: "",
+      createdAt: "2026-01-22T00:00:00Z",
+      updatedAt: "2026-01-22T00:00:00Z",
+      usageCode: "US-0003",
+      pricingPeriodCode: "COST-202512",
+      consumeDate: "2026-01-31",
+      monthKey: "2026-01",
+      isCashbackRateLocked: false,
+      cashbackUsdc: "0.00",
+      netUsdc: "500.000",
+      netCostCny: "3500.00",
+      costDiffCny: "-50.00",
+      costDiffPct: "-1.43",
+      checkStatusCode: "ok" as const,
+      checkStatus: "OK",
+      needsAttention: false
+    };
+
+    const graph = buildOfframpFlowGraph(
+      makeBaseWorkspace({
+        channels: [...base.channels, onchainChannel],
+        usdtUsages: [base.usdtUsages[0], onchainUsage],
+        overview: {
+          ...base.overview,
+          holdingCostCny: "21500.00",
+          holdingUsdt: "3000.00"
+        }
+      })
+    );
+
+    const ethRoute = graph.nodeById["route:direct:ether.fi"];
+    const ocRoute = graph.nodeById["route:direct:onchain"];
+    const ocDest = graph.nodeById["dest:usdt_spend:onchain"];
+
+    expect(ethRoute.qtyCurrency).toBe("USDC");
+    expect(ocRoute.qtyCurrency).toBe("USDT");
+    expect(ocDest.qtyCurrency).toBe("USDT");
+    expect(ocDest.label).toBe("链上直付 消费");
+    expect(ocRoute.color).not.toBe(ethRoute.color);
+
+    const col0Sum = graph.nodes.filter((n) => n.column === 0).reduce((s, n) => s + n.costCents, 0);
+    const col1Sum = graph.nodes.filter((n) => n.column === 1).reduce((s, n) => s + n.costCents, 0);
+    const col2Sum = graph.nodes.filter((n) => n.column === 2).reduce((s, n) => s + n.costCents, 0);
+    const holdingUsdt = graph.nodeById["dest:usdt_holding"].costCents;
+    const col3Sum = graph.nodes.filter((n) => n.column === 3).reduce((s, n) => s + n.costCents, 0);
+    expect(col0Sum).toBe(10_000_000);
+    expect(col1Sum).toBe(10_000_000);
+    expect(col2Sum + holdingUsdt).toBe(10_000_000);
+    expect(col3Sum).toBe(10_000_000);
+  });
 });

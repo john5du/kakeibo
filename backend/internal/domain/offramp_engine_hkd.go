@@ -190,6 +190,8 @@ func prepareHKDUsages(
 				if rr, ok := parseRatOpt(chRules[w.tierIdx-1].Rate); ok {
 					w.cashbackRate = rr
 				}
+			} else if u.ChannelCode != "" && len(chRules) == 0 {
+				w.cashbackRate = new(big.Rat)
 			} else if w.settlementDate == "" && len(chRules) > 0 {
 				if rr, ok := parseRatOpt(chRules[len(chRules)-1].Rate); ok {
 					w.cashbackRate = rr

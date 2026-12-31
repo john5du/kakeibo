@@ -15,22 +15,30 @@
   } from "@/components/kakeibo/offramp/formatters";
   import OfframpExFeeStrip from "@/components/kakeibo/offramp/offramp-ex-fee-strip.svelte";
   import { decimalToNumber, formatCNY, parseDecimalToCents } from "@/lib/format";
-  import type { ComputedUSDTUsage } from "@/lib/types";
+  import type { ComputedUSDTUsage, OfframpChannel } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   let {
+    channels = [],
     usdtUsages = [],
     showExFeeCompare = $bindable(true),
     onAdd,
     onEdit,
     onDelete
   }: {
+    channels?: OfframpChannel[];
     usdtUsages: ComputedUSDTUsage[];
     showExFeeCompare?: boolean;
     onAdd?: () => void;
     onEdit: (u: ComputedUSDTUsage) => void;
     onDelete: (u: ComputedUSDTUsage) => void;
   } = $props();
+
+  const channelByCode = $derived(new Map(channels.map((c) => [c.code, c])));
+
+  function resolveCurrency(code: string): string {
+    return channelByCode.get(code)?.currency?.trim().toUpperCase() || "USDC";
+  }
 
   function hasPaymentFee(feeCny?: string | null): boolean {
     return (parseDecimalToCents(feeCny ?? "0") ?? 0) > 0;
@@ -43,7 +51,7 @@
 <div class="almanac-sheet overflow-hidden">
   <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
     <div class="space-y-0.5">
-      <h2 class="font-display text-base font-semibold">USDT 直刷</h2>
+      <h2 class="font-display text-base font-semibold">USDT 去向</h2>
       <p class="font-body text-xs text-muted-foreground">
         直接扣减 USDT 原池库存，按消费月上月末原池均价结转成本。
       </p>
@@ -64,11 +72,11 @@
 
   {#if reversedUSDT.length === 0}
     <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <p class="font-body text-sm text-muted-foreground">暂无 USDT 直刷记录。</p>
+      <p class="font-body text-sm text-muted-foreground">暂无 USDT 去向记录。</p>
       {#if onAdd}
         <Button type="button" variant="outline" size="sm" onclick={onAdd}>
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>新增 USDT 直刷</span>
+          <span>新增 USDT 去向</span>
         </Button>
       {/if}
     </div>
@@ -109,7 +117,7 @@
             <div class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 md:gap-4 lg:flex-nowrap lg:justify-end">
               <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-left sm:grid-cols-4 sm:text-right md:w-auto md:grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] md:gap-x-4 xl:gap-x-5">
                 <div>
-                  <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">净用 USDC</p>
+                  <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">净用 {resolveCurrency(u.channelCode)}</p>
                   <p class="num font-mono text-sm font-medium whitespace-nowrap text-foreground">{formatQty(u.netUsdc, 3)}</p>
                   {#if u.cashbackUsdc && decimalToNumber(u.cashbackUsdc) > 0}
                     <p class="num font-mono text-[11px] whitespace-nowrap text-muted-foreground">

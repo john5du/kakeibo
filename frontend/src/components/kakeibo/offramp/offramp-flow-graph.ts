@@ -265,11 +265,30 @@ function collectBuyBuckets(costPeriods: OfframpWorkspace["costPeriods"]): {
   return { buyBuckets, buyGranularity, buyTotalCents };
 }
 
+const EXTRA_DIRECT_SWATCHES = [
+  "var(--chart-swatch-5)",
+  "var(--chart-swatch-4)",
+  "var(--chart-swatch-7)"
+];
+
 function accumulateDirectUsdtUsages(
   usdtUsages: OfframpWorkspace["usdtUsages"],
   channelByCode: Map<string, OfframpChannel>,
   acc: FlowAccumulator
 ): void {
+  let extraDirectIdx = 0;
+  const directColorCache = new Map<string, string>();
+  const getDirectColor = (code: string) => {
+    const cached = directColorCache.get(code);
+    if (cached) return cached;
+    const c =
+      code === "ether.fi"
+        ? "var(--chart-swatch-1)"
+        : EXTRA_DIRECT_SWATCHES[extraDirectIdx++ % EXTRA_DIRECT_SWATCHES.length];
+    directColorCache.set(code, c);
+    return c;
+  };
+
   for (const u of usdtUsages) {
     if (!isOkStatus(u.checkStatusCode, u.checkStatus)) continue;
     const costCents = Math.max(0, toCents(u.netCostCny));
@@ -278,9 +297,10 @@ function accumulateDirectUsdtUsages(
     const netUsdc = Math.max(0, decimalToNumber(u.netUsdc));
     const chCode = u.channelCode.trim() || "直刷";
     const chName = resolveChannelDisplay(chCode, channelByCode);
+    const chCurrency = channelByCode.get(chCode)?.currency?.trim().toUpperCase() || "USDC";
     const routeId = `route:direct:${chCode}`;
     const destId = `dest:usdt_spend:${chCode}`;
-    const color = "var(--chart-swatch-1)";
+    const color = getDirectColor(chCode);
 
     const route = acc.routeMap.get(routeId) ?? {
       id: routeId,
@@ -293,7 +313,7 @@ function accumulateDirectUsdtUsages(
       realizedCostCents: 0,
       hasRealized: false,
       qty: 0,
-      qtyCurrency: "USDC",
+      qtyCurrency: chCurrency,
       count: 0,
       targetTab: "usages"
     };
@@ -311,7 +331,7 @@ function accumulateDirectUsdtUsages(
       label: `${chName} 消费`,
       groupLabel: "已结转 · 直刷消费",
       color,
-      qtyCurrency: "USDC",
+      qtyCurrency: chCurrency,
       isHolding: false,
       targetTab: "usages",
       sortBucket: 0
@@ -328,7 +348,7 @@ function accumulateDirectUsdtUsages(
       costCents,
       realizedCents,
       qty: netUsdc,
-      qtyCurrency: "USDC",
+      qtyCurrency: chCurrency,
       color
     });
   }

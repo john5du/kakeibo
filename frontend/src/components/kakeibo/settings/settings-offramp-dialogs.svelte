@@ -219,7 +219,20 @@
               </SelectContent>
             </Select>
           </div>
-          <div class="space-y-1.5">
+          {#if chScope === "usdt"}
+            <div class="space-y-1.5">
+              <span class="block font-body text-sm font-medium text-foreground">结算币种</span>
+              <Select bind:value={chCurrency}>
+                <SelectTrigger aria-label="选择结算币种"><span class="font-mono">{chCurrency}</span></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="USDT" label="USDT"><span class="font-mono">USDT</span></SelectItem>
+                  <SelectItem value="USDC" label="USDC"><span class="font-mono">USDC</span></SelectItem>
+                  <SelectItem value="USD" label="USD"><span class="font-mono">USD</span></SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          {/if}
+          <div class={chScope === "usdt" ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"}>
             <label for="ch-cur" class="block font-body text-sm font-medium text-foreground">同步匹配币种</label>
             <Input
               id="ch-cur"

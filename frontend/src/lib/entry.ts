@@ -1,7 +1,7 @@
 import { parseDecimalToCents } from "@/lib/format";
 import type { Account, Category, Direction, RecurringRule, Transaction, TripExpense } from "@/lib/types";
 
-const FOREIGN_CURRENCIES = ["USD", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
+const FOREIGN_CURRENCIES = ["USD", "USDT", "USDC", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
 export const CURRENCY_OPTIONS = ["CNY", ...FOREIGN_CURRENCIES];
 
 export function foreignCurrencies(accounts: Account[], ...extra: string[]): string[] {

@@ -40,7 +40,7 @@
     channelCode: string;
     periodInput: string;
     accounts?: Account[];
-    currencyLabel: "HKD" | "USDC";
+    currencyLabel: string;
     allowDateRange?: boolean;
     description?: string;
     unmatchedLabel?: string;
