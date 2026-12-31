@@ -18,12 +18,14 @@
   const label = $derived(direction ? "流水" : "旅行明细");
   const amount = $derived(formatCNY(entry.amountCny, { signed: direction === "income" }));
   const feeSplit = $derived(splitTransactionFee(entry.amountCny, entry.feeCny));
-  const totalRate = $derived(formatImpliedRate(entry.amountCny, entry.foreignAmount, entry.foreignCurrency));
+  const tripRate = $derived(
+    direction === null ? formatImpliedRate(entry.amountCny, entry.foreignAmount, entry.foreignCurrency) : null
+  );
   const foreignTooltip = $derived.by(() => {
-    if (!totalRate) return undefined;
-    if (!feeSplit?.hasFee) return totalRate;
+    if (!tripRate) return undefined;
+    if (!feeSplit?.hasFee) return tripRate;
     const actualRate = formatImpliedRate(feeSplit.actualCny, entry.foreignAmount, entry.foreignCurrency);
-    return actualRate ? `${totalRate}（按实际交易价 ${actualRate}）` : totalRate;
+    return actualRate ? `${tripRate}（按实际交易价 ${actualRate}）` : tripRate;
   });
 </script>
 
@@ -65,16 +67,16 @@
     {#if feeSplit?.hasFee || (entry.foreignAmount && entry.foreignCurrency)}
       <div class="payment text-xs font-normal text-muted-foreground">
         {#if feeSplit?.hasFee}
-          <div class="flex flex-wrap gap-x-1 md:justify-end">
+          <div class="flex flex-wrap justify-end gap-x-1">
             <span>{formatCNY(feeSplit.actualCny)}</span>
             <span>+ 手续费 {formatCNY(feeSplit.feeCny)}</span>
           </div>
         {/if}
         {#if entry.foreignAmount && entry.foreignCurrency}
-          <div class="flex flex-wrap items-baseline gap-x-2 md:justify-end" title={foreignTooltip}>
+          <div class="flex flex-wrap items-baseline justify-end gap-x-2" title={foreignTooltip}>
             <span class="text-info-muted">{formatForeign(entry.foreignAmount, entry.foreignCurrency)}</span>
-            {#if totalRate}
-              <span>{feeSplit?.hasFee ? "含费 " : ""}{totalRate}</span>
+            {#if tripRate}
+              <span>{feeSplit?.hasFee ? "含费 " : ""}{tripRate}</span>
             {/if}
           </div>
         {/if}
@@ -129,11 +131,7 @@
     .amount > span { grid-area: amount; align-self: start; }
     .payment {
       grid-area: payment;
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-3xs) var(--space-md);
       margin-top: var(--space-2xs);
-      text-align: left;
     }
     .actions { margin-right: -8px; }
   }
