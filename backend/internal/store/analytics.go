@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"slices"
 	"time"
 
 	"kakeibo/backend/internal/domain"
@@ -16,11 +15,7 @@ func (s *Store) GetYearlyAnalytics(ctx context.Context, year int, loc *time.Loca
 	}
 	start := time.Date(year, time.January, 1, 0, 0, 0, 0, loc)
 	return readSnapshot(ctx, s, func(q querier) (domain.YearlyAnalytics, error) {
-		settings, err := getSettingsQ(ctx, q, loc)
-		if err != nil {
-			return domain.YearlyAnalytics{}, err
-		}
-		years, err := listAvailableYears(ctx, q, loc.String(), now.In(loc).Year())
+		settings, err := getLedgerOverview(ctx, q, loc, now)
 		if err != nil {
 			return domain.YearlyAnalytics{}, err
 		}
@@ -38,7 +33,7 @@ func (s *Store) GetYearlyAnalytics(ctx context.Context, year int, loc *time.Loca
 			}
 		}
 		return domain.YearlyAnalytics{
-			Year: year, Months: months, AvailableYears: years,
+			Year: year, Months: months, AvailableYears: settings.AvailableYears,
 			BookName: settings.BookName, TrackingStartDate: settings.TrackingStartDate,
 			TrackedDays:       computeTrackedDays(settings.TrackingStartDate, now.In(loc)),
 			IncomeCNY:         domain.FormatCNYCents(report.income),
@@ -247,37 +242,6 @@ ORDER BY a.sort_order NULLS LAST, a.id`, start, end)
 		items = append(items, item)
 	}
 	return items, rows.Err()
-}
-
-func listAvailableYears(ctx context.Context, q querier, tzName string, currentYear int) ([]int, error) {
-	rows, err := queryRows(
-		ctx, q,
-		`SELECT DISTINCT EXTRACT(YEAR FROM occurred_at AT TIME ZONE ?)::int AS y
-FROM transactions
-ORDER BY y DESC`,
-		tzName,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	years := make([]int, 0, 4)
-	for rows.Next() {
-		var y int
-		if err := rows.Scan(&y); err != nil {
-			return nil, err
-		}
-		years = append(years, y)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if !slices.Contains(years, currentYear) {
-		years = append(years, currentYear)
-		slices.SortFunc(years, func(a, b int) int { return b - a })
-	}
-	return years, nil
 }
 
 func listMonthlyReconcile(ctx context.Context, q querier, loc *time.Location) ([]domain.MonthlyReconcileRow, error) {

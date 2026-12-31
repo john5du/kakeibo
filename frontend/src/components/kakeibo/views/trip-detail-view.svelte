@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getAbortSignal } from "svelte";
   import {
     AlertTriangle,
     ArrowLeft,
@@ -24,7 +25,6 @@
   import {
     deleteTripExpense,
     fetchTripDetail,
-    isAbortError,
     settleTrip,
     unsettleTrip
   } from "@/lib/api";
@@ -63,14 +63,18 @@
   let loading = $state(true);
   let error = $state<string | null>(null);
   let detail = $state<TripDetail | null>(null);
-  let requestSeq = 0;
-  let activeController: AbortController | null = null;
+  let retry = $state(0);
   let dayFilter = $state<string | null>(null);
   const days = $derived(tripDays(detail?.expenses ?? []));
   const activeDate = $derived(days.find((day) => day.date === dayFilter)?.date ?? null);
-  const visibleExpenses = $derived((detail?.expenses ?? []).filter((item) =>
-    !activeDate || formatDateOnly(item.occurredAt) === activeDate
-  ));
+  // The detail and settlement endpoints both return all rows newest first.
+  // Reverse the displayed rows locally so a resync preserves the selected order.
+  const visibleExpenses = $derived.by(() => {
+    const rows = (detail?.expenses ?? []).filter((item) =>
+      !activeDate || formatDateOnly(item.occurredAt) === activeDate
+    );
+    return order === "asc" ? rows.reverse() : rows;
+  });
 
   let editTripOpen = $state(false);
   let expenseDialogOpen = $state(false);
@@ -98,47 +102,33 @@
     )
   );
 
-  async function loadDetail(id: number, sortOrder: "asc" | "desc", signal?: AbortSignal) {
-    activeController?.abort();
-    const controller = signal ? null : new AbortController();
-    activeController = controller;
-    const effectiveSignal = signal ?? controller?.signal;
-    const seq = ++requestSeq;
-    loading = true;
-    error = null;
-    try {
-      const next = await fetchTripDetail(id, sortOrder, effectiveSignal);
-      if (seq === requestSeq && !effectiveSignal?.aborted) detail = next;
-    } catch (err) {
-      if (seq === requestSeq && !isAbortError(err)) {
-        error = err instanceof Error ? err.message : "加载旅行详情失败";
-      }
-    } finally {
-      if (seq === requestSeq) loading = false;
-      if (activeController === controller) activeController = null;
-    }
-  }
-
   let skipNextRefresh = false;
-  let lastLoadedKey = "";
 
   $effect(() => {
-    const id = tripId;
-    const ord = order;
-    const key = `${id}|${ord}`;
     void refreshSignal;
-    if (skipNextRefresh && lastLoadedKey === key) {
+    void retry;
+    error = null;
+    if (skipNextRefresh) {
       skipNextRefresh = false;
+      loading = false;
       return;
     }
-    skipNextRefresh = false;
-    lastLoadedKey = key;
-    const controller = new AbortController();
-    void loadDetail(id, ord, controller.signal);
-    return () => {
-      controller.abort();
-    };
+    const signal = getAbortSignal();
+    loading = true;
+    fetchTripDetail(tripId, "desc", signal).then((next) => {
+      if (!signal.aborted) detail = next;
+    }).catch((err) => {
+      if (!signal.aborted) error = err instanceof Error ? err.message : "加载旅行详情失败";
+    }).finally(() => {
+      if (!signal.aborted) loading = false;
+    });
   });
+
+  function applySettlement(updated: TripDetail) {
+    detail = updated;
+    skipNextRefresh = true;
+    onDataChanged();
+  }
 
   function openAddExpense() {
     editingExpense = null;
@@ -177,13 +167,11 @@
         splitReimbursementCny: detail.trip.splitReimbursementCny,
         splitNote: detail.trip.splitNote
       });
-      detail = updated;
+      applySettlement(updated);
       emitToast({
         level: "success",
         message: `已同步主账金额至 ${formatCNY(updated.trip.settlementAmountCny ?? updated.trip.netCny)}`
       });
-      skipNextRefresh = true;
-      onDataChanged();
     } catch (err) {
       emitToast({
         level: "error",
@@ -198,11 +186,9 @@
     if (!detail) return;
     unsettleBusy = true;
     try {
-      detail = await unsettleTrip(detail.trip.id);
+      applySettlement(await unsettleTrip(detail.trip.id));
       unsettleConfirmOpen = false;
       emitToast({ level: "success", message: "已撤销结账，主账汇总流水已移除" });
-      skipNextRefresh = true;
-      onDataChanged();
     } catch (err) {
       emitToast({
         level: "error",
@@ -287,7 +273,7 @@
         {/each}
       </div>
     {:else if error}
-      <ErrorPanel embedded {error} title="加载旅行详情失败" reset={() => loadDetail(tripId, order)} />
+      <ErrorPanel embedded {error} title="加载旅行详情失败" reset={() => retry++} />
     {:else if detail}
       <!-- Resync Drift Warning Strip -->
       {#if detail.trip.needsResync}
@@ -510,10 +496,7 @@
     <TripDialog
       bind:open={editTripOpen}
       editing={detail.trip}
-      onSaved={() => {
-        void loadDetail(tripId, order);
-        onDataChanged();
-      }}
+      onSaved={onDataChanged}
     />
 
     <TripExpenseDialog
@@ -534,11 +517,7 @@
       {detail}
       {expenseCategories}
       {defaultTripCategoryId}
-      onSettled={(updated) => {
-        detail = updated;
-        skipNextRefresh = true;
-        onDataChanged();
-      }}
+      onSettled={applySettlement}
     />
 
     <ConfirmDialog

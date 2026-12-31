@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { getAbortSignal, type Snippet } from "svelte";
   import { CalendarRange, ChevronRight, Compass, Pencil, Plus, Trash2 } from "@lucide/svelte";
 
   import TravelComparison from "@/components/kakeibo/charts/travel-comparison.svelte";
@@ -41,7 +41,7 @@
   let loading = $state(initialTrips === null);
   let error = $state<string | null>(null);
   let trips = $state<TripSummary[]>(initialTrips ?? []);
-  let requestSeq = 0;
+  let retry = $state(0);
 
   let tripDialogOpen = $state(false);
   let editingTrip = $state<TripSummary | null>(null);
@@ -53,36 +53,24 @@
   const ongoing = $derived(trips.find((t) => t.status === "ongoing"));
   const settledCount = $derived(trips.filter((t) => t.status === "settled").length);
 
-  async function loadTrips() {
-    const seq = ++requestSeq;
+  $effect(() => {
+    if (selectedTripId !== null) return;
+    void refreshSignal;
+    void retry;
+    const signal = getAbortSignal();
     const cached = getCachedTrips();
-    if (cached !== null) {
-      trips = cached;
-      loading = false;
-    } else {
-      loading = true;
-    }
+    if (cached) trips = cached;
+    loading = !cached;
     error = null;
-    try {
-      const next = await fetchTrips();
-      if (seq !== requestSeq) return;
+    fetchTrips(signal).then((next) => {
+      if (signal.aborted) return;
       setCachedTrips(next);
       trips = next;
-    } catch (err) {
-      if (seq !== requestSeq) return;
-      error = err instanceof Error ? err.message : "加载旅行列表失败";
-    } finally {
-      if (seq === requestSeq) {
-        loading = false;
-      }
-    }
-  }
-
-  $effect(() => {
-    void refreshSignal;
-    if (selectedTripId === null) {
-      void loadTrips();
-    }
+    }).catch((err) => {
+      if (!signal.aborted) error = err instanceof Error ? err.message : "加载旅行列表失败";
+    }).finally(() => {
+      if (!signal.aborted) loading = false;
+    });
   });
 
   function openCreateTrip() {
@@ -111,7 +99,6 @@
       emitToast({ level: "success", message: `已删除旅行「${deletingTrip.name}」` });
       deleteConfirmOpen = false;
       deletingTrip = null;
-      await loadTrips();
       onDataChanged();
     } catch (err) {
       emitToast({
@@ -175,7 +162,7 @@
         {/each}
       </div>
     {:else if error}
-      <ErrorPanel {error} title="加载旅行列表失败" reset={loadTrips} />
+      <ErrorPanel {error} title="加载旅行列表失败" reset={() => retry++} />
     {:else if trips.length === 0}
       <div class="almanac-sheet flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
         <Compass class="size-7 text-muted-foreground" aria-hidden="true" />
@@ -355,11 +342,7 @@
     bind:open={tripDialogOpen}
     editing={editingTrip}
     onSaved={(saved) => {
-      if (!editingTrip) {
-        selectTrip(saved.id);
-      } else {
-        void loadTrips();
-      }
+      if (!editingTrip) selectTrip(saved.id);
       onDataChanged();
     }}
   />

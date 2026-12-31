@@ -54,6 +54,50 @@ WHERE id = 1`,
 	return out, nil
 }
 
+func (s *Store) GetLedgerOverview(ctx context.Context, loc *time.Location, now time.Time) (domain.LedgerOverview, error) {
+	return readSnapshot(ctx, s, func(q querier) (domain.LedgerOverview, error) {
+		return getLedgerOverview(ctx, q, loc, now)
+	})
+}
+
+func getLedgerOverview(ctx context.Context, q querier, loc *time.Location, now time.Time) (domain.LedgerOverview, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
+	settings, err := getSettingsQ(ctx, q, loc)
+	if err != nil {
+		return domain.LedgerOverview{}, err
+	}
+	// Probe the occurred_at index for each candidate year. Converting every
+	// transaction to local time on every page load would scan the whole ledger.
+	rows, err := q.QueryContext(ctx, `
+SELECT y
+FROM generate_series(
+  EXTRACT(YEAR FROM (SELECT MIN(occurred_at) FROM transactions) AT TIME ZONE $1)::int,
+  EXTRACT(YEAR FROM (SELECT MAX(occurred_at) FROM transactions) AT TIME ZONE $1)::int
+) AS years(y)
+WHERE EXISTS (
+  SELECT FROM transactions
+  WHERE occurred_at >= make_timestamptz(y, 1, 1, 0, 0, 0, $1)
+    AND occurred_at < make_timestamptz(y + 1, 1, 1, 0, 0, 0, $1)
+)
+UNION SELECT $2::int
+ORDER BY y DESC`, loc.String(), now.In(loc).Year())
+	if err != nil {
+		return domain.LedgerOverview{}, err
+	}
+	defer rows.Close()
+	overview := domain.LedgerOverview{LedgerSettings: settings}
+	for rows.Next() {
+		var year int
+		if err := rows.Scan(&year); err != nil {
+			return domain.LedgerOverview{}, err
+		}
+		overview.AvailableYears = append(overview.AvailableYears, year)
+	}
+	return overview, rows.Err()
+}
+
 type UpdateSettingsInput struct {
 	BookName              string
 	BaseCurrency          string

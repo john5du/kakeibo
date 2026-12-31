@@ -37,6 +37,13 @@ type LedgerSettings struct {
 	UpdatedAt             time.Time `json:"updatedAt"`
 }
 
+// LedgerOverview adds derived navigation data to GET /settings, keeping
+// the persisted settings and backup formats independent of the current year.
+type LedgerOverview struct {
+	LedgerSettings
+	AvailableYears []int `json:"availableYears"`
+}
+
 type Category struct {
 	ID                   int64     `json:"id"`
 	Direction            Direction `json:"direction"`

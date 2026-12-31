@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import {
   buildApiURL,
   downloadTransactionsCSV,
+  fetchBootstrapData,
   fetchTransactions,
   probeAPIAuth,
   resolveApiBase,
@@ -76,6 +77,46 @@ it("invokes unauthorized handler on 401 responses", async () => {
   try {
     await expect(fetchTransactions({})).rejects.toThrow("unauthorized");
     expect(triggered).toBe(1);
+  } finally {
+    setUnauthorizedHandler(null);
+    request.mockRestore();
+  }
+});
+
+it("loads settings and dictionaries without fetching reports or travel history", async () => {
+  const request = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ availableYears: [2026, 2024] }))
+    .mockResolvedValueOnce(Response.json({ items: [{ id: 4 }] }))
+    .mockResolvedValueOnce(Response.json({ items: [{ id: 8 }] }));
+  try {
+    const { signal } = new AbortController();
+    const data = await fetchBootstrapData(signal);
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      "/api/v1/settings",
+      "/api/v1/categories?includeInactive=true",
+      "/api/v1/accounts?includeInactive=true"
+    ]);
+    expect(request.mock.calls.every(([, init]) => init?.signal === signal)).toBe(true);
+    expect(data.settings.availableYears).toEqual([2026, 2024]);
+    expect(data.categories[0].id).toBe(4);
+    expect(data.accounts[0].id).toBe(8);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("ignores a late 401 after the view has cancelled its request", async () => {
+  let triggered = false;
+  setUnauthorizedHandler(() => { triggered = true; });
+  const request = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    Response.json({ error: "unauthorized" }, { status: 401 })
+  );
+  try {
+    const controller = new AbortController();
+    const pending = fetchTransactions({}, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toThrow("unauthorized");
+    expect(triggered).toBe(false);
   } finally {
     setUnauthorizedHandler(null);
     request.mockRestore();

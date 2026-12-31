@@ -105,7 +105,7 @@ async function apiResponse(path: string, init: RequestInit, failure: string): Pr
 
   const response = await fetchFromAPI(path, { ...init, headers });
   if (!response.ok) {
-    if (response.status === 401) {
+    if (response.status === 401 && !init.signal?.aborted && token === getAdminToken()) {
       unauthorizedHandler?.();
     }
     let message = `${failure}（HTTP ${response.status}）`;
@@ -187,11 +187,15 @@ export async function validateAdminToken(token: string): Promise<AuthVerifyRespo
   return response.json();
 }
 
-export async function fetchBootstrapData(): Promise<BootstrapData> {
+export function fetchLedgerSettings(signal?: AbortSignal): Promise<BootstrapData["settings"]> {
+  return apiRequest("/api/v1/settings", { signal });
+}
+
+export async function fetchBootstrapData(signal?: AbortSignal): Promise<BootstrapData> {
   const [settings, categories, accounts] = await Promise.all([
-    apiRequest<LedgerSettings>("/api/v1/settings"),
-    fetchItems<Category>("/api/v1/categories?includeInactive=true"),
-    fetchItems<Account>("/api/v1/accounts?includeInactive=true")
+    fetchLedgerSettings(signal),
+    fetchItems<Category>("/api/v1/categories?includeInactive=true", signal),
+    fetchItems<Account>("/api/v1/accounts?includeInactive=true", signal)
   ]);
   return { settings, categories, accounts };
 }
@@ -240,8 +244,8 @@ export function fetchNoteSuggestions(params: {
   direction?: Direction;
   categoryId?: number;
   limit?: number;
-}): Promise<NoteSuggestion[]> {
-  return fetchItems(`/api/v1/transactions/note-suggestions${buildQuery(params)}`);
+}, signal?: AbortSignal): Promise<NoteSuggestion[]> {
+  return fetchItems(`/api/v1/transactions/note-suggestions${buildQuery(params)}`, signal);
 }
 
 // --- Monthly recurring transactions ---
@@ -263,8 +267,8 @@ export function deleteRecurringRule(id: number): Promise<{ deleted: boolean }> {
 
 // --- Trips ---
 
-export function fetchTrips(): Promise<TripSummary[]> {
-  return fetchItems("/api/v1/trips");
+export function fetchTrips(signal?: AbortSignal): Promise<TripSummary[]> {
+  return fetchItems("/api/v1/trips", signal);
 }
 
 export function fetchTripDetail(

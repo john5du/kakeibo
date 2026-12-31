@@ -69,7 +69,7 @@ export interface AuthVerifyResponse {
 }
 
 export interface BootstrapData {
-  settings: LedgerSettings;
+  settings: LedgerSettings & { availableYears: number[] };
   categories: Category[];
   accounts: Account[];
 }

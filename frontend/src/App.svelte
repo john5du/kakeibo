@@ -2,7 +2,6 @@
   import ToastViewport from "@/components/ui/toast-viewport.svelte";
   import AuthGate from "@/components/auth/auth-gate.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
-  import AppShell from "@/components/kakeibo/app-shell.svelte";
   import { isDevEnvironment, syncDocumentDevOffset, syncDocumentFavicon } from "@/lib/environment";
   import { usePWA } from "@/lib/pwa";
 
@@ -22,7 +21,13 @@
     <svelte:boundary>
       <AuthGate>
         {#snippet children({ authRequired, meta, onSignOut })}
-          <AppShell {authRequired} {meta} {onSignOut} />
+          {#await import("@/components/kakeibo/app-shell.svelte")}
+            <div role="status" aria-label="正在加载账本" class="almanac-skeleton mx-auto mt-6 h-40 max-w-[1320px]"></div>
+          {:then { default: AppShell }}
+            <AppShell {authRequired} {meta} {onSignOut} />
+          {:catch error}
+            <ErrorPanel {error} title="加载账本失败" reset={() => window.location.reload()} />
+          {/await}
         {/snippet}
       </AuthGate>
       {#snippet failed(error, reset)}

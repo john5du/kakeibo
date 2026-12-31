@@ -380,7 +380,7 @@ erDiagram
 | | `POST /api/v1/ingest/trip` | 快捷指令旅行模式控制（`start` / `status` / `settle`） |
 | **基础配置** | `GET/POST/PUT/DELETE /api/v1/categories` | 分类管理 + `PUT /api/v1/categories/reorder` |
 | | `GET/POST/PUT/DELETE /api/v1/accounts` | 账户管理 + `PUT /api/v1/accounts/reorder` |
-| | `GET/PUT /api/v1/settings` | 账本名称、默认旅行结账分类（GET 同时返回动态推导的记账起始日） |
+| | `GET/PUT /api/v1/settings` | 账本名称、默认旅行结账分类（GET 同时返回动态推导的记账起始日和主账可选年份 `availableYears`，含当年，按降序排列） |
 | | `GET/POST /api/v1/tokens`、`POST /api/v1/tokens/{id}/revoke`、`DELETE /api/v1/tokens/{id}` | 快捷指令只写 API Token 管理（支持吊销与直接删除） |
 | | `GET /api/v1/operation-logs` | 查询操作日志（支持来源、模块、关键词、日期与分页筛选） |
 | **导入导出** | `POST /api/v1/import/bundle` | 供 `scripts/import_numbers.py` 一次性幂等导入历史数据 |

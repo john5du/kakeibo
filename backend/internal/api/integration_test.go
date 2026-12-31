@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1241,7 +1242,7 @@ func TestDynamicTrackingStartDateAcrossTransactionsAndTrips(t *testing.T) {
 
 	assertStart := func(label string, wantDate string, wantDays int) {
 		t.Helper()
-		settings := decodeResponse[domain.LedgerSettings](
+		settings := decodeResponse[domain.LedgerOverview](
 			t,
 			h.doJSON(http.MethodGet, "/api/v1/settings", testAdminToken, nil),
 			http.StatusOK,
@@ -1251,6 +1252,9 @@ func TestDynamicTrackingStartDateAcrossTransactionsAndTrips(t *testing.T) {
 			h.doJSON(http.MethodGet, "/api/v1/analytics/yearly?year=2026", testAdminToken, nil),
 			http.StatusOK,
 		)
+		if len(settings.AvailableYears) == 0 || !slices.Equal(yearly.AvailableYears, settings.AvailableYears) {
+			t.Fatalf("%s: settings and yearly report disagree on available years: %v, %v", label, settings.AvailableYears, yearly.AvailableYears)
+		}
 		if wantDate == "" {
 			if settings.TrackingStartDate != nil || yearly.TrackingStartDate != nil {
 				t.Fatalf("%s: expected nil trackingStartDate, got settings=%v yearly=%v", label, settings.TrackingStartDate, yearly.TrackingStartDate)
@@ -1834,5 +1838,24 @@ func TestSearchEscapesLikeWildcards(t *testing.T) {
 	// CSV export must enforce the same month validation as list
 	if rec := h.doJSON(http.MethodGet, "/api/v1/export/csv?month=13", testAdminToken, nil); rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid CSV export month=13, got %d", rec.Code)
+	}
+}
+
+func TestSettingsShowsOnlyRecordedLocalYearsAndCurrentYear(t *testing.T) {
+	h := newTestHarness(t)
+	for _, instant := range []string{
+		"2019-12-31T15:59:59Z", "2019-12-31T16:00:00Z", "2022-12-31T16:00:00Z",
+	} {
+		w := h.doJSON(http.MethodPost, ingestPath, testAdminToken, map[string]any{
+			"category": "餐饮", "account": "微信", "amount": "3.00", "occurredAt": instant,
+		})
+		if w.Code != http.StatusCreated {
+			t.Fatal(w.Body)
+		}
+	}
+	settings := decodeResponse[domain.LedgerOverview](t, h.doJSON(
+		http.MethodGet, "/api/v1/settings", testAdminToken, nil), http.StatusOK)
+	if !slices.Equal(settings.AvailableYears, []int{2026, 2023, 2020, 2019}) {
+		t.Fatalf("unexpected local years: %v", settings.AvailableYears)
 	}
 }

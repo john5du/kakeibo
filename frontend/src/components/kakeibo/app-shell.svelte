@@ -14,12 +14,11 @@
 
   import DevBanner from "@/components/dev-banner.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
-  import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
   import MobileHeaderMenu from "@/components/kakeibo/mobile-header-menu.svelte";
   import PeriodView from "@/components/kakeibo/views/period-view.svelte";
   import PwaStatusBar from "@/components/pwa/pwa-status-bar.svelte";
   import { Button } from "@/components/ui/button";
-  import { fetchBootstrapData, fetchMonthlyAnalytics, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
+  import { fetchBootstrapData, fetchLedgerSettings } from "@/lib/api";
   import { clampLedgerPeriod, clampRecordedLedgerYear } from "@/lib/analytics";
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
   import { slidingIndicator } from "@/lib/sliding-indicator";
@@ -32,12 +31,8 @@
     syncDocumentFavicon
   } from "@/lib/environment";
   import ThemeToggle from "@/components/theme-toggle.svelte";
-  import {
-    invalidateLedgerViewCache,
-    setCachedMonthly,
-    setCachedTrips,
-    setCachedYearly
-  } from "@/lib/view-cache";
+  import { emitToast } from "@/lib/toast";
+  import { invalidateLedgerViewCache } from "@/lib/view-cache";
   import type {
     AuthVerifyResponse,
     BootstrapData,
@@ -126,7 +121,9 @@
   let loading = $state(true);
   let loadError = $state<string | null>(null);
   let bootstrap = $state<BootstrapData | null>(null);
-  let availableYears = $state<number[]>([now.year]);
+  const availableYears = $derived(bootstrap?.settings.availableYears ?? [now.year]);
+  let metadataRequest: AbortController | null = null;
+  let needsFullRefresh = false;
 
   // Cross-view shared navigation state
   let ledgerView = $state<LedgerView>(initialUrl.ledgerView);
@@ -139,8 +136,23 @@
   let refreshSignal = $state<number>(0);
 
   // Global quick-add modal (can be launched directly via PWA shortcut /?action=quick-add)
+  let QuickAddDialog = $state.raw<typeof import("@/components/kakeibo/dialogs/transaction-dialog.svelte").default>();
+  let quickAddLoading = $state(false);
   let quickAddOpen = $state(false);
   let pendingQuickAddFromShortcut = initialUrl.quickAdd;
+
+  async function openQuickAdd() {
+    if (quickAddLoading) return;
+    quickAddLoading = true;
+    try {
+      QuickAddDialog ??= (await import("@/components/kakeibo/dialogs/transaction-dialog.svelte")).default;
+      quickAddOpen = true;
+    } catch {
+      emitToast({ level: "error", message: "加载记账表单失败，请刷新页面后重试" });
+    } finally {
+      quickAddLoading = false;
+    }
+  }
 
   // Context-aware masthead CTA: filled primary on main-ledger views, quiet ink outline when view owns a different primary action
   const isDev = $derived(isDevEnvironment(meta));
@@ -202,6 +214,7 @@
   });
 
   onMount(() => {
+    void loadBootstrap();
     const onPopState = () => {
       const next = readUrlState();
       // The history entry contains the user’s latest filters, including searches after a drilldown.
@@ -222,86 +235,58 @@
     };
     window.addEventListener("popstate", onPopState);
     return () => {
+      metadataRequest?.abort();
       window.removeEventListener("popstate", onPopState);
       document.title = formatBaseDocumentTitle(isDev);
     };
   });
 
-  async function loadBootstrap() {
-    loading = true;
+  async function loadBootstrap(mode: "full" | "settings" = "full") {
+    metadataRequest?.abort();
+    metadataRequest = new AbortController();
+    const { signal } = metadataRequest;
+    // A ledger write during a category/account refresh must still pick up
+    // those edits, even when it supersedes the earlier request.
+    needsFullRefresh ||= mode === "full";
+    const initial = !bootstrap;
+    loading = initial;
     loadError = null;
     try {
-      const [data, yearlyProbe, monthlyProbe, tripsProbe] = await Promise.all([
-        fetchBootstrapData(),
-        fetchYearlyAnalytics(now.year).catch(() => null),
-        fetchMonthlyAnalytics(initialUrl.year, initialUrl.month).catch(() => null),
-        fetchTrips().catch(() => null)
-      ]);
+      const data = bootstrap && !needsFullRefresh
+        ? { ...bootstrap, settings: await fetchLedgerSettings(signal) }
+        : await fetchBootstrapData(signal);
+      if (signal.aborted) return;
+      needsFullRefresh = false;
       bootstrap = data;
+      if (initial && ledgerView === "yearly") {
+        selectedYear = clampRecordedLedgerYear(selectedYear, availableYears, now);
+      }
       if (pendingQuickAddFromShortcut) {
         pendingQuickAddFromShortcut = false;
-        quickAddOpen = true;
-      }
-      if (yearlyProbe) {
-        setCachedYearly(now.year, yearlyProbe);
-        if (yearlyProbe.availableYears?.length) {
-          availableYears = yearlyProbe.availableYears;
-          if (ledgerView === "yearly") {
-            selectedYear = clampRecordedLedgerYear(selectedYear, availableYears, now);
-          }
-        }
-      }
-      if (monthlyProbe) {
-        setCachedMonthly(monthlyProbe.year, monthlyProbe.month, monthlyProbe);
-      }
-      if (tripsProbe) {
-        setCachedTrips(tripsProbe);
+        void openQuickAdd();
       }
     } catch (error) {
-      loadError = error instanceof Error ? error.message : "加载基础配置失败";
+      if (signal.aborted) return;
+      if (initial) {
+        loadError = error instanceof Error ? error.message : "加载基础配置失败";
+      } else {
+        emitToast({ level: "error", message: "数据已保存，账本信息未能刷新，请稍后刷新页面" });
+      }
     } finally {
-      loading = false;
+      if (!signal.aborted) loading = false;
     }
   }
 
-  async function refreshBootstrapQuietly() {
-    try {
-      bootstrap = await fetchBootstrapData();
-      invalidateLedgerViewCache();
-      refreshSignal += 1;
-    } catch {
-      // keep existing state on transient error
-    }
+  async function refreshBootstrap() {
+    invalidateLedgerViewCache();
+    await loadBootstrap();
+    refreshSignal += 1;
   }
-
-  $effect(() => {
-    void loadBootstrap();
-  });
 
   function handleDataChanged() {
     invalidateLedgerViewCache();
     refreshSignal += 1;
-    const year = selectedYear;
-    void fetchYearlyAnalytics(year)
-      .then((res) => {
-        setCachedYearly(year, res);
-        if (res.availableYears?.length) {
-          availableYears = res.availableYears;
-        }
-        if (bootstrap) {
-          bootstrap = {
-            ...bootstrap,
-            settings: {
-              ...bootstrap.settings,
-              trackingStartDate: res.trackingStartDate
-            }
-          };
-        }
-      })
-      .catch(() => {});
-    void fetchTrips()
-      .then((list) => setCachedTrips(list))
-      .catch(() => {});
+    void loadBootstrap("settings");
   }
 
   function navigateSection(section: NavSection, filter: TransactionDrilldown | null = null) {
@@ -448,7 +433,8 @@
             type="button"
             variant={mastheadQuickAddVariant}
             size="sm"
-            onclick={() => (quickAddOpen = true)}
+            onclick={openQuickAdd}
+            disabled={quickAddLoading}
             class="gap-1 px-2.5 text-sm sm:gap-2 sm:px-3.5 lg:h-10"
           >
             <Plus class="size-3.5 shrink-0" aria-hidden="true" />
@@ -515,7 +501,7 @@
         </div>
       </div>
     {:else if loadError}
-      <ErrorPanel error={loadError} title="加载基础数据失败" reset={loadBootstrap} />
+      <ErrorPanel error={loadError} title="加载基础数据失败" reset={() => void loadBootstrap()} />
     {:else if bootstrap}
       {#if currentView === "yearly" || currentView === "monthly"}
         <PeriodView
@@ -592,7 +578,7 @@
             {meta}
             {authRequired}
             {onSignOut}
-            onBootstrapChanged={refreshBootstrapQuietly}
+            onBootstrapChanged={refreshBootstrap}
           />
         {:catch error}
           <ErrorPanel {error} title="加载设置失败" reset={() => window.location.reload()} />
@@ -661,8 +647,8 @@
   </nav>
 </div>
 
-{#if bootstrap}
-  <TransactionDialog
+{#if bootstrap && QuickAddDialog}
+  <QuickAddDialog
     bind:open={quickAddOpen}
     categories={bootstrap.categories}
     accounts={bootstrap.accounts}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { getAbortSignal, type Snippet } from "svelte";
   import { ChevronDown } from "@lucide/svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import CategoryBreakdown from "@/components/kakeibo/charts/category-breakdown.svelte";
@@ -7,7 +7,7 @@
   import MonthlySummary from "@/components/kakeibo/monthly-summary.svelte";
   import LedgerTotals from "@/components/kakeibo/ledger-totals.svelte";
   import PeriodPicker from "@/components/kakeibo/period-picker.svelte";
-  import { fetchMonthlyAnalytics, fetchYearlyAnalytics, isAbortError } from "@/lib/api";
+  import { fetchMonthlyAnalytics, fetchYearlyAnalytics } from "@/lib/api";
   import {
     getStoredExpenseBreakdownDimension,
     getStoredExpenseChartMode,
@@ -56,26 +56,21 @@
     const m = monthly ? month : null;
     void refreshSignal;
     void retry;
-    const controller = new AbortController();
-    let outdated = false;
+    const signal = getAbortSignal();
     error = null;
     data = m === null ? getCachedYearly(y) : getCachedMonthly(y, m);
     const request = m === null
-      ? fetchYearlyAnalytics(y, controller.signal)
-      : fetchMonthlyAnalytics(y, m, controller.signal);
+      ? fetchYearlyAnalytics(y, signal)
+      : fetchMonthlyAnalytics(y, m, signal);
     request.then((report) => {
-      if (outdated || controller.signal.aborted) return;
+      if (signal.aborted) return;
       if ("months" in report) setCachedYearly(y, report);
       else setCachedMonthly(y, report.month, report);
       data = report;
     }).catch((err) => {
-      if (outdated || isAbortError(err)) return;
+      if (signal.aborted) return;
       error = err instanceof Error ? err.message : "加载收支统计失败";
     });
-    return () => {
-      outdated = true;
-      controller.abort();
-    };
   });
 
   function drillToCategory(direction: Direction, cat?: CategoryAggregate) {

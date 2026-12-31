@@ -112,11 +112,11 @@ func (s *Service) VerifyAPIToken(ctx context.Context, rawToken string) (domain.V
 
 // --- Settings ---
 
-func (s *Service) GetSettings(ctx context.Context) (domain.LedgerSettings, error) {
+func (s *Service) GetSettings(ctx context.Context) (domain.LedgerOverview, error) {
 	if err := s.requireStore(); err != nil {
-		return domain.LedgerSettings{}, err
+		return domain.LedgerOverview{}, err
 	}
-	return s.store.GetSettings(ctx, s.Location())
+	return s.store.GetLedgerOverview(ctx, s.Location(), s.Now())
 }
 
 type UpdateSettingsRequest struct {

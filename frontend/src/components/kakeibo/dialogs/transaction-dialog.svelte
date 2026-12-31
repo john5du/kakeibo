@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { getAbortSignal, untrack } from "svelte";
   import { Compass } from "@lucide/svelte";
 
   import CategoryPicker from "./category-picker.svelte";
@@ -87,7 +87,6 @@
   let isActive = $state(true);
   let trips = $state<TripSummary[]>([]);
   let tripsLoading = $state(false);
-  let tripsRequestSeq = 0;
 
   let suggestions = $state<NoteSuggestion[]>([]);
   let suggestionsLoading = $state(false);
@@ -131,14 +130,6 @@
       direction = target?.direction ?? defDir;
       draft = entryDraft(target, availableCategories[0], availableAccounts[0]);
       occurredAt = toDateTimeLocalValue(editing?.occurredAt);
-      const initialCachedSuggestions = getCachedNoteSuggestions({
-        q: draft.note.trim() || undefined,
-        direction,
-        categoryId: Number(draft.categoryId) || undefined,
-        limit: 8
-      });
-      suggestions = initialCachedSuggestions ?? [];
-      suggestionsLoading = initialCachedSuggestions === null;
       if (!target) {
         const cached = getCachedTrips();
         trips = cached ?? [];
@@ -149,15 +140,12 @@
   // Quietly refresh trips so active ongoing trip hint is always accurate when creating a record.
   $effect(() => {
     if (!open || editing || recurring) return;
-    const seq = ++tripsRequestSeq;
-    const hasCached = untrack(() => trips.length > 0);
-    if (!hasCached) {
-      tripsLoading = true;
-    }
+    const signal = getAbortSignal();
+    tripsLoading = untrack(() => trips.length === 0);
 
-    void fetchTrips()
+    void fetchTrips(signal)
       .then((list) => {
-        if (seq !== tripsRequestSeq) return;
+        if (signal.aborted) return;
         setCachedTrips(list);
         trips = list;
       })
@@ -165,14 +153,10 @@
         // Keep cached state; backend enforces active trip validation on submit.
       })
       .finally(() => {
-        if (seq === tripsRequestSeq) {
+        if (!signal.aborted) {
           tripsLoading = false;
         }
       });
-
-    return () => {
-      tripsRequestSeq += 1;
-    };
   });
 
   $effect(() => {
@@ -193,24 +177,21 @@
       return;
     }
 
-    let cancelled = false;
-    if (untrack(() => suggestions.length === 0)) {
-      suggestionsLoading = true;
-    }
+    const signal = getAbortSignal();
+    suggestions = [];
+    suggestionsLoading = true;
 
     const load = async () => {
       try {
-        const items = await fetchNoteSuggestions(params);
-        if (!cancelled) {
+        const items = await fetchNoteSuggestions(params, signal);
+        if (!signal.aborted) {
           setCachedNoteSuggestions(params, items);
           suggestions = items;
         }
       } catch {
-        if (!cancelled && untrack(() => suggestions.length === 0)) {
-          suggestions = [];
-        }
+        // Suggestions are optional. Keep manual entry available.
       } finally {
-        if (!cancelled) {
+        if (!signal.aborted) {
           suggestionsLoading = false;
         }
       }
@@ -218,19 +199,11 @@
 
     if (!q) {
       void load();
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
 
-    const timer = window.setTimeout(() => {
-      void load();
-    }, 180);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
+    const timer = window.setTimeout(load, 180);
+    return () => window.clearTimeout(timer);
   });
 
   function switchDirection(next: Direction) {
