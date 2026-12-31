@@ -12,6 +12,7 @@
   import {
     buildLedgerSyncQueryKey,
     isLedgerSyncPreviewFresh,
+    parsePeriodMonthAndDate,
     resolveSingleSyncSegment
   } from "@/lib/offramp-sync";
   import type {
@@ -30,6 +31,8 @@
     description = "聚合主账本 + 旅行明细中的消费，按月界与返现生效日自动分段，填入后可手工微调。",
     unmatchedLabel = "未填外币原额或币种不匹配，未计入上述汇总。",
     showItemCurrency = false,
+    autoSync = false,
+    hasBoundAccount = true,
     canBatchSave = false,
     batchSaving = false,
     disableBatchSave = false,
@@ -45,6 +48,8 @@
     description?: string;
     unmatchedLabel?: string;
     showItemCurrency?: boolean;
+    autoSync?: boolean;
+    hasBoundAccount?: boolean;
     canBatchSave?: boolean;
     batchSaving?: boolean;
     disableBatchSave?: boolean;
@@ -64,7 +69,26 @@
   let syncPreviewQueryKey = $state<string | null>(null);
   let syncStaleNotice = $state(false);
   let syncReqSeq = 0;
+  let syncAbort: AbortController | null = null;
   let lastSyncQueryKey = "";
+
+  const canAutoFetch = $derived.by(() => {
+    if (!channelCode.trim()) return false;
+    if (syncAccountOverride === "auto" && !hasBoundAccount) return false;
+    if (allowDateRange && syncUseRange) {
+      const start = syncStartDate.trim();
+      const end = syncEndDate.trim();
+      return Boolean(start && end && start <= end);
+    }
+    return parsePeriodMonthAndDate(periodInput) !== null;
+  });
+
+  function cancelSync() {
+    if (syncAbort) {
+      syncAbort.abort();
+      syncAbort = null;
+    }
+  }
 
   const syncQueryKey = $derived(
     buildLedgerSyncQueryKey({
@@ -85,7 +109,10 @@
   const singleSegment = $derived(activePreview ? resolveSingleSyncSegment(activePreview) : null);
 
   $effect(() => {
-    if (!dialogOpen) return;
+    if (!dialogOpen) {
+      cancelSync();
+      return;
+    }
     syncOpen = false;
     syncPreview = null;
     syncPreviewQueryKey = null;
@@ -96,28 +123,62 @@
     syncStartDate = "";
     syncEndDate = "";
     syncIncludeTrips = true;
+    syncLoading = false;
     syncReqSeq++;
+    cancelSync();
     lastSyncQueryKey = "";
+    return () => cancelSync();
   });
 
   $effect(() => {
     if (!dialogOpen) return;
     const key = syncQueryKey;
+    const shouldAuto = autoSync;
+    const ready = canAutoFetch;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
     untrack(() => {
-      if (lastSyncQueryKey && lastSyncQueryKey !== key) {
+      const changed = lastSyncQueryKey !== key;
+      if (changed) {
         syncReqSeq++;
+        cancelSync();
         if (syncPreview !== null || syncError !== null) {
           syncPreview = null;
           syncPreviewQueryKey = null;
           syncError = null;
-          syncStaleNotice = true;
+          if (!shouldAuto) {
+            syncStaleNotice = true;
+          }
+        }
+        lastSyncQueryKey = key;
+      }
+
+      if (shouldAuto) {
+        if (ready) {
+          syncStaleNotice = false;
+          timer = setTimeout(() => {
+            void runLedgerSync();
+          }, 150);
+        } else {
+          syncPreview = null;
+          syncPreviewQueryKey = null;
+          syncError = null;
+          syncStaleNotice = false;
+          syncOpen = false;
+          syncLoading = false;
         }
       }
-      lastSyncQueryKey = key;
     });
+
+    return () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
   });
 
   async function runLedgerSync() {
+    cancelSync();
     syncError = null;
     syncStaleNotice = false;
     const useRange = allowDateRange && syncUseRange;
@@ -134,25 +195,30 @@
 
     const reqSeq = ++syncReqSeq;
     const queryKey = syncQueryKey;
+    const controller = new AbortController();
+    syncAbort = controller;
     syncLoading = true;
     try {
       const overrideId = syncAccountOverride !== "auto" ? Number(syncAccountOverride) : undefined;
-      const preview = await fetchOfframpLedgerSync({
-        channelCode,
-        accountId: overrideId,
-        period: useRange ? undefined : periodInput.trim(),
-        startDate: useRange ? syncStartDate.trim() : undefined,
-        endDate: useRange ? syncEndDate.trim() : undefined,
-        includeTrips: syncIncludeTrips
-      });
-      if (reqSeq !== syncReqSeq || queryKey !== syncQueryKey || !dialogOpen) {
+      const preview = await fetchOfframpLedgerSync(
+        {
+          channelCode,
+          accountId: overrideId,
+          period: useRange ? undefined : periodInput.trim(),
+          startDate: useRange ? syncStartDate.trim() : undefined,
+          endDate: useRange ? syncEndDate.trim() : undefined,
+          includeTrips: syncIncludeTrips
+        },
+        controller.signal
+      );
+      if (controller.signal.aborted || reqSeq !== syncReqSeq || queryKey !== syncQueryKey || !dialogOpen) {
         return;
       }
       syncPreview = preview;
       syncPreviewQueryKey = queryKey;
       syncOpen = true;
     } catch (err) {
-      if (reqSeq !== syncReqSeq || queryKey !== syncQueryKey || !dialogOpen) {
+      if (controller.signal.aborted || reqSeq !== syncReqSeq || queryKey !== syncQueryKey || !dialogOpen) {
         return;
       }
       syncPreview = null;
@@ -162,6 +228,9 @@
     } finally {
       if (reqSeq === syncReqSeq) {
         syncLoading = false;
+        if (syncAbort === controller) {
+          syncAbort = null;
+        }
       }
     }
   }

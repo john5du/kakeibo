@@ -429,6 +429,8 @@
             currencyLabel="HKD"
             description="聚合主账本 + 旅行明细中的 HKD 消费，按月界与返现生效日自动分段，填入后可手工微调。"
             unmatchedLabel="未填外币原额或币种非 HKD，未计入上述汇总。"
+            autoSync={!editing}
+            hasBoundAccount={Boolean(selectedChannel?.accountId)}
             canBatchSave={!editing && entryMode === "auto" && usageType === "card_spend"}
             {batchSaving}
             disableBatchSave={submitting}
