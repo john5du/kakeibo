@@ -1,12 +1,15 @@
 <script lang="ts">
   import { CalendarDays } from "@lucide/svelte";
   import { isFutureLedgerMonth } from "@/lib/analytics";
-  import { formatCNY, isNegativeDecimal, ledgerToday } from "@/lib/format";
+  import { formatCNY, isNegativeDecimal, ledgerToday, maxCNYLength } from "@/lib/format";
   import type { MonthAggregate, YearlyAnalytics } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   let { data, onSelect }: { data: YearlyAnalytics; onSelect: (month: number) => void } = $props();
   const today = ledgerToday();
+  const longAmounts = $derived([data, ...data.months].some((row) =>
+    maxCNYLength(row.incomeCny, row.expenseCny, row.balanceCny) > 13
+  ));
 </script>
 
 {#snippet amounts(row: MonthAggregate | YearlyAnalytics)}
@@ -25,7 +28,7 @@
       <CalendarDays class="size-4" aria-hidden="true" />选择月份查看明细
     </span>
   </div>
-  <table class="w-full border-collapse text-right text-sm" aria-label="月度账单汇总">
+  <table class="w-full border-collapse text-right text-sm" aria-label="月度账单汇总" data-long={longAmounts}>
     <thead class="border-b border-rule-2 bg-surface-subtle/50 text-muted-foreground">
       <tr>
         <th scope="col">月份</th>
@@ -123,6 +126,15 @@
       pointer-events: none;
     }
     td:last-child::after { content: "笔"; }
+  }
+  @media (width < 28rem) {
+    table[data-long="true"] td:nth-child(2),
+    table[data-long="true"] td:nth-child(3) {
+      grid-column: 1 / -1;
+      justify-content: space-between;
+    }
+    table[data-long="true"] td:nth-child(3) { grid-row: 3; }
+    table[data-long="true"] td:nth-child(4) { font-size: var(--text-xs); }
   }
   @media (width < 24rem) {
     tr { padding-inline: var(--space-sm); }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight } from "@lucide/svelte";
+  import CategoryReadout from "./category-readout.svelte";
   import { scaleBand, scaleLinear } from "d3-scale";
   import { line as d3Line } from "d3-shape";
   import { buildParetoSeries, niceAmountScale, paretoAxisLabel } from "@/lib/analytics";
@@ -39,8 +39,8 @@
     }))
   );
   const left = $derived(Math.max(36, 10 + Math.max(...yTicks.map((tick) => tick.label.length)) * 7.5));
-  const rightMargin = 40;
-  const svgWidth = $derived(Math.max(viewportWidth, left + rightMargin + entries.length * 24));
+  const rightMargin = 36;
+  const svgWidth = $derived(Math.max(viewportWidth, left + rightMargin + entries.length * 20));
   const right = $derived(Math.max(left + 40, svgWidth - rightMargin));
   const xScale = $derived(
     scaleBand<number>()
@@ -87,61 +87,30 @@
 
 {#if topEntry}
   <div class="flex flex-1 flex-col">
-    <!-- Interactive Pareto Readout Strip -->
-    <div class="flex min-h-[2.75rem] flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-surface-subtle/30 px-4 py-2 text-xs sm:px-6">
-      {#if active}
-        <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <span
-            class="size-2.5 shrink-0"
-            style:background-color={active.item.color || "var(--color-ink)"}
-            aria-hidden="true"
-          ></span>
-          <span class="num text-muted-foreground">#{active.rank}</span>
-          <span class="font-display text-sm font-semibold text-foreground">
-            {#if active.item.emoji}<span aria-hidden="true">{active.item.emoji}</span> {/if}{active.item.name}
+    {#if active}
+      <CategoryReadout
+        item={active.item}
+        rank={active.rank}
+        categoryCount={entries.length}
+        cumulativePct={active.cumulativePctText}
+        {onSelect}
+      />
+    {:else}
+      <div class="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-surface-subtle/30 px-4 py-2 text-xs text-muted-foreground sm:px-6">
+        {#if showConcentration}
+          <span>
+            前 <span class="num font-semibold text-primary-signal">{pareto.pareto80Count}</span> 类占
+            <span class="num font-semibold text-foreground">{pareto.pareto80PctText}%</span>
           </span>
-          <span class="num font-medium text-foreground">{formatCNY(active.item.amountCny)}</span>
-          <span class="num text-muted-foreground">{active.item.percentage}%</span>
-        </div>
-        <div class="ml-auto flex shrink-0 items-center gap-2">
-          <span class="text-muted-foreground">
-            前 <span class="num font-medium text-foreground">{active.rank}</span> 类累计
-            <span class="num font-semibold text-primary-signal">{active.cumulativePctText}%</span>
+        {/if}
+        <span class={["min-w-0 [overflow-wrap:anywhere]", { "hidden sm:inline": showConcentration }]}>
+          占比最高
+          <span class="ml-1 font-medium text-foreground">
+            {#if topEntry.item.emoji}<span aria-hidden="true">{topEntry.item.emoji}</span> {/if}{topEntry.item.name}
           </span>
-          <button
-            type="button"
-            onclick={() => onSelect(active.item)}
-            class="focus-ring inline-flex min-h-8 items-center gap-0.5 font-display text-xs font-medium text-primary-signal hover:underline pointer-coarse:min-h-10"
-          >
-            <span>查看流水</span>
-            <ChevronRight class="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      {:else}
-        <div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          {#if showConcentration}
-            <span class="text-muted-foreground">
-              前 <span class="num font-semibold text-primary-signal">{pareto.pareto80Count}</span> 类占
-              <span class="num font-semibold text-foreground">{pareto.pareto80PctText}%</span>
-            </span>
-            <span class="hidden text-muted-foreground sm:inline">
-              最高
-              <span class="ml-1 font-medium text-foreground">
-                {#if topEntry.item.emoji}<span aria-hidden="true">{topEntry.item.emoji}</span> {/if}{topEntry.item.name}
-              </span>
-              <span class="num ml-1">{formatCNY(topEntry.item.amountCny)}</span>
-            </span>
-          {:else}
-            <span class="text-muted-foreground">
-              占比最高
-              <span class="ml-1 font-medium text-foreground">
-                {#if topEntry.item.emoji}<span aria-hidden="true">{topEntry.item.emoji}</span> {/if}{topEntry.item.name}
-              </span>
-              <span class="num ml-1 font-medium text-foreground">{formatCNY(topEntry.item.amountCny)}</span>
-              <span class="num ml-1">({topEntry.item.percentage}%)</span>
-            </span>
-          {/if}
-        </div>
+          <span class="num ml-1 font-medium text-foreground">{formatCNY(topEntry.item.amountCny)}</span>
+          {#if !showConcentration}<span class="num ml-1">({topEntry.item.percentage}%)</span>{/if}
+        </span>
         <div class="ml-auto flex shrink-0 items-center gap-3 text-muted-foreground">
           <span class="inline-flex items-center gap-1">
             <span class="h-0.5 w-3 bg-foreground" aria-hidden="true"></span>累计占比
@@ -152,8 +121,8 @@
             </span>
           {/if}
         </div>
-      {/if}
-    </div>
+      </div>
+    {/if}
 
     <!-- Responsive SVG Pareto Canvas -->
     <div class="flex flex-1 flex-col overflow-x-auto px-2 py-2.5 sm:px-4 sm:py-3 lg:py-4">
@@ -352,6 +321,9 @@
         </svg>
       </div>
     </div>
+    {#if svgWidth > viewportWidth}
+      <p class="border-t border-border py-1.5 text-center text-xs text-muted-foreground">左右滑动查看更多分类</p>
+    {/if}
   </div>
 {/if}
 

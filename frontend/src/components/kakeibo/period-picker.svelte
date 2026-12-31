@@ -53,7 +53,7 @@
   }
 </script>
 
-<div class="flex w-full items-center gap-1 min-[360px]:gap-1.5 sm:w-auto sm:shrink-0">
+<div class="flex w-full items-center gap-1 min-[360px]:gap-1.5 md:w-auto md:shrink-0">
   <Button
     type="button"
     variant="secondary"
@@ -64,7 +64,7 @@
   >
     <ChevronLeft class="size-4" aria-hidden="true" />
   </Button>
-  <div class="min-w-0 flex-[1.2] sm:w-28 sm:flex-none">
+  <div class="min-w-0 flex-[1.2] md:w-28 md:flex-none">
     <Select
       value={String(year)}
       onValueChange={(v) => {
@@ -79,8 +79,8 @@
       }}
       items={years.map((y) => ({ value: String(y), label: `${y} 年` }))}
     >
-      <SelectTrigger size="sm" aria-label="选择年份" class="justify-center gap-0 px-0.5 min-[360px]:gap-1 min-[360px]:px-1.5 min-[380px]:px-2 sm:justify-between sm:px-3">
-        <span class="num">{year}<span class={monthly ? "max-[360px]:hidden" : undefined}> 年</span></span>
+      <SelectTrigger size="sm" aria-label="选择年份" class="justify-center gap-0 px-0.5 min-[360px]:gap-1 min-[360px]:px-1.5 min-[380px]:px-2 md:justify-between md:px-3">
+        <span class="num">{year} 年</span>
       </SelectTrigger>
       <SelectContent>
         {#each years as y (y)}
@@ -92,7 +92,7 @@
     </Select>
   </div>
   {#if monthly}
-    <div class="min-w-0 flex-1 sm:w-24 sm:flex-none">
+    <div class="min-w-0 flex-1 md:w-24 md:flex-none">
       <Select
         value={String(month)}
         onValueChange={(v) => {
@@ -101,8 +101,8 @@
         }}
         items={months.map((m) => ({ value: String(m), label: `${m} 月`, disabled: m > maxMonth }))}
       >
-        <SelectTrigger size="sm" aria-label="选择月份" class="justify-center gap-0 px-0.5 min-[360px]:gap-1 min-[360px]:px-1.5 min-[380px]:px-2 sm:justify-between sm:px-3">
-          <span class="num">{month}<span class="max-[360px]:hidden"> 月</span></span>
+        <SelectTrigger size="sm" aria-label="选择月份" class="justify-center gap-0 px-0.5 min-[360px]:gap-1 min-[360px]:px-1.5 min-[380px]:px-2 md:justify-between md:px-3">
+          <span class="num">{month} 月</span>
         </SelectTrigger>
         <SelectContent>
           {#each months as m (m)}
@@ -128,7 +128,7 @@
     type="button"
     variant={isCurrent ? "secondary" : "outline"}
     size="sm"
-    class="shrink-0 px-2 sm:px-3"
+    class="shrink-0 px-2 md:px-3"
     disabled={isCurrent}
     aria-label={isCurrent
       ? monthly ? "当前已是本月" : "当前已是今年"

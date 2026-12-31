@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import {
     ArrowLeftRight,
     CalendarClock,
@@ -52,52 +53,9 @@
     onBootstrapChanged: () => Promise<void> | void;
   } = $props();
 
-  // --- Layout Orientation State ---
-  let isDesktopNav = $state(
-    typeof window !== "undefined" && window.matchMedia
-      ? window.matchMedia("(min-width: 48rem)").matches
-      : true
-  );
-  let tablistEl = $state<HTMLDivElement | null>(null);
-  let tabFadeLeft = $state(false);
-  let tabFadeRight = $state(false);
-
-  function updateTabFades() {
-    if (!tablistEl || isDesktopNav) {
-      tabFadeLeft = false;
-      tabFadeRight = false;
-      return;
-    }
-    tabFadeLeft = tablistEl.scrollLeft > 2;
-    tabFadeRight = tablistEl.scrollLeft + tablistEl.clientWidth < tablistEl.scrollWidth - 2;
-  }
-
-  $effect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const mq = window.matchMedia("(min-width: 48rem)");
-    isDesktopNav = mq.matches;
-    const onChange = (event: MediaQueryListEvent) => {
-      isDesktopNav = event.matches;
-      updateTabFades();
-    };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  });
-
-  $effect(() => {
-    const id = `settings-tab-${activeTab}`;
-    if (isDesktopNav || typeof document === "undefined") return;
-    document.getElementById(id)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-    updateTabFades();
-  });
-
-  $effect(() => {
-    if (!tablistEl || isDesktopNav || typeof ResizeObserver === "undefined") return;
-    updateTabFades();
-    const ro = new ResizeObserver(updateTabFades);
-    ro.observe(tablistEl);
-    return () => ro.disconnect();
-  });
+  // A sticky sidebar needs room for all eight controls below the masthead.
+  const sidebar = new MediaQuery("(min-width: 48rem) and (min-height: 30rem)");
+  const twoRows = new MediaQuery("(width < 40rem)");
 
   const TABS = [
     { id: "general", label: "通用设置", icon: SlidersHorizontal },
@@ -114,19 +72,16 @@
     let next: number;
     switch (event.key) {
       case "ArrowDown":
-        if (!isDesktopNav) return;
-        next = index + 1;
-        break;
       case "ArrowUp":
-        if (!isDesktopNav) return;
-        next = index - 1;
+        if (!sidebar.current && !twoRows.current) return;
+        next = index + (event.key === "ArrowDown" ? 1 : -1) * (sidebar.current ? 1 : 4);
         break;
       case "ArrowRight":
-        if (isDesktopNav) return;
+        if (sidebar.current) return;
         next = index + 1;
         break;
       case "ArrowLeft":
-        if (isDesktopNav) return;
+        if (sidebar.current) return;
         next = index - 1;
         break;
       case "Home":
@@ -144,26 +99,26 @@
   }
 </script>
 
-<section class="space-y-3 md:space-y-0">
-  <h1 class="text-xl md:sr-only">设置</h1>
+<section>
+  <h1 class="sr-only">设置</h1>
 
-  <div class="flex flex-col gap-5 md:flex-row md:items-start md:gap-8 lg:gap-10">
-    <!-- Left Navigation Sidebar (horizontal scroll strip on mobile, sticky rail on desktop) -->
-    <div class="relative min-w-0 shrink-0 border-b border-border pb-2 md:sticky md:top-[calc(5rem+var(--dev-banner-h,0px))] md:w-48 md:border-b-0 md:pb-0 lg:w-56">
+  <div class={["flex", sidebar.current ? "items-start gap-8 lg:gap-10" : "flex-col gap-4"]}>
+    <!-- Two rows on phones keep all settings destinations in view. -->
+    <div class={["min-w-0 shrink-0", sidebar.current && "sticky top-[calc(5rem+var(--dev-banner-h,0px)+env(safe-area-inset-top))] w-48 lg:w-56"]}>
       <div
-        bind:this={tablistEl}
-        onscroll={updateTabFades}
         {@attach slidingIndicator()}
         role="tablist"
         aria-label="设置分组"
-        aria-orientation={isDesktopNav ? "vertical" : "horizontal"}
-        class="relative flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-col md:items-stretch md:gap-1 md:overflow-visible"
+        aria-orientation={sidebar.current ? "vertical" : "horizontal"}
+        class={["relative", sidebar.current
+          ? "flex flex-col gap-1"
+          : "grid grid-cols-4 gap-0.5 rounded-pill border border-border bg-surface-subtle p-0.5 sm:grid-cols-8"]}
       >
         <span
           aria-hidden="true"
           class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill border border-border bg-sheet"
         >
-          <span class="absolute inset-x-3 bottom-0 h-[2px] rounded-pill bg-primary-signal md:inset-x-auto md:inset-y-2 md:bottom-auto md:left-0 md:h-auto md:w-[3px]"></span>
+          <span class={["absolute rounded-pill bg-primary-signal", sidebar.current ? "inset-y-2 left-0 w-[3px]" : "inset-x-3 bottom-0 h-[2px]"]}></span>
         </span>
         {#each TABS as tab, index (tab.id)}
           <button
@@ -176,35 +131,20 @@
             aria-selected={activeTab === tab.id}
             onclick={() => (activeTab = tab.id)}
             class={cn(
-              "ui-control surface-transition focus-ring-inset relative z-10 flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-pill border border-transparent bg-transparent px-3.5 py-2 font-display text-sm md:w-full md:justify-start md:gap-3",
+              "ui-control surface-transition focus-ring-inset relative z-10 flex min-w-0 items-center rounded-pill border border-transparent bg-transparent py-2 font-display text-sm",
+              sidebar.current ? "min-h-10 gap-3 px-3.5 pointer-coarse:min-h-11" : "min-h-11 justify-center",
               activeTab === tab.id
                 ? "font-semibold text-foreground"
                 : "font-medium text-muted-foreground hover:bg-surface-subtle/70 hover:text-foreground"
             )}
           >
-            <tab.icon
-              class={cn(
-                "size-4 shrink-0",
-                activeTab === tab.id ? "text-primary-signal" : "text-muted-foreground"
-              )}
-              aria-hidden="true"
-            />
+            {#if sidebar.current}
+              <tab.icon class={["size-4 shrink-0", activeTab === tab.id && "text-primary-signal"]} aria-hidden="true" />
+            {/if}
             <span>{tab.label}</span>
           </button>
         {/each}
       </div>
-      {#if tabFadeLeft}
-        <span
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background to-transparent md:hidden"
-        ></span>
-      {/if}
-      {#if tabFadeRight}
-        <span
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-background to-transparent md:hidden"
-        ></span>
-      {/if}
     </div>
 
     <!-- Right Content Panel -->

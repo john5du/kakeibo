@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "@lucide/svelte";
+  import { ChevronDown, ChevronRight, Pencil, Trash2 } from "@lucide/svelte";
+  import OfframpRecord from "./offramp-record.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import {
@@ -16,19 +17,17 @@
     RECORD_STATUS_LABELS,
     ROUTE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
-  import { formatCNY } from "@/lib/format";
+  import { formatCNY, maxCNYLength } from "@/lib/format";
   import { slidingIndicator } from "@/lib/sliding-indicator";
   import type { ComputedBatch, OfframpHKDUsageType } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   let {
     batches = [],
-    onAdd,
     onEdit,
     onDelete
   }: {
     batches: ComputedBatch[];
-    onAdd: () => void;
     onEdit: (b: ComputedBatch) => void;
     onDelete: (b: ComputedBatch) => void;
   } = $props();
@@ -60,64 +59,62 @@
     <div class="space-y-0.5">
       <h2 class="font-display text-base font-semibold">出金批次台账</h2>
       <p class="font-body text-xs text-muted-foreground">
-        点击任意批次行可展开查看 Kraken/Wise 过程费用及对应 FIFO 资金分摊明细。
+        点击批次日期查看 Kraken / Wise 费用和 FIFO 分摊明细。
       </p>
     </div>
 
-    <div
-      {@attach slidingIndicator()}
-      class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs"
-    >
-      <span
-        aria-hidden="true"
-        class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill bg-card ring-1 ring-border"
-      ></span>
-      {#each [
-        { id: "all", label: `全部 (${batches.length})` },
-        { id: "open", label: "未闭环" },
-        { id: "closed", label: "已闭环" },
-        { id: "void", label: "作废" }
-      ] as tab (tab.id)}
-        <button
-          type="button"
-          aria-pressed={filter === tab.id}
-          onclick={() => (filter = tab.id as typeof filter)}
-          class={cn(
-            "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
-            filter === tab.id
-              ? "font-semibold text-foreground"
-              : "font-medium text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {tab.label}
-        </button>
-      {/each}
-    </div>
+    {#if batches.length > 0}
+      <div
+        {@attach slidingIndicator()}
+        class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs"
+      >
+        <span
+          aria-hidden="true"
+          class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill bg-card ring-1 ring-border"
+        ></span>
+        {#each [
+          { id: "all", label: `全部 (${batches.length})` },
+          { id: "open", label: "未闭环" },
+          { id: "closed", label: "已闭环" },
+          { id: "void", label: "作废" }
+        ] as tab (tab.id)}
+          <button
+            type="button"
+            aria-pressed={filter === tab.id}
+            onclick={() => (filter = tab.id as typeof filter)}
+            class={cn(
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-11",
+              filter === tab.id
+                ? "font-semibold text-foreground"
+                : "font-medium text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {tab.label}
+          </button>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   {#if filtered.length === 0}
-    <div class="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-      <p class="font-display text-base font-semibold text-foreground">暂无匹配的出金批次</p>
-      {#if batches.length === 0}
-        <Button type="button" variant="outline" size="sm" onclick={onAdd}>
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>新增出金批次</span>
-        </Button>
-      {/if}
+    <div class="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
+      <p class="font-display text-base font-semibold text-foreground">{batches.length ? "暂无匹配的出金批次" : "暂无出金批次"}</p>
     </div>
   {:else}
     <div class="divide-y divide-border">
       {#each filtered as b (b.id)}
         <div class={cn(b.recordStatus === "void" && "opacity-60")}>
-          <div class="flex flex-col gap-3 px-4 py-3.5 hover:bg-surface-subtle/40 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-            <!-- Left identity & metadata -->
-            <div class="min-w-0 space-y-1.5">
-              <div class="flex flex-wrap items-center gap-2">
+          <OfframpRecord
+            kind="batch"
+            longAmounts={maxCNYLength(b.batchTotalCostCny ?? "0", b.realizedCny ?? "0", b.costDiffCny ?? "0") > 13}
+          >
+            {#snippet identity()}
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <button
                   type="button"
                   aria-expanded={expandedId === b.id}
                   onclick={() => toggleExpand(b.id)}
-                  class="focus-ring inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                  class="focus-ring inline-flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
                 >
                   {#if expandedId === b.id}
                     <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
@@ -150,58 +147,53 @@
               {#if b.note}
                 <p class="font-body text-xs text-muted-foreground">{b.note}</p>
               {/if}
-            </div>
-
-            <!-- Right financial metrics + actions -->
-            <div class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 md:gap-4 lg:flex-nowrap lg:justify-end">
-              <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-left sm:grid-cols-4 sm:text-right md:w-auto md:grid-cols-[8rem_8.5rem_8.5rem_6.5rem] md:gap-x-5">
-                <div>
-                  <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">起始 USDT / 成本</p>
-                  <p class="num font-mono text-sm font-medium whitespace-nowrap text-foreground">{formatQty(b.startUsdt, 2)}</p>
-                  <p class="num font-mono text-xs whitespace-nowrap text-muted-foreground">
-                    {b.batchTotalCostCny ? formatCNY(b.batchTotalCostCny) : "—"}
-                  </p>
-                </div>
-
-                <div>
-                  <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">HKD 到账 / 剩余</p>
-                  <p class="num font-mono text-sm whitespace-nowrap text-foreground">
-                    {b.hkdArrivalAmount ? formatQty(b.hkdArrivalAmount, 4) : "—"}
-                  </p>
-                  <p class="num font-mono text-xs whitespace-nowrap text-muted-foreground">
-                    余 {b.remainingHkd ? formatQty(b.remainingHkd, 4) : "—"}
-                  </p>
-                </div>
-
-                <div>
-                  <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">已实现 CNY / 闭环汇率</p>
-                  <p class="num font-mono text-sm whitespace-nowrap text-foreground">{b.realizedCny ? formatCNY(b.realizedCny) : "—"}</p>
-                  <p class="num font-mono text-xs whitespace-nowrap text-muted-foreground">
-                    {b.actualCombinedRate ? `${formatRate(b.actualCombinedRate, 4)}` : "未闭环"}
-                  </p>
-                </div>
-
-                <div>
-                  <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">成本差 / 比例</p>
-                  <p class={cn("num font-mono text-sm font-medium whitespace-nowrap", pnlTextClass(b.costDiffCny))}>
-                    {formatSignedCNY(b.costDiffCny)}
-                  </p>
-                  <p class={cn("num font-mono text-xs whitespace-nowrap", pnlTextClass(b.costDiffPct))}>
-                    {formatSignedPct(b.costDiffPct)}
-                  </p>
-                </div>
+            {/snippet}
+            {#snippet figures()}
+              <div>
+                <p class="font-body text-xs text-muted-foreground">起始 USDT / 成本</p>
+                <p class="num font-mono text-sm font-medium text-foreground">{formatQty(b.startUsdt, 2)}</p>
+                <p class="num font-mono text-xs text-muted-foreground">
+                  {b.batchTotalCostCny ? formatCNY(b.batchTotalCostCny) : "—"}
+                </p>
               </div>
 
-              <div class="ml-auto inline-flex w-full shrink-0 items-center justify-end gap-1 border-t border-border/60 pt-2 md:ml-0 md:w-auto md:border-t-0 md:pt-0">
-                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(b)} aria-label={`编辑 ${formatBatchLabel(b)}`}>
-                  <Pencil class="size-3.5" aria-hidden="true" />
-                </Button>
-                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(b)} aria-label={`删除 ${formatBatchLabel(b)}`}>
-                  <Trash2 class="size-3.5" aria-hidden="true" />
-                </Button>
+              <div>
+                <p class="font-body text-xs text-muted-foreground">HKD 到账 / 剩余</p>
+                <p class="num font-mono text-sm text-foreground">
+                  {b.hkdArrivalAmount ? formatQty(b.hkdArrivalAmount, 4) : "—"}
+                </p>
+                <p class="num font-mono text-xs text-muted-foreground">
+                  余 {b.remainingHkd ? formatQty(b.remainingHkd, 4) : "—"}
+                </p>
               </div>
-            </div>
-          </div>
+
+              <div>
+                <p class="font-body text-xs text-muted-foreground">已实现 / 闭环汇率</p>
+                <p class="num font-mono text-sm text-foreground">{b.realizedCny ? formatCNY(b.realizedCny) : "—"}</p>
+                <p class="num font-mono text-xs text-muted-foreground">
+                  {b.actualCombinedRate ? `${formatRate(b.actualCombinedRate, 4)}` : "未闭环"}
+                </p>
+              </div>
+
+              <div>
+                <p class="font-body text-xs text-muted-foreground">成本差 / 比例</p>
+                <p class={cn("num font-mono text-sm font-medium", pnlTextClass(b.costDiffCny))}>
+                  {formatSignedCNY(b.costDiffCny)}
+                </p>
+                <p class={cn("num font-mono text-xs", pnlTextClass(b.costDiffPct))}>
+                  {formatSignedPct(b.costDiffPct)}
+                </p>
+              </div>
+            {/snippet}
+            {#snippet actions()}
+              <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(b)} aria-label={`编辑 ${formatBatchLabel(b)}`}>
+                <Pencil class="size-3.5" aria-hidden="true" />
+              </Button>
+              <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(b)} aria-label={`删除 ${formatBatchLabel(b)}`}>
+                <Trash2 class="size-3.5" aria-hidden="true" />
+              </Button>
+            {/snippet}
+          </OfframpRecord>
 
           <!-- Expanded Detail: Kraken/Wise fees + Allocations -->
           {#if expandedId === b.id}
@@ -236,7 +228,7 @@
               {#if b.allocations.length > 0}
                 <div class="divide-y divide-border border border-border bg-card">
                   {#each b.allocations as a (`${a.usageCode}-${a.batchCode}-${a.legIndex}`)}
-                    <div class="flex flex-col gap-2 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex flex-col gap-2 px-3.5 py-2.5 text-xs lg:flex-row lg:items-center lg:justify-between">
                       <div class="flex flex-wrap items-center gap-2">
                         <span class="num font-mono font-medium text-foreground">{a.settlementDate}</span>
                         <span class="font-body text-foreground">
@@ -248,7 +240,7 @@
                           {#if a.splitCount > 1} ({a.legIndex}/{a.splitCount}){/if}
                         </Badge>
                       </div>
-                      <div class="grid w-full shrink-0 grid-cols-1 gap-1 text-left sm:w-auto sm:grid-cols-[11rem_15rem_6rem] sm:items-baseline sm:gap-x-4 sm:text-right">
+                      <div class="grid w-full shrink-0 grid-cols-1 gap-1 text-left sm:grid-cols-[1fr_1.25fr_auto] sm:items-baseline sm:gap-x-4 lg:w-auto lg:grid-cols-[11rem_15rem_6rem] lg:text-right">
                         <span class="num font-mono whitespace-nowrap text-foreground">
                           {formatQty(a.allocatedHkd, 2)} HKD
                           {#if a.cashbackHkd && Number(a.cashbackHkd) > 0}

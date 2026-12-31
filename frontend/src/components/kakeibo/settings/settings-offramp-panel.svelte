@@ -205,7 +205,7 @@
   <div class={options.wrapperClass ?? "flex items-center justify-between gap-2 px-4 py-2 text-xs"}>
     <div class={options.showChannel ? "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5" : "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5"}>
       {#if options.showChannel}
-        <span class="font-mono font-medium text-foreground">{r.channelCode}</span>
+        <span class="font-mono font-medium text-foreground [overflow-wrap:anywhere]">{r.channelCode}</span>
       {/if}
       <span class="num font-mono text-muted-foreground">{r.effectiveDate}</span>
       <span class="num font-mono font-medium text-foreground">{formatCashbackRatePct(r.rate)}</span>
@@ -213,7 +213,7 @@
         <Badge variant="success" class="px-1.5 py-0 text-[10px]">当前</Badge>
       {/if}
       {#if r.note}
-        <span class="truncate font-body text-muted-foreground" title={r.note}>{r.note}</span>
+        <span class="font-body text-muted-foreground [overflow-wrap:anywhere]" title={r.note}>{r.note}</span>
       {/if}
     </div>
     <div class="inline-flex shrink-0 items-center gap-0.5">
@@ -297,20 +297,20 @@
         </div>
       </div>
 
-      <div class="almanac-sheet overflow-hidden">
+      <div class={["almanac-sheet overflow-hidden", { "max-sm:border-0 max-sm:bg-transparent": channels.length > 0 || orphanRules.length > 0 }]}>
         {#if channels.length === 0 && orphanRules.length === 0}
           <p class="px-6 py-10 text-center font-body text-sm text-muted-foreground">暂无消费渠道配置。</p>
         {:else}
-          <div class="space-y-4 p-4 sm:p-5">
+          <div class="space-y-4 sm:p-5">
             {#if channels.length > 0}
               <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {#each channels as ch (ch.id)}
                   {const rules = $derived(rulesByChannel.get(ch.code) ?? [])}
                   {const activeRule = $derived(getActiveRule(ch.code))}
                   {const isExpanded = $derived(Boolean(expandedChannels[ch.code]))}
-                  <div class="flex flex-col border border-border bg-card">
+                  <div class="flex min-w-0 flex-col border border-border bg-card [overflow-wrap:anywhere] max-sm:border-t-2 max-sm:border-t-rule-strong">
                     <!-- Card Header -->
-                    <div class="flex items-start justify-between gap-2 border-b border-border bg-surface-subtle/40 px-4 py-3">
+                    <div class="flex items-center justify-between gap-2 border-b border-border bg-surface-subtle/40 px-4 py-1.5 sm:py-3">
                       <div class="min-w-0 space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="font-mono text-sm font-semibold text-foreground">{ch.code}</span>
@@ -319,7 +319,9 @@
                           </Badge>
                           <Badge variant="outline" class="num font-mono text-[11px]">{ch.currency}</Badge>
                         </div>
-                        <p class="font-body text-xs text-muted-foreground">{ch.name}</p>
+                        {#if ch.name !== ch.code}
+                          <p class="font-body text-xs text-muted-foreground">{ch.name}</p>
+                        {/if}
                       </div>
 
                       <div class="inline-flex shrink-0 items-center gap-1">
@@ -348,10 +350,10 @@
                     </div>
 
                     <!-- Card Body: Account Mapping & Active Rate -->
-                    <div class="grid flex-1 grid-cols-1 gap-4 px-4 py-3.5 sm:grid-cols-2">
+                    <div class="grid flex-1 grid-cols-[minmax(0,1fr)_minmax(6rem,auto)] gap-3 px-4 pt-3 pb-1 sm:grid-cols-2 sm:gap-4 sm:py-3.5">
                       <div class="space-y-2">
                         <div class="space-y-0.5">
-                          <p class="font-body text-[11px] text-muted-foreground">绑定记账账户</p>
+                          <p class="font-body text-xs text-muted-foreground">绑定记账账户</p>
                           {#if ch.accountName}
                             <p class="inline-flex items-center gap-1 font-body text-sm text-foreground">
                               <Link2 class="size-3.5 shrink-0 text-success-muted" aria-hidden="true" />
@@ -363,19 +365,19 @@
                               onclick={() => openEditChannel(ch)}
                               class="focus-ring inline-flex items-center font-body text-xs text-primary-signal hover:underline"
                             >
-                              未绑定，点击关联账户
+                              关联记账账户
                             </button>
                           {/if}
                         </div>
                         <div class="space-y-0.5">
-                          <p class="font-body text-[11px] text-muted-foreground">匹配币种</p>
+                          <p class="font-body text-xs text-muted-foreground">匹配币种</p>
                           <p class="num font-mono text-xs text-foreground">{ch.syncCurrencies || ch.currency}</p>
                         </div>
                       </div>
 
-                      <div class="flex flex-col justify-between gap-2 sm:items-end sm:text-right">
+                      <div class="flex flex-col items-end justify-between gap-1 text-right sm:gap-2">
                         <div class="space-y-0.5">
-                          <p class="font-body text-[11px] text-muted-foreground">当前生效返现率</p>
+                          <p class="font-body text-xs text-muted-foreground">当前返现率</p>
                           {#if activeRule}
                             <p class="num font-mono text-xl font-medium tracking-tight text-foreground">
                               {formatCashbackRatePct(activeRule.rate)}
@@ -392,7 +394,7 @@
                         <button
                           type="button"
                           onclick={() => openAddRule(ch.code)}
-                          class="focus-ring inline-flex items-center self-start font-display text-xs font-medium text-primary-signal hover:underline sm:self-end"
+                          class="focus-ring inline-flex items-center self-end font-display text-xs font-medium text-primary-signal hover:underline"
                         >
                           + 新增规则
                         </button>
@@ -402,7 +404,7 @@
                     <!-- Card Footer: Rate History Timeline -->
                     {#if rules.length === 1}
                       {@render cashbackRuleRow(rules[0], {
-                        wrapperClass: "flex items-center justify-between gap-2 border-t border-border bg-paper-2/60 px-4 py-2 text-xs"
+                        wrapperClass: "flex items-center justify-between gap-2 border-t border-border bg-paper-2/60 px-4 py-1 text-xs sm:py-2"
                       })}
                     {:else if rules.length > 1}
                       <div class="border-t border-border bg-paper-2/60">

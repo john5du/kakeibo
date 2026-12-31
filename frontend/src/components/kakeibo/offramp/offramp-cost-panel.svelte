@@ -4,18 +4,17 @@
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import { checkBadgeVariant, formatCostPeriodLabel, formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
-  import { decimalToNumber, formatCNY } from "@/lib/format";
+  import { decimalToNumber, formatCNY, maxCNYLength } from "@/lib/format";
+  import { cn } from "@/lib/utils";
   import type { ComputedCostPeriod } from "@/lib/types";
 
   let {
     periods = [],
-    onAdd,
     onAddZeroMonth,
     onEdit,
     onDelete
   }: {
     periods: ComputedCostPeriod[];
-    onAdd: () => void;
     onAddZeroMonth: () => void;
     onEdit: (p: ComputedCostPeriod) => void;
     onDelete: (p: ComputedCostPeriod) => void;
@@ -41,14 +40,16 @@
       <div class="space-y-0.5">
         <h2 class="font-display text-base font-semibold">USDT 原池成本表</h2>
         <p class="font-body text-xs text-muted-foreground">
-          按月移动加权平均核算。点击任意期次行可展开查看累计买入、批次与直刷结转成本明细。
+          按月移动加权平均核算。点击月份查看累计买入、批次与直刷结转成本。
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onclick={() => (reverseOrder = !reverseOrder)}>
-          <ArrowUpDown class="size-3.5" aria-hidden="true" />
-          <span>{reverseOrder ? "按时间正序" : "按最新倒序"}</span>
-        </Button>
+        {#if periods.length > 1}
+          <Button type="button" variant="outline" size="sm" onclick={() => (reverseOrder = !reverseOrder)}>
+            <ArrowUpDown class="size-3.5" aria-hidden="true" />
+            <span>{reverseOrder ? "按时间正序" : "按最新倒序"}</span>
+          </Button>
+        {/if}
         <Button type="button" variant="outline" size="sm" onclick={onAddZeroMonth}>
           <Plus class="size-3.5" aria-hidden="true" />
           <span>补 0 买入月</span>
@@ -57,19 +58,15 @@
     </div>
 
     {#if periods.length === 0}
-      <div class="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+      <div class="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
         <p class="font-display text-base font-semibold text-foreground">暂无成本期次</p>
         <p class="max-w-md font-body text-sm text-muted-foreground">
           先录入每月的 CNY 投入与入池 USDT，系统将自动滚动计算移动加权持仓均价。
         </p>
-        <Button type="button" variant="outline" size="sm" onclick={onAdd}>
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>新增成本期次</span>
-        </Button>
       </div>
     {:else}
       <!-- Mobile Card List -->
-      <div class="divide-y divide-border md:hidden">
+      <div class="divide-y divide-border lg:hidden">
         {#each displayed as p (p.id)}
           {const hasBatchOut = $derived(decimalToNumber(p.batchOutUsdt) > 0)}
           {const hasDirectOut = $derived(decimalToNumber(p.directOutUsdt) > 0)}
@@ -82,7 +79,7 @@
                       type="button"
                       aria-expanded={expandedId === p.id}
                       onclick={() => toggleExpand(p.id)}
-                      class="focus-ring inline-flex min-h-9 items-center gap-1 font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal pointer-coarse:min-h-10"
+                      class="focus-ring inline-flex min-h-9 items-center gap-1 font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal pointer-coarse:min-h-11"
                     >
                       {#if expandedId === p.id}
                         <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
@@ -110,7 +107,12 @@
                 </div>
               </div>
 
-              <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-left">
+              <div class={cn(
+                "grid gap-x-4 gap-y-2.5 text-left [overflow-wrap:anywhere]",
+                maxCNYLength(p.investedCny, p.endingCostCny ?? "0") > 14
+                  ? "min-[384px]:grid-cols-2 md:grid-cols-4"
+                  : "grid-cols-2 sm:grid-cols-4"
+              )}>
                 <div class="min-w-0">
                   <p class="font-body text-[11px] text-muted-foreground">投入 / 入池</p>
                   <p class="num font-mono text-sm {decimalToNumber(p.investedCny) > 0 ? 'text-foreground' : 'text-muted-foreground'}">
@@ -163,7 +165,7 @@
 
             {#if expandedId === p.id}
               <div class="almanac-well px-4 py-3">
-                <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="grid grid-cols-2 gap-3 text-xs [overflow-wrap:anywhere] sm:grid-cols-3">
                   <div>
                     <span class="font-body text-muted-foreground">累计投入 CNY</span>
                     <p class="num font-mono text-foreground">{formatCNY(p.cumInvestedCny)}</p>
@@ -196,8 +198,8 @@
       </div>
 
       <!-- Desktop Table -->
-      <div class="hidden overflow-x-auto md:block">
-        <table class="w-full text-left text-sm">
+      <div class="hidden overflow-x-auto lg:block">
+        <table class="w-full text-left text-sm max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
           <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground [&_th]:font-medium">
             <tr>
               <th class="px-4 py-2 sm:px-6">期次</th>
@@ -233,7 +235,7 @@
                     {/if}
                   </div>
                   {#if p.note}
-                    <p class="mt-0.5 max-w-48 truncate pl-5 font-body text-xs text-muted-foreground" title={p.note}>{p.note}</p>
+                    <p class="mt-0.5 max-w-32 truncate xl:max-w-48 pl-5 font-body text-xs text-muted-foreground" title={p.note}>{p.note}</p>
                   {/if}
                 </td>
 
@@ -299,7 +301,7 @@
               {#if expandedId === p.id}
                 <tr class="bg-paper-2">
                   <td colspan="6" class="px-4 py-3 sm:px-6">
-                    <div class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
+                    <div class="grid grid-cols-2 gap-3 text-xs [overflow-wrap:anywhere] sm:grid-cols-3 lg:grid-cols-6">
                       <div>
                         <span class="font-body text-muted-foreground">累计投入 CNY</span>
                         <p class="num font-mono text-foreground">{formatCNY(p.cumInvestedCny)}</p>

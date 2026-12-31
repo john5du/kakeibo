@@ -257,22 +257,20 @@
       {/if}
     </Button>
     {#if !filtersOpen}
-      <div class="col-span-2 flex min-w-0 items-center gap-2 text-sm lg:hidden">
+      <div class="col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 text-sm lg:hidden">
         {#if activeFilterChips.length > 0}
-          <div class="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {#each activeFilterChips as chip (chip.key)}
-              <button
-                type="button"
-                onclick={chip.clear}
-                aria-label={`移除筛选：${chip.label}`}
-                class="surface-transition focus-ring inline-flex min-h-8 shrink-0 items-center gap-1 rounded-pill border border-border bg-sheet px-2 py-0.5 font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-hover pointer-coarse:min-h-9"
-              >
-                <span class="max-w-[10rem] truncate">{chip.label}</span>
-                <X class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-              </button>
-            {/each}
-          </div>
-          <Button type="button" variant="ghost" size="sm" onclick={onReset} class="shrink-0 gap-1 px-2 text-muted-foreground">
+          {#each activeFilterChips as chip (chip.key)}
+            <button
+              type="button"
+              onclick={chip.clear}
+              aria-label={`移除筛选：${chip.label}`}
+              class="surface-transition focus-ring inline-flex min-h-11 max-w-full items-center gap-1 rounded-pill border border-border bg-sheet px-2 py-1 text-left font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-hover"
+            >
+              <span class="[overflow-wrap:anywhere]">{chip.label}</span>
+              <X class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </button>
+          {/each}
+          <Button type="button" variant="ghost" size="sm" onclick={onReset} class="ml-auto shrink-0 gap-1 px-2 text-muted-foreground">
             <RotateCcw class="size-3.5" aria-hidden="true" />重置
           </Button>
         {:else}
@@ -287,7 +285,7 @@
     {/if}
 
     <div id="transaction-filters" class={cn(
-      "col-span-2 grid-cols-2 gap-2 sm:grid-cols-5 lg:contents",
+      "col-span-2 grid-cols-2 gap-2 md:grid-cols-5 lg:contents",
       filtersOpen ? "grid" : "hidden"
     )}>
       <div class="min-w-0 lg:col-span-2">
@@ -395,7 +393,7 @@
         </Select>
       </div>
 
-      <div class="min-w-0 max-sm:col-span-2 lg:col-span-2">
+      <div class="min-w-0 max-md:col-span-2 lg:col-span-2">
         <Select
           value={filterSource}
           onValueChange={(value) => {
@@ -680,6 +678,19 @@
 </div>
 
 <style>
+  @media (width < 64rem) {
+    #transaction-filters > div:not(.col-span-full) :global([role="combobox"]) {
+      height: 100%;
+      min-height: 2.75rem;
+      padding-inline: var(--space-xs);
+      column-gap: var(--space-2xs);
+      text-align: left;
+    }
+    #transaction-filters > div:not(.col-span-full) :global([role="combobox"] > span) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
   .summary-grid > div {
     container-type: inline-size;
     overflow-wrap: anywhere;

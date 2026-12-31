@@ -243,9 +243,16 @@
             </div>
           </div>
           {#if trialReimbursementCents !== null && trialMyShareCents !== null}
-            <p class="mt-2 font-body text-sm text-muted-foreground">
-              同行应返还 <span class="num font-mono text-foreground">{formatCNY(formatCentsToDecimal(trialReimbursementCents))}</span>，自己承担 <span class="num font-mono text-foreground">{formatCNY(formatCentsToDecimal(trialMyShareCents))}</span>。
-            </p>
+            <dl class="mt-2 grid gap-x-4 gap-y-1 text-sm text-muted-foreground sm:grid-cols-2">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+                <dt>同行应返还</dt>
+                <dd class="num text-foreground">{formatCNY(formatCentsToDecimal(trialReimbursementCents))}</dd>
+              </div>
+              <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+                <dt>自己承担</dt>
+                <dd class="num text-foreground">{formatCNY(formatCentsToDecimal(trialMyShareCents))}</dd>
+              </div>
+            </dl>
           {:else}
             <p class="mt-2 font-body text-sm text-destructive-muted">
               总人数须为正整数，自己承担的份数应在 0 和总人数之间。

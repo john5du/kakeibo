@@ -373,17 +373,19 @@
 {#snippet renderPlanItem(item: MonthlySyncPlanItem)}
   {const badge = $derived(itemBadge(item.action))}
   {const actionable = $derived(item.action === "create" || item.action === "update")}
-  <div class="flex items-start gap-2.5 px-3.5 py-2.5">
+  <div class="flex items-start gap-2 px-3 py-2.5">
     {#if actionable}
-      <input
-        type="checkbox"
-        aria-label={`选择同步 ${item.channel.code} ${item.segment.periodInput}`}
-        checked={Boolean(selectedKeys[item.key])}
-        onchange={(e) => toggleItem(item.key, (e.currentTarget as HTMLInputElement).checked)}
-        class="mt-1 size-4 shrink-0 accent-[var(--color-accent)]"
-      />
+      <label class="-mt-2 -mr-1 -ml-3 flex size-11 shrink-0 cursor-pointer items-center justify-center">
+        <input
+          type="checkbox"
+          aria-label={`选择同步 ${item.channel.code} ${item.segment.periodInput}`}
+          checked={Boolean(selectedKeys[item.key])}
+          onchange={(e) => toggleItem(item.key, (e.currentTarget as HTMLInputElement).checked)}
+          class="size-4 accent-[var(--color-accent)]"
+        />
+      </label>
     {:else}
-      <span class="mt-1 size-4 shrink-0" aria-hidden="true"></span>
+      <span class="w-7 shrink-0" aria-hidden="true"></span>
     {/if}
 
     <div class="min-w-0 flex-1 space-y-1 text-xs">
@@ -407,26 +409,24 @@
       </div>
 
       {#if item.action === "update"}
-        <p class="num font-mono text-muted-foreground">
+        <div class="num grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-x-1 gap-y-0.5 text-muted-foreground">
           <span>{formatCNY(item.existingSpendCny ?? "0.00")}</span>
-          <span class="mx-1">→</span>
-          <span class="font-medium text-foreground">{formatCNY(item.segment.matchedCnyTotal)}</span>
-          <span class="mx-2 text-border">|</span>
+          <span>→</span>
+          <span class="text-right font-medium text-foreground">{formatCNY(item.segment.matchedCnyTotal)}</span>
           <span>{formatQty(item.existingForeign ?? "0", 3)} {item.currency}</span>
-          <span class="mx-1">→</span>
-          <span class="font-medium text-foreground">{formatForeign(item.segment.matchedForeignTotal, item.currency)}</span>
+          <span>→</span>
+          <span class="text-right font-medium text-foreground">{formatForeign(item.segment.matchedForeignTotal, item.currency)}</span>
           {#if hasFee(item.segment.matchedFeeCnyTotal) || hasFee(item.existingFeeCny)}
-            <span class="mx-2 text-border">|</span>
-            <span>费 {formatCNY(item.existingFeeCny ?? "0.00")} → <span class="text-warning-muted">{formatCNY(item.segment.matchedFeeCnyTotal ?? "0.00")}</span></span>
+            <span>费 {formatCNY(item.existingFeeCny ?? "0.00")}</span>
+            <span>→</span>
+            <span class="text-right text-warning-muted">{formatCNY(item.segment.matchedFeeCnyTotal ?? "0.00")}</span>
           {/if}
-        </p>
+        </div>
       {:else if item.action === "create" || item.action === "unchanged"}
-        <p class="num font-mono text-muted-foreground">
-          <span class="text-foreground">{formatCNY(item.segment.matchedCnyTotal)}</span>
-          <span class="mx-1.5">/</span>
-          <span class="text-foreground">{formatForeign(item.segment.matchedForeignTotal, item.currency)}</span>
+        <p class="num flex flex-wrap gap-x-3 gap-y-1">
+          <span>{formatCNY(item.segment.matchedCnyTotal)}</span>
+          <span>{formatForeign(item.segment.matchedForeignTotal, item.currency)}</span>
           {#if hasFee(item.segment.matchedFeeCnyTotal)}
-            <span class="mx-1.5">·</span>
             <span>手续费 <span class="text-warning-muted">{formatCNY(item.segment.matchedFeeCnyTotal ?? "0.00")}</span></span>
           {/if}
         </p>
@@ -495,14 +495,14 @@
     <DialogHeader>
       <DialogTitle>同步当月去向</DialogTitle>
       <DialogDescription>
-        按所选月份并行拉取所有已绑定账户的 USDT / HKD 渠道消费；已有同月同档记录自动刷新，无消费渠道跳过不生成。
+        按月核对已绑定账户的消费。确认后更新已有记录，跳过无消费的渠道。
       </DialogDescription>
     </DialogHeader>
 
-    <DialogBody class="space-y-4">
+    <DialogBody class="space-y-4 [overflow-wrap:anywhere]">
       <!-- Month & options toolbar -->
       <div class="flex flex-wrap items-center justify-between gap-2.5 border border-border bg-surface-subtle/40 px-3 py-2.5">
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex w-full items-center gap-1.5 sm:w-auto">
           <Button type="button" variant="outline" size="icon-sm" onclick={() => shiftMonth(-1)} aria-label="上个月">
             <ChevronLeft class="size-4" aria-hidden="true" />
           </Button>
@@ -511,7 +511,7 @@
             maxlength={7}
             placeholder="YYYY-MM"
             bind:value={targetMonth}
-            class="num h-8 w-28 text-center font-mono text-sm"
+            class="num flex-1 text-center font-mono text-sm sm:w-28 sm:flex-none"
             aria-label="同步月份"
           />
           <Button type="button" variant="outline" size="icon-sm" onclick={() => shiftMonth(1)} aria-label="下个月">
@@ -519,8 +519,8 @@
           </Button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-xs text-foreground select-none">
+        <div class="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto">
+          <label class="inline-flex cursor-pointer pointer-coarse:min-h-11 items-center gap-1.5 font-body text-xs text-foreground select-none">
             <input type="checkbox" bind:checked={includeTrips} class="size-3.5 accent-[var(--color-accent)]" />
             <span>含旅行明细</span>
           </label>
@@ -604,7 +604,8 @@
           {#if selectedItems.length === 0}
             无需同步
           {:else if selectedCreateCount > 0 && selectedUpdateCount > 0}
-            确认同步（新增 {selectedCreateCount} / 刷新 {selectedUpdateCount}）
+            <span class="sm:hidden">确认同步（{selectedItems.length} 条）</span>
+            <span class="hidden sm:inline">确认同步（新增 {selectedCreateCount} / 刷新 {selectedUpdateCount}）</span>
           {:else if selectedCreateCount > 0}
             确认新增（{selectedCreateCount} 条）
           {:else}

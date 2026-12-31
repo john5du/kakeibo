@@ -166,7 +166,7 @@
           )}
         >
           <span class="flex w-full min-w-0 items-center justify-between gap-1.5">
-            <span class="truncate font-display text-[13px] font-medium leading-tight sm:text-sm">
+            <span class="min-w-0 font-display text-[13px] font-medium leading-snug text-balance [overflow-wrap:anywhere] sm:text-sm">
               {acc.name}
             </span>
             <span class="shrink-0 font-mono text-[11px] leading-none text-muted-foreground">
@@ -222,7 +222,7 @@
         {#each availableAccounts as acc (acc.id)}
           <SelectItem value={String(acc.id)} label={acc.name}>
             <span class="flex w-full items-center justify-between gap-2">
-              <span>
+              <span class="min-w-0 [overflow-wrap:anywhere]">
                 {acc.name}
                 {#if !acc.isActive}
                   <span class="ml-1 text-xs text-muted-foreground">（已停用）</span>
@@ -363,7 +363,7 @@
     bind:value={draft.note}
   />
   {#if enableSuggestions}
-    <div class="-mx-4 flex h-9 flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:h-8 sm:px-0">
+    <div class="flex min-h-8 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <span class="inline-flex shrink-0 items-center gap-1 font-body text-xs text-muted-foreground">
         <Sparkles class="size-3" aria-hidden="true" />
         常用
@@ -374,7 +374,7 @@
             type="button"
             onclick={() => (draft.note = item.note)}
             title={item.note}
-            class="surface-transition focus-ring min-h-7 min-w-0 max-w-[14rem] shrink-0 truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover pointer-coarse:min-h-8"
+            class="surface-transition focus-ring-inset min-h-7 min-w-0 max-w-[14rem] shrink-0 truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover pointer-coarse:min-h-11"
           >
             {item.note}
           </button>
@@ -390,7 +390,7 @@
       {/if}
     </div>
   {:else if suggestions.length > 0}
-    <div class="-mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+    <div class="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
       <span class="inline-flex shrink-0 items-center gap-1 font-body text-xs text-muted-foreground">
         <Sparkles class="size-3" aria-hidden="true" />
         常用
@@ -400,7 +400,7 @@
           type="button"
           onclick={() => (draft.note = item.note)}
           title={item.note}
-          class="surface-transition focus-ring min-h-8 min-w-0 max-w-[14rem] shrink-0 truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover sm:min-h-7 sm:max-w-full sm:py-0.5 pointer-coarse:min-h-9"
+          class="surface-transition focus-ring-inset min-h-8 min-w-0 max-w-[14rem] shrink-0 truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover sm:min-h-7 sm:max-w-full sm:py-0.5 pointer-coarse:min-h-11"
         >
           {item.note}
         </button>

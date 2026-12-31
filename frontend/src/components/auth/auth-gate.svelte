@@ -30,7 +30,8 @@
 
     const stored = getAdminToken();
     if (stored) {
-      const meta = await validateAdminToken(stored);
+      // The probe below distinguishes an unavailable service from a login prompt.
+      const meta = await validateAdminToken(stored).catch(() => null);
       if (seq !== bootstrapSeq) return;
       if (meta) {
         state = { status: "ready", authRequired: meta.authRequired, meta };
@@ -76,10 +77,11 @@
     const meta = await validateAdminToken(token);
     if (!meta) {
       clearAdminToken();
-      throw new Error("管理密钥无效，请核对后端 ADMIN_TOKEN 配置");
+      return false;
     }
     setAdminToken(token);
     state = { status: "ready", authRequired: true, meta };
+    return true;
   }
 
   function handleSignOut() {

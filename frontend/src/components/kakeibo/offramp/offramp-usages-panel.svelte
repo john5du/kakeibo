@@ -26,10 +26,8 @@
     hkdUsages = [],
     usdtUsages = [],
     allocations = [],
-    onAddHKD,
     onEditHKD,
     onDeleteHKD,
-    onAddUSDT,
     onEditUSDT,
     onDeleteUSDT
   }: {
@@ -39,10 +37,8 @@
     hkdUsages: ComputedHKDUsage[];
     usdtUsages: ComputedUSDTUsage[];
     allocations: ComputedAllocation[];
-    onAddHKD: () => void;
     onEditHKD: (u: ComputedHKDUsage) => void;
     onDeleteHKD: (u: ComputedHKDUsage) => void;
-    onAddUSDT: () => void;
     onEditUSDT: (u: ComputedUSDTUsage) => void;
     onDeleteUSDT: (u: ComputedUSDTUsage) => void;
   } = $props();
@@ -74,7 +70,7 @@
 
 <div class="space-y-4">
   <!-- Sub-view Switcher -->
-  <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
     <div
       {@attach slidingIndicator()}
       class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-sm"
@@ -88,7 +84,7 @@
         aria-pressed={subView === "usdt"}
         onclick={() => (subView = "usdt")}
         class={cn(
-          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm pointer-coarse:min-h-10",
+          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm pointer-coarse:min-h-11",
           subView === "usdt"
             ? "font-semibold text-foreground"
             : "font-medium text-muted-foreground hover:text-foreground"
@@ -101,7 +97,7 @@
         aria-pressed={subView === "hkd"}
         onclick={() => (subView = "hkd")}
         class={cn(
-          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm pointer-coarse:min-h-10",
+          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm pointer-coarse:min-h-11",
           subView === "hkd"
             ? "font-semibold text-foreground"
             : "font-medium text-muted-foreground hover:text-foreground"
@@ -116,10 +112,11 @@
         type="button"
         variant="outline"
         size="sm"
+        class="max-[360px]:gap-1 max-[360px]:px-2"
         onclick={() => (auditDialogOpen = true)}
       >
         <FileSpreadsheet class="size-3.5" aria-hidden="true" />
-        <span>FIFO 分摊审计 <span class="num ml-0.5 opacity-75">({allocations.length})</span></span>
+        <span>FIFO 分摊审计 <span class="num ml-0.5 opacity-75 max-[360px]:sr-only">({allocations.length})</span></span>
       </Button>
     </div>
   </div>
@@ -130,7 +127,6 @@
         <OfframpHkdUsagesList
           {hkdUsages}
           bind:showExFeeCompare
-          onAdd={onAddHKD}
           onOpenAllocations={openHkdAllocations}
           onEdit={onEditHKD}
           onDelete={onDeleteHKD}
@@ -140,7 +136,6 @@
           {channels}
           {usdtUsages}
           bind:showExFeeCompare
-          onAdd={onAddUSDT}
           onEdit={onEditUSDT}
           onDelete={onDeleteUSDT}
         />

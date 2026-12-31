@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight } from "@lucide/svelte";
+  import CategoryReadout from "./category-readout.svelte";
   import { buildTreemapTiles, formatCompactPercent } from "@/lib/analytics";
   import { formatCNY } from "@/lib/format";
   import type { CategoryAggregate } from "@/lib/types";
@@ -61,54 +61,12 @@
 
 {#if topTile}
   <div class="flex flex-1 flex-col">
-    <!-- Interactive Readout Strip (aligned with RoseChart, ParetoBarChart & right table header) -->
-    <div class="flex min-h-[2.75rem] flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-surface-subtle/30 px-4 py-2 text-xs sm:px-6">
-      {#if active}
-        <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <span
-            class="size-2.5 shrink-0"
-            style:background-color={active.item.color || "var(--color-ink)"}
-            aria-hidden="true"
-          ></span>
-          <span class="num text-muted-foreground">#{active.rank}</span>
-          <span class="font-display text-sm font-semibold text-foreground">
-            {#if active.item.emoji}<span aria-hidden="true">{active.item.emoji}</span> {/if}{active.item.name}
-          </span>
-          <span class="num font-medium text-foreground">{formatCNY(active.item.amountCny)}</span>
-          <span class="num font-semibold text-primary-signal">{active.item.percentage}%</span>
-        </div>
-        <div class="ml-auto flex shrink-0 items-center gap-2">
-          <span class="text-muted-foreground">
-            <span class="num font-medium text-foreground">{active.item.count}</span> 笔
-          </span>
-          <button
-            type="button"
-            onclick={() => onSelect(active.item)}
-            class="focus-ring inline-flex min-h-8 items-center gap-0.5 font-display text-xs font-medium text-primary-signal hover:underline pointer-coarse:min-h-10"
-          >
-            <span>查看流水</span>
-            <ChevronRight class="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      {:else}
-        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span class="text-muted-foreground">占比最高</span>
-          <span
-            class="size-2 shrink-0"
-            style:background-color={topTile.item.color || "var(--color-ink)"}
-            aria-hidden="true"
-          ></span>
-          <span class="font-display text-sm font-semibold text-foreground">
-            {#if topTile.item.emoji}<span aria-hidden="true">{topTile.item.emoji}</span> {/if}{topTile.item.name}
-          </span>
-          <span class="num font-medium text-foreground">{formatCNY(topTile.item.amountCny)}</span>
-          <span class="num text-muted-foreground">({topTile.item.percentage}%)</span>
-        </div>
-        <span class="ml-auto shrink-0 text-muted-foreground">
-          <span class="num font-medium text-foreground">{tiles.length}</span> 类有支出
-        </span>
-      {/if}
-    </div>
+    <CategoryReadout
+      item={active?.item ?? topTile.item}
+      rank={active?.rank}
+      categoryCount={tiles.length}
+      {onSelect}
+    />
 
     <!-- Squarified Almanac Treemap Canvas -->
     <div class="flex flex-1 flex-col p-3 sm:p-4">

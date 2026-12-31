@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ChevronRight } from "@lucide/svelte";
   import { cumulativeDays, isFutureLedgerMonth } from "@/lib/analytics";
-  import { formatCNY, isNegativeDecimal, ledgerToday } from "@/lib/format";
+  import { formatCNY, isNegativeDecimal, ledgerToday, maxCNYLength } from "@/lib/format";
   import type { MonthlyAnalytics, YearlyAnalytics } from "@/lib/types";
   import TrendPlot from "./trend-plot.svelte";
   import ActivityCalendar from "./activity-calendar.svelte";
@@ -57,7 +57,7 @@
           <ChevronRight class="size-3.5" aria-hidden="true" />
         {/if}
       </button>
-      <div class="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground max-sm:w-full max-sm:justify-between">
+      <div class="chart-values text-muted-foreground" data-long={maxCNYLength(active.incomeCny, active.expenseCny) > 14}>
         <span>{daily ? "累计收入" : "收入"} <span class="num font-medium text-success-muted">{formatCNY(active.incomeCny)}</span></span>
         <span>{daily ? "累计支出" : "支出"} <span class="num font-medium text-primary-signal">{formatCNY(active.expenseCny)}</span></span>
       </div>
@@ -110,9 +110,38 @@
     overflow-wrap: anywhere;
   }
   .chart-heading { border-bottom: 1px solid var(--color-rule); }
+  .chart-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs) var(--space-md);
+  }
+  .chart-values > span { display: flex; flex-wrap: wrap; column-gap: var(--space-2xs); }
   .chart-caption {
+    container-type: inline-size;
     border-top: 1px solid var(--color-rule);
     background-color: color-mix(in oklab, var(--surface-subtle) 32%, transparent);
+  }
+  @container (width < 28rem) {
+    .chart-values {
+      display: grid;
+      width: 100%;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-xs);
+    }
+    .chart-values > span:last-child { justify-content: end; }
+  }
+  @container (width < 21rem) {
+    .chart-values > span { flex-direction: column; font-size: var(--text-xs); }
+    .chart-values > span:last-child { text-align: right; }
+    .chart-values .num { font-size: var(--text-sm); }
+  }
+  @container (width < 22rem) {
+    .chart-values[data-long="true"] { grid-template-columns: 1fr; gap: var(--space-2xs); }
+    .chart-values[data-long="true"] > span {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+    }
   }
   @media (width < 40rem) {
     .chart-heading, .chart-caption {

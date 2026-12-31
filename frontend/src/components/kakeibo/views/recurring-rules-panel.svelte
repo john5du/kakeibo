@@ -138,8 +138,8 @@
             !rule.isActive && "bg-surface-subtle/35"
           )}
         >
-          <div class="rule-main flex items-start justify-between gap-3">
-            <div class="details min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+          <div class="rule-main flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+            <div class="details min-w-0 flex-auto basis-24 space-y-1 [overflow-wrap:anywhere]">
               <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span class={cn("font-display font-semibold leading-snug text-foreground", !rule.isActive && "text-muted-foreground")}>
                   {#if category?.emoji}<span class="mr-0.5" aria-hidden="true">{category.emoji}</span>{/if}{label}
@@ -154,7 +154,7 @@
               </div>
             </div>
 
-            <div class="amount num shrink-0 space-y-0.5 text-right">
+            <div class="amount num ml-auto min-w-0 max-w-full space-y-0.5 [overflow-wrap:anywhere] text-right">
               <div
                 class={cn(
                   "amount-cny text-[0.9375rem] font-medium leading-snug",
@@ -249,14 +249,6 @@
   .recurring-panel {
     container-type: inline-size;
   }
-  .action-buttons {
-    margin-right: -0.5rem;
-  }
-  @media (pointer: coarse) {
-    .action-buttons {
-      margin-right: -0.75rem;
-    }
-  }
   @container (width < 42rem) {
     @media (pointer: coarse) {
       .actions {
@@ -264,7 +256,7 @@
       }
     }
   }
-  @container (width < 22rem) {
+  @container (width < 20rem) {
     .rule-footer {
       flex-wrap: wrap;
     }

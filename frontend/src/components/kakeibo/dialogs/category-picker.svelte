@@ -27,7 +27,7 @@
         )}
       >
         {#if category.emoji}<span class="shrink-0" aria-hidden="true">{category.emoji}</span>{/if}
-        <span class="truncate">{category.name}</span>
+        <span class="min-w-0 leading-snug [overflow-wrap:anywhere]">{category.name}</span>
         {#if !category.isActive}<span class="shrink-0 text-[11px] text-muted-foreground">停用</span>{/if}
       </button>
     {:else}

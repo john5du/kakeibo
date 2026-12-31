@@ -94,8 +94,9 @@
                   aria-hidden="true"
                 ></span>
               {/if}
-              {#if cat.emoji}<span aria-hidden="true">{cat.emoji}</span>{/if}
-              <span class="[overflow-wrap:anywhere]">{cat.name}</span>
+              <span class="min-w-0 [overflow-wrap:anywhere]">
+                {#if cat.emoji}<span aria-hidden="true">{cat.emoji}</span> {/if}{cat.name}
+              </span>
               <span class="mobile-count num shrink-0 text-xs font-normal text-muted-foreground">{cat.count} 笔</span>
             </button>
           </td>
@@ -235,5 +236,11 @@
     .count { display: none; }
     .mobile-count { display: block; }
     td:last-child { font-size: 0.8125rem; }
+  }
+  @container (width < 21rem) {
+    .row-link { column-gap: var(--space-2xs); }
+    td:last-child { font-size: var(--text-xs); }
+    :is(th, td):first-child { padding-left: var(--space-sm); }
+    :is(th, td):last-child { padding-right: var(--space-sm); }
   }
 </style>
