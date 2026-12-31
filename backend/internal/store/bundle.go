@@ -62,21 +62,22 @@ func (s *Store) ImportBundle(ctx context.Context, req domain.ImportBundleRequest
 		if err := sess.importTransactions(ctx, req.Transactions); err != nil {
 			return err
 		}
-		return sess.importTrips(ctx, req.Trips)
+		if err := sess.importTrips(ctx, req.Trips); err != nil {
+			return err
+		}
+
+		// Never report failure after committing the import. The reconciliation
+		// must also include the entries written by this transaction.
+		result.MonthlyReconcile, err = listMonthlyReconcile(ctx, tx, loc)
+		if err != nil {
+			return err
+		}
+		result.TripReconcile, err = listTripReconcile(ctx, tx)
+		return err
 	}); err != nil {
 		return domain.ImportBundleResult{}, err
 	}
 
-	monthly, err := s.ListMonthlyReconcile(ctx, loc)
-	if err != nil {
-		return domain.ImportBundleResult{}, err
-	}
-	trips, err := s.ListTripReconcile(ctx)
-	if err != nil {
-		return domain.ImportBundleResult{}, err
-	}
-	result.MonthlyReconcile = monthly
-	result.TripReconcile = trips
 	return result, nil
 }
 
@@ -483,24 +484,20 @@ ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
 
 func (b *bundleImportSession) resyncSettledTrip(ctx context.Context, tIdx int, tripID int64, settlement *domain.ImportTripSettlementInput) error {
 	var (
-		totalText       string
+		totalCents      int64
 		existingSettled sql.NullString
 		existingNote    string
 	)
 	if err := b.tx.QueryRowContext(
 		ctx,
 		`SELECT
-  COALESCE((SELECT SUM(amount_cny) FROM trip_expenses WHERE trip_id = t.id), 0)::numeric(14, 2)::text,
+  COALESCE((SELECT SUM(amount_cny) * 100 FROM trip_expenses WHERE trip_id = t.id), 0)::bigint,
   t.settlement_amount_cny::numeric(12, 2)::text,
   t.split_note
 FROM trips t
 WHERE t.id = $1`,
 		tripID,
-	).Scan(&totalText, &existingSettled, &existingNote); err != nil {
-		return err
-	}
-	totalCents, err := domain.ParseCNYCents(totalText)
-	if err != nil {
+	).Scan(&totalCents, &existingSettled, &existingNote); err != nil {
 		return err
 	}
 	if !existingSettled.Valid {
@@ -510,14 +507,9 @@ WHERE t.id = $1`,
 	if err != nil {
 		return err
 	}
-	var splitCents int64
-	if spRaw := settlement.SplitReimbursementCNY.String(); spRaw != "" {
-		sp, err := domain.ParseCNYCents(spRaw)
-		if err == nil && sp >= 0 {
-			splitCents = sp
-		}
-	} else if totalCents >= settledCents {
-		splitCents = totalCents - settledCents
+	splitCents, err := importedSplitCents(settlement.SplitReimbursementCNY.String(), totalCents, settledCents)
+	if err != nil {
+		return fmt.Errorf("trips[%d].settlement: %w", tIdx, err)
 	}
 	splitNote := domain.CleanText(settlement.SplitNote)
 	if splitNote == "" {
@@ -538,6 +530,23 @@ WHERE id = $3`,
 	return nil
 }
 
+// Apply the same validation when backfilling an imported trip as on the first
+// import. A malformed split must never silently replace an existing one with zero.
+func importedSplitCents(raw string, total, settled int64) (int64, error) {
+	if raw != "" {
+		cents, err := domain.ParseCNYCents(raw)
+		if err != nil || cents < 0 {
+			return 0, fmt.Errorf("%w: invalid splitReimbursementCny %q", domain.ErrBadRequest, raw)
+		}
+		return cents, nil
+	}
+	cents := max(0, total-settled)
+	if cents > domain.MaxCNYCents {
+		return 0, fmt.Errorf("%w: splitReimbursementCny exceeds the entry limit", domain.ErrBadRequest)
+	}
+	return cents, nil
+}
+
 func (b *bundleImportSession) settleImportedTrip(ctx context.Context, tIdx int, tripID int64, tripName string, settlement *domain.ImportTripSettlementInput) error {
 	totalCents, lastExpenseAt, err := tripExpenseTotals(ctx, b.tx, tripID)
 	if err != nil {
@@ -552,18 +561,16 @@ func (b *bundleImportSession) settleImportedTrip(ctx context.Context, tIdx int, 
 			return fmt.Errorf("trips[%d].settlement: %w: invalid settlementAmountCny %q", tIdx, domain.ErrBadRequest, settlementRaw)
 		}
 	}
-	if splitRaw := settlement.SplitReimbursementCNY.String(); splitRaw != "" {
-		splitCents, err = domain.ParseCNYCents(splitRaw)
-		if err != nil || splitCents < 0 {
-			return fmt.Errorf("trips[%d].settlement: %w: invalid splitReimbursementCny %q", tIdx, domain.ErrBadRequest, splitRaw)
+	if splitRaw := settlement.SplitReimbursementCNY.String(); splitRaw != "" || settlementRaw != "" {
+		splitCents, err = importedSplitCents(splitRaw, totalCents, settlementCents)
+		if err != nil {
+			return fmt.Errorf("trips[%d].settlement: %w", tIdx, err)
 		}
-	} else if settlementRaw != "" {
-		splitCents = max(0, totalCents-settlementCents)
 	}
 	if settlementRaw == "" {
 		settlementCents = totalCents - splitCents
-		if settlementCents < 0 {
-			return fmt.Errorf("trips[%d].settlement: %w: split exceeds trip total", tIdx, domain.ErrBadRequest)
+		if settlementCents < 0 || settlementCents > domain.MaxCNYCents {
+			return fmt.Errorf("trips[%d].settlement: %w: settlementAmountCny out of range", tIdx, domain.ErrBadRequest)
 		}
 	}
 

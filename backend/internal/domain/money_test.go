@@ -181,3 +181,19 @@ func TestFormatPercentRatio(t *testing.T) {
 		t.Fatalf("expected 0.00, got %q", got)
 	}
 }
+
+func TestPercentRatioLargeTotalsAndRounding(t *testing.T) {
+	for _, tc := range []struct {
+		part, total int64
+		want        string
+	}{
+		{1_000_000_000_000_000, 2_000_000_000_000_000, "50.00"},
+		{-1_000_000_000_000_000, 1, "-100000000000000000.00"},
+		{1, -20_000, "-0.01"},
+		{-1, 20_001, "0.00"},
+	} {
+		if got := FormatPercentRatio(tc.part, tc.total); got != tc.want {
+			t.Errorf("FormatPercentRatio(%d,%d) = %q, want %q", tc.part, tc.total, got, tc.want)
+		}
+	}
+}

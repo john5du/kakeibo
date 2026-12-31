@@ -85,6 +85,18 @@ func (s *Store) withReadOnlyTx(ctx context.Context, fn func(tx *sql.Tx) error) e
 	return tx.Commit()
 }
 
+// readSnapshot keeps the rows and totals in a multi-query report consistent
+// even when another client posts or edits an entry between queries.
+func readSnapshot[T any](ctx context.Context, s *Store, read func(querier) (T, error)) (T, error) {
+	var result T
+	err := s.withReadOnlyTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		result, err = read(tx)
+		return err
+	})
+	return result, err
+}
+
 func execDDLScript(ctx context.Context, tx *sql.Tx, script string) error {
 	for statement := range strings.SplitSeq(script, ";") {
 		statement = strings.TrimSpace(statement)
@@ -260,4 +272,20 @@ func isDollarTagStart(c byte) bool {
 
 func isDollarTagChar(c byte) bool {
 	return isDollarTagStart(c) || (c >= '0' && c <= '9')
+}
+
+// pageBounds preserves the requested page for empty and out-of-range results.
+// Bound the offset before multiplying so even very large page numbers are safe.
+func pageBounds(page, size, maxSize, total int) (int, int, int) {
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 {
+		size = 50
+	}
+	size = min(size, maxSize)
+	if page-1 > total/size {
+		return page, size, total
+	}
+	return page, size, (page - 1) * size
 }

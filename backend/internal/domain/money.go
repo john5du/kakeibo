@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/big"
 	"regexp"
 	"strconv"
@@ -316,6 +317,12 @@ func ParseCNYCents(raw string) (int64, error) {
 	return ParseScaledDecimal(raw, 2, MaxCNYCents)
 }
 
+// ParseCNYTotalCents is for computed totals only. Individual payments and
+// settlements must still fit the NUMERIC(12, 2) column checked by ParseCNYCents.
+func ParseCNYTotalCents(raw string) (int64, error) {
+	return ParseScaledDecimal(raw, 2, math.MaxInt64)
+}
+
 // FormatCNYCents formats exact integer cents as a canonical 2-decimal-place string.
 func FormatCNYCents(cents int64) string {
 	neg := cents < 0
@@ -388,24 +395,16 @@ func FormatForeignUnits(units int64) string {
 }
 
 // FormatPercentRatio computes (part / total) * 100 rounded to 2 decimal places
-// using integer arithmetic (half-up).
+// using exact arithmetic (half-up). Scaling an aggregate by 10000 in int64
+// can overflow even when both the numerator and denominator fit.
 func FormatPercentRatio(partCents int64, totalCents int64) string {
 	if totalCents == 0 {
 		return "0.00"
 	}
-	neg := (partCents < 0) != (totalCents < 0)
-	p := partCents
-	if p < 0 {
-		p = -p
+	ratio := big.NewRat(partCents, totalCents)
+	result := ratio.Mul(ratio, big.NewRat(100, 1)).FloatString(2)
+	if result == "-0.00" {
+		return "0.00"
 	}
-	t := totalCents
-	if t < 0 {
-		t = -t
-	}
-	// Scale by 10000 (percentage with 2 decimal places), half-up rounding.
-	basisPoints := (p*10000 + t/2) / t
-	if neg && basisPoints > 0 {
-		return fmt.Sprintf("-%d.%02d", basisPoints/100, basisPoints%100)
-	}
-	return fmt.Sprintf("%d.%02d", basisPoints/100, basisPoints%100)
+	return result
 }

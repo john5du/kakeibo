@@ -96,7 +96,7 @@ func directionLabelCN(dir domain.Direction) string {
 }
 
 func formatCNYAmountText(raw string) string {
-	cents, err := domain.ParseCNYCents(raw)
+	cents, err := domain.ParseCNYTotalCents(raw)
 	if err != nil {
 		return "¥" + raw
 	}

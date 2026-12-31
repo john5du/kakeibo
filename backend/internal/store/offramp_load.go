@@ -15,13 +15,9 @@ var errOfframpDryRun = errors.New("offramp dry run rollback")
 // LoadOfframpRawData reads all offramp tables within a single REPEATABLE READ
 // READ ONLY transaction snapshot so concurrent writes cannot tear the workspace.
 func (s *Store) LoadOfframpRawData(ctx context.Context) (domain.OfframpRawData, error) {
-	var data domain.OfframpRawData
-	err := s.withReadOnlyTx(ctx, func(tx *sql.Tx) error {
-		var err error
-		data, err = loadOfframpRawData(ctx, tx)
-		return err
+	return readSnapshot(ctx, s, func(q querier) (domain.OfframpRawData, error) {
+		return loadOfframpRawData(ctx, q)
 	})
-	return data, err
 }
 
 func loadOfframpRawData(ctx context.Context, q querier) (domain.OfframpRawData, error) {

@@ -271,3 +271,50 @@ func TestOfframpChannelAccountUniqueIndexAndMigrationDedup(t *testing.T) {
 		t.Fatalf("expected uq_offramp_channels_account_id index to exist after migration")
 	}
 }
+
+func TestReportSnapshotExcludesLaterEntries(t *testing.T) {
+	st := openTestStore(t)
+	ctx := t.Context()
+	where, args := buildTransactionWhere(domain.TransactionFilter{}, time.UTC)
+	items, err := readSnapshot(ctx, st, func(q querier) ([]domain.Transaction, error) {
+		summary, err := transactionSummary(ctx, q, where, args)
+		if err != nil {
+			return nil, err
+		}
+		if summary.Count != 0 {
+			t.Fatalf("expected empty ledger: %+v", summary)
+		}
+
+		// A second connection commits a payment between the summary and page reads.
+		_, err = st.execContext(ctx, `INSERT INTO transactions (occurred_at, direction, category_id, amount_cny, account_id)
+SELECT NOW(), 'expense', c.id, 12.34, a.id FROM categories c CROSS JOIN accounts a WHERE c.direction = 'expense' LIMIT 1`)
+		if err != nil {
+			return nil, err
+		}
+		return listTransactions(ctx, q, where, args, 50, 0)
+	})
+	if err != nil || len(items) != 0 {
+		t.Fatalf("snapshot page should still be empty: %+v, %v", items, err)
+	}
+	page, err := st.ListTransactions(ctx, domain.TransactionFilter{}, time.UTC)
+	if err != nil || len(page.Items) != 1 || page.Summary.ExpenseCNY != "12.34" {
+		t.Fatalf("next request should see the new transaction: %+v, %v", page, err)
+	}
+}
+
+func TestImportRollsBackWhenReconciliationFails(t *testing.T) {
+	st := openTestStore(t)
+	ctx := t.Context()
+	bundle := domain.ImportBundleRequest{Transactions: []domain.ImportTransactionInput{{
+		OccurredAt: "2026-05-01 09:00", Category: "餐饮", Direction: "expense",
+		Account: "微信", AmountCNY: "2.50", IdempotencyKey: "rollback",
+	}}}
+	// Go can construct this local time, but PostgreSQL cannot aggregate in this zone.
+	_, err := st.ImportBundle(ctx, bundle, time.FixedZone("Invalid/Timezone", 0), time.Now())
+	if err == nil {
+		t.Fatal("expected reconciliation to fail")
+	}
+	if _, found, err := st.GetTransactionByIdempotencyKey(ctx, "rollback"); err != nil || found {
+		t.Fatalf("failed import must not persist entries: found=%v, err=%v", found, err)
+	}
+}

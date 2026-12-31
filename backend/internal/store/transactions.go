@@ -152,134 +152,75 @@ func buildTransactionWhere(filter domain.TransactionFilter, loc *time.Location) 
 }
 
 func (s *Store) ListTransactions(ctx context.Context, filter domain.TransactionFilter, loc *time.Location) (domain.TransactionListResult, error) {
-	page := filter.Page
-	if page <= 0 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize <= 0 {
-		pageSize = 50
-	}
-	if pageSize > 500 {
-		pageSize = 500
-	}
-
-	whereSQL, whereArgs := buildTransactionWhere(filter, loc)
-
-	var (
-		total       int
-		incomeText  string
-		expenseText string
-	)
-	summarySQL := `SELECT
-  COUNT(1),
-  COALESCE(SUM(CASE WHEN t.direction = 'income' THEN t.amount_cny ELSE 0 END), 0)::numeric(14, 2)::text,
-  COALESCE(SUM(CASE WHEN t.direction = 'expense' THEN t.amount_cny ELSE 0 END), 0)::numeric(14, 2)::text
-FROM transactions t
-JOIN categories c ON c.id = t.category_id
-LEFT JOIN trips tr ON tr.id = t.trip_id
-WHERE ` + whereSQL
-	if err := s.queryRowContext(ctx, summarySQL, whereArgs...).Scan(&total, &incomeText, &expenseText); err != nil {
-		return domain.TransactionListResult{}, err
-	}
-
-	incomeCents, err := domain.ParseCNYCents(incomeText)
-	if err != nil {
-		return domain.TransactionListResult{}, err
-	}
-	expenseCents, err := domain.ParseCNYCents(expenseText)
-	if err != nil {
-		return domain.TransactionListResult{}, err
-	}
-
-	foreignSummaries := make([]domain.CurrencySummary, 0)
-	curFilter := strings.ToUpper(strings.TrimSpace(filter.Currency))
-	if total > 0 && curFilter != "CNY" {
-		foreignSummarySQL := `SELECT
-  UPPER(t.foreign_currency) AS cur,
-  COUNT(1),
-  COALESCE(SUM(CASE WHEN t.direction = 'income' THEN t.foreign_amount ELSE 0 END), 0)::numeric(16, 4)::text,
-  COALESCE(SUM(CASE WHEN t.direction = 'expense' THEN t.foreign_amount ELSE 0 END), 0)::numeric(16, 4)::text
-FROM transactions t
-JOIN categories c ON c.id = t.category_id
-LEFT JOIN trips tr ON tr.id = t.trip_id
-WHERE ` + whereSQL + ` AND t.foreign_currency IS NOT NULL AND t.foreign_amount IS NOT NULL
-GROUP BY UPPER(t.foreign_currency)
-ORDER BY cur ASC`
-
-		fRows, err := s.queryContext(ctx, foreignSummarySQL, whereArgs...)
+	whereSQL, args := buildTransactionWhere(filter, loc)
+	return readSnapshot(ctx, s, func(q querier) (domain.TransactionListResult, error) {
+		summary, err := transactionSummary(ctx, q, whereSQL, args)
 		if err != nil {
 			return domain.TransactionListResult{}, err
 		}
-		defer fRows.Close()
-
-		for fRows.Next() {
-			var (
-				cur         string
-				count       int
-				fIncomeText string
-				fExpText    string
-			)
-			if err := fRows.Scan(&cur, &count, &fIncomeText, &fExpText); err != nil {
-				return domain.TransactionListResult{}, err
-			}
-			fIncomeUnits, err := domain.ParseForeignTotalUnits(fIncomeText)
+		page, size, offset := pageBounds(filter.Page, filter.PageSize, 500, summary.Count)
+		items := []domain.Transaction{}
+		if offset < summary.Count {
+			items, err = listTransactions(ctx, q, whereSQL, args, size, offset)
 			if err != nil {
 				return domain.TransactionListResult{}, err
 			}
-			fExpUnits, err := domain.ParseForeignTotalUnits(fExpText)
-			if err != nil {
-				return domain.TransactionListResult{}, err
-			}
-			foreignSummaries = append(foreignSummaries, domain.CurrencySummary{
-				Currency: cur,
-				Income:   domain.FormatForeignUnits(fIncomeUnits),
-				Expense:  domain.FormatForeignUnits(fExpUnits),
-				Net:      domain.FormatForeignUnits(fIncomeUnits - fExpUnits),
-				Count:    count,
-			})
 		}
-		if err := fRows.Err(); err != nil {
-			return domain.TransactionListResult{}, err
-		}
-	}
+		return domain.TransactionListResult{
+			Items: items, Total: summary.Count, Page: page, PageSize: size, Summary: summary,
+		}, nil
+	})
+}
 
-	listArgs := append(append([]any{}, whereArgs...), pageSize, (page-1)*pageSize)
-	listSQL := transactionSelectColumns + `
-WHERE ` + whereSQL + `
-ORDER BY t.occurred_at DESC, t.id DESC
-LIMIT ? OFFSET ?`
-
-	rows, err := s.queryContext(ctx, listSQL, listArgs...)
+// Group once, including domestic entries, so CNY and foreign totals are
+// computed over the same filtered rows and never depend on the current page.
+func transactionSummary(ctx context.Context, q querier, whereSQL string, args []any) (domain.TransactionSummary, error) {
+	rows, err := queryRows(ctx, q, `WITH filtered AS (
+  SELECT t.direction, t.amount_cny, t.foreign_amount, UPPER(t.foreign_currency) AS currency
+  FROM transactions t
+  JOIN categories c ON c.id = t.category_id
+  LEFT JOIN trips tr ON tr.id = t.trip_id
+  WHERE `+whereSQL+`
+)
+SELECT currency,`+ledgerTotalsSQL+`,
+  (COALESCE(SUM(foreign_amount) FILTER (WHERE direction = 'income'), 0) * 10000)::bigint,
+  (COALESCE(SUM(foreign_amount) FILTER (WHERE direction = 'expense'), 0) * 10000)::bigint
+FROM filtered
+GROUP BY currency
+ORDER BY currency`, args...)
 	if err != nil {
-		return domain.TransactionListResult{}, err
+		return domain.TransactionSummary{}, err
 	}
 	defer rows.Close()
-
-	items := make([]domain.Transaction, 0, min(pageSize, 64))
+	var total ledgerTotals
+	foreign := []domain.CurrencySummary{}
 	for rows.Next() {
-		item, err := scanTransaction(rows)
-		if err != nil {
-			return domain.TransactionListResult{}, err
+		var currency *string
+		var group ledgerTotals
+		var incomeUnits, expenseUnits int64
+		if err := rows.Scan(&currency, &group.income, &group.expense, &group.count, &incomeUnits, &expenseUnits); err != nil {
+			return domain.TransactionSummary{}, err
 		}
-		items = append(items, item)
+		if err := total.add(group); err != nil {
+			return domain.TransactionSummary{}, err
+		}
+		if currency != nil {
+			foreign = append(foreign, domain.CurrencySummary{
+				Currency: *currency, Count: group.count,
+				Income:  domain.FormatForeignUnits(incomeUnits),
+				Expense: domain.FormatForeignUnits(expenseUnits),
+				Net:     domain.FormatForeignUnits(incomeUnits - expenseUnits),
+			})
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return domain.TransactionListResult{}, err
+		return domain.TransactionSummary{}, err
 	}
-
-	return domain.TransactionListResult{
-		Items:    items,
-		Total:    total,
-		Page:     page,
-		PageSize: pageSize,
-		Summary: domain.TransactionSummary{
-			IncomeCNY:        domain.FormatCNYCents(incomeCents),
-			ExpenseCNY:       domain.FormatCNYCents(expenseCents),
-			NetCNY:           domain.FormatCNYCents(incomeCents - expenseCents),
-			Count:            total,
-			ForeignSummaries: foreignSummaries,
-		},
+	return domain.TransactionSummary{
+		IncomeCNY:  domain.FormatCNYCents(total.income),
+		ExpenseCNY: domain.FormatCNYCents(total.expense),
+		NetCNY:     domain.FormatCNYCents(total.income - total.expense),
+		Count:      total.count, ForeignSummaries: foreign,
 	}, nil
 }
 
@@ -288,18 +229,25 @@ func (s *Store) ListAllTransactionsForExport(ctx context.Context, filter domain.
 }
 
 func listAllTransactionsForExportQ(ctx context.Context, q querier, filter domain.TransactionFilter, loc *time.Location) ([]domain.Transaction, error) {
-	whereSQL, whereArgs := buildTransactionWhere(filter, loc)
+	whereSQL, args := buildTransactionWhere(filter, loc)
+	return listTransactions(ctx, q, whereSQL, args, 0, 0)
+}
+
+func listTransactions(ctx context.Context, q querier, whereSQL string, args []any, limit, offset int) ([]domain.Transaction, error) {
 	query := transactionSelectColumns + `
 WHERE ` + whereSQL + `
 ORDER BY t.occurred_at DESC, t.id DESC`
-
-	rows, err := queryRows(ctx, q, query, whereArgs...)
+	if limit > 0 {
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, limit, offset)
+	}
+	rows, err := queryRows(ctx, q, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	items := make([]domain.Transaction, 0, 128)
+	items := make([]domain.Transaction, 0, 64)
 	for rows.Next() {
 		item, err := scanTransaction(rows)
 		if err != nil {
@@ -311,7 +259,11 @@ ORDER BY t.occurred_at DESC, t.id DESC`
 }
 
 func (s *Store) GetTransactionByID(ctx context.Context, id int64) (domain.Transaction, error) {
-	tx, err := scanTransaction(s.queryRowContext(ctx, transactionSelectColumns+` WHERE t.id = ?`, id))
+	return getTransactionByID(ctx, s.db, id)
+}
+
+func getTransactionByID(ctx context.Context, q querier, id int64) (domain.Transaction, error) {
+	tx, err := scanTransaction(queryRow(ctx, q, transactionSelectColumns+` WHERE t.id = ?`, id))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Transaction{}, fmt.Errorf("%w: transaction %d not found", domain.ErrNotFound, id)
@@ -509,19 +461,19 @@ LIMIT ?`
 
 // MonthDirectionTotalCents returns exact total cents in [start, end) for one direction.
 func (s *Store) MonthDirectionTotalCents(ctx context.Context, start time.Time, end time.Time, direction domain.Direction) (int64, error) {
-	var totalText string
+	var cents int64
 	if err := s.queryRowContext(
 		ctx,
-		`SELECT COALESCE(SUM(amount_cny), 0)::numeric(14, 2)::text
+		`SELECT (COALESCE(SUM(amount_cny), 0) * 100)::bigint
 FROM transactions
 WHERE direction = ? AND occurred_at >= ? AND occurred_at < ?`,
 		string(direction),
 		start,
 		end,
-	).Scan(&totalText); err != nil {
+	).Scan(&cents); err != nil {
 		return 0, err
 	}
-	return domain.ParseCNYCents(totalText)
+	return cents, nil
 }
 
 func defaultZeroCNY(raw string) string {

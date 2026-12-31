@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestRebindLexerAware(t *testing.T) {
 	cases := []struct {
@@ -54,5 +57,34 @@ func TestEscapeLikePattern(t *testing.T) {
 	want := `100\%\_a\\b`
 	if got != want {
 		t.Fatalf("escapeLikePattern: got %q, want %q", got, want)
+	}
+}
+
+func TestPageBounds(t *testing.T) {
+	for _, tc := range []struct {
+		page, size, maxSize, total     int
+		wantPage, wantSize, wantOffset int
+	}{
+		{0, -1, 200, 100, 1, 50, 0},
+		{3, 500, 200, 404, 3, 200, 400},
+		{2, 50, 500, 50, 2, 50, 50},
+		{math.MaxInt, 500, 500, 51, math.MaxInt, 500, 51},
+	} {
+		page, size, offset := pageBounds(tc.page, tc.size, tc.maxSize, tc.total)
+		if page != tc.wantPage || size != tc.wantSize || offset != tc.wantOffset {
+			t.Errorf("pageBounds(%+v) = %d, %d, %d", tc, page, size, offset)
+		}
+	}
+}
+
+func TestLedgerTotalsRejectOverflow(t *testing.T) {
+	totals := ledgerTotals{income: math.MaxInt64, expense: math.MaxInt64 - 1}
+	if err := totals.add(ledgerTotals{expense: 1}); err != nil {
+		t.Fatalf("expected exact maximum to fit: %v", err)
+	}
+	for _, entry := range []ledgerTotals{{income: 1}, {expense: 1}} {
+		if err := totals.add(entry); err == nil {
+			t.Fatalf("overflow accepted for %+v", entry)
+		}
 	}
 }

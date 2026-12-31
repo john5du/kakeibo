@@ -93,32 +93,27 @@ func buildOperationLogWhere(filter domain.OperationLogFilter) (string, []any) {
 }
 
 func (s *Store) ListOperationLogs(ctx context.Context, filter domain.OperationLogFilter) (domain.OperationLogListResult, error) {
-	page := filter.Page
-	if page <= 0 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize <= 0 {
-		pageSize = 50
-	}
-	if pageSize > 200 {
-		pageSize = 200
-	}
+	return readSnapshot(ctx, s, func(q querier) (domain.OperationLogListResult, error) {
+		return listOperationLogs(ctx, q, filter)
+	})
+}
 
+func listOperationLogs(ctx context.Context, q querier, filter domain.OperationLogFilter) (domain.OperationLogListResult, error) {
 	whereSQL, whereArgs := buildOperationLogWhere(filter)
 
 	var total int
-	if err := s.queryRowContext(
-		ctx,
+	if err := queryRow(
+		ctx, q,
 		`SELECT COUNT(1) FROM operation_logs WHERE `+whereSQL,
 		whereArgs...,
 	).Scan(&total); err != nil {
 		return domain.OperationLogListResult{}, err
 	}
 
-	listArgs := append(append([]any{}, whereArgs...), pageSize, (page-1)*pageSize)
-	rows, err := s.queryContext(
-		ctx,
+	page, pageSize, offset := pageBounds(filter.Page, filter.PageSize, 200, total)
+	listArgs := append(whereArgs, pageSize, offset)
+	rows, err := queryRows(
+		ctx, q,
 		`SELECT
   id, occurred_at, source, action, resource_type, resource_id,
   api_token_id, api_token_name, api_token_prefix, summary, detail::text, remote_addr

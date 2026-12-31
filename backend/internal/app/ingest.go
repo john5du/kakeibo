@@ -385,27 +385,24 @@ func formatFeeBreakdownPart(totalCents int64, feeRaw string) string {
 }
 
 func formatTransactionShortLine(tx domain.Transaction) string {
-	cents, _ := domain.ParseCNYCents(tx.AmountCNY)
 	catLabel := tx.CategoryEmoji + tx.CategoryName
 	parts := formatEntryMetaParts(tx.AmountCNY, tx.FeeCNY, tx.AccountName, tx.ForeignAmount, tx.ForeignCurrency)
 	if len(parts) > 0 {
-		return fmt.Sprintf("已记账：%s %s（%s）", catLabel, domain.FormatCNYDisplay(cents), strings.Join(parts, " / "))
+		return fmt.Sprintf("已记账：%s %s（%s）", catLabel, formatCNYAmountText(tx.AmountCNY), strings.Join(parts, " / "))
 	}
-	return fmt.Sprintf("已记账：%s %s", catLabel, domain.FormatCNYDisplay(cents))
+	return fmt.Sprintf("已记账：%s %s", catLabel, formatCNYAmountText(tx.AmountCNY))
 }
 
 func buildTripExpenseIngestSummary(trip domain.TripSummary, exp domain.TripExpense) string {
-	expCents, _ := domain.ParseCNYCents(exp.AmountCNY)
-	tripTotalCents, _ := domain.ParseCNYCents(trip.TotalCNY)
 	catLabel := exp.CategoryEmoji + exp.CategoryName
 	parts := formatEntryMetaParts(exp.AmountCNY, exp.FeeCNY, exp.AccountName, exp.ForeignAmount, exp.ForeignCurrency)
 	return fmt.Sprintf(
 		"已记入旅行「%s」：%s %s（%s）｜本次旅行累计 %s",
 		trip.Name,
 		catLabel,
-		domain.FormatCNYDisplay(expCents),
+		formatCNYAmountText(exp.AmountCNY),
 		strings.Join(parts, " / "),
-		domain.FormatCNYDisplay(tripTotalCents),
+		formatCNYAmountText(trip.TotalCNY),
 	)
 }
 
@@ -513,8 +510,7 @@ func buildTripStatusSummary(trip domain.TripSummary) string {
 	if trip.ExpenseCount == 0 {
 		return fmt.Sprintf("当前旅行「%s」：暂未记录消费", trip.Name)
 	}
-	totalCents, _ := domain.ParseCNYCents(trip.TotalCNY)
-	base := fmt.Sprintf("当前旅行「%s」：已记 %d 笔，累计 %s", trip.Name, trip.ExpenseCount, domain.FormatCNYDisplay(totalCents))
+	base := fmt.Sprintf("当前旅行「%s」：已记 %d 笔，累计 %s", trip.Name, trip.ExpenseCount, formatCNYAmountText(trip.TotalCNY))
 	if len(trip.ForeignTotals) == 0 {
 		return base
 	}
@@ -526,22 +522,20 @@ func buildTripStatusSummary(trip domain.TripSummary) string {
 }
 
 func buildTripSettledSummary(trip domain.TripSummary) string {
-	totalCents, _ := domain.ParseCNYCents(trip.TotalCNY)
 	splitCents, _ := domain.ParseCNYCents(trip.SplitReimbursementCNY)
-	netCents, _ := domain.ParseCNYCents(trip.NetCNY)
 	if splitCents > 0 {
 		return fmt.Sprintf(
 			"已结束旅行「%s」：总花费 %s，同行分摊返还 %s，实入主账 %s",
 			trip.Name,
-			domain.FormatCNYDisplay(totalCents),
+			formatCNYAmountText(trip.TotalCNY),
 			domain.FormatCNYDisplay(splitCents),
-			domain.FormatCNYDisplay(netCents),
+			formatCNYAmountText(trip.NetCNY),
 		)
 	}
 	return fmt.Sprintf(
 		"已结束旅行「%s」：共 %d 笔，已入主账 %s",
 		trip.Name,
 		trip.ExpenseCount,
-		domain.FormatCNYDisplay(netCents),
+		formatCNYAmountText(trip.NetCNY),
 	)
 }

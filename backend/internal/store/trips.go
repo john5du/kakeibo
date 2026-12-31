@@ -84,309 +84,6 @@ func scanTrip(row rowScanner, aggregates ...any) (domain.Trip, error) {
 	return trip, err
 }
 
-func scanTripSummaryRow(scanner rowScanner) (domain.TripSummary, error) {
-	var item domain.TripSummary
-	trip, err := scanTrip(scanner, &item.FirstExpenseAt, &item.LastExpenseAt, &item.ExpenseCount, &item.TotalCNY)
-	if err != nil {
-		return domain.TripSummary{}, err
-	}
-	item.Trip = trip
-
-	splitCents, err := domain.ParseCNYCents(item.SplitReimbursementCNY)
-	if err != nil {
-		return domain.TripSummary{}, err
-	}
-	totalCents, err := domain.ParseCNYCents(item.TotalCNY)
-	if err != nil {
-		return domain.TripSummary{}, err
-	}
-	item.NetCNY = domain.FormatCNYCents(totalCents - splitCents)
-	item.ForeignTotals = []domain.CurrencyTotal{}
-
-	item.NeedsResync = item.Status == domain.TripStatusSettled &&
-		(item.SettlementAmountCNY == nil || *item.SettlementAmountCNY != item.NetCNY)
-	return item, nil
-}
-
-const tripSummaryBaseQuery = `
-SELECT ` + tripColumns + `,
-  agg.first_expense_at,
-  agg.last_expense_at,
-  COALESCE(agg.expense_count, 0),
-  COALESCE(agg.total_cny, 0)::numeric(14, 2)::text
-FROM trips tr
-LEFT JOIN (
-  SELECT
-    trip_id,
-    MIN(occurred_at) AS first_expense_at,
-    MAX(occurred_at) AS last_expense_at,
-    COUNT(1) AS expense_count,
-    COALESCE(SUM(amount_cny), 0) AS total_cny
-  FROM trip_expenses
-  GROUP BY trip_id
-) agg ON agg.trip_id = tr.id`
-
-func (s *Store) ListTrips(ctx context.Context) ([]domain.TripSummary, error) {
-	rows, err := s.queryContext(
-		ctx,
-		tripSummaryBaseQuery+`
-ORDER BY
-  CASE WHEN tr.status = 'ongoing' THEN 0 ELSE 1 END ASC,
-  COALESCE(agg.last_expense_at, tr.created_at) DESC,
-  tr.id DESC`,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	items := make([]domain.TripSummary, 0, 16)
-	indexByID := make(map[int64]int)
-	for rows.Next() {
-		item, err := scanTripSummaryRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		indexByID[item.ID] = len(items)
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// Populate foreign currency totals across all trips in one query.
-	fRows, err := s.queryContext(
-		ctx,
-		`SELECT trip_id, UPPER(foreign_currency) AS cur, SUM(foreign_amount)::numeric(14, 4)::text
-FROM trip_expenses
-WHERE foreign_currency IS NOT NULL AND foreign_amount IS NOT NULL
-GROUP BY trip_id, UPPER(foreign_currency)
-ORDER BY trip_id ASC, cur ASC`,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer fRows.Close()
-
-	for fRows.Next() {
-		var (
-			tripID  int64
-			cur     string
-			amtText string
-		)
-		if err := fRows.Scan(&tripID, &cur, &amtText); err != nil {
-			return nil, err
-		}
-		idx, ok := indexByID[tripID]
-		if !ok {
-			continue
-		}
-		items[idx].ForeignTotals = append(items[idx].ForeignTotals, domain.CurrencyTotal{
-			Currency: cur,
-			Amount:   formatForeignAmount(amtText),
-		})
-	}
-	if err := fRows.Err(); err != nil {
-		return nil, err
-	}
-
-	return items, nil
-}
-
-func (s *Store) GetTripSummary(ctx context.Context, tripID int64) (domain.TripSummary, error) {
-	item, err := scanTripSummaryRow(s.queryRowContext(ctx, tripSummaryBaseQuery+` WHERE tr.id = ?`, tripID))
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return domain.TripSummary{}, fmt.Errorf("%w: trip %d not found", domain.ErrNotFound, tripID)
-		}
-		return domain.TripSummary{}, err
-	}
-
-	fRows, err := s.queryContext(
-		ctx,
-		`SELECT UPPER(foreign_currency) AS cur, SUM(foreign_amount)::numeric(14, 4)::text
-FROM trip_expenses
-WHERE trip_id = ? AND foreign_currency IS NOT NULL AND foreign_amount IS NOT NULL
-GROUP BY UPPER(foreign_currency)
-ORDER BY cur ASC`,
-		tripID,
-	)
-	if err != nil {
-		return domain.TripSummary{}, err
-	}
-	defer fRows.Close()
-
-	for fRows.Next() {
-		var cur, amtText string
-		if err := fRows.Scan(&cur, &amtText); err != nil {
-			return domain.TripSummary{}, err
-		}
-		item.ForeignTotals = append(item.ForeignTotals, domain.CurrencyTotal{
-			Currency: cur,
-			Amount:   formatForeignAmount(amtText),
-		})
-	}
-	if err := fRows.Err(); err != nil {
-		return domain.TripSummary{}, err
-	}
-	return item, nil
-}
-
-func (s *Store) GetTripDetail(ctx context.Context, tripID int64, expenseOrder string) (domain.TripDetail, error) {
-	summary, err := s.GetTripSummary(ctx, tripID)
-	if err != nil {
-		return domain.TripDetail{}, err
-	}
-	totalCents, err := domain.ParseCNYCents(summary.TotalCNY)
-	if err != nil {
-		return domain.TripDetail{}, err
-	}
-
-	// Category breakdown
-	catRows, err := s.queryContext(
-		ctx,
-		`SELECT
-  c.id,
-  c.name,
-  c.emoji,
-  c.color,
-  COALESCE(SUM(e.amount_cny), 0)::numeric(14, 2)::text,
-  COUNT(1)
-FROM trip_expenses e
-JOIN categories c ON c.id = e.category_id
-WHERE e.trip_id = ?
-GROUP BY c.id, c.name, c.emoji, c.color, c.sort_order
-ORDER BY SUM(e.amount_cny) DESC, c.sort_order ASC, c.id ASC`,
-		tripID,
-	)
-	if err != nil {
-		return domain.TripDetail{}, err
-	}
-	defer catRows.Close()
-
-	catBreakdown := make([]domain.TripCategoryBreakdown, 0, 8)
-	for catRows.Next() {
-		var (
-			row     domain.TripCategoryBreakdown
-			amtText string
-		)
-		if err := catRows.Scan(&row.CategoryID, &row.CategoryName, &row.CategoryEmoji, &row.CategoryColor, &amtText, &row.Count); err != nil {
-			return domain.TripDetail{}, err
-		}
-		cents, err := domain.ParseCNYCents(amtText)
-		if err != nil {
-			return domain.TripDetail{}, err
-		}
-		row.AmountCNY = domain.FormatCNYCents(cents)
-		row.Percentage = domain.FormatPercentRatio(cents, totalCents)
-		catBreakdown = append(catBreakdown, row)
-	}
-	if err := catRows.Err(); err != nil {
-		return domain.TripDetail{}, err
-	}
-
-	// Account breakdown
-	accRows, err := s.queryContext(
-		ctx,
-		`SELECT
-  a.id,
-  a.name,
-  COALESCE(SUM(e.amount_cny), 0)::numeric(14, 2)::text,
-  COUNT(1)
-FROM trip_expenses e
-JOIN accounts a ON a.id = e.account_id
-WHERE e.trip_id = ?
-GROUP BY a.id, a.name, a.sort_order
-ORDER BY SUM(e.amount_cny) DESC, a.sort_order ASC, a.id ASC`,
-		tripID,
-	)
-	if err != nil {
-		return domain.TripDetail{}, err
-	}
-	defer accRows.Close()
-
-	accBreakdown := make([]domain.TripAccountBreakdown, 0, 8)
-	accIdx := make(map[int64]int)
-	for accRows.Next() {
-		var (
-			row     domain.TripAccountBreakdown
-			amtText string
-		)
-		if err := accRows.Scan(&row.AccountID, &row.AccountName, &amtText, &row.Count); err != nil {
-			return domain.TripDetail{}, err
-		}
-		cents, err := domain.ParseCNYCents(amtText)
-		if err != nil {
-			return domain.TripDetail{}, err
-		}
-		row.TotalCNY = domain.FormatCNYCents(cents)
-		row.ForeignTotals = []domain.CurrencyTotal{}
-		accIdx[row.AccountID] = len(accBreakdown)
-		accBreakdown = append(accBreakdown, row)
-	}
-	if err := accRows.Err(); err != nil {
-		return domain.TripDetail{}, err
-	}
-
-	// Per-account foreign currency totals
-	afRows, err := s.queryContext(
-		ctx,
-		`SELECT account_id, UPPER(foreign_currency) AS cur, SUM(foreign_amount)::numeric(14, 4)::text
-FROM trip_expenses
-WHERE trip_id = ? AND foreign_currency IS NOT NULL AND foreign_amount IS NOT NULL
-GROUP BY account_id, UPPER(foreign_currency)
-ORDER BY account_id ASC, cur ASC`,
-		tripID,
-	)
-	if err != nil {
-		return domain.TripDetail{}, err
-	}
-	defer afRows.Close()
-
-	for afRows.Next() {
-		var (
-			accID   int64
-			cur     string
-			amtText string
-		)
-		if err := afRows.Scan(&accID, &cur, &amtText); err != nil {
-			return domain.TripDetail{}, err
-		}
-		idx, ok := accIdx[accID]
-		if !ok {
-			continue
-		}
-		accBreakdown[idx].ForeignTotals = append(accBreakdown[idx].ForeignTotals, domain.CurrencyTotal{
-			Currency: cur,
-			Amount:   formatForeignAmount(amtText),
-		})
-	}
-	if err := afRows.Err(); err != nil {
-		return domain.TripDetail{}, err
-	}
-
-	expenses, err := s.ListTripExpenses(ctx, tripID, expenseOrder)
-	if err != nil {
-		return domain.TripDetail{}, err
-	}
-
-	var settlementTx *domain.Transaction
-	if summary.SettlementTransactionID != nil {
-		tx, err := s.GetTransactionByID(ctx, *summary.SettlementTransactionID)
-		if err == nil {
-			settlementTx = &tx
-		}
-	}
-
-	return domain.TripDetail{
-		Trip:                  summary,
-		CategoryBreakdown:     catBreakdown,
-		AccountBreakdown:      accBreakdown,
-		Expenses:              expenses,
-		SettlementTransaction: settlementTx,
-	}, nil
-}
-
 func (s *Store) GetTrip(ctx context.Context, tripID int64) (domain.Trip, error) {
 	trip, err := scanTrip(s.queryRowContext(ctx, tripSelect+` WHERE tr.id = ?`, tripID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -476,12 +173,16 @@ func (s *Store) DeleteTrip(ctx context.Context, tripID int64, force bool) error 
 }
 
 func (s *Store) ListTripExpenses(ctx context.Context, tripID int64, order string) ([]domain.TripExpense, error) {
+	return listTripExpenses(ctx, s.db, tripID, order)
+}
+
+func listTripExpenses(ctx context.Context, q querier, tripID int64, order string) ([]domain.TripExpense, error) {
 	orderClause := "ORDER BY e.occurred_at DESC, e.id DESC"
 	if strings.EqualFold(strings.TrimSpace(order), "asc") {
 		orderClause = "ORDER BY e.occurred_at ASC, e.id ASC"
 	}
 
-	rows, err := s.queryContext(ctx, tripExpenseSelectColumns+` WHERE e.trip_id = ? `+orderClause, tripID)
+	rows, err := queryRows(ctx, q, tripExpenseSelectColumns+` WHERE e.trip_id = ? `+orderClause, tripID)
 	if err != nil {
 		return nil, err
 	}
@@ -650,15 +351,11 @@ type SettleTripInput struct {
 }
 
 func tripExpenseTotals(ctx context.Context, tx *sql.Tx, tripID int64) (int64, sql.NullTime, error) {
-	var totalText string
+	var cents int64
 	var lastExpenseAt sql.NullTime
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_cny), 0)::numeric(14, 2)::text, MAX(occurred_at)
+	err := tx.QueryRowContext(ctx, `SELECT (COALESCE(SUM(amount_cny), 0) * 100)::bigint, MAX(occurred_at)
 FROM trip_expenses
-WHERE trip_id = $1`, tripID).Scan(&totalText, &lastExpenseAt)
-	if err != nil {
-		return 0, sql.NullTime{}, err
-	}
-	cents, err := domain.ParseCNYCents(totalText)
+WHERE trip_id = $1`, tripID).Scan(&cents, &lastExpenseAt)
 	return cents, lastExpenseAt, err
 }
 
@@ -724,6 +421,10 @@ FOR UPDATE`,
 		if netCents < 0 {
 			return fmt.Errorf("%w: 同行分摊返还金额（%s）不能超过旅行总花费（%s）",
 				domain.ErrBadRequest, domain.FormatCNYCents(splitCents), domain.FormatCNYCents(totalCents))
+		}
+
+		if netCents > domain.MaxCNYCents {
+			return fmt.Errorf("%w: 旅行入主账金额超过单笔金额上限", domain.ErrBadRequest)
 		}
 
 		splitNote := existingNote
@@ -904,40 +605,4 @@ WHERE id = $1`,
 	}
 
 	return s.GetTripDetail(ctx, tripID, "desc")
-}
-
-func (s *Store) ListTripReconcile(ctx context.Context) ([]domain.TripReconcileRow, error) {
-	rows, err := s.queryContext(
-		ctx,
-		`SELECT
-  tr.id,
-  tr.name,
-  tr.status,
-  COALESCE(agg.cnt, 0),
-  COALESCE(agg.total_cny, 0)::numeric(14, 2)::text,
-  tr.split_reimbursement_cny::numeric(12, 2)::text,
-  tr.settlement_amount_cny::numeric(12, 2)::text
-FROM trips tr
-LEFT JOIN (
-  SELECT trip_id, COUNT(1) AS cnt, COALESCE(SUM(amount_cny), 0) AS total_cny
-  FROM trip_expenses
-  GROUP BY trip_id
-) agg ON agg.trip_id = tr.id
-ORDER BY tr.id ASC`,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	items := make([]domain.TripReconcileRow, 0, 16)
-	for rows.Next() {
-		var row domain.TripReconcileRow
-		if err := rows.Scan(&row.TripID, &row.Name, &row.Status, &row.ExpenseCount,
-			&row.TotalCNY, &row.SplitReimbursementCNY, &row.SettlementAmountCNY); err != nil {
-			return nil, err
-		}
-		items = append(items, row)
-	}
-	return items, rows.Err()
 }
