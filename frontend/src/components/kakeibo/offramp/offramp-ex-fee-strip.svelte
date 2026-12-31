@@ -19,22 +19,29 @@
 </script>
 
 <div class="border-t border-dashed border-border/80 bg-surface-subtle/35 px-4 py-2 [overflow-wrap:anywhere] sm:px-6">
-  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs lg:hidden">
-    <span class="font-body text-muted-foreground">
-      不含费 <span class="num font-mono text-warning-muted">(费 {formatCNY(feeCny)})</span>
-    </span>
-    <div class="num flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 font-mono">
-      <span class="text-foreground">实付 {formatCNY(grossSpendCny)}</span>
-      <span class="text-muted-foreground">
-        汇率 <span class="text-foreground">{formatRate(exFeeRate, 4)}</span>
-      </span>
-      {#if exFeeCostDiffCny}
-        <span class={pnlTextClass(exFeeCostDiffCny)}>
-          {formatSignedCNY(exFeeCostDiffCny)}{#if exFeeCostDiffPct} ({formatSignedPct(exFeeCostDiffPct)}){/if}
-        </span>
-      {/if}
+  <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted-foreground sm:grid-cols-4 sm:text-right lg:hidden">
+    <div>
+      <dt>手续费</dt>
+      <dd class="num text-sm text-warning-muted">{formatCNY(feeCny)}</dd>
     </div>
-  </div>
+    <div class="text-right">
+      <dt>含费实付</dt>
+      <dd class="num text-sm text-foreground">{formatCNY(grossSpendCny)}</dd>
+    </div>
+    <div>
+      <dt>不含费汇率</dt>
+      <dd class="num text-sm text-foreground">{formatRate(exFeeRate, 4)}</dd>
+    </div>
+    <div class="text-right">
+      <dt>不含费成本差 / 比例</dt>
+      <dd class={cn("num", pnlTextClass(exFeeCostDiffCny))}>
+        <span class="block text-sm font-medium">{formatSignedCNY(exFeeCostDiffCny)}</span>
+        {#if exFeeCostDiffCny && exFeeCostDiffPct}
+          <span>{formatSignedPct(exFeeCostDiffPct)}</span>
+        {/if}
+      </dd>
+    </div>
+  </dl>
 
   <div class="hidden items-center justify-end gap-4 lg:flex">
     <div class="grid grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] items-start gap-x-4 text-right xl:gap-x-5">
