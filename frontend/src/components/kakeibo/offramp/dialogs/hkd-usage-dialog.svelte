@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus, RefreshCw, Trash2 } from "@lucide/svelte";
+  import { Plus, Trash2 } from "@lucide/svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -14,6 +14,8 @@
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import Spinner from "@/components/ui/spinner.svelte";
   import Textarea from "@/components/ui/textarea.svelte";
+  import UsageChannelFields from "@/components/kakeibo/offramp/dialogs/usage-channel-fields.svelte";
+  import UsagePaymentFields from "@/components/kakeibo/offramp/dialogs/usage-payment-fields.svelte";
   import LedgerSyncPanel from "@/components/kakeibo/offramp/dialogs/ledger-sync-panel.svelte";
   import {
     formatBatchLabel,
@@ -23,9 +25,10 @@
     HKD_ENTRY_MODE_LABELS,
     HKD_USAGE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
-  import { batchCreateOfframpHKDUsages, saveOfframpHKDUsage } from "@/lib/api";
-  import { formatCNY, formatCentsToDecimal, ledgerToday, parseDecimalToCents } from "@/lib/format";
-  import { findMatchingHKDUsage, formatSyncSegmentNote } from "@/lib/offramp-sync";
+  import { saveOfframpHKDUsage } from "@/lib/api";
+  import { getMonthGroupKey, hasPaymentFee } from "@/lib/format";
+  import { cashbackRateInput, findMatchingHKDUsage, formatSyncSegmentNote, lockedRatePayload } from "@/lib/offramp-sync";
+  import { saveUsageSegments } from "@/lib/offramp-sync-save";
   import { emitToast } from "@/lib/toast";
   import type {
     Account,
@@ -105,15 +108,6 @@
         })
       : null
   );
-  const grossSpendPreview = $derived.by(() => {
-    if (usageType !== "card_spend") return null;
-    const spendCents = parseDecimalToCents(spendCny);
-    const feeCents = feeCny.trim() ? parseDecimalToCents(feeCny) : 0;
-    if (spendCents === null || spendCents <= 0 || feeCents === null || feeCents <= 0) {
-      return null;
-    }
-    return formatCentsToDecimal(spendCents + feeCents);
-  });
 
   $effect(() => {
     if (!open) return;
@@ -130,11 +124,9 @@
       channelCode = editing.channelCode || (hkdChannels[0]?.code ?? "HSBC");
       usedHkd = editing.usedHkd ?? "";
       spendCny = editing.spendCny ?? "";
-      feeCny = (parseDecimalToCents(editing.feeCny ?? "0") ?? 0) > 0 ? editing.feeCny : "";
+      feeCny = hasPaymentFee(editing.feeCny) ? editing.feeCny : "";
       fxReceivedCny = editing.fxReceivedCny ?? "";
-      lockedCashbackRate = editing.lockedCashbackRate
-        ? String(Number((Number(editing.lockedCashbackRate) * 100).toFixed(4)))
-        : "";
+      lockedCashbackRate = cashbackRateInput(editing.lockedCashbackRate);
       pinnedBatchCode = editing.pinnedBatchCode;
       pinnedSplits = (editing.pinnedSplits ?? []).map((sp) => ({
         batchCode: sp.batchCode,
@@ -144,9 +136,8 @@
       note = editing.note;
       auditNote = editing.auditNote;
     } else {
-      const today = ledgerToday();
       entryMode = "auto";
-      periodInput = `${today.year}-${String(today.month).padStart(2, "0")}`;
+      periodInput = getMonthGroupKey(new Date());
       usageType = "card_spend";
       channelCode = hkdChannels[0]?.code ?? "HSBC";
       usedHkd = "";
@@ -166,7 +157,7 @@
     periodInput = segment.periodInput;
     usedHkd = segment.matchedForeignTotal;
     spendCny = segment.matchedCnyTotal;
-    feeCny = (parseDecimalToCents(segment.matchedFeeCnyTotal ?? "0") ?? 0) > 0 ? (segment.matchedFeeCnyTotal ?? "") : "";
+    feeCny = hasPaymentFee(segment.matchedFeeCnyTotal) ? (segment.matchedFeeCnyTotal ?? "") : "";
     ledgerTxCount = segment.matchedCount;
     markLedgerSynced = true;
     const nextAutoNote = formatSyncSegmentNote(segment, preview.hasMultipleSegments);
@@ -187,74 +178,17 @@
     formError = null;
     batchSaving = true;
     try {
-      const ratePct = lockedCashbackRate.trim();
-      const lockedRatePayload = ratePct ? `${ratePct}%` : null;
-      const customNotePrefix = note.trim() && note.trim() !== lastAutoNote ? `${note.trim()} · ` : "";
-      const usedUpdateIds = new Set<number>();
-      const toCreate: {
-        entryMode: "auto";
-        periodInput: string;
-        usageType: "card_spend";
-        channelCode: string;
-        usedHkd: string;
-        spendCny: string;
-        feeCny: string;
-        fxReceivedCny: null;
-        lockedCashbackRate: string | null;
-        pinnedBatchCode: string;
-        pinnedSplits: never[];
-        ledgerTxCount: number;
-        markLedgerSynced: boolean;
-        note: string;
-        auditNote: string;
-      }[] = [];
-      const toUpdate: { id: number; payload: (typeof toCreate)[number] }[] = [];
-
-      for (const seg of preview.segments) {
-        const payload = {
-          entryMode: "auto" as const,
-          periodInput: seg.periodInput,
-          usageType: "card_spend" as const,
-          channelCode,
-          usedHkd: seg.matchedForeignTotal,
-          spendCny: seg.matchedCnyTotal,
-          feeCny: seg.matchedFeeCnyTotal ?? "0.00",
-          fxReceivedCny: null,
-          lockedCashbackRate: lockedRatePayload,
-          pinnedBatchCode: "",
-          pinnedSplits: [],
-          ledgerTxCount: seg.matchedCount,
-          markLedgerSynced: true,
-          note: `${customNotePrefix}${formatSyncSegmentNote(seg, true)}`,
-          auditNote: auditNote.trim()
-        };
-        const match = findMatchingHKDUsage(existingUsages, cashbackRules, {
-          entryMode: "auto",
-          usageType: "card_spend",
-          channelCode,
-          periodInput: seg.periodInput
-        });
-        if (match && !usedUpdateIds.has(match.id)) {
-          usedUpdateIds.add(match.id);
-          toUpdate.push({ id: match.id, payload });
-        } else {
-          toCreate.push(payload);
-        }
-      }
-
-      for (const item of toUpdate) {
-        await saveOfframpHKDUsage(item.payload, item.id);
-      }
-      if (toCreate.length > 0) {
-        await batchCreateOfframpHKDUsages(toCreate);
-      }
-
-      const message =
-        toCreate.length > 0 && toUpdate.length > 0
-          ? `已同步 ${preview.segments.length} 段：新增 ${toCreate.length} 条、刷新 ${toUpdate.length} 条`
-          : toUpdate.length > 0
-            ? `已刷新 ${toUpdate.length} 条 HKD 去向记录`
-            : `已按分段保存 ${toCreate.length} 条 HKD 去向记录`;
+      const message = await saveUsageSegments({
+        scope: "hkd",
+        segments: preview.segments,
+        channelCode,
+        existingUsages,
+        cashbackRules,
+        lockedCashbackRate,
+        note,
+        auditNote,
+        lastAutoNote
+      });
       emitToast({ level: "success", message });
       open = false;
       onSaved();
@@ -281,8 +215,6 @@
     formError = null;
     submitting = true;
     try {
-      const ratePct = lockedCashbackRate.trim();
-      const lockedRatePayload = ratePct ? `${ratePct}%` : null;
       const targetId = editing?.id ?? matchedExisting?.id;
 
       await saveOfframpHKDUsage(
@@ -295,7 +227,7 @@
           spendCny: usageType === "card_spend" ? spendCny.trim() || null : null,
           feeCny: usageType === "card_spend" ? feeCny.trim() || "0.00" : "0.00",
           fxReceivedCny: usageType === "card_spend" ? null : fxReceivedCny.trim() || null,
-          lockedCashbackRate: usageType === "card_spend" ? lockedRatePayload : null,
+          lockedCashbackRate: usageType === "card_spend" ? lockedRatePayload(lockedCashbackRate) : null,
           pinnedBatchCode: entryMode === "pinned" || entryMode === "pending_audit" ? pinnedBatchCode.trim() : "",
           pinnedSplits: entryMode === "pinned" ? pinnedSplits.filter((s) => s.batchCode.trim() && s.allocatedHkd.trim()) : [],
           ledgerTxCount,
@@ -376,52 +308,17 @@
 
         {#if usageType === "card_spend"}
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div class="space-y-1.5">
-              <span class="block font-body text-sm font-medium text-foreground">消费渠道</span>
-              <Select bind:value={channelCode}>
-                <SelectTrigger aria-label="选择消费渠道">
-                  <span>
-                    {selectedChannel ? `${selectedChannel.code}${selectedChannel.accountName ? `（${selectedChannel.accountName}）` : ""}` : channelCode}
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  {#each hkdChannels as ch (ch.code)}
-                    <SelectItem value={ch.code} label={ch.code}>
-                      {ch.code}
-                      {#if ch.accountName}
-                        <span class="ml-1.5 text-xs text-muted-foreground">→ {ch.accountName}</span>
-                      {/if}
-                    </SelectItem>
-                  {/each}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div class="space-y-1.5">
-              <label for="hk-lockrate" class="block font-body text-sm font-medium text-foreground">
-                锁定返现率 %（选填）
-              </label>
-              <Input
-                id="hk-lockrate"
-                type="text"
-                inputmode="decimal"
-                placeholder="留空按规则计算"
-                bind:value={lockedCashbackRate}
-                class="num"
-              />
-            </div>
+            <UsageChannelFields
+              channels={hkdChannels}
+              accountName={selectedChannel?.accountName}
+              rateId="hk-lockrate"
+              bind:channelCode
+              bind:lockedCashbackRate
+            />
           </div>
 
-          {#if matchedExisting}
-            <div class="flex items-start gap-2 border border-info-border bg-info-soft px-3 py-2 font-body text-xs text-info-muted">
-              <RefreshCw class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-              <p class="leading-relaxed">
-                已有 <span class="num font-mono font-medium">{matchedExisting.periodInput}</span>「{matchedExisting.channelCode}」同月同档记录（<span class="num font-mono">{formatCNY(matchedExisting.spendCny ?? "0.00")}</span> / <span class="num font-mono">{matchedExisting.usedHkd ?? "0.00"} HKD</span>），保存将覆盖。
-              </p>
-            </div>
-          {/if}
-
           <LedgerSyncPanel
+            {matchedExisting}
             dialogOpen={open}
             {channelCode}
             {periodInput}
@@ -431,42 +328,26 @@
             unmatchedLabel="未填外币或非 HKD，未计入。"
             autoSync={!editing}
             hasBoundAccount={Boolean(selectedChannel?.accountId)}
-            canBatchSave={!editing && entryMode === "auto" && usageType === "card_spend"}
+            canBatchSave={!editing && entryMode === "auto"}
             {batchSaving}
             disableBatchSave={submitting}
             onApplySegment={applySegment}
             onSaveAllSegments={saveAllSegments}
           />
-        {/if}
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div class="space-y-1.5">
-            <label for="hk-used" class="block font-body text-sm font-medium text-foreground">
-              {usageType === "card_spend" ? "毛额 HKD（返现前）" : "使用 HKD"}
-            </label>
-            <Input
-              id="hk-used"
-              type="text"
-              inputmode="decimal"
-              placeholder="0.00"
-              bind:value={usedHkd}
-              class="num"
-            />
-          </div>
-
-          {#if usageType === "card_spend"}
+          <UsagePaymentFields
+            scope="hkd"
+            currency="HKD"
+            bind:foreignAmount={usedHkd}
+            bind:spendCny
+            bind:feeCny
+          />
+        {:else}
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
-              <label for="hk-cny" class="block font-body text-sm font-medium text-foreground">消费 CNY（已扣手续费）</label>
-              <Input
-                id="hk-cny"
-                type="text"
-                inputmode="decimal"
-                placeholder="0.00"
-                bind:value={spendCny}
-                class="num"
-              />
+              <label for="hk-used" class="block font-body text-sm font-medium text-foreground">使用 HKD</label>
+              <Input id="hk-used" type="text" inputmode="decimal" placeholder="0.00" bind:value={usedHkd} class="num" />
             </div>
-          {:else}
             <div class="space-y-1.5">
               <label for="hk-fxcny" class="block font-body text-sm font-medium text-foreground">
                 {usageType === "planned_fx" ? "到账 CNY（计划留空）" : "换汇到账 CNY"}
@@ -479,29 +360,6 @@
                 bind:value={fxReceivedCny}
                 class="num"
               />
-            </div>
-          {/if}
-        </div>
-
-        {#if usageType === "card_spend"}
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
-            <div class="space-y-1.5">
-              <label for="hk-fee" class="block font-body text-sm font-medium text-foreground">支付手续费 CNY（选填）</label>
-              <Input
-                id="hk-fee"
-                type="text"
-                inputmode="decimal"
-                placeholder="0.00"
-                bind:value={feeCny}
-                class="num"
-              />
-            </div>
-            <div class="pb-1.5 font-body text-xs text-muted-foreground">
-              {#if grossSpendPreview}
-                含费实付 <span class="num font-mono font-medium text-foreground">{formatCNY(grossSpendPreview)}</span>，用于对照不含费汇率与成本差。
-              {:else}
-                用于对照不含费汇率与成本差。
-              {/if}
             </div>
           </div>
         {/if}

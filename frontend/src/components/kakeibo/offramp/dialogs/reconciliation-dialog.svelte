@@ -13,7 +13,7 @@
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import Spinner from "@/components/ui/spinner.svelte";
   import { saveOfframpReconciliation } from "@/lib/api";
-  import { ledgerToday } from "@/lib/format";
+  import { formatDateOnly } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import type { ComputedReconciliation, OfframpChannel } from "@/lib/types";
 
@@ -57,9 +57,8 @@
       recTokenQty = editing.redeemedTokenQty ?? "";
       recNote = editing.note;
     } else {
-      const today = ledgerToday();
       recChannel = reconChannels.find((c) => c.code === "ether.fi")?.code ?? reconChannels[0]?.code ?? "ether.fi";
-      recDate = `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`;
+      recDate = formatDateOnly(new Date());
       recAppUsd = "";
       recRedeemedUsdc = "";
       recUnredeemedUsd = "";

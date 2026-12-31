@@ -25,7 +25,7 @@
     ROUTE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
   import { saveOfframpBatch } from "@/lib/api";
-  import { ledgerToday } from "@/lib/format";
+  import { formatDateOnly } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import type {
     ComputedBatch,
@@ -96,15 +96,14 @@
       effectivePoolDate = editing.effectivePoolDate ?? "";
       note = editing.note;
     } else {
-      const today = ledgerToday();
-      const dateStr = `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`;
+      const dateStr = formatDateOnly(new Date());
       withdrawalDate = dateStr;
       routeSource = "GBP路";
       routeType = "to_hkd";
       recordStatus = "in_transit";
       platform = "Kraken -> Wise";
       startUsdt = "";
-      costPeriodCode = reversedPeriods[0]?.periodCode ?? `${today.year}-${String(today.month).padStart(2, "0")}`;
+      costPeriodCode = reversedPeriods[0]?.periodCode ?? formatDateOnly(new Date());
       krakenCurrency = "";
       krakenGrossAmount = "";
       krakenTradeFee = "";

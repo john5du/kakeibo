@@ -8,7 +8,7 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import { formatCashbackRatePct } from "@/components/kakeibo/offramp/formatters";
   import { fetchOfframpLedgerSync } from "@/lib/api";
-  import { formatCNY, formatDateOnly, formatForeign, parseDecimalToCents } from "@/lib/format";
+  import { formatCNY, formatDateOnly, formatForeign, hasPaymentFee } from "@/lib/format";
   import {
     buildLedgerSyncQueryKey,
     isLedgerSyncPreviewFresh,
@@ -17,12 +17,15 @@
   } from "@/lib/offramp-sync";
   import type {
     Account,
+    ComputedHKDUsage,
+    ComputedUSDTUsage,
     OfframpLedgerSyncPreview,
     OfframpLedgerSyncSegment
   } from "@/lib/types";
 
   let {
     dialogOpen,
+    matchedExisting,
     channelCode,
     periodInput,
     accounts = [],
@@ -40,6 +43,7 @@
     onSaveAllSegments
   }: {
     dialogOpen: boolean;
+    matchedExisting: ComputedHKDUsage | ComputedUSDTUsage | null;
     channelCode: string;
     periodInput: string;
     accounts?: Account[];
@@ -243,6 +247,16 @@
   }
 </script>
 
+{#if matchedExisting}
+  {const amount = $derived("entryMode" in matchedExisting ? matchedExisting.usedHkd ?? "0.00" : matchedExisting.grossUsdc)}
+  <div class="flex items-start gap-2 border border-info-border bg-info-soft px-3 py-2 font-body text-xs text-info-muted">
+    <RefreshCw class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+    <p class="leading-relaxed">
+      已有 <span class="num font-mono font-medium">{matchedExisting.periodInput}</span>「{matchedExisting.channelCode}」同月同档记录（<span class="num font-mono">{formatCNY(matchedExisting.spendCny ?? "0.00")}</span> / <span class="num font-mono">{amount} {currencyLabel}</span>），保存将覆盖。
+    </p>
+  </div>
+{/if}
+
 <div class="almanac-well space-y-3 p-3.5 [overflow-wrap:anywhere]">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div>
@@ -335,7 +349,7 @@
             <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-muted-foreground">
               <span>合计 <span class="num font-medium text-foreground">{formatForeign(activePreview.matchedForeignTotal, currencyLabel)}</span></span>
               <span class="num font-medium text-foreground">{formatCNY(activePreview.matchedCnyTotal)}</span>
-              {#if (parseDecimalToCents(activePreview.matchedFeeCnyTotal ?? "0") ?? 0) > 0}
+              {#if hasPaymentFee(activePreview.matchedFeeCnyTotal)}
                 <span class="text-warning-muted">已扣手续费 <span class="num">{formatCNY(activePreview.matchedFeeCnyTotal ?? "0")}</span></span>
               {/if}
             </p>
@@ -405,7 +419,7 @@
                       <span class="num">{formatCNY(seg.matchedCnyTotal)}</span>
                     </p>
                     <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-muted-foreground empty:hidden">
-                      {#if (parseDecimalToCents(seg.matchedFeeCnyTotal ?? "0") ?? 0) > 0}
+                      {#if hasPaymentFee(seg.matchedFeeCnyTotal)}
                         <span>扣手续费 <span class="num text-warning-muted">{formatCNY(seg.matchedFeeCnyTotal ?? "0")}</span></span>
                       {/if}
                       {#if seg.cashbackRate}
@@ -472,7 +486,7 @@
                     </td>
                     <td class="num px-2 py-1 text-right whitespace-nowrap">
                       <span class="unit">¥</span>{formatCNY(it.netCny ?? it.amountCny, { symbol: false })}
-                      {#if (parseDecimalToCents(it.feeCny ?? "0") ?? 0) > 0}
+                      {#if hasPaymentFee(it.feeCny)}
                         <div class="text-muted-foreground">含费 {it.amountCny}，费 {it.feeCny}</div>
                       {/if}
                     </td>

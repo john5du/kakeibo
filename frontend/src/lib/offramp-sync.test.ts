@@ -1,17 +1,20 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   buildLedgerSyncQueryKey,
+  cashbackRateInput,
   defaultChannelCurrenciesForScope,
   findMatchingHKDUsage,
   findMatchingUSDTUsage,
   formatSyncSegmentNote,
   isLedgerSyncPreviewFresh,
+  lockedRatePayload,
   parsePeriodMonthAndDate,
   planMonthlyChannelSync,
   resolveCashbackTierIdx,
   resolveSingleSyncSegment,
   validateChannelSyncCurrencies
 } from "@/lib/offramp-sync";
+import { saveMonthlySync, saveUsageSegments } from "@/lib/offramp-sync-save";
 import type {
   ComputedHKDUsage,
   ComputedUSDTUsage,
@@ -218,6 +221,9 @@ describe("same-month and same-tier usage matching", () => {
     expect(resolveCashbackTierIdx(rules, "ether.fi", "2026-08-31")).toBe(0);
     expect(resolveCashbackTierIdx(rules, "ether.fi", "2026-12-14")).toBe(1);
     expect(resolveCashbackTierIdx(rules, "ether.fi", "2026-12-15")).toBe(2);
+    const unordered = [{ ...rules[1], id: 4 }, rules[2], rules[1], rules[0]];
+    expect(resolveCashbackTierIdx(unordered, "ether.fi", "2026-12-14")).toBe(1);
+    expect(resolveCashbackTierIdx(unordered, "ether.fi", "2026-12-15")).toBe(3);
     expect(resolveCashbackTierIdx(rules, "onchain", "2026-12-31")).toBe(0);
   });
 
@@ -375,6 +381,37 @@ describe("planMonthlyChannelSync", () => {
     expect(updatePlan.items[0].existingIsRateLocked).toBe(true);
   });
 
+  test("compares HKD fees and four-place amounts while preserving audit details", () => {
+    const preview = makePreview({ channelCode: "HSBC" });
+    const [segment] = preview.segments;
+    const existing = makeHKDUsage({
+      usedHkd: "200.0000", spendCny: "1400", ledgerTxCount: 2,
+      auditNote: "已核对", isCashbackRateLocked: true, lockedCashbackRate: "0.005000"
+    });
+    const plan = () => planMonthlyChannelSync({
+      channel: makeChannel({ code: "HSBC", usageScope: "hkd", currency: "" }),
+      preview, cashbackRules: rules, usdtUsages: [],
+      hkdUsages: [
+        existing,
+        makeHKDUsage({ entryMode: "pending_audit" }),
+        makeHKDUsage({ entryMode: "excluded" }),
+        makeHKDUsage({ usageType: "fx_to_cny" })
+      ]
+    });
+    expect(plan().status).toBe("unchanged");
+    segment.matchedForeignTotal = "200.0001";
+    expect(plan().items[0].action).toBe("update");
+    segment.matchedForeignTotal = "200.00";
+    segment.matchedFeeCnyTotal = "0.01";
+    expect(plan().items[0]).toMatchObject({
+      action: "update", currency: "HKD", existingAuditNote: "已核对",
+      existingIsRateLocked: true, existingLockedCashbackRate: "0.005000"
+    });
+    preview.segments.push({ ...segment, periodInput: "2026-12-32" });
+    expect(plan().status).toBe("actionable");
+    expect(plan().items[1].action).toBe("conflict");
+  });
+
   test("protects HKD pinned records and flags duplicate conflicts", () => {
     const hsbc = makeChannel({
       id: 2,
@@ -414,5 +451,75 @@ describe("planMonthlyChannelSync", () => {
     });
     expect(conflictPlan.status).toBe("blocked");
     expect(conflictPlan.items[0].action).toBe("conflict");
+  });
+});
+
+describe("offramp sync writes", () => {
+  test("distinguishes an explicit zero lock from no lock", () => {
+    expect(lockedRatePayload(cashbackRateInput("0.000000"))).toBe("0%");
+    expect(lockedRatePayload(cashbackRateInput(null))).toBeNull();
+    expect(lockedRatePayload(cashbackRateInput("0.012345"))).toBe("1.2345%");
+  });
+
+  test("saves both pools in order and omits protected rows", async () => {
+    const preview = makePreview();
+    preview.segments[0].matchedFeeCnyTotal = "0.25";
+    const plan = (channel: OfframpChannel, hkdUsages: ComputedHKDUsage[], usdtUsages: ComputedUSDTUsage[]) =>
+      planMonthlyChannelSync({ channel, preview, cashbackRules: [], hkdUsages, usdtUsages }).items[0];
+    const hkd = makeChannel({ code: "HSBC", usageScope: "hkd" });
+    const usdt = makeChannel();
+    const items = [
+      plan(hkd, [], []),
+      plan(hkd, [makeHKDUsage({ id: 9, auditNote: "核对", lockedCashbackRate: "0.000000" })], []),
+      plan(hkd, [makeHKDUsage({ entryMode: "pinned" })], []),
+      plan(usdt, [], []),
+      plan(usdt, [], [makeUSDTUsage({ id: 5, lockedCashbackRate: "0.010000" })])
+    ];
+    const request = spyOn(globalThis, "fetch");
+    try {
+      for (let i = 0; i < 4; i++) request.mockResolvedValueOnce(Response.json({}));
+      expect(await saveMonthlySync(items)).toEqual({ created: 2, updated: 2 });
+      expect(request.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+        ["/api/v1/offramp/usdt-usages/5", "PUT"],
+        ["/api/v1/offramp/usdt-usages/batch", "POST"],
+        ["/api/v1/offramp/hkd-usages/9", "PUT"],
+        ["/api/v1/offramp/hkd-usages/batch", "POST"]
+      ]);
+      const [usdUpdate, usdCreate, hkdUpdate, hkdCreate] =
+        request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+      for (const payload of [usdUpdate, usdCreate.items[0], hkdUpdate, hkdCreate.items[0]]) {
+        expect(payload).toMatchObject({ spendCny: "1400.00", feeCny: "0.25", ledgerTxCount: 2, markLedgerSynced: true });
+      }
+      expect(usdUpdate).toMatchObject({ grossUsdc: "200.00", lockedCashbackRate: "0.010000" });
+      expect(hkdUpdate).toMatchObject({ usedHkd: "200.00", lockedCashbackRate: "0.000000", auditNote: "核对" });
+      expect(hkdCreate.items[0]).toMatchObject({ entryMode: "auto", usageType: "card_spend", pinnedSplits: [] });
+    } finally {
+      request.mockRestore();
+    }
+  });
+
+  test("updates each matching id only once when saving multiple segments", async () => {
+    const [segment] = makePreview().segments;
+    const request = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ items: [] }));
+    try {
+      await saveUsageSegments({
+        scope: "hkd", channelCode: "HSBC", existingUsages: [makeHKDUsage()], cashbackRules: [],
+        segments: [{ ...segment, periodInput: "2026-12-12" }, segment],
+        lockedCashbackRate: " 2.5 ", note: "自定义", lastAutoNote: "", auditNote: " 已核对 "
+      });
+      expect(request.mock.calls.map(([url]) => url)).toEqual([
+        "/api/v1/offramp/hkd-usages/1", "/api/v1/offramp/hkd-usages/batch"
+      ]);
+      const { items } = JSON.parse(String(request.mock.calls[1][1]?.body));
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({
+        lockedCashbackRate: "2.5%", feeCny: "0.00", auditNote: "已核对",
+        note: "自定义 · 记账本 2 笔 [2026-12-01~2026-12-31]"
+      });
+    } finally {
+      request.mockRestore();
+    }
   });
 });

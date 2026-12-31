@@ -1,5 +1,5 @@
 import { daysInMonth } from "@/lib/entry";
-import { parseDecimalToCents, parseDecimalToForeignUnits } from "@/lib/format";
+import { feeRateToPercentInput, parseDecimalToCents, parseDecimalToForeignUnits } from "@/lib/format";
 import type {
   ComputedHKDUsage,
   ComputedUSDTUsage,
@@ -60,6 +60,16 @@ export function formatSyncSegmentNote(
   return `记账本 ${segment.matchedCount} 笔${tripSuffix}${rangeSuffix}`;
 }
 
+// A locked 0% rate is distinct from an unlocked rate.
+export function cashbackRateInput(rate?: string | null): string {
+  return rate ? feeRateToPercentInput(rate) || "0" : "";
+}
+
+export function lockedRatePayload(percent: string): string | null {
+  const trimmed = percent.trim();
+  return trimmed ? trimmed + "%" : null;
+}
+
 export function defaultChannelCurrenciesForScope(scope: OfframpUsageScope): {
   currency: string;
   syncCurrencies: string;
@@ -99,31 +109,16 @@ export function validateChannelSyncCurrencies(
 
 export function parsePeriodMonthAndDate(raw: string): { dateStr: string; monthKey: string } | null {
   const trimmed = raw.trim();
-  const monthMatch = /^(\d{4})-(\d{2})$/.exec(trimmed);
-  if (monthMatch) {
-    const year = Number(monthMatch[1]);
-    const month = Number(monthMatch[2]);
-    if (!Number.isInteger(year) || year < 1 || month < 1 || month > 12) return null;
-    const lastDay = daysInMonth(year, month);
-    return {
-      monthKey: trimmed,
-      dateStr: `${trimmed}-${String(lastDay).padStart(2, "0")}`
-    };
-  }
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-  if (dateMatch) {
-    const year = Number(dateMatch[1]);
-    const month = Number(dateMatch[2]);
-    const day = Number(dateMatch[3]);
-    if (!Number.isInteger(year) || year < 1 || month < 1 || month > 12) return null;
-    const maxDay = daysInMonth(year, month);
-    if (day < 1 || day > maxDay) return null;
-    return {
-      monthKey: `${dateMatch[1]}-${dateMatch[2]}`,
-      dateStr: trimmed
-    };
-  }
-  return null;
+  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (year < 1 || month < 1 || month > 12) return null;
+  const lastDay = daysInMonth(year, month);
+  const day = match[3] === undefined ? lastDay : Number(match[3]);
+  if (day < 1 || day > lastDay) return null;
+  const monthKey = trimmed.slice(0, 7);
+  return { monthKey, dateStr: `${monthKey}-${String(day).padStart(2, "0")}` };
 }
 
 export function resolveCashbackTierIdx(
@@ -132,21 +127,39 @@ export function resolveCashbackTierIdx(
   dateStr: string
 ): number {
   if (!channelCode || !dateStr) return 0;
-  const chRules = rules
-    .filter((r) => r.channelCode === channelCode)
-    .sort((a, b) => {
-      if (a.effectiveDate !== b.effectiveDate) {
-        return a.effectiveDate.localeCompare(b.effectiveDate);
-      }
-      return a.id - b.id;
-    });
-  let tierIdx = 0;
-  for (let i = 0; i < chRules.length; i += 1) {
-    if (chRules[i].effectiveDate <= dateStr) {
-      tierIdx = i + 1;
-    }
+  // Each effective rule advances the tier, regardless of the order in the workspace.
+  let tier = 0;
+  for (const rule of rules) {
+    if (rule.channelCode === channelCode && rule.effectiveDate <= dateStr) tier++;
   }
-  return tierIdx;
+  return tier;
+}
+
+type SyncUsage = ComputedHKDUsage | ComputedUSDTUsage;
+
+function matchingUsages<T extends SyncUsage>(
+  usages: T[],
+  rules: OfframpCashbackRule[],
+  code: string,
+  periodInput: string,
+  includePinned = false
+): T[] | null {
+  const period = parsePeriodMonthAndDate(periodInput);
+  if (!period) return null;
+  if (!code) return [];
+  const tier = resolveCashbackTierIdx(rules, code, period.dateStr);
+  return usages.filter((usage) => {
+    if (usage.channelCode !== code || usage.monthKey !== period.monthKey) return false;
+    let date: string;
+    if ("entryMode" in usage) {
+      if (usage.usageType !== "card_spend") return false;
+      if (usage.entryMode !== "auto" && !(includePinned && usage.entryMode === "pinned")) return false;
+      date = usage.settlementDate;
+    } else {
+      date = usage.consumeDate;
+    }
+    return date !== "" && resolveCashbackTierIdx(rules, code, date) === tier;
+  });
 }
 
 export function findMatchingUSDTUsage(
@@ -155,19 +168,8 @@ export function findMatchingUSDTUsage(
   channelCode: string,
   periodInput: string
 ): ComputedUSDTUsage | null {
-  const code = channelCode.trim();
-  if (!code) return null;
-  const parsed = parsePeriodMonthAndDate(periodInput);
-  if (!parsed) return null;
-  const targetTier = resolveCashbackTierIdx(rules, code, parsed.dateStr);
-  const matches = usages.filter(
-    (u) =>
-      u.channelCode === code &&
-      u.monthKey === parsed.monthKey &&
-      u.consumeDate !== "" &&
-      resolveCashbackTierIdx(rules, u.channelCode, u.consumeDate) === targetTier
-  );
-  return matches.length === 1 ? matches[0] : null;
+  const matches = matchingUsages(usages, rules, channelCode.trim(), periodInput);
+  return matches?.length === 1 ? matches[0] : null;
 }
 
 export function findMatchingHKDUsage(
@@ -181,21 +183,8 @@ export function findMatchingHKDUsage(
   }
 ): ComputedHKDUsage | null {
   if (opts.usageType !== "card_spend" || opts.entryMode !== "auto") return null;
-  const code = opts.channelCode.trim();
-  if (!code) return null;
-  const parsed = parsePeriodMonthAndDate(opts.periodInput);
-  if (!parsed) return null;
-  const targetTier = resolveCashbackTierIdx(rules, code, parsed.dateStr);
-  const matches = usages.filter(
-    (u) =>
-      u.usageType === "card_spend" &&
-      u.entryMode === "auto" &&
-      u.channelCode === code &&
-      u.monthKey === parsed.monthKey &&
-      u.settlementDate !== "" &&
-      resolveCashbackTierIdx(rules, u.channelCode, u.settlementDate) === targetTier
-  );
-  return matches.length === 1 ? matches[0] : null;
+  const matches = matchingUsages(usages, rules, opts.channelCode.trim(), opts.periodInput);
+  return matches?.length === 1 ? matches[0] : null;
 }
 
 export type MonthlySyncItemAction = "create" | "update" | "unchanged" | "conflict" | "skip_pinned";
@@ -207,7 +196,6 @@ export interface MonthlySyncPlanItem {
   segment: OfframpLedgerSyncSegment;
   action: MonthlySyncItemAction;
   existingId?: number;
-  existingPeriodInput?: string;
   existingSpendCny?: string;
   existingFeeCny?: string;
   existingForeign?: string;
@@ -219,23 +207,23 @@ export interface MonthlySyncPlanItem {
 }
 
 export interface MonthlyChannelSyncPlan {
-  channel: OfframpChannel;
   status: "empty" | "actionable" | "unchanged" | "blocked";
   items: MonthlySyncPlanItem[];
   unmatchedCount: number;
   unmatchedCnyTotal: string;
 }
 
-function sameCents(a: string | null | undefined, b: string | null | undefined): boolean {
-  const ca = parseDecimalToCents(a ?? "0");
-  const cb = parseDecimalToCents(b ?? "0");
-  return ca !== null && cb !== null && ca === cb;
+export function isSyncActionable(item: MonthlySyncPlanItem): boolean {
+  return item.action === "create" || item.action === "update";
 }
 
-function sameForeignUnits(a: string | null | undefined, b: string | null | undefined): boolean {
-  const ua = parseDecimalToForeignUnits(a ?? "0");
-  const ub = parseDecimalToForeignUnits(b ?? "0");
-  return ua !== null && ub !== null && ua === ub;
+function sameAmount(
+  a: string | null | undefined,
+  b: string | null | undefined,
+  parse = parseDecimalToCents
+): boolean {
+  const units = parse(a ?? "0");
+  return units !== null && units === parse(b ?? "0");
 }
 
 export function planMonthlyChannelSync(input: {
@@ -246,183 +234,62 @@ export function planMonthlyChannelSync(input: {
   hkdUsages: ComputedHKDUsage[];
 }): MonthlyChannelSyncPlan {
   const { channel, preview, cashbackRules, usdtUsages, hkdUsages } = input;
-  const currency =
-    channel.currency.trim().toUpperCase() || (channel.usageScope === "hkd" ? "HKD" : "USDC");
+  const currency = channel.currency.trim().toUpperCase() || defaultChannelCurrenciesForScope(channel.usageScope).currency;
+  const usages: SyncUsage[] = channel.usageScope === "usdt" ? usdtUsages : hkdUsages;
+  const segments = preview.matchedCount === 0 ? [] : preview.segments.filter((seg) => seg.matchedCount > 0);
 
-  const nonEmptySegments = preview.segments.filter((seg) => seg.matchedCount > 0);
-  if (preview.matchedCount === 0 || nonEmptySegments.length === 0) {
-    return {
+  const items = segments.map((segment, index): MonthlySyncPlanItem => {
+    const item = {
+      key: `${channel.usageScope}:${channel.code}:${segment.periodInput}:${index}`,
       channel,
-      status: "empty",
-      items: [],
-      unmatchedCount: preview.unmatchedCount,
-      unmatchedCnyTotal: preview.unmatchedCnyTotal
+      currency,
+      segment,
+      note: formatSyncSegmentNote(segment, segments.length > 1)
     };
-  }
-
-  const includeRangeSuffix = nonEmptySegments.length > 1;
-  const items: MonthlySyncPlanItem[] = [];
-
-  for (let idx = 0; idx < nonEmptySegments.length; idx += 1) {
-    const seg = nonEmptySegments[idx];
-    const key = `${channel.usageScope}:${channel.code}:${seg.periodInput}:${idx}`;
-    const note = formatSyncSegmentNote(seg, includeRangeSuffix);
-    const parsed = parsePeriodMonthAndDate(seg.periodInput);
-    if (!parsed) {
-      items.push({
-        key,
-        channel,
-        currency,
-        segment: seg,
-        action: "conflict",
-        note,
-        reason: `日期格式无效：${seg.periodInput}`
-      });
-      continue;
+    // Include pinned records in the monthly plan so they block automatic overwrites.
+    const matches = matchingUsages(usages, cashbackRules, channel.code, segment.periodInput, true);
+    if (!matches) {
+      return { ...item, action: "conflict", reason: `日期格式无效：${segment.periodInput}` };
     }
-
-    const targetTier = resolveCashbackTierIdx(cashbackRules, channel.code, parsed.dateStr);
-    const segFeeCny = seg.matchedFeeCnyTotal ?? "0.00";
-
-    if (channel.usageScope === "usdt") {
-      const matches = usdtUsages.filter(
-        (u) =>
-          u.channelCode === channel.code &&
-          u.monthKey === parsed.monthKey &&
-          u.consumeDate !== "" &&
-          resolveCashbackTierIdx(cashbackRules, u.channelCode, u.consumeDate) === targetTier
-      );
-
-      if (matches.length > 1) {
-        items.push({
-          key,
-          channel,
-          currency,
-          segment: seg,
-          action: "conflict",
-          note,
-          reason: "同月同档存在多条记录，请先手动合并"
-        });
-      } else if (matches.length === 1) {
-        const existing = matches[0];
-        const unchanged =
-          existing.periodInput === seg.periodInput &&
-          sameCents(existing.spendCny, seg.matchedCnyTotal) &&
-          sameCents(existing.feeCny, segFeeCny) &&
-          sameForeignUnits(existing.grossUsdc, seg.matchedForeignTotal) &&
-          (existing.ledgerTxCount ?? null) === seg.matchedCount;
-        items.push({
-          key,
-          channel,
-          currency,
-          segment: seg,
-          action: unchanged ? "unchanged" : "update",
-          existingId: existing.id,
-          existingPeriodInput: existing.periodInput,
-          existingSpendCny: existing.spendCny,
-          existingFeeCny: existing.feeCny,
-          existingForeign: existing.grossUsdc,
-          existingLockedCashbackRate: existing.lockedCashbackRate ?? null,
-          existingIsRateLocked: existing.isCashbackRateLocked,
-          note: note || existing.note
-        });
-      } else {
-        items.push({
-          key,
-          channel,
-          currency,
-          segment: seg,
-          action: "create",
-          note
-        });
-      }
-    } else {
-      const matches = hkdUsages.filter(
-        (u) =>
-          u.usageType === "card_spend" &&
-          u.entryMode !== "excluded" &&
-          u.entryMode !== "pending_audit" &&
-          u.channelCode === channel.code &&
-          u.monthKey === parsed.monthKey &&
-          u.settlementDate !== "" &&
-          resolveCashbackTierIdx(cashbackRules, u.channelCode, u.settlementDate) === targetTier
-      );
-
-      if (matches.length > 1) {
-        items.push({
-          key,
-          channel,
-          currency,
-          segment: seg,
-          action: "conflict",
-          note,
-          reason: "同月同档存在多条记录，请先手动合并"
-        });
-      } else if (matches.length === 1 && matches[0].entryMode === "pinned") {
-        const existing = matches[0];
-        items.push({
-          key,
-          channel,
-          currency,
-          segment: seg,
-          action: "skip_pinned",
-          existingId: existing.id,
-          existingPeriodInput: existing.periodInput,
-          existingSpendCny: existing.spendCny ?? "0.00",
-          existingFeeCny: existing.feeCny,
-          existingForeign: existing.usedHkd ?? "0.00",
-          note,
-          reason: "已有原批次手工分摊记录，跳过自动覆盖"
-        });
-      } else if (matches.length === 1) {
-        const existing = matches[0];
-        const unchanged =
-          existing.periodInput === seg.periodInput &&
-          sameCents(existing.spendCny, seg.matchedCnyTotal) &&
-          sameCents(existing.feeCny, segFeeCny) &&
-          sameForeignUnits(existing.usedHkd, seg.matchedForeignTotal) &&
-          (existing.ledgerTxCount ?? null) === seg.matchedCount;
-        items.push({
-          key,
-          channel,
-          currency,
-          segment: seg,
-          action: unchanged ? "unchanged" : "update",
-          existingId: existing.id,
-          existingPeriodInput: existing.periodInput,
-          existingSpendCny: existing.spendCny ?? "0.00",
-          existingFeeCny: existing.feeCny,
-          existingForeign: existing.usedHkd ?? "0.00",
-          existingLockedCashbackRate: existing.lockedCashbackRate ?? null,
-          existingIsRateLocked: existing.isCashbackRateLocked,
-          existingAuditNote: existing.auditNote,
-          note: note || existing.note
-        });
-      } else {
-        items.push({
-          key,
-          channel,
-          currency,
-          segment: seg,
-          action: "create",
-          note
-        });
-      }
+    if (matches.length > 1) {
+      return { ...item, action: "conflict", reason: "同月同档存在多条记录，请先手动合并" };
     }
-  }
+    if (matches.length === 0) return { ...item, action: "create" };
+
+    const existing = matches[0];
+    const previous = {
+      existingId: existing.id,
+      existingSpendCny: existing.spendCny ?? "0.00",
+      existingFeeCny: existing.feeCny,
+      existingForeign: "entryMode" in existing ? existing.usedHkd ?? "0.00" : existing.grossUsdc
+    };
+    if ("entryMode" in existing && existing.entryMode === "pinned") {
+      return { ...item, ...previous, action: "skip_pinned", reason: "已有原批次手工分摊记录，跳过自动覆盖" };
+    }
+    const unchanged =
+      existing.periodInput === segment.periodInput &&
+      sameAmount(existing.spendCny, segment.matchedCnyTotal) &&
+      sameAmount(existing.feeCny, segment.matchedFeeCnyTotal) &&
+      sameAmount(previous.existingForeign, segment.matchedForeignTotal, parseDecimalToForeignUnits) &&
+      existing.ledgerTxCount === segment.matchedCount;
+    return {
+      ...item,
+      ...previous,
+      action: unchanged ? "unchanged" : "update",
+      existingLockedCashbackRate: existing.lockedCashbackRate ?? null,
+      existingIsRateLocked: existing.isCashbackRateLocked,
+      existingAuditNote: "auditNote" in existing ? existing.auditNote : undefined
+    };
+  });
 
   let status: MonthlyChannelSyncPlan["status"] = "unchanged";
-  if (items.some((it) => it.action === "create" || it.action === "update")) {
+  if (items.length === 0) {
+    status = "empty";
+  } else if (items.some(isSyncActionable)) {
     status = "actionable";
   } else if (items.some((it) => it.action === "conflict" || it.action === "skip_pinned")) {
     status = "blocked";
   }
 
-  return {
-    channel,
-    status,
-    items,
-    unmatchedCount: preview.unmatchedCount,
-    unmatchedCnyTotal: preview.unmatchedCnyTotal
-  };
+  return { status, items, unmatchedCount: preview.unmatchedCount, unmatchedCnyTotal: preview.unmatchedCnyTotal };
 }

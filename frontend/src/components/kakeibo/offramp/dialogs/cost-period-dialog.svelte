@@ -14,7 +14,7 @@
   import Textarea from "@/components/ui/textarea.svelte";
   import { formatCostPeriodLabel } from "@/components/kakeibo/offramp/formatters";
   import { saveOfframpCostPeriod } from "@/lib/api";
-  import { ledgerToday } from "@/lib/format";
+  import { getMonthGroupKey } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import type { ComputedCostPeriod } from "@/lib/types";
 
@@ -49,8 +49,7 @@
       manualOutCost = editing.manualOutCost ?? "";
       note = editing.note;
     } else {
-      const today = ledgerToday();
-      periodCode = `${today.year}-${String(today.month).padStart(2, "0")}`;
+      periodCode = getMonthGroupKey(new Date());
       investedCny = presetZeroMonth ? "0.00" : "";
       purchasedUsdt = presetZeroMonth ? "0.00" : "";
       manualOutCost = "";

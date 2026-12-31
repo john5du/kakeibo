@@ -17,8 +17,9 @@
     saveOfframpCashbackRule,
     saveOfframpChannel
   } from "@/lib/api";
-  import { ledgerToday } from "@/lib/format";
+  import { formatDateOnly } from "@/lib/format";
   import {
+    cashbackRateInput,
     defaultChannelCurrenciesForScope,
     validateChannelSyncCurrencies
   } from "@/lib/offramp-sync";
@@ -163,16 +164,15 @@
     if (editingRule) {
       rChannel = editingRule.channelCode;
       rDate = editingRule.effectiveDate;
-      rRatePct = String(Number((Number(editingRule.rate) * 100).toFixed(4)));
+      rRatePct = cashbackRateInput(editingRule.rate);
       rNote = editingRule.note;
     } else {
-      const today = ledgerToday();
       rChannel =
         presetRuleChannel ??
         channels.find((c) => c.code === "ether.fi")?.code ??
         channels[0]?.code ??
         "ether.fi";
-      rDate = `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`;
+      rDate = formatDateOnly(new Date());
       rRatePct = "";
       rNote = "";
     }

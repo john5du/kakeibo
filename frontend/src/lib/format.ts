@@ -144,13 +144,7 @@ export function parseFeeRateToScaled(raw: string): number | null {
 
 /** Format a stored decimal fee rate (e.g. "0.030000") as a compact percentage ("3%", "1.5%"). */
 export function formatFeeRatePercent(raw: string | null | undefined): string {
-  const scaled = parseFeeRateToScaled(raw ?? "");
-  if (!scaled || scaled <= 0) return "0%";
-  const whole = Math.floor(scaled / 10_000);
-  const frac = scaled % 10_000;
-  if (frac === 0) return `${whole}%`;
-  const fracStr = String(frac).padStart(4, "0").replace(/0+$/, "");
-  return `${whole}.${fracStr}%`;
+  return `${feeRateToPercentInput(raw) || "0"}%`;
 }
 
 /** Convert a stored decimal fee rate ("0.030000") to an input string in percent ("3", "1.5"). */
@@ -222,6 +216,17 @@ export function calculateAccountFeeCents(
     return { feeCents: 0, actualCents: totalCents };
   }
   return { feeCents, actualCents };
+}
+
+export function hasPaymentFee(feeCny?: string | null): boolean {
+  return (parseDecimalToCents(feeCny ?? "0") ?? 0) > 0;
+}
+
+export function grossSpendWithFee(spendCny: string, feeCny: string): string | null {
+  const spend = parseDecimalToCents(spendCny);
+  const fee = parseDecimalToCents(feeCny);
+  if (spend === null || spend <= 0 || fee === null || fee <= 0) return null;
+  return formatCentsToDecimal(spend + fee);
 }
 
 /** Split a transaction's total CNY and fee CNY into exact principal + fee values. */
@@ -401,7 +406,7 @@ export function fromDateTimeLocalValue(val: string, original?: string | null): s
   return trimmed;
 }
 
-export function getMonthGroupKey(iso: string): string {
+export function getMonthGroupKey(iso: Timestamp): string {
   return ledgerMinute(iso)?.slice(0, 7) ?? "未知月份";
 }
 

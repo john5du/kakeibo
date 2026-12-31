@@ -17,6 +17,8 @@ import {
   formatShortDateTime,
   fromDateTimeLocalValue,
   getMonthGroupKey,
+  grossSpendWithFee,
+  hasPaymentFee,
   ledgerToday,
   MAX_ENTRY_UNITS,
   maxCNYLength,
@@ -246,4 +248,14 @@ describe("ledger timezone", () => {
       setLedgerTimezone();
     }
   });
+});
+
+it("only previews a gross payment for positive, cent-precise fees and principal", () => {
+  expect(grossSpendWithFee("0.10", "0.20")).toBe("0.30");
+  for (const fee of ["", "0", "-0.01", "0.001", "bad"]) {
+    expect(hasPaymentFee(fee)).toBe(false);
+    expect(grossSpendWithFee("1.00", fee)).toBeNull();
+  }
+  expect(hasPaymentFee("0.01")).toBe(true);
+  expect(grossSpendWithFee("0", "0.01")).toBeNull();
 });

@@ -15,30 +15,24 @@
   import { Input } from "@/components/ui/input";
   import Spinner from "@/components/ui/spinner.svelte";
   import { formatCashbackRatePct, formatQty } from "@/components/kakeibo/offramp/formatters";
-  import {
-    batchCreateOfframpHKDUsages,
-    batchCreateOfframpUSDTUsages,
-    fetchOfframpLedgerSync,
-    saveOfframpHKDUsage,
-    saveOfframpUSDTUsage
-  } from "@/lib/api";
+  import { fetchOfframpLedgerSync } from "@/lib/api";
   import { shiftCalendarMonth } from "@/lib/entry";
-  import { formatCNY, formatForeign, ledgerToday, parseDecimalToCents } from "@/lib/format";
+  import { formatCNY, formatForeign, getMonthGroupKey, hasPaymentFee, ledgerToday } from "@/lib/format";
   import {
+    isSyncActionable,
     planMonthlyChannelSync,
     type MonthlyChannelSyncPlan,
     type MonthlySyncItemAction,
     type MonthlySyncPlanItem
   } from "@/lib/offramp-sync";
+  import { saveMonthlySync } from "@/lib/offramp-sync-save";
   import { emitToast } from "@/lib/toast";
   import type {
     ComputedCostPeriod,
     ComputedHKDUsage,
     ComputedUSDTUsage,
     OfframpCashbackRule,
-    OfframpChannel,
-    SaveOfframpHKDUsagePayload,
-    SaveOfframpUSDTUsagePayload
+    OfframpChannel
   } from "@/lib/types";
 
   type ChannelEntry =
@@ -96,11 +90,7 @@
   );
 
   const selectedItems = $derived(
-    allItems.filter(
-      (it) =>
-        (it.action === "create" || it.action === "update") &&
-        Boolean(selectedKeys[it.key])
-    )
+    allItems.filter((item) => isSyncActionable(item) && selectedKeys[item.key])
   );
 
   const selectedCreateCount = $derived(
@@ -112,7 +102,7 @@
 
   const expectedCostCode = $derived.by(() => {
     const trimmed = targetMonth.trim();
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(trimmed)) return "";
+    if (!isValidMonth) return "";
     return `COST-${trimmed.slice(0, 4)}${trimmed.slice(5, 7)}`;
   });
 
@@ -121,11 +111,6 @@
       selectedItems.some((it) => it.channel.usageScope === "usdt") &&
       !costPeriods.some((p) => p.periodCode === expectedCostCode)
   );
-
-  function currentMonthStr(): string {
-    const today = ledgerToday();
-    return `${today.year}-${String(today.month).padStart(2, "0")}`;
-  }
 
   function shiftMonth(delta: number) {
     const trimmed = targetMonth.trim();
@@ -188,7 +173,7 @@
           hkdUsages
         });
         for (const item of plan.items) {
-          if (item.action === "create" || item.action === "update") {
+          if (isSyncActionable(item)) {
             nextSelected[item.key] = true;
           }
         }
@@ -212,7 +197,7 @@
     untrack(() => {
       submitError = null;
       submitting = false;
-      targetMonth = currentMonthStr();
+      targetMonth = getMonthGroupKey(new Date());
       includeTrips = true;
     });
     return () => cancelFetch();
@@ -278,80 +263,12 @@
     }
   }
 
-  function hasFee(raw?: string | null): boolean {
-    return (parseDecimalToCents(raw ?? "0") ?? 0) > 0;
-  }
-
   async function handleConfirm() {
     if (selectedItems.length === 0) return;
     submitting = true;
     submitError = null;
     try {
-      const usdtCreates: SaveOfframpUSDTUsagePayload[] = [];
-      const usdtUpdates: { id: number; payload: SaveOfframpUSDTUsagePayload }[] = [];
-      const hkdCreates: SaveOfframpHKDUsagePayload[] = [];
-      const hkdUpdates: { id: number; payload: SaveOfframpHKDUsagePayload }[] = [];
-
-      for (const item of selectedItems) {
-        const seg = item.segment;
-        if (item.channel.usageScope === "usdt") {
-          const payload: SaveOfframpUSDTUsagePayload = {
-            periodInput: seg.periodInput,
-            channelCode: item.channel.code,
-            spendCny: seg.matchedCnyTotal,
-            feeCny: seg.matchedFeeCnyTotal ?? "0.00",
-            grossUsdc: seg.matchedForeignTotal,
-            lockedCashbackRate: item.existingLockedCashbackRate ?? null,
-            ledgerTxCount: seg.matchedCount,
-            markLedgerSynced: true,
-            note: item.note
-          };
-          if (item.action === "update" && item.existingId) {
-            usdtUpdates.push({ id: item.existingId, payload });
-          } else {
-            usdtCreates.push(payload);
-          }
-        } else {
-          const payload: SaveOfframpHKDUsagePayload = {
-            entryMode: "auto",
-            periodInput: seg.periodInput,
-            usageType: "card_spend",
-            channelCode: item.channel.code,
-            usedHkd: seg.matchedForeignTotal,
-            spendCny: seg.matchedCnyTotal,
-            feeCny: seg.matchedFeeCnyTotal ?? "0.00",
-            fxReceivedCny: null,
-            lockedCashbackRate: item.existingLockedCashbackRate ?? null,
-            pinnedBatchCode: "",
-            pinnedSplits: [],
-            ledgerTxCount: seg.matchedCount,
-            markLedgerSynced: true,
-            note: item.note,
-            auditNote: item.existingAuditNote ?? ""
-          };
-          if (item.action === "update" && item.existingId) {
-            hkdUpdates.push({ id: item.existingId, payload });
-          } else {
-            hkdCreates.push(payload);
-          }
-        }
-      }
-
-      for (const u of usdtUpdates) {
-        await saveOfframpUSDTUsage(u.payload, u.id);
-      }
-      if (usdtCreates.length > 0) {
-        await batchCreateOfframpUSDTUsages(usdtCreates);
-      }
-      for (const u of hkdUpdates) {
-        await saveOfframpHKDUsage(u.payload, u.id);
-      }
-      if (hkdCreates.length > 0) {
-        await batchCreateOfframpHKDUsages(hkdCreates);
-      }
-
-      const created = usdtCreates.length + hkdCreates.length;
-      const updated = usdtUpdates.length + hkdUpdates.length;
+      const { created, updated } = await saveMonthlySync(selectedItems);
       const monthLabel = targetMonth.trim();
       const message =
         created > 0 && updated > 0
@@ -372,7 +289,7 @@
 
 {#snippet renderPlanItem(item: MonthlySyncPlanItem)}
   {const badge = $derived(itemBadge(item.action))}
-  {const actionable = $derived(item.action === "create" || item.action === "update")}
+  {const actionable = $derived(isSyncActionable(item))}
   <div class="flex items-start gap-2 px-3 py-2.5">
     {#if actionable}
       <label class="-mt-2 -mr-1 -ml-3 flex size-11 shrink-0 cursor-pointer items-center justify-center">
@@ -416,7 +333,7 @@
           <span>{formatQty(item.existingForeign ?? "0", 3)} {item.currency}</span>
           <span>→</span>
           <span class="text-right font-medium text-foreground">{formatForeign(item.segment.matchedForeignTotal, item.currency)}</span>
-          {#if hasFee(item.segment.matchedFeeCnyTotal) || hasFee(item.existingFeeCny)}
+          {#if hasPaymentFee(item.segment.matchedFeeCnyTotal) || hasPaymentFee(item.existingFeeCny)}
             <span>费 {formatCNY(item.existingFeeCny ?? "0.00")}</span>
             <span>→</span>
             <span class="text-right text-warning-muted">{formatCNY(item.segment.matchedFeeCnyTotal ?? "0.00")}</span>
@@ -426,7 +343,7 @@
         <p class="num flex flex-wrap gap-x-3 gap-y-1">
           <span>{formatCNY(item.segment.matchedCnyTotal)}</span>
           <span>{formatForeign(item.segment.matchedForeignTotal, item.currency)}</span>
-          {#if hasFee(item.segment.matchedFeeCnyTotal)}
+          {#if hasPaymentFee(item.segment.matchedFeeCnyTotal)}
             <span>手续费 <span class="text-warning-muted">{formatCNY(item.segment.matchedFeeCnyTotal ?? "0.00")}</span></span>
           {/if}
         </p>
