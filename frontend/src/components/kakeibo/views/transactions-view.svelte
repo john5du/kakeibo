@@ -264,6 +264,9 @@
     try {
       await deleteTransaction(deletingTx.id);
       emitToast({ level: "success", message: "流水已删除" });
+      if (result && result.page > 1 && result.items.length === 1 && result.items[0].id === deletingTx.id) {
+        filters = { ...filters, page: result.page - 1 };
+      }
       deleteConfirmOpen = false;
       deletingTx = null;
       onDataChanged();
