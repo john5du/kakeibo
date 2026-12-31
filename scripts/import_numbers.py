@@ -299,7 +299,12 @@ def parse_tabular_ledger(
     # 1. Parse main transactions table
     normal_transactions: list[dict[str, Any]] = []
     settlements_by_trip: dict[str, dict[str, Any]] = {}
-    accounts_currency: dict[str, str] = {}
+    account_foreign_counts: dict[str, dict[str, int]] = {}
+
+    def record_account_currency(account_name: str, currency_code: str) -> None:
+        counts = account_foreign_counts.setdefault(account_name, {})
+        if currency_code and currency_code != "CNY":
+            counts[currency_code] = counts.get(currency_code, 0) + 1
 
     if tx_rows:
         header_idx = find_header_row(tx_rows, TX_HEADER_ALIASES, required={"occurred_at", "amount"})
@@ -330,7 +335,7 @@ def parse_tabular_ledger(
             note = clean_text(cell_at(row, cols.get("note")))
             foreign_amount, currency = parse_foreign_fields(row, cols, f"交易流水第 {row_num} 行", stats)
             if account and account != trip_summary_account:
-                accounts_currency.setdefault(account, currency or "CNY")
+                record_account_currency(account, currency)
 
             # Trip settlement summary row inside main transactions
             if account == trip_summary_account and note:
@@ -356,7 +361,7 @@ def parse_tabular_ledger(
 
             if not account:
                 account = "默认账户"
-                accounts_currency.setdefault(account, "CNY")
+                record_account_currency(account, currency)
             if not category:
                 category = "📦其他支出" if direction == "expense" else "📩其他收入"
 
@@ -426,7 +431,7 @@ def parse_tabular_ledger(
                 account = clean_text(cell_at(row, cols.get("account"))) or "默认账户"
                 note = clean_text(cell_at(row, cols.get("note")))
                 foreign_amount, currency = parse_foreign_fields(row, cols, f"旅行明细第 {row_num} 行", stats)
-                accounts_currency.setdefault(account, currency or "CNY")
+                record_account_currency(account, currency)
 
                 amount_str = format_cny(amount)
                 occurred_iso = occurred.isoformat()
@@ -547,8 +552,11 @@ def parse_tabular_ledger(
 
     bundle: dict[str, Any] = {
         "accounts": [
-            {"name": name, "defaultCurrency": cur}
-            for name, cur in accounts_currency.items()
+            {
+                "name": name,
+                "defaultCurrency": max(counts.items(), key=lambda item: item[1])[0] if counts else "CNY",
+            }
+            for name, counts in account_foreign_counts.items()
         ],
         "transactions": normal_transactions,
         "trips": trips_payload,

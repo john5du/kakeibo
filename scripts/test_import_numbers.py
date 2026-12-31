@@ -260,6 +260,34 @@ class ImportNumbersTests(unittest.TestCase):
         self.assertIn((2025, 12), parsed.local_monthly)
         self.assertIn((2026, 1), parsed.local_monthly)
 
+    def test_account_default_currency_infers_foreign_after_blank_rows(self) -> None:
+        tx_rows = [
+            ["日期", "类型", "类别", "金额", "账户", "备注", "对手金额", "对手币种"],
+            ["2026-01-01 10:00:00", "支出", "🏠住宿", "100", "U", "首笔无原币", "", ""],
+            ["2026-01-02 10:00:00", "支出", "🍽️餐饮", "50", "旅卡", "主账无原币", "", ""],
+            ["2026-01-03 10:00:00", "支出", "🍽️餐饮", "80", "多币卡", "首笔无原币", "", ""],
+            ["2026-01-04 10:00:00", "支出", "🍽️餐饮", "20", "现金", "人民币支出", "", ""],
+            ["2026-01-05 10:00:00", "支出", "🛍️购物", "72", "U", "次笔美元", "10", "usd"],
+            ["2026-01-06 10:00:00", "支出", "🛍️购物", "50", "多币卡", "日元", "1000", "JPY"],
+            ["2026-01-07 10:00:00", "支出", "🛍️购物", "90", "多币卡", "港币1", "100", "HKD"],
+            ["2026-01-08 10:00:00", "支出", "🛍️购物", "90", "多币卡", "港币2", "100", "HKD"],
+            ["2026-01-09 10:00:00", "支出", "🍽️餐饮", "30", "现金", "显式CNY", "30", "CNY"],
+        ]
+        trip_exp_rows = [
+            ["旅行名称", "日期", "类别", "金额", "账户", "备注", "对手金额", "对手币种"],
+            ["合成旅行", "2026-02-01 12:00:00", "🚌交通", "100", "旅卡", "港铁", "110", "hkd"],
+        ]
+        parsed = mod.parse_tabular_ledger(tx_rows, trip_exp_rows)
+        self.assertEqual(
+            parsed.bundle["accounts"],
+            [
+                {"name": "U", "defaultCurrency": "USD"},
+                {"name": "旅卡", "defaultCurrency": "HKD"},
+                {"name": "多币卡", "defaultCurrency": "HKD"},
+                {"name": "现金", "defaultCurrency": "CNY"},
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
