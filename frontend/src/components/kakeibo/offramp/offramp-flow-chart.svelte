@@ -366,7 +366,7 @@
             </span>
           {/if}
         </div>
-        <span class="font-body text-[11px] text-muted-foreground">
+        <span class="hidden font-body text-[11px] text-muted-foreground sm:inline">
           悬停或点击节点 / 流带追踪路径
         </span>
       {/if}

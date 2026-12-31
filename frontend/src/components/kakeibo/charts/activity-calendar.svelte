@@ -24,9 +24,9 @@
 <section class={["almanac-sheet flex min-w-0 flex-col", { income }]}>
   <div class="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-b border-border px-4 sm:px-6">
     <h2 class="text-base">收支日历</h2>
-    <div class="flex text-sm font-medium">
+    <div class="flex self-stretch text-sm font-medium">
       {#each ["支出", "收入"] as label, i (label)}
-        <button type="button" class="focus-ring-inset min-h-10 px-3 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+        <button type="button" class="focus-ring-inset min-h-[3.25rem] px-3 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
           aria-pressed={income === Boolean(i)} onclick={() => (income = Boolean(i))}>{label}</button>
       {/each}
     </div>
@@ -41,7 +41,7 @@
       {#each data.days as day (day.day)}
         <button
           type="button"
-          class={["day num min-h-8 text-sm pointer-coarse:min-h-11", { current: day.day === period }]}
+          class={["day num min-h-8 min-w-0 text-sm pointer-coarse:min-h-11", { current: day.day === period }]}
           style:grid-column-start={day.day === 1 ? firstColumn : undefined}
           data-level={level(day[field])}
           aria-label={`${data.month} 月 ${day.day} 日，收入 ${formatCNY(day.incomeCny)}，支出 ${formatCNY(day.expenseCny)}，${day.count} 笔流水`}
@@ -77,6 +77,9 @@
   [data-level="1"] { background: color-mix(in oklab, var(--tone) 18%, var(--color-sheet)); }
   [data-level="2"] { background: color-mix(in oklab, var(--tone) 32%, var(--color-sheet)); }
   [data-level="3"] { background: color-mix(in oklab, var(--tone) 50%, var(--color-sheet)); }
+  :global(:root.dark) [data-level="3"],
+  :global([data-mode="dark"]) [data-level="3"] { background: color-mix(in oklab, var(--tone) 42%, var(--color-sheet)); }
   [data-level="4"] { background: var(--tone); color: var(--color-sheet); }
-  .day.current, .day:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 1px; }
+  .day.current, .day:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
+  [data-level="4"].current { box-shadow: inset 0 0 0 2px var(--color-ink), inset 0 0 0 3px var(--color-sheet); }
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Layers, Pencil, Trash2 } from "@lucide/svelte";
+  import { Layers, Pencil, Plus, Trash2 } from "@lucide/svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import {
@@ -23,12 +23,14 @@
   let {
     hkdUsages = [],
     showExFeeCompare = $bindable(true),
+    onAdd,
     onOpenAllocations,
     onEdit,
     onDelete
   }: {
     hkdUsages: ComputedHKDUsage[];
     showExFeeCompare?: boolean;
+    onAdd?: () => void;
     onOpenAllocations: (u: ComputedHKDUsage) => void;
     onEdit: (u: ComputedHKDUsage) => void;
     onDelete: (u: ComputedHKDUsage) => void;
@@ -78,7 +80,7 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <label class="inline-flex cursor-pointer items-center gap-1.5 border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none">
+      <label class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none focus-within:outline-2 focus-within:outline-[var(--ring)]">
         <input
           type="checkbox"
           bind:checked={showExFeeCompare}
@@ -90,7 +92,7 @@
         {/if}
       </label>
 
-      <div class="inline-flex border border-border bg-surface-subtle p-0.5 text-xs">
+      <div class="inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs">
         {#each [
           { id: "all", label: "全部" },
           { id: "card_spend", label: "刷卡消费" },
@@ -99,10 +101,13 @@
         ] as f (f.id)}
           <button
             type="button"
+            aria-pressed={hkdFilter === f.id}
             onclick={() => (hkdFilter = f.id as typeof hkdFilter)}
             class={cn(
-              "focus-ring-inset px-2.5 py-1 font-display font-medium transition-colors",
-              hkdFilter === f.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+              "surface-transition focus-ring-inset inline-flex min-h-8 shrink-0 items-center rounded-pill px-2.5 py-1 font-display",
+              hkdFilter === f.id
+                ? "bg-card font-semibold text-foreground ring-1 ring-border"
+                : "font-medium text-muted-foreground hover:text-foreground"
             )}
           >
             {f.label}
@@ -113,7 +118,15 @@
   </div>
 
   {#if filteredHKD.length === 0}
-    <p class="px-6 py-12 text-center font-body text-sm text-muted-foreground">暂无匹配的 HKD 去向记录。</p>
+    <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+      <p class="font-body text-sm text-muted-foreground">暂无匹配的 HKD 去向记录。</p>
+      {#if hkdUsages.length === 0 && onAdd}
+        <Button type="button" variant="outline" size="sm" onclick={onAdd}>
+          <Plus class="size-3.5" aria-hidden="true" />
+          <span>新增 HKD 去向</span>
+        </Button>
+      {/if}
+    </div>
   {:else}
     <div class="divide-y divide-border">
       {#each filteredHKD as u (u.id)}
@@ -165,7 +178,7 @@
 
             <!-- Right aligned metrics + actions -->
             <div class="flex shrink-0 flex-wrap items-center justify-between gap-4 lg:flex-nowrap lg:justify-end">
-              <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-right sm:grid-cols-4 md:w-auto md:grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] md:gap-x-4 xl:gap-x-5">
+              <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-left sm:grid-cols-4 sm:text-right md:w-auto md:grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] md:gap-x-4 xl:gap-x-5">
                 <div>
                   <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">净用 HKD</p>
                   <p class="num font-mono text-sm font-medium whitespace-nowrap text-foreground">
@@ -215,11 +228,12 @@
                 </div>
               </div>
 
-              <div class="inline-flex shrink-0 items-center gap-1">
+              <div class="ml-auto inline-flex shrink-0 items-center gap-1 md:ml-0">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  class="text-muted-foreground hover:text-foreground"
                   disabled={u.allocations.length === 0}
                   onclick={() => onOpenAllocations(u)}
                   title={u.allocations.length > 0 ? `查看关联批次（${u.allocations.length} 批）` : "暂无关联批次"}
@@ -227,11 +241,11 @@
                 >
                   <Layers class="size-3.5" aria-hidden="true" />
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEdit(u)} title="编辑" aria-label={`编辑 ${formatHKDUsageLabel(u)}`}>
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(u)} title="编辑" aria-label={`编辑 ${formatHKDUsageLabel(u)}`}>
                   <Pencil class="size-3.5" aria-hidden="true" />
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDelete(u)} title="删除" aria-label={`删除 ${formatHKDUsageLabel(u)}`}>
-                  <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(u)} title="删除" aria-label={`删除 ${formatHKDUsageLabel(u)}`}>
+                  <Trash2 class="size-3.5" aria-hidden="true" />
                 </Button>
               </div>
             </div>

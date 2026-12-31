@@ -15,7 +15,7 @@
 <div
   {...rest}
   class={cn(
-    "shrink-0 grid grid-cols-[1fr_1.8fr] gap-2 border-t border-border bg-surface-subtle/60 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex sm:items-center sm:justify-end sm:px-6 sm:py-3.5 short-screen:pt-2 short-screen:pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+    "shrink-0 grid grid-cols-[1fr_1.8fr] gap-2 border-t border-border bg-surface-subtle/60 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [&>:only-child]:col-span-full sm:flex sm:items-center sm:justify-end sm:px-6 sm:py-3.5 short-screen:pt-2 short-screen:pb-[max(0.5rem,env(safe-area-inset-bottom))]",
     className
   )}
 >

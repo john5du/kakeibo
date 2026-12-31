@@ -217,11 +217,11 @@
       {/if}
     </div>
     <div class="inline-flex shrink-0 items-center gap-0.5">
-      <Button type="button" variant="ghost" size="icon-sm" onclick={() => openEditRule(r)} aria-label="编辑返现规则">
+      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => openEditRule(r)} aria-label="编辑返现规则">
         <Pencil class={options.compactIcon === false ? "size-3.5" : "size-3"} aria-hidden="true" />
       </Button>
-      <Button type="button" variant="ghost" size="icon-sm" onclick={() => confirmDeleteRule(r)} aria-label="删除返现规则">
-        <Trash2 class={options.compactIcon === false ? "size-3.5 text-destructive-muted" : "size-3 text-destructive-muted"} aria-hidden="true" />
+      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => confirmDeleteRule(r)} aria-label="删除返现规则">
+        <Trash2 class={options.compactIcon === false ? "size-3.5" : "size-3"} aria-hidden="true" />
       </Button>
     </div>
   </div>
@@ -322,13 +322,14 @@
                       </div>
 
                       <div class="inline-flex shrink-0 items-center gap-1">
-                        <Button type="button" variant="ghost" size="icon-sm" onclick={() => openEditChannel(ch)} aria-label={`编辑 ${ch.code}`}>
+                        <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => openEditChannel(ch)} aria-label={`编辑 ${ch.code}`}>
                           <Pencil class="size-3.5" aria-hidden="true" />
                         </Button>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-sm"
+                          class="text-muted-foreground hover:text-destructive-muted"
                           onclick={() =>
                             requestConfirm(
                               `删除渠道「${ch.code}」？`,
@@ -340,7 +341,7 @@
                             )}
                           aria-label={`删除 ${ch.code}`}
                         >
-                          <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
+                          <Trash2 class="size-3.5" aria-hidden="true" />
                         </Button>
                       </div>
                     </div>
@@ -359,7 +360,7 @@
                             <button
                               type="button"
                               onclick={() => openEditChannel(ch)}
-                              class="focus-ring font-body text-xs text-primary-signal hover:underline"
+                              class="focus-ring inline-flex items-center font-body text-xs text-primary-signal hover:underline"
                             >
                               未绑定，点击关联账户
                             </button>
@@ -389,7 +390,7 @@
                         <button
                           type="button"
                           onclick={() => openAddRule(ch.code)}
-                          class="focus-ring self-start font-display text-xs font-medium text-primary-signal hover:underline sm:self-end"
+                          class="focus-ring inline-flex items-center self-start font-display text-xs font-medium text-primary-signal hover:underline sm:self-end"
                         >
                           + 新增规则
                         </button>
@@ -405,6 +406,7 @@
                       <div class="border-t border-border bg-paper-2/60">
                         <button
                           type="button"
+                          aria-expanded={isExpanded}
                           onclick={() => toggleChannelRules(ch.code)}
                           class="focus-ring-inset flex w-full items-center justify-between px-4 py-2 text-left text-xs hover:bg-surface-subtle/60"
                         >

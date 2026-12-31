@@ -47,11 +47,11 @@
         <img
           src="/icon.svg"
           alt=""
-          width={24}
-          height={24}
-          class="size-6 shrink-0"
+          width={26}
+          height={26}
+          class="size-6 shrink-0 sm:size-[26px]"
         />
-        <span class="font-display text-sm font-semibold text-foreground">家计簿</span>
+        <span class="font-display text-base font-semibold tracking-tight text-foreground">家计簿</span>
       </div>
 
       <ThemeToggle showLabel />
@@ -112,7 +112,7 @@
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "login-error" : undefined}
               placeholder="输入管理密钥"
-              class="h-10 bg-sheet pl-9 pr-11 font-mono text-sm placeholder:font-body"
+              class="h-10 bg-sheet pl-9 pr-12 font-mono text-sm placeholder:font-body"
               oninput={() => {
                 if (error) {
                   error = "";
@@ -125,7 +125,7 @@
               aria-label={showToken ? "隐藏密钥" : "显示密钥"}
               title={showToken ? "隐藏密钥" : "显示密钥"}
               onclick={() => (showToken = !showToken)}
-              class="surface-transition focus-ring-inset absolute top-1/2 right-1 flex h-8 w-8 -translate-y-1/2 items-center justify-center whitespace-nowrap rounded-pill text-muted-foreground hover:bg-surface-subtle hover:text-foreground disabled:cursor-not-allowed disabled:opacity-55"
+              class="surface-transition focus-ring-inset absolute top-1/2 right-1 pointer-coarse:right-0 flex h-8 w-8 -translate-y-1/2 items-center justify-center whitespace-nowrap rounded-pill text-muted-foreground hover:bg-surface-subtle hover:text-foreground disabled:cursor-not-allowed disabled:opacity-55"
             >
               {#if showToken}
                 <EyeOff class="h-4 w-4" aria-hidden="true" />

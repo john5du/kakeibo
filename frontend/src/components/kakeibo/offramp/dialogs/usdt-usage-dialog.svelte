@@ -215,7 +215,7 @@
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">消费渠道</span>
             <Select bind:value={channelCode}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="选择消费渠道">
                 <span>
                   {selectedChannel ? `${selectedChannel.code}${selectedChannel.accountName ? `（${selectedChannel.accountName}）` : ""}` : channelCode}
                 </span>

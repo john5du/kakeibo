@@ -47,7 +47,7 @@
     </tbody>
     <tfoot class="border-t-2 border-rule-strong bg-surface-subtle/70 font-semibold">
       <tr>
-        <th scope="row">全年合计</th>
+        <th scope="row" class="font-display font-semibold">全年合计</th>
         {@render amounts(data)}
       </tr>
     </tfoot>
@@ -55,6 +55,7 @@
 </section>
 
 <style>
+  th { font-weight: 500; }
   th:first-child { text-align: left; }
   @media (width >= 48rem) {
     :is(th, td) {
@@ -74,7 +75,7 @@
     }
     tr {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr) auto;
       align-items: center;
       gap: var(--space-2xs) var(--space-xs);
       padding: var(--space-sm) var(--space-md);
@@ -95,18 +96,22 @@
       font-weight: 400;
     }
     th:first-child { grid-area: 1 / 1; }
-    td:nth-child(2) { justify-content: flex-start; }
+    td:nth-child(2) {
+      grid-area: 2 / 1 / 3 / 3;
+      justify-content: flex-start;
+    }
     td:nth-child(2)::before { content: "收入"; }
+    td:nth-child(3) { grid-area: 2 / 3; }
     td:nth-child(3)::before { content: "支出"; }
     td:nth-child(4) {
-      grid-area: 1 / 2;
+      grid-area: 1 / 3;
       font-size: var(--text-sm);
     }
     td:nth-child(4)::before { content: "结余"; }
     td:last-child {
-      grid-area: 1 / 1;
+      grid-area: 1 / 2;
       justify-self: start;
-      margin-left: 4.25rem;
+      margin-left: 0;
       pointer-events: none;
     }
     td:last-child::after { content: "笔"; }

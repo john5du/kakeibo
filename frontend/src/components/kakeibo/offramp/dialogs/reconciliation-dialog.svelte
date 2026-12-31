@@ -109,7 +109,7 @@
         <div class="space-y-1.5">
           <span class="block font-body text-sm font-medium text-foreground">渠道</span>
           <Select bind:value={recChannel}>
-            <SelectTrigger><span>{recChannel}</span></SelectTrigger>
+            <SelectTrigger aria-label="选择渠道"><span>{recChannel}</span></SelectTrigger>
             <SelectContent>
               {#each reconChannels as ch (ch.code)}
                 <SelectItem value={ch.code} label={ch.code}>{ch.code}（{ch.name}）</SelectItem>
@@ -117,7 +117,7 @@
             </SelectContent>
           </Select>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <label for="rec-date" class="block font-body text-sm font-medium text-foreground">核对日期</label>
             <Input id="rec-date" type="date" bind:value={recDate} class="num" required />
@@ -127,7 +127,7 @@
             <Input id="rec-app" type="text" inputmode="decimal" placeholder="0.00" bind:value={recAppUsd} class="num" required />
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <label for="rec-red" class="block font-body text-sm font-medium text-foreground">累计兑换实得 USDC</label>
             <Input id="rec-red" type="text" inputmode="decimal" placeholder="0.00" bind:value={recRedeemedUsdc} class="num" required />
@@ -137,7 +137,7 @@
             <Input id="rec-unred" type="text" inputmode="decimal" placeholder="0.00" bind:value={recUnredeemedUsd} class="num" required />
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <label for="rec-tok" class="block font-body text-sm font-medium text-foreground">累计已兑换代币数（选填）</label>
             <Input id="rec-tok" type="text" inputmode="decimal" placeholder="0.0000" bind:value={recTokenQty} class="num" />

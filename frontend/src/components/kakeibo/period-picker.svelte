@@ -53,7 +53,7 @@
       onValueChange={(v) => { if (v) year = Number(v); }}
       items={years.map((y) => ({ value: String(y), label: `${y} 年` }))}
     >
-      <SelectTrigger size="sm" aria-label="选择年份" class="justify-center gap-0 px-0.5 min-[360px]:gap-1 min-[360px]:px-1 sm:justify-between sm:px-3">
+      <SelectTrigger size="sm" aria-label="选择年份" class="justify-center gap-0 px-0.5 min-[360px]:gap-1 min-[360px]:px-1.5 min-[380px]:px-2 sm:justify-between sm:px-3">
         <span class="num">{year}<span class={monthly ? "max-[360px]:hidden" : undefined}> 年</span></span>
       </SelectTrigger>
       <SelectContent>
@@ -72,7 +72,7 @@
         onValueChange={(v) => { if (v) month = Number(v); }}
         items={months.map((m) => ({ value: String(m), label: `${m} 月` }))}
       >
-        <SelectTrigger size="sm" aria-label="选择月份" class="justify-center gap-0 px-0.5 min-[360px]:gap-1 min-[360px]:px-1 sm:justify-between sm:px-3">
+        <SelectTrigger size="sm" aria-label="选择月份" class="justify-center gap-0 px-0.5 min-[360px]:gap-1 min-[360px]:px-1.5 min-[380px]:px-2 sm:justify-between sm:px-3">
           <span class="num">{month}<span class="max-[360px]:hidden"> 月</span></span>
         </SelectTrigger>
         <SelectContent>

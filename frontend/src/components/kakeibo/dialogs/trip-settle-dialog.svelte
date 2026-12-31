@@ -188,7 +188,7 @@
           </div>
           <div>
             <span>入主账</span>
-            <strong class="num">
+            <strong class={!splitInvalid && netCents !== null ? "num text-primary-signal" : "num"}>
               {!splitInvalid && netCents !== null ? formatCNY(formatCentsToDecimal(netCents)) : "—"}
             </strong>
           </div>
@@ -200,7 +200,7 @@
             <Calculator class="size-3.5 text-muted-foreground" aria-hidden="true" />
             <span>按人数均摊</span>
           </div>
-          <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:items-end">
+          <div class="mt-2.5 grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3">
             <div class="space-y-1">
               <label for="split-people" class="block font-body text-sm text-muted-foreground">
                 总人数

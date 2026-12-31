@@ -4,8 +4,11 @@
     Database,
     Globe,
     LogOut,
+    Monitor,
+    Moon,
     RefreshCw,
     Smartphone,
+    Sun,
     Tag
   } from "@lucide/svelte";
 
@@ -22,7 +25,11 @@
   import type { Account, AuthVerifyResponse, Category, LedgerSettings } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
-  const THEME_OPTIONS: ThemePreference[] = ["system", "light", "dark"];
+  const THEME_OPTIONS = [
+    { value: "system" as ThemePreference, icon: Monitor },
+    { value: "light" as ThemePreference, icon: Sun },
+    { value: "dark" as ThemePreference, icon: Moon }
+  ] as const;
 
   let {
     settings,
@@ -266,22 +273,28 @@
     <div class="almanac-sheet divide-y divide-border">
       <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
         <span class="min-w-0 font-display text-sm font-medium text-foreground">主题</span>
-        <div class="w-full shrink-0 sm:w-60">
-          <Select
-            value={theme.theme}
-            onValueChange={(v) => theme.setTheme(v as ThemePreference)}
-          >
-            <SelectTrigger aria-label="选择外观主题">
-              <span>{THEME_LABELS[theme.theme]}</span>
-            </SelectTrigger>
-            <SelectContent>
-              {#each THEME_OPTIONS as pref (pref)}
-                <SelectItem value={pref} label={THEME_LABELS[pref]}>
-                  {THEME_LABELS[pref]}
-                </SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
+        <div
+          role="group"
+          aria-label="选择外观主题"
+          class="grid w-full shrink-0 grid-cols-3 divide-x divide-border overflow-hidden rounded-pill border border-input bg-sheet sm:w-72"
+        >
+          {#each THEME_OPTIONS as opt (opt.value)}
+            {const active = $derived(theme.theme === opt.value)}
+            <button
+              type="button"
+              aria-pressed={active}
+              onclick={() => theme.setTheme(opt.value)}
+              class={cn(
+                "surface-transition focus-ring-inset inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap px-2 font-display text-sm pointer-coarse:min-h-11",
+                active
+                  ? "bg-foreground font-semibold text-background"
+                  : "font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+              )}
+            >
+              <opt.icon class="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{THEME_LABELS[opt.value]}</span>
+            </button>
+          {/each}
         </div>
       </div>
     </div>

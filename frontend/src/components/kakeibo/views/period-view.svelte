@@ -85,12 +85,12 @@
     {#if data}
       <div class="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground lg:order-none lg:ml-auto lg:mr-3 lg:w-auto lg:text-sm">
         {#if "months" in data}
-          <span>记账起始 <span class="num">{data.trackingStartDate ?? "—"}</span></span>
-          <span>已记 <span class="num">{data.trackedDays}</span> 天</span>
+          <span>记账起始 <span class="num text-foreground">{data.trackingStartDate ?? "—"}</span></span>
+          <span>已记 <span class="num text-foreground">{data.trackedDays}</span> 天</span>
         {:else}
-          <span>本月记账 <span class="num">{data.days.filter((day) => day.count > 0).length}</span> 天</span>
+          <span>本月记账 <span class="num text-foreground">{data.days.filter((day) => day.count > 0).length}</span> 天</span>
         {/if}
-        <span class="ml-auto"><span class="num">{data.transactionCount}</span> 笔流水</span>
+        <span class="ml-auto"><span class="num text-foreground">{data.transactionCount}</span> 笔流水</span>
       </div>
     {/if}
     {#if monthly}

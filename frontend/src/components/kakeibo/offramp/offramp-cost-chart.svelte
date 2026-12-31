@@ -46,8 +46,7 @@
 
   const top = 16;
   const bottom = $derived(height - 28);
-  const left = 52;
-  const right = $derived(Math.max(left + 10, width - 10));
+  const right = $derived(Math.max(56, width - 10));
   const plotHeight = $derived(Math.max(10, bottom - top));
 
   const yPriceScale = $derived.by(() => {
@@ -77,6 +76,7 @@
       label: value.toFixed(3)
     }))
   );
+  const left = $derived(Math.max(46, 12 + Math.max(4, ...yTicks.map((t) => t.label.length)) * 7.5));
 
   const xScale = $derived(
     scaleBand<number>()
@@ -129,40 +129,9 @@
 
 {#if canRender}
   <div class="almanac-sheet overflow-hidden">
-    <!-- Top readout strip & legend -->
-    <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <span class="num font-mono text-sm font-semibold text-foreground">
-          {formatCostPeriodLabel(activeItem?.period.periodCode)}
-        </span>
-        {#if activeItem}
-          <span class="text-xs text-muted-foreground">
-            期末均价
-            <span class="num ml-1 font-mono font-medium text-primary-signal">
-              {formatRate(activeItem.period.endingAvgCost, 6)}
-            </span>
-          </span>
-          <span class="text-xs text-muted-foreground">
-            当月买价
-            <span class="num ml-1 font-mono font-medium text-info-muted">
-              {activeItem.monthBuyAvg !== null ? formatRate(activeItem.period.monthBuyAvg, 4) : "无买入"}
-            </span>
-          </span>
-          <span class="text-xs text-muted-foreground">
-            期末持仓
-            <span class="num ml-1 font-mono text-foreground">
-              {formatQty(activeItem.period.endingUsdt, 3)} USDT
-            </span>
-          </span>
-          <span class="text-xs text-muted-foreground">
-            期末成本
-            <span class="num ml-1 font-mono text-foreground">
-              {activeItem.period.endingCostCny ? formatCNY(activeItem.period.endingCostCny) : "—"}
-            </span>
-          </span>
-        {/if}
-      </div>
-
+    <!-- Header & legend -->
+    <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+      <h2 class="font-display text-base font-semibold">持仓均价与买价趋势</h2>
       <div class="flex flex-wrap items-center gap-3 font-body text-xs text-muted-foreground">
         <span class="inline-flex items-center gap-1.5">
           <span class="h-0.5 w-3.5 bg-primary-signal" aria-hidden="true"></span>
@@ -179,10 +148,51 @@
       </div>
     </div>
 
+    <!-- Active period readout strip -->
+    <div class="flex min-h-[2.75rem] flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-surface-subtle/35 px-4 py-2 text-xs sm:px-6">
+      <span class="num font-mono text-sm font-semibold text-foreground">
+        {formatCostPeriodLabel(activeItem?.period.periodCode)}
+      </span>
+      {#if activeItem}
+        <span class="text-muted-foreground">
+          期末均价
+          <span class="num ml-1 font-mono font-medium text-primary-signal">
+            {formatRate(activeItem.period.endingAvgCost, 6)}
+          </span>
+        </span>
+        <span class="text-muted-foreground">
+          当月买价
+          <span class="num ml-1 font-mono font-medium text-info-muted">
+            {activeItem.monthBuyAvg !== null ? formatRate(activeItem.period.monthBuyAvg, 4) : "无买入"}
+          </span>
+        </span>
+        <span class="text-muted-foreground">
+          期末持仓
+          <span class="num ml-1 font-mono text-foreground">
+            {formatQty(activeItem.period.endingUsdt, 3)} USDT
+          </span>
+        </span>
+        <span class="text-muted-foreground">
+          期末成本
+          <span class="num ml-1 font-mono text-foreground">
+            {activeItem.period.endingCostCny ? formatCNY(activeItem.period.endingCostCny) : "—"}
+          </span>
+        </span>
+      {/if}
+    </div>
+
     <!-- SVG Trend Chart -->
     <div class="px-2 py-3 sm:px-4">
       <div class="h-48 w-full sm:h-56" bind:clientWidth={width} bind:clientHeight={height}>
-        <svg viewBox={`0 0 ${width} ${height}`} class="size-full" role="group" aria-label="原池持仓均价与当月买价趋势图">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          class="size-full"
+          role="group"
+          aria-label="原池持仓均价与当月买价趋势图"
+          onpointerleave={(event) => {
+            if (event.pointerType === "mouse") hoveredIndex = null;
+          }}
+        >
           <!-- Horizontal grid ticks -->
           {#each yTicks as tick (tick.value)}
             <line
@@ -288,6 +298,7 @@
               width={interval}
               {height}
               fill="transparent"
+              class="cursor-pointer"
               role="button"
               tabindex="0"
               aria-label={`${formatCostPeriodLabel(p.period.periodCode)}，期末均价 ${formatRate(p.period.endingAvgCost, 6)}，当月买价 ${p.monthBuyAvg !== null ? formatRate(p.period.monthBuyAvg, 4) : "无买入"}，期末持仓 ${formatQty(p.period.endingUsdt, 3)} USDT`}

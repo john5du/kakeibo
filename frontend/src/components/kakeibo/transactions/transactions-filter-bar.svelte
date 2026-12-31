@@ -165,14 +165,17 @@
       class="gap-1.5 px-3 lg:hidden"
     >
       <SlidersHorizontal class="size-4" aria-hidden="true" />
-      {filtersOpen ? "收起" : "筛选"}
+      <span>{filtersOpen ? "收起" : "筛选"}</span>
+      {#if hasActiveFilters && !filtersOpen}
+        <span class="size-1.5 shrink-0 rounded-pill bg-primary-signal" aria-hidden="true"></span>
+      {/if}
     </Button>
     {#if !filtersOpen}
       <div class="col-span-2 flex items-center justify-between gap-2 text-sm lg:hidden">
         <span class="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{filterDescription}</span>
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
           {#if hasActiveFilters}
-            <Button type="button" variant="ghost" size="sm" onclick={onReset} class="gap-1 px-1">
+            <Button type="button" variant="ghost" size="sm" onclick={onReset} class="gap-1 px-2 text-muted-foreground">
               <RotateCcw class="size-3.5" aria-hidden="true" />重置
             </Button>
           {/if}
@@ -310,7 +313,7 @@
       </div>
 
       <div class="col-span-full flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <div class="inline-flex min-h-9 w-full items-stretch border border-input bg-card text-sm sm:w-auto">
+        <div class="inline-flex min-h-9 w-full divide-x divide-border overflow-hidden rounded-pill border border-input bg-sheet text-sm sm:w-auto">
           <button
             type="button"
             aria-pressed={timeMode === "ym"}
@@ -319,10 +322,10 @@
               page = 1;
             }}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap px-1 font-display sm:px-3 text-sm font-medium",
+              "surface-transition focus-ring-inset inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "ym"
-                ? "bg-foreground text-sheet"
-                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
             )}
           >
             按年月
@@ -335,10 +338,10 @@
               page = 1;
             }}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap border-l border-input px-1 font-display sm:px-3 text-sm font-medium",
+              "surface-transition focus-ring-inset inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "range"
-                ? "bg-foreground text-sheet"
-                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
             )}
           >
             自定义日期
@@ -351,10 +354,10 @@
               page = 1;
             }}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex flex-1 items-center justify-center whitespace-nowrap border-l border-input px-1 font-display sm:px-3 text-sm font-medium",
+              "surface-transition focus-ring-inset inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "all"
-                ? "bg-foreground text-sheet"
-                : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
             )}
           >
             全部时间
@@ -558,7 +561,7 @@
       class="summary-grid grid grid-cols-2 border-t border-border bg-sheet/60 md:grid-cols-4"
     >
       {#each [1, 2, 3, 4] as col (col)}
-        <div class="px-4 py-3 sm:px-5">
+        <div class="px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
           <div class="almanac-skeleton h-5 w-20"></div>
           <div class="almanac-skeleton mt-0.5 h-6 w-24"></div>
         </div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FileSpreadsheet, Plus } from "@lucide/svelte";
+  import { FileSpreadsheet } from "@lucide/svelte";
   import { Button } from "@/components/ui/button";
   import {
     buildDuplicateBatchDateRouteKeys,
@@ -71,13 +71,13 @@
 <div class="space-y-4">
   <!-- Sub-view Switcher -->
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="inline-flex rounded-pill border border-border bg-surface-subtle p-0.5 text-sm">
+    <div class="inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-sm">
       <button
         type="button"
         aria-pressed={subView === "usdt"}
         onclick={() => (subView = "usdt")}
         class={cn(
-          "surface-transition focus-ring-inset rounded-pill px-3 py-1.5 font-display text-xs sm:text-sm",
+          "surface-transition focus-ring-inset inline-flex min-h-8 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm",
           subView === "usdt"
             ? "bg-sheet font-semibold text-foreground ring-1 ring-border"
             : "font-medium text-muted-foreground hover:text-foreground"
@@ -90,7 +90,7 @@
         aria-pressed={subView === "hkd"}
         onclick={() => (subView = "hkd")}
         class={cn(
-          "surface-transition focus-ring-inset rounded-pill px-3 py-1.5 font-display text-xs sm:text-sm",
+          "surface-transition focus-ring-inset inline-flex min-h-8 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm",
           subView === "hkd"
             ? "bg-sheet font-semibold text-foreground ring-1 ring-border"
             : "font-medium text-muted-foreground hover:text-foreground"
@@ -110,17 +110,6 @@
         <FileSpreadsheet class="size-3.5" aria-hidden="true" />
         <span>FIFO 分摊审计 <span class="num ml-0.5 opacity-75">({allocations.length})</span></span>
       </Button>
-      {#if subView === "usdt"}
-        <Button type="button" variant="outline" size="sm" onclick={onAddUSDT}>
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>新增 USDT 直刷</span>
-        </Button>
-      {:else}
-        <Button type="button" variant="outline" size="sm" onclick={onAddHKD}>
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>新增 HKD 去向</span>
-        </Button>
-      {/if}
     </div>
   </div>
 
@@ -128,6 +117,7 @@
     <OfframpHkdUsagesList
       {hkdUsages}
       bind:showExFeeCompare
+      onAdd={onAddHKD}
       onOpenAllocations={openHkdAllocations}
       onEdit={onEditHKD}
       onDelete={onDeleteHKD}
@@ -136,6 +126,7 @@
     <OfframpUsdtUsagesList
       {usdtUsages}
       bind:showExFeeCompare
+      onAdd={onAddUSDT}
       onEdit={onEditUSDT}
       onDelete={onDeleteUSDT}
     />

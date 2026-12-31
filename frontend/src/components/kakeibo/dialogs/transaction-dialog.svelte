@@ -308,18 +308,18 @@
     </DialogHeader>
 
     <form id="tx-form" onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
-      <DialogBody class="space-y-3">
+      <DialogBody class="space-y-3.5">
         <!-- Direction Segmented Control -->
-        <div class="grid grid-cols-2 border border-input bg-surface-subtle">
+        <div class="grid grid-cols-2 divide-x divide-border overflow-hidden rounded-pill border border-input bg-sheet">
           <button
             type="button"
             aria-pressed={direction === "expense"}
             onclick={() => switchDirection("expense")}
             class={cn(
-              "surface-transition focus-ring-inset whitespace-nowrap py-2 font-display text-sm font-medium",
+              "surface-transition focus-ring-inset inline-flex min-h-9 items-center justify-center whitespace-nowrap font-display text-sm font-medium lg:min-h-10 pointer-coarse:min-h-11",
               direction === "expense"
-                ? "bg-foreground text-sheet"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-foreground font-semibold text-background"
+                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
             )}
           >
             支出
@@ -331,10 +331,10 @@
             aria-pressed={direction === "income"}
             onclick={() => switchDirection("income")}
             class={cn(
-              "surface-transition focus-ring-inset whitespace-nowrap border-l border-input py-2 font-display text-sm font-medium disabled:cursor-not-allowed disabled:opacity-45",
+              "surface-transition focus-ring-inset inline-flex min-h-9 items-center justify-center whitespace-nowrap font-display text-sm font-medium disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-10 pointer-coarse:min-h-11",
               direction === "income"
-                ? "bg-foreground text-sheet"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-foreground font-semibold text-background"
+                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
             )}
           >
             收入

@@ -4,7 +4,6 @@
     ChevronDown,
     Copy,
     Download,
-    KeyRound,
     Plane,
     Plus,
     ShieldAlert,
@@ -247,10 +246,7 @@
   <!-- API Tokens -->
   <section class="space-y-2.5">
     <div class="space-y-0.5">
-      <div class="flex items-center gap-1.5">
-        <KeyRound class="size-4 text-muted-foreground" aria-hidden="true" />
-        <h2 class="font-display text-base font-semibold text-foreground">API Token</h2>
-      </div>
+      <h2 class="font-display text-base font-semibold text-foreground">API Token</h2>
       <p class="font-body text-xs text-muted-foreground">仅限快捷指令写入，可随时吊销或删除。</p>
     </div>
 
@@ -352,9 +348,9 @@
                 {#if tok.isActive}
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
-                    class="border-warning-border bg-warning-soft text-warning-muted hover:bg-warning-soft hover:text-warning-muted"
+                    class="border-warning-border text-warning-muted hover:bg-warning-soft hover:text-warning-muted"
                     onclick={() => {
                       revokingToken = tok;
                       revokeConfirmOpen = true;

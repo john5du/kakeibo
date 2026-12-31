@@ -39,9 +39,9 @@
 <section class="almanac-sheet">
   <div class="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-b border-border px-4 sm:px-6">
     <h2 class="text-base">行程花费对比</h2>
-    <div class="flex text-sm font-medium">
+    <div class="flex self-stretch text-sm font-medium">
       {#each ["总花费", "已入账"] as label, i (label)}
-        <button type="button" class="focus-ring-inset min-h-10 px-2 text-muted-foreground hover:text-foreground aria-pressed:text-primary-signal pointer-coarse:min-h-11 sm:px-3"
+        <button type="button" class="focus-ring-inset min-h-[3.25rem] px-2 font-display text-muted-foreground hover:text-foreground aria-pressed:text-primary-signal pointer-coarse:min-h-11 sm:px-3"
           aria-pressed={posted === Boolean(i)} onclick={() => (posted = Boolean(i))}>{label}</button>
       {/each}
     </div>

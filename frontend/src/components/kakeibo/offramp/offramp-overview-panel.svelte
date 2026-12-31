@@ -110,10 +110,10 @@
 <div class="space-y-4 sm:space-y-6">
   <!-- Top 4 Core KPIs + Conservation & FX Allowance Strip -->
   <div class="almanac-sheet">
-    <div class="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-      <div class="space-y-1 p-4 sm:p-5">
+    <div class="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
+      <div class="min-w-0 space-y-1 bg-card p-4 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">原池持仓均价 (CNY/USDT)</p>
-        <p class="num font-mono text-2xl font-medium tracking-tight text-foreground">
+        <p class="num font-mono text-xl font-medium tracking-tight text-foreground xl:text-2xl">
           {formatRate(ov.poolAvgCostCnyPerUsdt, 6)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
@@ -121,9 +121,9 @@
         </p>
       </div>
 
-      <div class="space-y-1 border-border p-4 sm:border-l sm:p-5 lg:border-l-0">
+      <div class="min-w-0 space-y-1 bg-card p-4 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">当前 USDT / USDC 持仓</p>
-        <p class="num font-mono text-2xl font-medium tracking-tight text-foreground">
+        <p class="num font-mono text-xl font-medium tracking-tight text-foreground xl:text-2xl">
           {formatQty(ov.holdingUsdt, 3)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
@@ -131,9 +131,9 @@
         </p>
       </div>
 
-      <div class="space-y-1 border-border p-4 sm:border-t sm:p-5 lg:border-t-0">
+      <div class="min-w-0 space-y-1 bg-card p-4 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">原池持仓总成本</p>
-        <p class="num font-mono text-2xl font-medium tracking-tight text-foreground">
+        <p class="num font-mono text-xl font-medium tracking-tight text-foreground xl:text-2xl">
           {formatCNY(ov.holdingCostCny)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
@@ -141,10 +141,10 @@
         </p>
       </div>
 
-      <div class="space-y-1 border-border p-4 sm:border-t sm:border-l sm:p-5 lg:border-t-0 lg:border-l-0">
+      <div class="min-w-0 space-y-1 bg-card p-4 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">已实现成本差（负数=汇损）</p>
         <div class="flex flex-wrap items-baseline gap-2">
-          <p class={cn("num font-mono text-2xl font-medium tracking-tight", pnlTextClass(ov.realizedCostDiffCny))}>
+          <p class={cn("num font-mono text-xl font-medium tracking-tight xl:text-2xl", pnlTextClass(ov.realizedCostDiffCny))}>
             {formatSignedCNY(ov.realizedCostDiffCny)}
           </p>
           {#if ov.realizedCostDiffPct}
@@ -222,13 +222,13 @@
   <!-- Alerts Banner (only when alerts exist) -->
   {#if ov.alerts.length > 0}
     <div class="almanac-sheet border-warning-border">
-      <div class="surface-status-warning flex items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-6">
+      <div class="surface-status-warning flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-6">
         <div class="flex items-center gap-2 font-display text-sm font-semibold">
           <AlertTriangle class="size-4 shrink-0" aria-hidden="true" />
           <span>待核与异常提示（{ov.alerts.length} 项）</span>
         </div>
         {#if primaryAlertTarget}
-          <Button type="button" variant="outline" size="sm" onclick={() => onJumpTab(primaryAlertTarget)}>
+          <Button type="button" variant="outline" size="sm" class="bg-sheet" onclick={() => onJumpTab(primaryAlertTarget)}>
             {primaryAlertLabel}
           </Button>
         {/if}
@@ -526,7 +526,7 @@
               {/if}
             </div>
 
-            <div class="grid w-full shrink-0 grid-cols-3 items-start gap-x-3 gap-y-1 text-right md:w-auto md:grid-cols-[7.5rem_10.5rem_7rem] md:gap-x-5">
+            <div class="grid w-full shrink-0 grid-cols-3 items-start gap-x-3 gap-y-1 text-left md:w-auto md:grid-cols-[7.5rem_10.5rem_7rem] md:gap-x-5 md:text-right">
               <div>
                 <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">起始 USDT</p>
                 <p class="num font-mono text-sm whitespace-nowrap text-foreground">{formatQty(b.startUsdt, 2)}</p>

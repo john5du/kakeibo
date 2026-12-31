@@ -20,7 +20,7 @@
     "sm:data-[state=open]:animate-dialog-in sm:data-[state=closed]:animate-dialog-out";
 
   const dialogCloseClassName =
-    "ui-control surface-transition focus-ring-inset absolute right-2 top-1.5 z-20 flex h-8 w-8 items-center justify-center whitespace-nowrap rounded-pill bg-transparent p-0 text-muted-foreground hover:bg-surface-subtle hover:text-foreground sm:right-4 sm:top-2 short-screen:top-0";
+    "ui-control surface-transition focus-ring-inset absolute right-2 top-2.5 z-20 flex h-8 w-8 items-center justify-center whitespace-nowrap rounded-pill bg-transparent p-0 text-muted-foreground hover:bg-surface-subtle hover:text-foreground sm:right-4 sm:top-3 short-screen:top-1";
 
   type Props = BitsDialogContentProps & {
     size?: DialogSize;

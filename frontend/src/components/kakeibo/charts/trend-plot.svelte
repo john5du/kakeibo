@@ -79,7 +79,7 @@
   <div class="h-44 flex-auto sm:h-60" bind:clientWidth={width} bind:clientHeight={height}>
     <svg viewBox={`0 0 ${width} ${height}`} class="size-full" role="group" aria-label={title}>
       {#each ticks as tick (tick.value)}
-        <line x1={left} x2={width} y1={tick.y} y2={tick.y}
+        <line x1={left} x2={Math.max(left + 1, width - 6)} y1={tick.y} y2={tick.y}
           stroke={tick.zero ? "var(--color-rule-2)" : "var(--color-rule)"} stroke-dasharray={tick.zero ? undefined : "3 3"} />
         <text x={left - 8} y={tick.y + 4} text-anchor="end">{tick.label}</text>
       {/each}
@@ -93,6 +93,10 @@
       {#each points as point (point.index)}
         {const current = $derived(point.index === period)}
         {#if balance}
+          {#if current}
+            <rect x={point.bandX} y={top} width={interval} height={Math.max(0, bottom - top)}
+              fill="var(--color-paper-2)" opacity="0.5" pointer-events="none" />
+          {/if}
           <rect x={point.x - interval * 0.31} y={Math.min(point.balance, zero)}
             width={interval * 0.62} height={Math.abs(zero - point.balance)}
             fill={point.balance > zero ? "var(--color-error)" : "var(--color-info)"}
@@ -111,6 +115,7 @@
         {/if}
         <rect
           x={point.bandX} y="0" width={interval} {height} fill="transparent"
+          class="cursor-pointer"
           role="button" tabindex="0"
           aria-label={balance ? `${point.index} 月结余 ${formatCNY(point.item.balanceCny)}`
             : `${daily ? "截至" : ""}${point.index} ${daily ? "日" : "月"}，收入 ${formatCNY(point.item.incomeCny)}，支出 ${formatCNY(point.item.expenseCny)}，结余 ${formatCNY(point.item.balanceCny)}`}

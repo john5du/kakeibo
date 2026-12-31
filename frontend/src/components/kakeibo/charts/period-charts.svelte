@@ -62,8 +62,8 @@
       <div class="chart-heading">
         <h2 class="text-base">月度结余</h2>
         <div class="flex items-center gap-4 text-sm text-muted-foreground">
-          <span class="inline-flex items-center gap-1.5"><span class="size-2.5 bg-info"></span>结余</span>
-          <span class="inline-flex items-center gap-1.5"><span class="size-2.5 bg-destructive"></span>超支</span>
+          <span class="inline-flex items-center gap-1.5"><span class="size-2.5 bg-info" aria-hidden="true"></span>结余</span>
+          <span class="inline-flex items-center gap-1.5"><span class="size-2.5 bg-destructive" aria-hidden="true"></span>超支</span>
         </div>
       </div>
       <TrendPlot {series} {through} balance bind:period {onSelect} />

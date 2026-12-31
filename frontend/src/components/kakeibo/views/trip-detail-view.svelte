@@ -465,21 +465,23 @@
             共 <span class="num font-mono text-foreground">{visibleExpenses.length}</span> 笔
           </span>
         </div>
-        {#if activeDate}
-          <Button type="button" variant="outline" size="sm" onclick={() => (dayFilter = null)}>
-            <span class="num">{activeDate}</span> 清除筛选
+        <div class="flex flex-wrap items-center gap-2">
+          {#if activeDate}
+            <Button type="button" variant="outline" size="sm" onclick={() => (dayFilter = null)}>
+              <span class="num">{activeDate}</span> 清除筛选
+            </Button>
+          {/if}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="gap-1.5 px-2 text-sm text-muted-foreground"
+            onclick={() => (order = order === "desc" ? "asc" : "desc")}
+          >
+            <ArrowUpDown class="size-3.5" aria-hidden="true" />
+            <span>{order === "desc" ? "最新在前" : "最早在前"}</span>
           </Button>
-        {/if}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="h-8 gap-1.5 px-1 text-sm text-muted-foreground"
-          onclick={() => (order = order === "desc" ? "asc" : "desc")}
-        >
-          <ArrowUpDown class="size-3.5" aria-hidden="true" />
-          <span>{order === "desc" ? "最新在前" : "最早在前"}</span>
-        </Button>
+        </div>
       </div>
 
       {#if detail.expenses.length === 0}

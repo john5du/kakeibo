@@ -188,7 +188,7 @@
       <span class="text-muted-foreground">账户</span>
       <div class="w-40">
         <Select bind:value={syncAccountOverride}>
-          <SelectTrigger class="h-8 text-xs">
+          <SelectTrigger size="sm" aria-label="选择同步账户" class="text-xs">
             <span>
               {syncAccountOverride === "auto"
                 ? "渠道绑定账户"
@@ -221,9 +221,9 @@
   </div>
 
   {#if allowDateRange && syncUseRange}
-    <div class="grid grid-cols-2 gap-2">
-      <Input type="date" bind:value={syncStartDate} class="num h-8 text-xs" />
-      <Input type="date" bind:value={syncEndDate} class="num h-8 text-xs" />
+    <div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+      <Input type="date" size="sm" aria-label="同步开始日期" bind:value={syncStartDate} class="num text-xs" />
+      <Input type="date" size="sm" aria-label="同步结束日期" bind:value={syncEndDate} class="num text-xs" />
     </div>
   {/if}
 
@@ -355,7 +355,7 @@
         {#if activePreview.items.length > 0}
           <div class="max-h-36 overflow-y-auto border border-border bg-card">
             <table class="w-full text-left text-xs">
-              <thead class="border-b border-border bg-surface-subtle/60 font-body text-muted-foreground">
+              <thead class="border-b border-border bg-surface-subtle/60 font-body text-muted-foreground [&_th]:font-medium">
                 <tr>
                   <th class="px-2 py-1">日期</th>
                   <th class="px-2 py-1">来源 / 备注</th>

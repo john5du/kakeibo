@@ -58,7 +58,7 @@
     </DialogHeader>
     <DialogBody class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="inline-flex border border-border bg-surface-subtle p-0.5 text-xs">
+        <div class="inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs">
           {#each [
             { id: "all", label: `全部 (${reversedAllocs.length})` },
             { id: "auto", label: "自动 FIFO" },
@@ -66,10 +66,13 @@
           ] as f (f.id)}
             <button
               type="button"
+              aria-pressed={auditModeFilter === f.id}
               onclick={() => (auditModeFilter = f.id as typeof auditModeFilter)}
               class={cn(
-                "focus-ring-inset px-2.5 py-1 font-display font-medium transition-colors",
-                auditModeFilter === f.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+                "surface-transition focus-ring-inset inline-flex min-h-8 shrink-0 items-center rounded-pill px-2.5 py-1 font-display",
+                auditModeFilter === f.id
+                  ? "bg-card font-semibold text-foreground ring-1 ring-border"
+                  : "font-medium text-muted-foreground hover:text-foreground"
               )}
             >
               {f.label}
@@ -83,7 +86,7 @@
       {:else}
         <div class="overflow-x-auto border border-border">
           <table class="w-full text-left text-xs">
-            <thead class="border-b border-border bg-surface-subtle/50 font-body text-muted-foreground">
+            <thead class="border-b border-border bg-surface-subtle/50 font-body text-muted-foreground [&_th]:font-medium">
               <tr>
                 <th class="px-3 py-2 whitespace-nowrap">结算日</th>
                 <th class="px-2 py-2 whitespace-nowrap">类型 / 渠道</th>

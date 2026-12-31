@@ -135,7 +135,7 @@
         </span>
       {/if}
       {#if ongoing}
-        <Button type="button" size="sm" class="gap-1 px-2 sm:gap-2 sm:px-3.5" onclick={() => selectTrip(ongoing?.id ?? null)}>
+        <Button type="button" size="sm" onclick={() => selectTrip(ongoing?.id ?? null)}>
           <Compass class="size-4" aria-hidden="true" />
           <span>当前旅行</span>
         </Button>
@@ -271,7 +271,10 @@
                     </div>
                     <div class="flex min-w-0 items-center justify-between gap-2 min-[520px]:block lg:text-right">
                       <div class="shrink-0 text-xs text-muted-foreground lg:hidden">同行分摊</div>
-                      <div class="num mt-0.5 font-mono text-sm font-medium text-success-muted lg:mt-0">
+                      <div class={cn(
+                        "num mt-0.5 font-mono text-sm font-medium lg:mt-0",
+                        decimalToNumber(trip.splitReimbursementCny) > 0 ? "text-success-muted" : "text-muted-foreground"
+                      )}>
                         {decimalToNumber(trip.splitReimbursementCny) > 0 ? formatCNY(trip.splitReimbursementCny) : "¥0.00"}
                       </div>
                     </div>
@@ -289,14 +292,14 @@
                     </div>
                   </div>
 
-                  <div class="flex items-center justify-end gap-1 border-t border-border pt-1 md:border-t-0 md:pt-0">
+                  <div class="flex items-center justify-end gap-1 border-t border-border pt-2 md:border-t-0 md:pt-0">
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`编辑旅行 ${trip.name}`}
                       title="编辑旅行"
-                      class="h-8 w-8 text-muted-foreground hover:text-foreground"
+                      class="text-muted-foreground hover:text-foreground"
                       onclick={(e) => openEditTrip(trip, e)}
                     >
                       <Pencil class="size-3.5" aria-hidden="true" />
@@ -307,7 +310,7 @@
                       size="icon-sm"
                       aria-label={`删除旅行 ${trip.name}`}
                       title="删除旅行"
-                      class="h-8 w-8 text-muted-foreground hover:text-destructive-muted"
+                      class="text-muted-foreground hover:text-destructive-muted"
                       onclick={(e) => requestDeleteTrip(trip, e)}
                     >
                       <Trash2 class="size-3.5" aria-hidden="true" />

@@ -20,7 +20,7 @@
         title={category.name}
         onclick={() => (categoryId = String(category.id))}
         class={cn(
-          "surface-transition focus-ring-inset flex min-h-9 min-w-0 flex-wrap items-center justify-center gap-x-1 rounded-pill border px-1 py-1.5 text-sm font-medium [overflow-wrap:anywhere] pointer-coarse:min-h-11",
+          "surface-transition focus-ring-inset flex min-h-9 min-w-0 flex-wrap items-center justify-center gap-x-1 rounded-pill border px-1 py-1.5 font-display text-sm font-medium [overflow-wrap:anywhere] pointer-coarse:min-h-11",
           selected
             ? "border-primary-signal bg-selection text-selection-foreground"
             : "border-border bg-sheet hover:border-rule-2 hover:bg-surface-subtle"

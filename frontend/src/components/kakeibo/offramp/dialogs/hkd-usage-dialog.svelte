@@ -274,7 +274,7 @@
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">去向类型</span>
             <Select bind:value={usageType}>
-              <SelectTrigger><span>{HKD_USAGE_TYPE_LABELS[usageType]}</span></SelectTrigger>
+              <SelectTrigger aria-label="选择去向类型"><span>{HKD_USAGE_TYPE_LABELS[usageType]}</span></SelectTrigger>
               <SelectContent>
                 <SelectItem value="card_spend" label="刷卡消费">刷卡消费</SelectItem>
                 <SelectItem value="fx_to_cny" label="换成 CNY">换成 CNY</SelectItem>
@@ -286,7 +286,7 @@
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">入账方式</span>
             <Select bind:value={entryMode}>
-              <SelectTrigger><span>{HKD_ENTRY_MODE_LABELS[entryMode]}</span></SelectTrigger>
+              <SelectTrigger aria-label="选择入账方式"><span>{HKD_ENTRY_MODE_LABELS[entryMode]}</span></SelectTrigger>
               <SelectContent>
                 <SelectItem value="auto" label="自动 FIFO">自动 FIFO</SelectItem>
                 <SelectItem value="pinned" label="原批次">原批次（历史指定）</SelectItem>
@@ -315,7 +315,7 @@
             <div class="space-y-1.5">
               <span class="block font-body text-sm font-medium text-foreground">消费渠道</span>
               <Select bind:value={channelCode}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="选择消费渠道">
                   <span>
                     {selectedChannel ? `${selectedChannel.code}${selectedChannel.accountName ? `（${selectedChannel.accountName}）` : ""}` : channelCode}
                   </span>
@@ -439,7 +439,7 @@
               </span>
               {#if hkdPoolBatches.length > 0 || pinnedBatchCode}
                 <Select bind:value={pinnedBatchCode}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={entryMode === "pinned" ? "选择指定原出金批次" : "选择关联参考批次"}>
                     <span class="num truncate">
                       {pinnedBatchCode ? formatBatchOptionLabel(pinnedBatchCode) : "选择批次"}
                     </span>
@@ -489,7 +489,7 @@
                   <div class="flex items-center gap-2">
                     <div class="min-w-0 flex-1">
                       <Select bind:value={sp.batchCode}>
-                        <SelectTrigger>
+                        <SelectTrigger aria-label="选择拆分出金批次">
                           <span class="num truncate">
                             {sp.batchCode ? formatBatchOptionLabel(sp.batchCode) : "选择出金批次"}
                           </span>
@@ -510,9 +510,9 @@
                         </SelectContent>
                       </Select>
                     </div>
-                    <Input type="text" inputmode="decimal" placeholder="分摊净 HKD" bind:value={sp.allocatedHkd} class="num w-32" />
-                    <Button type="button" variant="ghost" size="icon-sm" onclick={() => removePinnedSplit(idx)} aria-label="移除拆分">
-                      <Trash2 class="size-4 text-destructive-muted" aria-hidden="true" />
+                    <Input type="text" inputmode="decimal" placeholder="分摊净 HKD" bind:value={sp.allocatedHkd} class="num w-24 sm:w-32" />
+                    <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => removePinnedSplit(idx)} aria-label="移除拆分">
+                      <Trash2 class="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 {/each}

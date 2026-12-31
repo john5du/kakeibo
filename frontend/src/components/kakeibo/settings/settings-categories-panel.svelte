@@ -50,6 +50,7 @@
   const isPresetColor = $derived(COLOR_SWATCHES.includes(catColor));
   const invalidColor = $derived(Boolean(catColor.trim()) && !CSS.supports("color", catColor.trim()));
   let catSaving = $state(false);
+  let catFormError = $state<string | null>(null);
   let catDeleting = $state<Category | null>(null);
   let catDeleteOpen = $state(false);
   let catDeleteBusy = $state(false);
@@ -68,6 +69,7 @@
     catName = "";
     catEmoji = "";
     catColor = COLOR_SWATCHES[0];
+    catFormError = null;
     catDialogOpen = true;
   }
 
@@ -77,13 +79,15 @@
     catName = cat.name;
     catEmoji = cat.emoji;
     catColor = cat.color || COLOR_SWATCHES[0];
+    catFormError = null;
     catDialogOpen = true;
   }
 
   async function handleSaveCategory(event: SubmitEvent) {
     event.preventDefault();
+    catFormError = null;
     if (!catName.trim()) {
-      emitToast({ level: "error", message: "请输入分类名称" });
+      catFormError = "请输入分类名称。";
       return;
     }
     if (invalidColor) return;
@@ -108,10 +112,7 @@
       catDialogOpen = false;
       await onBootstrapChanged();
     } catch (err) {
-      emitToast({
-        level: "error",
-        message: err instanceof Error ? err.message : "保存分类失败"
-      });
+      catFormError = err instanceof Error ? err.message : "保存分类失败";
     } finally {
       catSaving = false;
     }
@@ -231,7 +232,7 @@
       <DialogTitle>{editingCat ? "编辑分类" : `新增${catDirection === "expense" ? "支出" : "收入"}分类`}</DialogTitle>
       <DialogDescription>名称和符号会显示在记账页，配色用于收支图表。</DialogDescription>
     </DialogHeader>
-    <form onsubmit={handleSaveCategory} class="flex min-h-0 flex-1 flex-col">
+    <form onsubmit={handleSaveCategory} oninput={() => (catFormError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
         <div class="grid grid-cols-3 gap-3">
           <div class="space-y-1.5">
@@ -257,7 +258,7 @@
                 aria-pressed={catColor === swatch}
                 title={SWATCH_LABELS[swatch]}
                 onclick={() => (catColor = swatch)}
-                class="focus-ring flex h-11 items-center justify-center rounded-pill border-2 border-transparent p-1 hover:bg-surface-subtle aria-pressed:border-foreground"
+                class="focus-ring flex h-11 min-w-0 items-center justify-center rounded-pill border-2 border-transparent p-1 hover:bg-surface-subtle aria-pressed:border-foreground"
               >
                 <span class="h-full w-full rounded-pill" style:background-color={swatch} aria-hidden="true"></span>
               </button>
@@ -279,7 +280,7 @@
           {/if}
         </div>
       </DialogBody>
-      <DialogFooter>
+      <DialogFooter error={catFormError}>
         <Button type="button" variant="outline" disabled={catSaving} onclick={() => (catDialogOpen = false)}>
           取消
         </Button>

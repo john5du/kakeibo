@@ -28,7 +28,7 @@
       {#if "emoji" in item}
         <span class="size-2.5 shrink-0 border border-rule-2" style:background-color={item.color || "var(--color-ink)"} aria-hidden="true"></span>
       {/if}
-      <span class={cn("font-medium [overflow-wrap:anywhere]", !item.isActive && "text-muted-foreground line-through")}>
+      <span class={cn("font-display font-medium [overflow-wrap:anywhere]", !item.isActive && "text-muted-foreground line-through")}>
         {#if "emoji" in item && item.emoji}<span aria-hidden="true">{item.emoji}</span> {/if}{item.name}
       </span>
       {#if "defaultCurrency" in item}
@@ -71,7 +71,7 @@
 
 <style>
   .settings-entry { container-type: inline-size; }
-  @container (width < 21rem) {
+  @container (width < 28rem) {
     .row { padding-block: var(--space-sm) var(--space-2xs); }
     .name { flex-basis: 100%; }
     .actions { width: 100%; justify-content: space-between; }

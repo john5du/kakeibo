@@ -63,7 +63,7 @@
       </p>
     </div>
 
-    <div class="inline-flex border border-border bg-surface-subtle p-0.5 text-xs">
+    <div class="inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs">
       {#each [
         { id: "all", label: `全部 (${batches.length})` },
         { id: "open", label: "未闭环" },
@@ -72,10 +72,13 @@
       ] as tab (tab.id)}
         <button
           type="button"
+          aria-pressed={filter === tab.id}
           onclick={() => (filter = tab.id as typeof filter)}
           class={cn(
-            "focus-ring-inset px-2.5 py-1 font-display font-medium transition-colors",
-            filter === tab.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+            "surface-transition focus-ring-inset inline-flex min-h-8 shrink-0 items-center rounded-pill px-2.5 py-1 font-display",
+            filter === tab.id
+              ? "bg-card font-semibold text-foreground ring-1 ring-border"
+              : "font-medium text-muted-foreground hover:text-foreground"
           )}
         >
           {tab.label}
@@ -88,7 +91,7 @@
     <div class="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
       <p class="font-display text-base font-semibold text-foreground">暂无匹配的出金批次</p>
       {#if batches.length === 0}
-        <Button type="button" size="sm" onclick={onAdd}>
+        <Button type="button" variant="outline" size="sm" onclick={onAdd}>
           <Plus class="size-3.5" aria-hidden="true" />
           <span>新增出金批次</span>
         </Button>
@@ -104,6 +107,7 @@
               <div class="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  aria-expanded={expandedId === b.id}
                   onclick={() => toggleExpand(b.id)}
                   class="focus-ring inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
                 >
@@ -142,7 +146,7 @@
 
             <!-- Right financial metrics + actions -->
             <div class="flex shrink-0 flex-wrap items-center justify-between gap-4 lg:flex-nowrap lg:justify-end">
-              <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-right sm:grid-cols-4 md:w-auto md:grid-cols-[8rem_8.5rem_8.5rem_6.5rem] md:gap-x-5">
+              <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-left sm:grid-cols-4 sm:text-right md:w-auto md:grid-cols-[8rem_8.5rem_8.5rem_6.5rem] md:gap-x-5">
                 <div>
                   <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">起始 USDT / 成本</p>
                   <p class="num font-mono text-sm font-medium whitespace-nowrap text-foreground">{formatQty(b.startUsdt, 2)}</p>
@@ -180,12 +184,12 @@
                 </div>
               </div>
 
-              <div class="inline-flex shrink-0 items-center gap-1">
-                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEdit(b)} aria-label={`编辑 ${formatBatchLabel(b)}`}>
+              <div class="ml-auto inline-flex shrink-0 items-center gap-1 md:ml-0">
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(b)} aria-label={`编辑 ${formatBatchLabel(b)}`}>
                   <Pencil class="size-3.5" aria-hidden="true" />
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDelete(b)} aria-label={`删除 ${formatBatchLabel(b)}`}>
-                  <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(b)} aria-label={`删除 ${formatBatchLabel(b)}`}>
+                  <Trash2 class="size-3.5" aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -236,7 +240,7 @@
                           {#if a.splitCount > 1} ({a.legIndex}/{a.splitCount}){/if}
                         </Badge>
                       </div>
-                      <div class="grid w-full shrink-0 grid-cols-1 gap-1 text-right sm:w-auto sm:grid-cols-[11rem_15rem_6rem] sm:items-baseline sm:gap-x-4">
+                      <div class="grid w-full shrink-0 grid-cols-1 gap-1 text-left sm:w-auto sm:grid-cols-[11rem_15rem_6rem] sm:items-baseline sm:gap-x-4 sm:text-right">
                         <span class="num font-mono whitespace-nowrap text-foreground">
                           {formatQty(a.allocatedHkd, 2)} HKD
                           {#if a.cashbackHkd && Number(a.cashbackHkd) > 0}

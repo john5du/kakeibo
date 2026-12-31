@@ -197,7 +197,7 @@
     </DialogHeader>
     <form onsubmit={submitChannel} oninput={() => (chError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <label for="ch-code" class="block font-body text-sm font-medium text-foreground">渠道标识</label>
             <Input id="ch-code" type="text" placeholder="HSBC" bind:value={chCode} required />
@@ -208,11 +208,11 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">归属池类型</span>
             <Select bind:value={chScope}>
-              <SelectTrigger><span>{chScope === "hkd" ? "HKD 池" : "USDT 直刷"}</span></SelectTrigger>
+              <SelectTrigger aria-label="选择归属池类型"><span>{chScope === "hkd" ? "HKD 池" : "USDT 直刷"}</span></SelectTrigger>
               <SelectContent>
                 <SelectItem value="hkd" label="HKD 池">HKD 池</SelectItem>
                 <SelectItem value="usdt" label="USDT 直刷">USDT 直刷</SelectItem>
@@ -237,7 +237,7 @@
         <div class="space-y-1.5">
           <span class="block font-body text-sm font-medium text-foreground">绑定 Kakeibo 记账账户</span>
           <Select bind:value={chAccountId}>
-            <SelectTrigger>
+            <SelectTrigger aria-label="选择绑定记账账户">
               <span>
                 {chAccountId === "none"
                   ? "暂不绑定"
@@ -280,7 +280,7 @@
         <div class="space-y-1.5">
           <span class="block font-body text-sm font-medium text-foreground">渠道</span>
           <Select bind:value={rChannel}>
-            <SelectTrigger><span>{rChannel}</span></SelectTrigger>
+            <SelectTrigger aria-label="选择渠道"><span>{rChannel}</span></SelectTrigger>
             <SelectContent>
               {#each channels as ch (ch.code)}
                 <SelectItem value={ch.code} label={ch.code}>{ch.code}（{ch.name}）</SelectItem>
@@ -288,7 +288,7 @@
             </SelectContent>
           </Select>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <label for="rule-date" class="block font-body text-sm font-medium text-foreground">生效日期</label>
             <Input id="rule-date" type="date" bind:value={rDate} class="num" required />

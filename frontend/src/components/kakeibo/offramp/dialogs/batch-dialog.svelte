@@ -188,7 +188,7 @@
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">路线来源</span>
             <Select bind:value={routeSource}>
-              <SelectTrigger><span>{routeSource}</span></SelectTrigger>
+              <SelectTrigger aria-label="选择路线来源"><span>{routeSource}</span></SelectTrigger>
               <SelectContent>
                 {#each ROUTE_SOURCE_OPTIONS as opt (opt)}
                   <SelectItem value={opt} label={opt}>{opt}</SelectItem>
@@ -202,7 +202,7 @@
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">路线类型</span>
             <Select bind:value={routeType}>
-              <SelectTrigger><span>{ROUTE_TYPE_LABELS[routeType]}</span></SelectTrigger>
+              <SelectTrigger aria-label="选择路线类型"><span>{ROUTE_TYPE_LABELS[routeType]}</span></SelectTrigger>
               <SelectContent>
                 <SelectItem value="to_hkd" label="先到 HKD">先到 HKD</SelectItem>
                 <SelectItem value="direct_cny" label="直出 CNY">直出 CNY</SelectItem>
@@ -216,7 +216,7 @@
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">记录状态</span>
             <Select bind:value={recordStatus}>
-              <SelectTrigger><span>{RECORD_STATUS_LABELS[recordStatus]}</span></SelectTrigger>
+              <SelectTrigger aria-label="选择记录状态"><span>{RECORD_STATUS_LABELS[recordStatus]}</span></SelectTrigger>
               <SelectContent>
                 <SelectItem value="in_transit" label="在途">在途</SelectItem>
                 <SelectItem value="hkd_only" label="只到 HKD">只到 HKD</SelectItem>
@@ -244,7 +244,7 @@
             <span class="block font-body text-sm font-medium text-foreground">关联成本期次</span>
             {#if reversedPeriods.length > 0}
               <Select bind:value={costPeriodCode}>
-                <SelectTrigger><span class="num">{costPeriodCode ? formatCostPeriodLabel(costPeriodCode) : "选择期次"}</span></SelectTrigger>
+                <SelectTrigger aria-label="选择关联成本期次"><span class="num">{costPeriodCode ? formatCostPeriodLabel(costPeriodCode) : "选择期次"}</span></SelectTrigger>
                 <SelectContent>
                   {#each reversedPeriods as cp (cp.periodCode)}
                     <SelectItem value={cp.periodCode} label={formatCostPeriodLabel(cp.periodCode)}>

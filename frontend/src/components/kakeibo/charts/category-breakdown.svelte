@@ -107,8 +107,8 @@
 {/snippet}
 
 <section class="almanac-sheet min-w-0">
-  <div class="almanac-rule-firm flex min-h-[3.25rem] flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-4 py-1 sm:px-6 sm:py-0">
-    <div class="flex min-h-9 min-w-0 items-center gap-2 sm:gap-2.5">
+  <div class="almanac-rule-firm flex min-h-[3.25rem] flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-4 sm:px-6">
+    <div class="flex min-h-9 min-w-0 items-center gap-2 py-1.5 sm:gap-2.5 sm:py-0">
       <h2 class="text-base">{title}</h2>
       <span class="num text-sm font-medium">{formatCNY(total)}</span>
     </div>
@@ -116,7 +116,7 @@
       <div class="flex shrink-0 items-stretch text-sm font-medium" role="group" aria-label="支出图表类型">
         <button
           type="button"
-          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center gap-1 px-2 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
+          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
           aria-pressed={chartMode === "treemap"}
           onclick={() => setMode("treemap")}
         >
@@ -125,7 +125,7 @@
         </button>
         <button
           type="button"
-          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center gap-1 px-2 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
+          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
           aria-pressed={chartMode === "pie"}
           onclick={() => setMode("pie")}
         >
@@ -134,7 +134,7 @@
         </button>
         <button
           type="button"
-          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center gap-1 px-2 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
+          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
           aria-pressed={chartMode === "bar"}
           onclick={() => setMode("bar")}
         >

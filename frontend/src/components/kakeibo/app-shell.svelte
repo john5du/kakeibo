@@ -351,7 +351,7 @@
             onclick={() => navigateSection(item.id)}
             aria-current={activeSection === item.id ? "page" : undefined}
             class={cn(
-              "ui-control surface-transition focus-ring-inset relative flex h-full items-center gap-1.5 whitespace-nowrap border-b-2 px-2 lg:px-3.5 font-display text-sm font-medium",
+              "ui-control surface-transition focus-ring-inset relative -mb-[2px] flex h-full items-center gap-1.5 whitespace-nowrap border-b-2 px-2 lg:px-3.5 font-display text-sm font-medium",
               activeSection === item.id
                 ? "border-primary-signal text-primary-signal"
                 : "border-transparent text-muted-foreground hover:bg-surface-subtle/60 hover:text-foreground"
@@ -541,7 +541,7 @@
           onclick={() => navigateSection(item.id)}
           aria-current={activeSection === item.id ? "page" : undefined}
           class={cn(
-            "surface-transition focus-ring-inset relative flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap border-t-2 py-1.5 font-display text-xs font-medium",
+            "surface-transition focus-ring-inset relative -mt-[2px] flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap border-t-2 py-1.5 font-display text-xs font-medium",
             activeSection === item.id
               ? "border-primary-signal text-primary-signal"
               : "border-transparent text-muted-foreground"

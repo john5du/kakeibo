@@ -12,7 +12,7 @@
 </script>
 
 <section class="almanac-sheet min-w-0">
-  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-6">
+  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
     <h2 class="text-base">每日花费</h2>
     <span class="text-sm text-muted-foreground">共 {days.length} 个消费日，点选日期筛选明细</span>
   </div>
@@ -22,8 +22,9 @@
         class="group focus-ring-inset num flex min-w-24 flex-1 flex-col items-center px-2 py-1 text-xs hover:bg-surface-subtle/60 aria-pressed:bg-selection"
         onclick={() => onSelect(activeDate === day.date ? null : day.date)}>
         <span class="flex h-32 w-full flex-col items-center justify-end gap-1 border-b border-rule-2">
-          <span>{formatCNY(day.amountCny)}</span>
+          <span class="whitespace-nowrap">{formatCNY(day.amountCny)}</span>
           <span class="w-1/2 max-w-16 bg-info group-aria-pressed:bg-primary-signal"
+            style:min-height={decimalToNumber(day.amountCny) > 0 ? "2px" : "0"}
             style:height={`${peak ? decimalToNumber(day.amountCny) / peak * 75 : 0}%`}></span>
         </span>
         <span class="mt-2">{crossYear ? day.date : day.date.slice(5)}</span>

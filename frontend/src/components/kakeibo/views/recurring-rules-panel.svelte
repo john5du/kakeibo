@@ -165,7 +165,7 @@
                       : "text-foreground"
                 )}
               >
-                {rule.direction === "expense" ? "−" : "+"}{formatCNY(rule.amountCny)}
+                {rule.direction === "expense" ? "-" : "+"}{formatCNY(rule.amountCny)}
               </div>
               {#if feeSplit?.hasFee}
                 <div class="text-xs text-muted-foreground">

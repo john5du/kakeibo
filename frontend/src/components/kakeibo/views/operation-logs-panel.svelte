@@ -3,7 +3,6 @@
   import {
     ChevronDown,
     ChevronUp,
-    History,
     KeyRound,
     RefreshCw,
     RotateCcw,
@@ -227,8 +226,7 @@
 <section bind:this={panel} class="space-y-2.5">
   <!-- Header -->
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex items-center gap-2">
-      <History class="size-4 text-muted-foreground" aria-hidden="true" />
+    <div class="flex items-baseline gap-2">
       <h2 class="font-display text-base font-semibold text-foreground">操作日志</h2>
       {#if result}
         <span class="num font-mono text-xs text-muted-foreground" aria-live="polite">{result.total} 条</span>
@@ -381,7 +379,7 @@
                   type="button"
                   variant="ghost"
                   size="sm"
-                  class="shrink-0 px-2 text-sm text-muted-foreground hover:text-foreground"
+                  class="ml-auto shrink-0 px-2 text-sm text-muted-foreground hover:text-foreground"
                   aria-expanded={Boolean(expanded[item.id])}
                   onclick={() => toggleDetail(item.id)}
                 >

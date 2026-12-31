@@ -68,8 +68,8 @@
           导出主账流水，可用 Numbers 或 Excel 打开。如需按分类或账户导出，请在流水页筛选。
         </p>
       </div>
-      <div class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-        <div class="w-full sm:w-36">
+      <div class="flex w-full shrink-0 flex-row items-center gap-2 sm:w-auto">
+        <div class="min-w-0 flex-1 sm:w-36 sm:flex-none">
           <Select value={exportYear} onValueChange={(v) => (exportYear = v)}>
             <SelectTrigger size="sm" aria-label="选择导出年份">
               <span class="num font-mono">

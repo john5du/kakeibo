@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "@lucide/svelte";
+  import { ArrowUpDown, ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "@lucide/svelte";
   import OfframpCostChart from "@/components/kakeibo/offramp/offramp-cost-chart.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
@@ -46,7 +46,8 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" onclick={() => (reverseOrder = !reverseOrder)}>
-          {reverseOrder ? "按时间正序" : "按最新倒序"}
+          <ArrowUpDown class="size-3.5" aria-hidden="true" />
+          <span>{reverseOrder ? "按时间正序" : "按最新倒序"}</span>
         </Button>
         <Button type="button" variant="outline" size="sm" onclick={onAddZeroMonth}>
           <Plus class="size-3.5" aria-hidden="true" />
@@ -61,7 +62,7 @@
         <p class="max-w-md font-body text-sm text-muted-foreground">
           先录入每月的 CNY 投入与入池 USDT，系统将自动滚动计算移动加权持仓均价。
         </p>
-        <Button type="button" size="sm" onclick={onAdd}>
+        <Button type="button" variant="outline" size="sm" onclick={onAdd}>
           <Plus class="size-3.5" aria-hidden="true" />
           <span>新增成本期次</span>
         </Button>
@@ -69,7 +70,7 @@
     {:else}
       <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">
-          <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground">
+          <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground [&_th]:font-medium">
             <tr>
               <th class="px-4 py-2 sm:px-6">期次</th>
               <th class="px-3 py-2 text-right whitespace-nowrap">投入 / 入池</th>
@@ -88,6 +89,7 @@
                   <div class="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
+                      aria-expanded={expandedId === p.id}
                       onclick={() => toggleExpand(p.id)}
                       class="focus-ring inline-flex items-center gap-1 font-mono font-medium text-foreground hover:underline hover:decoration-primary-signal"
                     >
@@ -108,8 +110,8 @@
                 </td>
 
                 <td class="num px-3 py-2.5 text-right align-top font-mono whitespace-nowrap">
-                  <div class="text-foreground">
-                    {decimalToNumber(p.investedCny) > 0 ? formatCNY(p.investedCny) : "0.00"}
+                  <div class={decimalToNumber(p.investedCny) > 0 ? "text-foreground" : "text-muted-foreground"}>
+                    {formatCNY(p.investedCny)}
                   </div>
                   <div class="text-[11px] text-muted-foreground">
                     {formatQty(p.purchasedUsdt, 2)} USDT
@@ -155,11 +157,11 @@
                   <div class="inline-flex items-center justify-end gap-2">
                     <Badge variant={checkBadgeVariant(p.checkStatusCode)}>{p.checkStatus}</Badge>
                     <div class="inline-flex items-center gap-0.5">
-                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEdit(p)} aria-label={`编辑 ${formatCostPeriodLabel(p.periodCode)}`}>
+                      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(p)} aria-label={`编辑 ${formatCostPeriodLabel(p.periodCode)}`}>
                         <Pencil class="size-3.5" aria-hidden="true" />
                       </Button>
-                      <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDelete(p)} aria-label={`删除 ${formatCostPeriodLabel(p.periodCode)}`}>
-                        <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
+                      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(p)} aria-label={`删除 ${formatCostPeriodLabel(p.periodCode)}`}>
+                        <Trash2 class="size-3.5" aria-hidden="true" />
                       </Button>
                     </div>
                   </div>

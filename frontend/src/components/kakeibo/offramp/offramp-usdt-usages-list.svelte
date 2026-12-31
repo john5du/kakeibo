@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Pencil, Trash2 } from "@lucide/svelte";
+  import { Pencil, Plus, Trash2 } from "@lucide/svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import {
@@ -21,11 +21,13 @@
   let {
     usdtUsages = [],
     showExFeeCompare = $bindable(true),
+    onAdd,
     onEdit,
     onDelete
   }: {
     usdtUsages: ComputedUSDTUsage[];
     showExFeeCompare?: boolean;
+    onAdd?: () => void;
     onEdit: (u: ComputedUSDTUsage) => void;
     onDelete: (u: ComputedUSDTUsage) => void;
   } = $props();
@@ -47,7 +49,7 @@
       </p>
     </div>
 
-    <label class="inline-flex cursor-pointer items-center gap-1.5 border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none">
+    <label class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none focus-within:outline-2 focus-within:outline-[var(--ring)]">
       <input
         type="checkbox"
         bind:checked={showExFeeCompare}
@@ -61,7 +63,15 @@
   </div>
 
   {#if reversedUSDT.length === 0}
-    <p class="px-6 py-12 text-center font-body text-sm text-muted-foreground">暂无 USDT 直刷记录。</p>
+    <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+      <p class="font-body text-sm text-muted-foreground">暂无 USDT 直刷记录。</p>
+      {#if onAdd}
+        <Button type="button" variant="outline" size="sm" onclick={onAdd}>
+          <Plus class="size-3.5" aria-hidden="true" />
+          <span>新增 USDT 直刷</span>
+        </Button>
+      {/if}
+    </div>
   {:else}
     <div class="divide-y divide-border">
       {#each reversedUSDT as u (u.id)}
@@ -97,7 +107,7 @@
 
             <!-- Right aligned metrics + actions -->
             <div class="flex shrink-0 flex-wrap items-center justify-between gap-4 lg:flex-nowrap lg:justify-end">
-              <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-right sm:grid-cols-4 md:w-auto md:grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] md:gap-x-4 xl:gap-x-5">
+              <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-left sm:grid-cols-4 sm:text-right md:w-auto md:grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] md:gap-x-4 xl:gap-x-5">
                 <div>
                   <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">净用 USDC</p>
                   <p class="num font-mono text-sm font-medium whitespace-nowrap text-foreground">{formatQty(u.netUsdc, 3)}</p>
@@ -143,12 +153,12 @@
                 </div>
               </div>
 
-              <div class="inline-flex shrink-0 items-center gap-1">
-                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onEdit(u)} title="编辑" aria-label={`编辑 ${formatUSDTUsageLabel(u)}`}>
+              <div class="ml-auto inline-flex shrink-0 items-center gap-1 md:ml-0">
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(u)} title="编辑" aria-label={`编辑 ${formatUSDTUsageLabel(u)}`}>
                   <Pencil class="size-3.5" aria-hidden="true" />
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" onclick={() => onDelete(u)} title="删除" aria-label={`删除 ${formatUSDTUsageLabel(u)}`}>
-                  <Trash2 class="size-3.5 text-destructive-muted" aria-hidden="true" />
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(u)} title="删除" aria-label={`删除 ${formatUSDTUsageLabel(u)}`}>
+                  <Trash2 class="size-3.5" aria-hidden="true" />
                 </Button>
               </div>
             </div>

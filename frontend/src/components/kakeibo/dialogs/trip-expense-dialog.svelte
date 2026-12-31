@@ -139,7 +139,7 @@
     </DialogHeader>
 
     <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
-      <DialogBody class="space-y-4">
+      <DialogBody class="space-y-3.5">
         <div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
           <div class="min-w-0 space-y-1.5">
             <label for="trip-exp-amount" class="block font-body text-sm font-medium text-foreground">
