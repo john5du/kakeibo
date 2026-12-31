@@ -7,6 +7,7 @@ import {
   formatSyncSegmentNote,
   isLedgerSyncPreviewFresh,
   parsePeriodMonthAndDate,
+  planMonthlyChannelSync,
   resolveCashbackTierIdx,
   resolveSingleSyncSegment,
   validateChannelSyncCurrencies
@@ -15,6 +16,7 @@ import type {
   ComputedHKDUsage,
   ComputedUSDTUsage,
   OfframpCashbackRule,
+  OfframpChannel,
   OfframpLedgerSyncPreview
 } from "@/lib/types";
 
@@ -266,5 +268,151 @@ describe("same-month and same-tier usage matching", () => {
     expect(
       findMatchingHKDUsage(usages, rules, { entryMode: "auto", usageType: "planned_fx", channelCode: "HSBC", periodInput: "2026-12" })
     ).toBeNull();
+  });
+});
+
+function makeChannel(overrides: Partial<OfframpChannel> = {}): OfframpChannel {
+  return {
+    id: 1,
+    code: "ether.fi",
+    name: "ether.fi",
+    usageScope: "usdt",
+    currency: "USDC",
+    syncCurrencies: "USD,USDC,USDT",
+    accountId: 1,
+    accountName: "ether.fi",
+    sortOrder: 10,
+    isActive: true,
+    createdAt: "2026-01-01T00:00:00Z",
+    ...overrides
+  };
+}
+
+describe("planMonthlyChannelSync", () => {
+  const rules: OfframpCashbackRule[] = [
+    { id: 1, channelCode: "ether.fi", effectiveDate: "2026-01-01", rate: "0.030000", note: "", createdAt: "" },
+    { id: 2, channelCode: "HSBC", effectiveDate: "2026-01-01", rate: "0.004000", note: "", createdAt: "" }
+  ];
+
+  test("skips channels with zero matched transactions even if unmatched items exist", () => {
+    const ch = makeChannel({ code: "onchain", name: "USDT 链上", currency: "USDT" });
+    const plan = planMonthlyChannelSync({
+      channel: ch,
+      preview: makePreview({
+        channelCode: "onchain",
+        matchedCount: 0,
+        mainLedgerCount: 0,
+        matchedCnyTotal: "0.00",
+        matchedForeignTotal: "0.00",
+        unmatchedCount: 2,
+        unmatchedCnyTotal: "100.00",
+        segments: []
+      }),
+      cashbackRules: rules,
+      usdtUsages: [],
+      hkdUsages: []
+    });
+
+    expect(plan.status).toBe("empty");
+    expect(plan.items).toHaveLength(0);
+    expect(plan.unmatchedCount).toBe(2);
+    expect(plan.unmatchedCnyTotal).toBe("100.00");
+  });
+
+  test("plans create, unchanged, and update (preserving locked cashback rate)", () => {
+    const eth = makeChannel();
+    const createPlan = planMonthlyChannelSync({
+      channel: eth,
+      preview: makePreview(),
+      cashbackRules: rules,
+      usdtUsages: [],
+      hkdUsages: []
+    });
+    expect(createPlan.status).toBe("actionable");
+    expect(createPlan.items[0].action).toBe("create");
+
+    const unchangedPlan = planMonthlyChannelSync({
+      channel: eth,
+      preview: makePreview(),
+      cashbackRules: rules,
+      usdtUsages: [
+        makeUSDTUsage({
+          id: 5,
+          periodInput: "2026-12",
+          spendCny: "1400.00",
+          feeCny: "0.00",
+          grossUsdc: "200.000",
+          ledgerTxCount: 2
+        })
+      ],
+      hkdUsages: []
+    });
+    expect(unchangedPlan.status).toBe("unchanged");
+    expect(unchangedPlan.items[0].action).toBe("unchanged");
+
+    const updatePlan = planMonthlyChannelSync({
+      channel: eth,
+      preview: makePreview(),
+      cashbackRules: rules,
+      usdtUsages: [
+        makeUSDTUsage({
+          id: 5,
+          periodInput: "2026-12",
+          spendCny: "1200.00",
+          feeCny: "0.00",
+          grossUsdc: "170.000",
+          ledgerTxCount: 1,
+          lockedCashbackRate: "0.025000",
+          isCashbackRateLocked: true
+        })
+      ],
+      hkdUsages: []
+    });
+    expect(updatePlan.status).toBe("actionable");
+    expect(updatePlan.items[0].action).toBe("update");
+    expect(updatePlan.items[0].existingId).toBe(5);
+    expect(updatePlan.items[0].existingLockedCashbackRate).toBe("0.025000");
+    expect(updatePlan.items[0].existingIsRateLocked).toBe(true);
+  });
+
+  test("protects HKD pinned records and flags duplicate conflicts", () => {
+    const hsbc = makeChannel({
+      id: 2,
+      code: "HSBC",
+      name: "HSBC",
+      usageScope: "hkd",
+      currency: "HKD",
+      syncCurrencies: "HKD"
+    });
+    const pinnedPlan = planMonthlyChannelSync({
+      channel: hsbc,
+      preview: makePreview({ channelCode: "HSBC", expectedCurrencies: ["HKD"] }),
+      cashbackRules: rules,
+      usdtUsages: [],
+      hkdUsages: [
+        makeHKDUsage({
+          id: 30,
+          entryMode: "pinned",
+          usageType: "card_spend",
+          channelCode: "HSBC",
+          periodInput: "2026-12"
+        })
+      ]
+    });
+    expect(pinnedPlan.status).toBe("blocked");
+    expect(pinnedPlan.items[0].action).toBe("skip_pinned");
+
+    const conflictPlan = planMonthlyChannelSync({
+      channel: hsbc,
+      preview: makePreview({ channelCode: "HSBC", expectedCurrencies: ["HKD"] }),
+      cashbackRules: rules,
+      usdtUsages: [],
+      hkdUsages: [
+        makeHKDUsage({ id: 31, channelCode: "HSBC", periodInput: "2026-12-10", settlementDate: "2026-12-10" }),
+        makeHKDUsage({ id: 32, channelCode: "HSBC", periodInput: "2026-12-20", settlementDate: "2026-12-20" })
+      ]
+    });
+    expect(conflictPlan.status).toBe("blocked");
+    expect(conflictPlan.items[0].action).toBe("conflict");
   });
 });

@@ -6,13 +6,15 @@
     Coins,
     Layers,
     LayoutDashboard,
-    Plus
+    Plus,
+    RefreshCw
   } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
   import BatchDialog from "@/components/kakeibo/offramp/dialogs/batch-dialog.svelte";
   import CostPeriodDialog from "@/components/kakeibo/offramp/dialogs/cost-period-dialog.svelte";
   import HKDUsageDialog from "@/components/kakeibo/offramp/dialogs/hkd-usage-dialog.svelte";
+  import MonthlySyncDialog from "@/components/kakeibo/offramp/dialogs/monthly-sync-dialog.svelte";
   import ReconciliationDialog from "@/components/kakeibo/offramp/dialogs/reconciliation-dialog.svelte";
   import USDTUsageDialog from "@/components/kakeibo/offramp/dialogs/usdt-usage-dialog.svelte";
   import {
@@ -112,6 +114,8 @@
 
   let usdtDialogOpen = $state(false);
   let editingUSDT = $state<ComputedUSDTUsage | null>(null);
+
+  let monthlySyncDialogOpen = $state(false);
 
   let reconDialogOpen = $state(false);
   let editingRecon = $state<ComputedReconciliation | null>(null);
@@ -244,7 +248,7 @@
         openAddRecon();
         break;
       default:
-        openAddUSDT();
+        monthlySyncDialogOpen = true;
         break;
     }
   }
@@ -300,7 +304,7 @@
       case "reconciliations":
         return "新增核对快照";
       default:
-        return "新增资金去向";
+        return "同步当月去向";
     }
   });
 </script>
@@ -367,7 +371,7 @@
     </div>
 
     <div class={cn(
-      activeTab === "overview"
+      activeTab === "overview" || activeTab === "usages"
         ? "grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:items-center"
         : "w-full sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2"
     )}>
@@ -376,11 +380,25 @@
           <Plus class="size-3.5" aria-hidden="true" />
           <span>新增出金批次</span>
         </Button>
+        <Button type="button" size="sm" onclick={() => (monthlySyncDialogOpen = true)} class="w-full sm:w-auto">
+          <RefreshCw class="size-3.5" aria-hidden="true" />
+          <span>同步当月去向</span>
+        </Button>
+      {:else if activeTab === "usages"}
+        <Button type="button" variant="outline" size="sm" onclick={handlePrimaryCTA} class="w-full sm:w-auto">
+          <Plus class="size-3.5" aria-hidden="true" />
+          <span>{primaryCTALabel}</span>
+        </Button>
+        <Button type="button" size="sm" onclick={() => (monthlySyncDialogOpen = true)} class="w-full sm:w-auto">
+          <RefreshCw class="size-3.5" aria-hidden="true" />
+          <span>同步当月去向</span>
+        </Button>
+      {:else}
+        <Button type="button" size="sm" onclick={handlePrimaryCTA} class="w-full sm:w-auto">
+          <Plus class="size-3.5" aria-hidden="true" />
+          <span>{primaryCTALabel}</span>
+        </Button>
       {/if}
-      <Button type="button" size="sm" onclick={handlePrimaryCTA} class="w-full sm:w-auto">
-        <Plus class="size-3.5" aria-hidden="true" />
-        <span>{primaryCTALabel}</span>
-      </Button>
     </div>
   </div>
 
@@ -537,6 +555,16 @@
   cashbackRules={workspace?.cashbackRules ?? []}
   channels={workspace?.channels ?? []}
   {accounts}
+  onSaved={() => void loadWorkspace(true)}
+/>
+
+<MonthlySyncDialog
+  bind:open={monthlySyncDialogOpen}
+  channels={workspace?.channels ?? []}
+  costPeriods={workspace?.costPeriods ?? []}
+  cashbackRules={workspace?.cashbackRules ?? []}
+  usdtUsages={workspace?.usdtUsages ?? []}
+  hkdUsages={workspace?.hkdUsages ?? []}
   onSaved={() => void loadWorkspace(true)}
 />
 
