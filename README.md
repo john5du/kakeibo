@@ -22,6 +22,10 @@
 | :---: | :---: |
 | ![交易流水深色模式](./docs/screenshots/transactions-dark.png) | ![专项旅行账本浅色模式](./docs/screenshots/trip-detail-light.png) |
 
+| 出金总览与资金流向 | USDT 成本池趋势（深色） |
+| :---: | :---: |
+| ![出金总览与资金流向](./docs/screenshots/offramp-overview-light.png) | ![USDT 成本池趋势深色模式](./docs/screenshots/offramp-cost-dark.png) |
+
 ## 核心特性
 
 - **账本分析** — 年度收支折线与结余柱图联动，点击月份查看月内累计收支和收支日历。点击日期或收支分类可查看对应流水。
