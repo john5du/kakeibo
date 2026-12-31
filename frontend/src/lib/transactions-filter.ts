@@ -1,18 +1,5 @@
-import {
-  formatCentsToDecimal,
-  formatForeignUnitsToDecimal,
-  formatMonthGroupLabel,
-  getMonthGroupKey,
-  ledgerToday,
-  parseDecimalToCents,
-  parseDecimalToForeignUnits
-} from "@/lib/format";
-import type {
-  CurrencySummary,
-  Transaction,
-  TransactionFilterParams,
-  TransactionSourceType
-} from "@/lib/types";
+import { formatMonthGroupLabel, getMonthGroupKey, ledgerToday } from "@/lib/format";
+import type { Transaction, TransactionFilterParams, TransactionSourceType } from "@/lib/types";
 
 export type TimeMode = "ym" | "range" | "all";
 export type SourceFilter = TransactionSourceType | "all";
@@ -45,10 +32,6 @@ export interface MonthGroup {
   key: string;
   label: string;
   items: Transaction[];
-  incomeCny: string;
-  expenseCny: string;
-  balanceCny: string;
-  foreignSummaries: CurrencySummary[];
 }
 
 export function parseSourceFilter(value: string | null): SourceFilter {
@@ -179,69 +162,15 @@ export function buildTransactionFilterParams(
 }
 
 export function groupTransactionsByMonth(items: Transaction[]): MonthGroup[] {
-  const groups: MonthGroup[] = [];
-  const map = new Map<
-    string,
-    {
-      items: Transaction[];
-      incomeCents: number;
-      expenseCents: number;
-      foreignMap: Map<string, { incomeUnits: number; expenseUnits: number; count: number }>;
-    }
-  >();
-
+  const groups = new Map<string, MonthGroup>();
   for (const item of items) {
     const key = getMonthGroupKey(item.occurredAt);
-    let entry = map.get(key);
-    if (!entry) {
-      entry = { items: [], incomeCents: 0, expenseCents: 0, foreignMap: new Map() };
-      map.set(key, entry);
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, label: formatMonthGroupLabel(key), items: [] };
+      groups.set(key, group);
     }
-    entry.items.push(item);
-    const cents = parseDecimalToCents(item.amountCny) ?? 0;
-    if (item.direction === "income") {
-      entry.incomeCents += cents;
-    } else {
-      entry.expenseCents += cents;
-    }
-    if (item.foreignAmount && item.foreignCurrency) {
-      const cur = item.foreignCurrency.trim().toUpperCase();
-      if (cur) {
-        let fEntry = entry.foreignMap.get(cur);
-        if (!fEntry) {
-          fEntry = { incomeUnits: 0, expenseUnits: 0, count: 0 };
-          entry.foreignMap.set(cur, fEntry);
-        }
-        const units = parseDecimalToForeignUnits(item.foreignAmount) ?? 0;
-        fEntry.count += 1;
-        if (item.direction === "income") {
-          fEntry.incomeUnits += units;
-        } else {
-          fEntry.expenseUnits += units;
-        }
-      }
-    }
+    group.items.push(item);
   }
-
-  for (const [key, entry] of map.entries()) {
-    const foreignSummaries: CurrencySummary[] = [...entry.foreignMap.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([currency, f]) => ({
-        currency,
-        income: formatForeignUnitsToDecimal(f.incomeUnits),
-        expense: formatForeignUnitsToDecimal(f.expenseUnits),
-        net: formatForeignUnitsToDecimal(f.incomeUnits - f.expenseUnits),
-        count: f.count
-      }));
-    groups.push({
-      key,
-      label: formatMonthGroupLabel(key),
-      items: entry.items,
-      incomeCny: formatCentsToDecimal(entry.incomeCents),
-      expenseCny: formatCentsToDecimal(entry.expenseCents),
-      balanceCny: formatCentsToDecimal(entry.incomeCents - entry.expenseCents),
-      foreignSummaries
-    });
-  }
-  return groups;
+  return [...groups.values()];
 }

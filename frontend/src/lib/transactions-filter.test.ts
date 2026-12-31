@@ -146,51 +146,14 @@ describe("transactions-filter", () => {
     });
   });
 
-  it("groups transactions by month with exact CNY and foreign summaries", () => {
-    const groups = groupTransactionsByMonth([
-      makeTx({
-        id: 1,
-        occurredAt: "2026-03-20T12:00:00+08:00",
-        direction: "income",
-        amountCny: "100.25",
-        foreignAmount: "2000",
-        foreignCurrency: "jpy"
-      }),
-      makeTx({
-        id: 2,
-        occurredAt: "2026-03-05T12:00:00+08:00",
-        direction: "expense",
-        amountCny: "40.10",
-        foreignAmount: "500.5",
-        foreignCurrency: "JPY"
-      }),
-      makeTx({
-        id: 3,
-        occurredAt: "2026-03-01T12:00:00+08:00",
-        direction: "expense",
-        amountCny: "7.00",
-        foreignAmount: "1.25",
-        foreignCurrency: "USD"
-      }),
-      makeTx({
-        id: 4,
-        occurredAt: "2026-02-18T12:00:00+08:00",
-        direction: "expense",
-        amountCny: "19.99"
-      })
-    ]);
+  it("groups the current page by ledger month and preserves transaction order", () => {
+    const income = makeTx({ id: 1, occurredAt: "2026-03-20T12:00:00+08:00", direction: "income" });
+    const expense = makeTx({ id: 2, occurredAt: "2026-02-28T16:00:00Z", foreignAmount: "1.25", foreignCurrency: "USD" });
+    const previous = makeTx({ id: 3, occurredAt: "2026-02-28T15:59:59Z" });
 
-    expect(groups).toHaveLength(2);
-    expect(groups[0].key).toBe("2026-03");
-    expect(groups[0].incomeCny).toBe("100.25");
-    expect(groups[0].expenseCny).toBe("47.10");
-    expect(groups[0].balanceCny).toBe("53.15");
-    expect(groups[0].foreignSummaries).toEqual([
-      { currency: "JPY", income: "2000.00", expense: "500.50", net: "1499.50", count: 2 },
-      { currency: "USD", income: "0.00", expense: "1.25", net: "-1.25", count: 1 }
+    expect(groupTransactionsByMonth([income, expense, previous])).toEqual([
+      { key: "2026-03", label: "2026 年 3 月", items: [income, expense] },
+      { key: "2026-02", label: "2026 年 2 月", items: [previous] }
     ]);
-    expect(groups[1].key).toBe("2026-02");
-    expect(groups[1].expenseCny).toBe("19.99");
-    expect(groups[1].foreignSummaries).toEqual([]);
   });
 });

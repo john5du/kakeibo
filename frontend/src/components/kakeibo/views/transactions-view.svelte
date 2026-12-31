@@ -16,14 +16,7 @@
     isAbortError
   } from "@/lib/api";
   import { foreignCurrencies } from "@/lib/entry";
-  import {
-    formatCNY,
-    formatForeign,
-    formatShortDateTime,
-    isNegativeDecimal,
-    ledgerToday,
-    maxCNYLength
-  } from "@/lib/format";
+  import { formatCNY, formatShortDateTime, ledgerToday } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import {
     buildTransactionFilterParams,
@@ -45,7 +38,6 @@
     TransactionFilterParams,
     TransactionListResult
   } from "@/lib/types";
-  import { cn } from "@/lib/utils";
 
   let {
     categories,
@@ -493,60 +485,9 @@
       {#each groupedItems as group (group.key)}
         <div class="almanac-sheet overflow-hidden">
           <!-- Month Group Header -->
-          <div class="almanac-rule-firm bg-surface-subtle/60 px-4 py-3 sm:px-6">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <div class="flex items-baseline gap-2.5">
-                <h2 class="font-display text-base font-semibold text-foreground">{group.label}</h2>
-                <span class="num font-mono text-xs text-muted-foreground">{totalPages > 1 ? "本页 " : ""}{group.items.length} 笔</span>
-              </div>
-              <div
-                class="month-totals flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:gap-x-4 sm:text-sm"
-                data-long={maxCNYLength(group.incomeCny, group.expenseCny, group.balanceCny) > 11}
-              >
-                <span class="font-body text-muted-foreground">
-                  收入 <span class="num font-mono font-medium text-success-muted">{formatCNY(group.incomeCny)}</span>
-                </span>
-                <span class="font-body text-muted-foreground">
-                  支出 <span class="num font-mono font-medium text-foreground">{formatCNY(group.expenseCny)}</span>
-                </span>
-                <span class="font-body text-muted-foreground">
-                  结余
-                  <span
-                    class={cn(
-                      "num font-mono font-medium",
-                      isNegativeDecimal(group.balanceCny) ? "text-destructive-muted" : "text-foreground"
-                    )}
-                  >
-                    {formatCNY(group.balanceCny)}
-                  </span>
-                </span>
-              </div>
-            </div>
-            {#if isForeignCurrencyResult && group.foreignSummaries.length > 0}
-              <div class="mt-2 space-y-1 border-t border-border/60 pt-2">
-                {#each group.foreignSummaries as fs (fs.currency)}
-                  <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                    <span class="num font-mono font-medium text-info-muted">
-                      {fs.currency}
-                      {#if group.foreignSummaries.length > 1}
-                        <span class="font-normal text-muted-foreground"> · {fs.count} 笔</span>
-                      {/if}
-                    </span>
-                    <div class="flex flex-wrap items-center gap-4 max-sm:grid max-sm:w-full max-sm:gap-1 max-sm:[&>span]:flex max-sm:[&>span]:justify-between">
-                      <span class="font-body text-muted-foreground">
-                        收入 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.income, fs.currency)}</span>
-                      </span>
-                      <span class="font-body text-muted-foreground">
-                        支出 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.expense, fs.currency)}</span>
-                      </span>
-                      <span class="font-body text-muted-foreground">
-                        结余 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.net, fs.currency)}</span>
-                      </span>
-                    </div>
-                  </div>
-                {/each}
-              </div>
-            {/if}
+          <div class="almanac-rule-firm flex items-baseline gap-2.5 bg-surface-subtle/60 px-4 py-3 sm:px-6">
+            <h2 class="font-display text-base font-semibold text-foreground">{group.label}</h2>
+            <span class="num font-mono text-xs text-muted-foreground">{totalPages > 1 ? "本页 " : ""}{group.items.length} 笔</span>
           </div>
 
           <!-- Transaction Rows -->
@@ -590,30 +531,3 @@
   busy={deletingBusy}
   onConfirm={confirmDelete}
 />
-
-<style>
-  @media (width < 40rem) {
-    .month-totals {
-      display: grid;
-      width: 100%;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: var(--space-xs);
-      border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
-      padding-top: var(--space-xs);
-    }
-    .month-totals > span {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    .month-totals .num { display: block; }
-    .month-totals > span:nth-child(2) { text-align: center; }
-    .month-totals > span:last-child { text-align: right; }
-  }
-  @media (width < 32rem) {
-    .month-totals[data-long="true"] {
-      grid-template-columns: 1fr;
-      row-gap: var(--space-2xs);
-    }
-    .month-totals[data-long="true"] > span { display: flex; justify-content: space-between; }
-  }
-</style>
