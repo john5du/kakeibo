@@ -20,6 +20,7 @@
   import { Button } from "@/components/ui/button";
   import { fetchBootstrapData, fetchMonthlyAnalytics, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import { APP_VERSION, GITHUB_REPO_URL } from "@/lib/app-version";
   import ThemeToggle from "@/components/theme-toggle.svelte";
   import {
@@ -311,15 +312,24 @@
 </script>
 
 {#snippet ledgerTabs()}
-  <nav aria-label="账本视图" class="grid w-full grid-cols-3 divide-x divide-border rounded-pill border border-input bg-sheet sm:w-auto">
-    {#each LEDGER_VIEWS as item (item.id)}
+  <nav
+    aria-label="账本视图"
+    {@attach slidingIndicator()}
+    class="relative grid w-full grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet sm:w-auto"
+  >
+    <span
+      aria-hidden="true"
+      class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
+    ></span>
+    {#each LEDGER_VIEWS as item, index (item.id)}
       <button
         type="button"
         aria-current={ledgerView === item.id ? "page" : undefined}
         onclick={() => selectLedgerView(item.id)}
         class={cn(
-          "focus-ring-inset inline-flex min-h-9 items-center justify-center gap-2 px-2 font-display text-sm font-semibold sm:px-5 lg:min-h-10 pointer-coarse:min-h-11",
-          ledgerView === item.id ? "bg-foreground text-background" : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center gap-2 px-2 font-display text-sm font-semibold sm:px-5 lg:min-h-10 pointer-coarse:min-h-11",
+          index > 0 && "border-l border-border",
+          ledgerView === item.id ? "text-background" : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
         )}
       >
         <item.icon class="size-4" aria-hidden="true" />
@@ -355,7 +365,15 @@
       </button>
 
       <!-- Desktop primary navigation: typographic Almanac underline tabs -->
-      <nav aria-label="主导航" class="hidden h-full shrink-0 items-stretch gap-1 md:flex lg:ml-4">
+      <nav
+        aria-label="主导航"
+        {@attach slidingIndicator()}
+        class="relative hidden h-full shrink-0 items-stretch gap-1 md:flex lg:ml-4"
+      >
+        <span
+          aria-hidden="true"
+          class="almanac-indicator pointer-events-none absolute bottom-[-2px] left-0 h-[2px] bg-primary-signal"
+        ></span>
         {#each NAV_ITEMS as item (item.id)}
           <button
             type="button"
@@ -363,10 +381,10 @@
             onclick={() => handleMobileNavClick(item.id)}
             aria-current={activeSection === item.id ? "page" : undefined}
             class={cn(
-              "ui-control surface-transition focus-ring-inset relative -mb-[2px] flex h-full items-center gap-1.5 whitespace-nowrap border-b-2 px-2 lg:px-3.5 font-display text-sm font-medium",
+              "ui-control surface-transition focus-ring-inset relative -mb-[2px] flex h-full items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-2 lg:px-3.5 font-display text-sm font-medium",
               activeSection === item.id
-                ? "border-primary-signal text-primary-signal"
-                : "border-transparent text-muted-foreground hover:bg-surface-subtle/60 hover:text-foreground"
+                ? "text-primary-signal"
+                : "text-muted-foreground hover:bg-surface-subtle/60 hover:text-foreground"
             )}
           >
             <item.icon class="size-3.5 shrink-0" aria-hidden="true" />

@@ -110,12 +110,16 @@
     </div>
     <div class="almanac-sheet h-64 p-5"><div class="almanac-skeleton h-full"></div></div>
   {:else}
-    <div class="almanac-sheet">
+    <div class="almanac-sheet almanac-enter" style:--stagger={0}>
       <LedgerTotals {data} onSelect={drillToCategory} />
     </div>
     {#if data.transactionCount}
-      <PeriodCharts {data} onSelect={selectPeriod} />
-      {@render breakdown(data)}
+      <div class="almanac-enter" style:--stagger={1}>
+        <PeriodCharts {data} onSelect={selectPeriod} />
+      </div>
+      <div class="almanac-enter space-y-4 sm:space-y-5" style:--stagger={2}>
+        {@render breakdown(data)}
+      </div>
     {:else}
       <div class="almanac-sheet space-y-2 px-4 py-6 sm:px-6">
         <h2 class="text-base">{period}暂无流水</h2>

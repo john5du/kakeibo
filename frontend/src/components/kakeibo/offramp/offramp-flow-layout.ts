@@ -394,6 +394,7 @@ function buildLayoutLinks(
         [sx, ss.y0, ss.y1],
         [tx, ts.y0, ts.y1]
       ]) ?? "",
+      sourceColumn: src.flow.column,
       sy0: ss.y0,
       ty0: ts.y0
     };

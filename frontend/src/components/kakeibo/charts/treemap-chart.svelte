@@ -13,7 +13,22 @@
 
   let width = $state(520);
   let height = $state(340);
+  let ready = $state(false);
   let previewTouch = false;
+
+  $effect(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        ready = true;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  });
 
   const tiles = $derived(buildTreemapTiles(items, { width, height }));
   const topTile = $derived(tiles[0] ?? null);
@@ -116,12 +131,13 @@
           {const dimmed = $derived(active !== null && !selected)}
           <button
             type="button"
-            class={["tile focus-ring-inset absolute flex flex-col overflow-hidden text-left", { selected, dimmed }]}
+            class={["tile focus-ring-inset absolute flex flex-col overflow-hidden text-left", { selected, dimmed, morph: ready }]}
             style:left={`${box.left}px`}
             style:top={`${box.top}px`}
             style:width={`${box.width}px`}
             style:height={`${box.height}px`}
             style:--tile-color={tile.item.color || "var(--color-ink)"}
+            style:--tile-rank={tile.rank - 1}
             aria-label={`第 ${tile.rank} 大支出 ${tile.item.name}，${formatCNY(tile.item.amountCny)}，占比 ${tile.item.percentage}%，${tile.item.count} 笔`}
             onpointerenter={(event) => {
               if (event.pointerType === "mouse") highlightedId = tile.item.categoryId;
@@ -146,7 +162,7 @@
             }}
           >
             {#if box.tier === "large"}
-              <div class="flex h-full w-full flex-col justify-between p-2.5 sm:p-3">
+              <div class="tile-inner flex h-full w-full flex-col justify-between p-2.5 sm:p-3">
                 <div class="flex items-baseline justify-between gap-1.5">
                   <span class="truncate font-display text-[13px] font-semibold leading-tight text-foreground">
                     {tile.item.name}
@@ -163,7 +179,7 @@
                 </div>
               </div>
             {:else if box.tier === "medium"}
-              <div class="flex h-full w-full flex-col justify-between p-2">
+              <div class="tile-inner flex h-full w-full flex-col justify-between p-2">
                 <span class="truncate font-display text-xs font-semibold leading-tight text-foreground">
                   {tile.item.name}
                 </span>
@@ -172,7 +188,7 @@
                 </span>
               </div>
             {:else if box.tier === "compact"}
-              <div class="flex h-full w-full flex-col justify-start gap-0.5 px-1.5 py-1">
+              <div class="tile-inner flex h-full w-full flex-col justify-start gap-0.5 px-1.5 py-1">
                 <span class="truncate font-display text-[11px] font-semibold leading-tight text-foreground">
                   {tile.item.name}
                 </span>
@@ -181,7 +197,7 @@
                 </span>
               </div>
             {:else if box.tier === "strip"}
-              <div class="flex h-full w-full items-center justify-between gap-1 px-1.5">
+              <div class="tile-inner flex h-full w-full items-center justify-between gap-1 px-1.5">
                 <span class="truncate font-display text-[11px] font-medium leading-none text-foreground">
                   {tile.item.name}
                 </span>
@@ -216,6 +232,19 @@
       border-color var(--dur-micro) ease,
       opacity var(--dur-micro) ease;
   }
+  .tile.morph {
+    transition:
+      left 360ms var(--ease-expo-out),
+      top 360ms var(--ease-expo-out),
+      width 360ms var(--ease-expo-out),
+      height 360ms var(--ease-expo-out),
+      background-color var(--dur-micro) ease,
+      border-color var(--dur-micro) ease,
+      opacity var(--dur-micro) ease;
+  }
+  .tile-inner {
+    animation: almanac-sheet-in 280ms var(--ease-expo-out) calc(var(--tile-rank, 0) * 18ms) both;
+  }
   :global(:root.dark) .tile,
   :global([data-mode="dark"]) .tile {
     --tile-wash: 23%;
@@ -237,8 +266,12 @@
     transform: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    .tile {
+    .tile,
+    .tile.morph {
       transition: none;
+    }
+    .tile-inner {
+      animation: none;
     }
   }
 </style>

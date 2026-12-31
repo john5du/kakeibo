@@ -2,6 +2,7 @@
   import { ChevronRight } from "@lucide/svelte";
   import { firstWeekdayOfMonth } from "@/lib/entry";
   import { decimalToNumber, formatCNY } from "@/lib/format";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import type { MonthlyAnalytics } from "@/lib/types";
 
   let { data, period = $bindable(), onSelect }: {
@@ -26,9 +27,14 @@
 <section class={["almanac-sheet flex min-w-0 flex-col", { income }]}>
   <div class="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-b border-border px-4 sm:px-6">
     <h2 class="text-base">收支日历</h2>
-    <div class="flex self-stretch text-sm font-medium">
+    <div {@attach slidingIndicator()} class="relative flex self-stretch text-sm font-medium">
+      <span
+        aria-hidden="true"
+        class="almanac-indicator pointer-events-none absolute bottom-0 left-0 h-[2px]"
+        style:background="var(--tone)"
+      ></span>
       {#each ["支出", "收入"] as label, i (label)}
-        <button type="button" class="focus-ring-inset min-h-11 px-3 font-display text-muted-foreground hover:text-foreground sm:min-h-[3.25rem]"
+        <button type="button" class="surface-transition focus-ring-inset min-h-11 px-3 font-display text-muted-foreground hover:text-foreground sm:min-h-[3.25rem]"
           aria-pressed={income === Boolean(i)} onclick={() => (income = Boolean(i))}>{label}</button>
       {/each}
     </div>
@@ -88,14 +94,29 @@
 <style>
   section { --tone: var(--color-accent-signal); }
   section.income { --tone: var(--color-success); }
-  [aria-pressed="true"] { color: var(--tone); box-shadow: inset 0 -2px var(--tone); }
+  [aria-pressed="true"] { color: var(--tone); }
+  .day {
+    transition:
+      background-color 240ms ease,
+      color 240ms ease,
+      transform 160ms var(--ease-expo-out);
+  }
   [data-level="0"] { background: color-mix(in oklab, var(--color-paper) 50%, transparent); }
   [data-level="1"] { background: color-mix(in oklab, var(--tone) 18%, var(--color-sheet)); }
   [data-level="2"] { background: color-mix(in oklab, var(--tone) 32%, var(--color-sheet)); }
   [data-level="3"] { background: color-mix(in oklab, var(--tone) 50%, var(--color-sheet)); }
+  :global(:root.dark) [data-level="1"],
+  :global([data-mode="dark"]) [data-level="1"] { background: color-mix(in oklab, var(--tone) 16%, var(--color-sheet)); }
+  :global(:root.dark) [data-level="2"],
+  :global([data-mode="dark"]) [data-level="2"] { background: color-mix(in oklab, var(--tone) 28%, var(--color-sheet)); }
   :global(:root.dark) [data-level="3"],
-  :global([data-mode="dark"]) [data-level="3"] { background: color-mix(in oklab, var(--tone) 42%, var(--color-sheet)); }
+  :global([data-mode="dark"]) [data-level="3"] { background: color-mix(in oklab, var(--tone) 44%, var(--color-sheet)); }
   [data-level="4"] { background: var(--tone); color: var(--color-sheet); }
   .day.current, .day:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
   [data-level="4"].current { box-shadow: inset 0 0 0 2px var(--color-ink), inset 0 0 0 3px var(--color-sheet); }
+  @media (prefers-reduced-motion: reduce) {
+    .day {
+      transition: none;
+    }
+  }
 </style>

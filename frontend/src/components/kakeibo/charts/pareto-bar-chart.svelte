@@ -82,6 +82,7 @@
     active && active.rank >= 2 ? (curveLine(bars.slice(0, active.rank)) ?? "") : ""
   );
   const activeBar = $derived(active ? bars[active.rank - 1] ?? null : null);
+  const chartKey = $derived(entries.map((entry) => `${entry.item.categoryId}:${entry.amount}`).join(","));
 </script>
 
 {#if topEntry}
@@ -220,56 +221,63 @@
             />
           {/if}
 
-          <!-- Descending category expense bars -->
-          {#each bars as bar (bar.item.categoryId)}
-            {const selected = $derived(active?.item.categoryId === bar.item.categoryId)}
-            {const inPrefix = $derived(active !== null && bar.rank < active.rank)}
-            <rect
-              x={bar.barX}
-              y={bar.barY}
-              width={barWidth}
-              height={bar.barH}
-              fill={bar.item.color || "var(--color-ink)"}
-              stroke={selected ? "var(--color-ink)" : "none"}
-              stroke-width={selected ? 1.5 : 0}
-              opacity={active ? (selected ? 1 : inPrefix ? 0.52 : 0.22) : 0.88}
-              class="bar-rect"
-            />
-          {/each}
+          <!-- Descending category expense bars & cumulative curve (re-keyed on data change, never hover) -->
+          {#key chartKey}
+            {#each bars as bar, barIdx (bar.item.categoryId)}
+              {const selected = $derived(active?.item.categoryId === bar.item.categoryId)}
+              {const inPrefix = $derived(active !== null && bar.rank < active.rank)}
+              <rect
+                x={bar.barX}
+                y={bar.barY}
+                width={barWidth}
+                height={bar.barH}
+                fill={bar.item.color || "var(--color-ink)"}
+                stroke={selected ? "var(--color-ink)" : "none"}
+                stroke-width={selected ? 1.5 : 0}
+                opacity={active ? (selected ? 1 : inPrefix ? 0.52 : 0.22) : 0.88}
+                style:--bar-index={barIdx}
+                class="bar-rect bar-enter"
+              />
+            {/each}
 
-          <!-- Cumulative percentage curve (with subtle sheet halo for contrast over bars) -->
-          {#if bars.length >= 2 && fullCurvePath}
-            <path
-              fill="none"
-              stroke="var(--color-sheet)"
-              stroke-width="4"
-              stroke-linejoin="round"
-              stroke-linecap="square"
-              opacity="0.78"
-              d={fullCurvePath}
-              pointer-events="none"
-            />
-            <path
-              fill="none"
-              stroke="var(--color-ink)"
-              stroke-width="1.75"
-              stroke-linejoin="round"
-              stroke-linecap="square"
-              opacity={active ? 0.32 : 0.9}
-              d={fullCurvePath}
-              pointer-events="none"
-            />
-            {#if activePrefixPath}
+            <!-- Cumulative percentage curve (with subtle sheet halo for contrast over bars) -->
+            {#if bars.length >= 2 && fullCurvePath}
+              <path
+                fill="none"
+                stroke="var(--color-sheet)"
+                stroke-width="4"
+                stroke-linejoin="round"
+                stroke-linecap="square"
+                opacity="0.78"
+                pathLength="1"
+                d={fullCurvePath}
+                class="pareto-curve"
+                pointer-events="none"
+              />
               <path
                 fill="none"
                 stroke="var(--color-ink)"
-                stroke-width="2.25"
+                stroke-width="1.75"
                 stroke-linejoin="round"
                 stroke-linecap="square"
-                d={activePrefixPath}
+                opacity={active ? 0.32 : 0.9}
+                pathLength="1"
+                d={fullCurvePath}
+                class="pareto-curve"
                 pointer-events="none"
               />
             {/if}
+          {/key}
+          {#if activePrefixPath}
+            <path
+              fill="none"
+              stroke="var(--color-ink)"
+              stroke-width="2.25"
+              stroke-linejoin="round"
+              stroke-linecap="square"
+              d={activePrefixPath}
+              pointer-events="none"
+            />
           {/if}
 
           <!-- Cumulative curve nodes -->
@@ -284,6 +292,7 @@
               stroke={selected ? "var(--color-sheet)" : inPrefix ? "var(--color-sheet)" : "var(--color-ink)"}
               stroke-width={selected ? 2 : 1.75}
               opacity={active && !selected && !inPrefix ? 0.35 : 1}
+              class="curve-dot"
               pointer-events="none"
             />
           {/each}
@@ -368,6 +377,18 @@
   .bar-rect {
     transition: opacity var(--dur-micro) ease;
   }
+  .bar-enter {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: almanac-bar-rise 380ms var(--ease-expo-out) calc(var(--bar-index, 0) * 24ms) both;
+  }
+  .pareto-curve {
+    stroke-dasharray: 1;
+    animation: almanac-stroke-draw 540ms var(--ease-expo-out) 120ms both;
+  }
+  .curve-dot {
+    transition: r 150ms var(--ease-expo-out), opacity 150ms ease;
+  }
   .hit-target {
     -webkit-tap-highlight-color: transparent;
   }
@@ -376,8 +397,14 @@
     outline-offset: -2px;
   }
   @media (prefers-reduced-motion: reduce) {
-    .bar-rect {
+    .bar-rect,
+    .curve-dot {
       transition: none;
+    }
+    .bar-enter,
+    .pareto-curve {
+      animation: none;
+      stroke-dasharray: none;
     }
   }
 </style>

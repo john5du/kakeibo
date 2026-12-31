@@ -23,7 +23,7 @@
         onclick={() => onSelect(activeDate === day.date ? null : day.date)}>
         <span class="flex h-32 w-full flex-col items-center justify-end gap-1 border-b border-rule-2">
           <span class="whitespace-nowrap">{formatCNY(day.amountCny)}</span>
-          <span class="w-1/2 max-w-16 bg-info group-aria-pressed:bg-primary-signal"
+          <span class="day-bar w-1/2 max-w-16 bg-info group-aria-pressed:bg-primary-signal"
             style:min-height={decimalToNumber(day.amountCny) > 0 ? "2px" : "0"}
             style:height={`${peak ? decimalToNumber(day.amountCny) / peak * 75 : 0}%`}></span>
         </span>
@@ -37,3 +37,17 @@
     </div>
   {/if}
 </section>
+
+<style>
+  .day-bar {
+    transform-origin: 50% 100%;
+    transition: height var(--dur-chart) var(--ease-expo-out), background-color var(--dur-micro) ease;
+    animation: almanac-bar-rise var(--dur-chart) var(--ease-expo-out) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .day-bar {
+      transition: none;
+      animation: none;
+    }
+  }
+</style>

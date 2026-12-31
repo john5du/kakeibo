@@ -73,6 +73,9 @@
   });
   const zero = $derived(yScale(0));
   const title = $derived(balance ? "月度结余柱状图" : daily ? "每日累计收支折线图" : "月度收支趋势折线图");
+  const animKey = $derived(
+    `${balance ? "b" : daily ? "d" : "m"}:${series.length}:${through}:${series.map((s) => `${s.incomeCny}/${s.expenseCny}`).join("|")}`
+  );
 </script>
 
 <div class="flex flex-1 flex-col px-2 py-3 sm:px-4">
@@ -84,32 +87,54 @@
         <text x={left - 8} y={tick.y + 4} text-anchor="end">{tick.label}</text>
       {/each}
       {#if !balance}
-        {#each seriesLines as lineItem (lineItem.key)}
-          {#if lineItem.d}
-            <path fill="none" stroke={lineItem.stroke} stroke-width="2.5" stroke-linejoin="round" d={lineItem.d} />
+        {#key animKey}
+          {#each seriesLines as lineItem, lineIdx (lineItem.key)}
+            {#if lineItem.d}
+              <path
+                fill="none"
+                stroke={lineItem.stroke}
+                stroke-width="2.5"
+                stroke-linejoin="round"
+                pathLength="1"
+                d={lineItem.d}
+                style:--line-delay={`${lineIdx * 70}ms`}
+                class="trend-line"
+              />
+            {/if}
+          {/each}
+        {/key}
+      {/if}
+      {#key animKey}
+        {#each points as point, pointIdx (point.index)}
+          {const current = $derived(point.index === period)}
+          {#if balance}
+            {#if current}
+              <rect x={point.bandX} y={top} width={interval} height={Math.max(0, bottom - top)}
+                fill="var(--color-paper-2)" opacity="0.5" pointer-events="none" />
+            {/if}
+            <rect
+              x={point.x - interval * 0.31}
+              y={Math.min(point.balance, zero)}
+              width={interval * 0.62}
+              height={Math.abs(zero - point.balance)}
+              fill={point.balance > zero ? "var(--color-error)" : "var(--color-info)"}
+              opacity={current ? 1 : 0.72}
+              style:--bar-index={pointIdx}
+              class={["balance-bar", point.balance > zero ? "deficit" : "surplus"]}
+            />
+          {:else if point.index <= through}
+            {#if current}
+              <line x1={point.x} y1={top} x2={point.x} y2={bottom} stroke="var(--color-input-edge)" stroke-dasharray="3 3" class="guide-line" />
+            {/if}
+            {#if !daily || current}
+              <circle cx={point.x} cy={point.income} r={current ? 4.5 : 3} stroke="var(--color-success)" class="plot-dot" />
+              <circle cx={point.x} cy={point.expense} r={current ? 4.5 : 3} stroke="var(--color-accent-signal)" class="plot-dot" />
+            {/if}
           {/if}
         {/each}
-      {/if}
+      {/key}
       {#each points as point (point.index)}
         {const current = $derived(point.index === period)}
-        {#if balance}
-          {#if current}
-            <rect x={point.bandX} y={top} width={interval} height={Math.max(0, bottom - top)}
-              fill="var(--color-paper-2)" opacity="0.5" pointer-events="none" />
-          {/if}
-          <rect x={point.x - interval * 0.31} y={Math.min(point.balance, zero)}
-            width={interval * 0.62} height={Math.abs(zero - point.balance)}
-            fill={point.balance > zero ? "var(--color-error)" : "var(--color-info)"}
-            opacity={current ? 1 : 0.72} />
-        {:else if point.index <= through}
-          {#if current}
-            <line x1={point.x} y1={top} x2={point.x} y2={bottom} stroke="var(--color-input-edge)" stroke-dasharray="3 3" />
-          {/if}
-          {#if !daily || current}
-            <circle cx={point.x} cy={point.income} r={current ? 4.5 : 3} stroke="var(--color-success)" />
-            <circle cx={point.x} cy={point.expense} r={current ? 4.5 : 3} stroke="var(--color-accent-signal)" />
-          {/if}
-        {/if}
         {#if !daily || point.index === 1 || point.index % 5 === 0}
           <text x={point.x} y={height - 6} text-anchor="middle" class={{ current }}>{point.index}</text>
         {/if}
@@ -151,9 +176,38 @@
   }
   text.current { font-weight: 600; fill: var(--color-ink); }
   circle { stroke-width: 2; fill: var(--color-sheet); }
+  .plot-dot {
+    transition: r var(--dur-micro) var(--ease-expo-out), opacity var(--dur-micro) ease;
+  }
+  .trend-line {
+    stroke-dasharray: 1;
+    animation: almanac-stroke-draw 520ms var(--ease-expo-out) var(--line-delay, 0ms) both;
+  }
+  .balance-bar {
+    transform-box: fill-box;
+    transition: opacity var(--dur-micro) ease;
+    animation: almanac-bar-rise 360ms var(--ease-expo-out) calc(var(--bar-index, 0) * 18ms) both;
+  }
+  .balance-bar.surplus {
+    transform-origin: 50% 100%;
+  }
+  .balance-bar.deficit {
+    transform-origin: 50% 0%;
+  }
   rect { -webkit-tap-highlight-color: transparent; }
   rect:focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .trend-line,
+    .balance-bar {
+      animation: none;
+      stroke-dasharray: none;
+    }
+    .plot-dot,
+    .balance-bar {
+      transition: none;
+    }
   }
 </style>

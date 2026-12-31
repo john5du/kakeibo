@@ -48,6 +48,9 @@
   const layout = $derived(
     graph.canRender ? layoutOfframpFlow(graph, { width: Math.max(680, containerWidth) }) : null
   );
+  const flowKey = $derived(
+    `${graph.totalCostCents}:${graph.nodes.map((n) => `${n.id}=${n.costCents}`).join(",")}`
+  );
 
   const activeNode = $derived<FlowNode | null>(
     activeSelection?.type === "node" ? (graph.nodeById[activeSelection.id] ?? null) : null
@@ -412,148 +415,221 @@
             />
           {/each}
 
-          <!-- Links (Closed Bézier Ribbons) -->
-          <g class="flow-links">
-            {#each layout.links as ll (ll.link.id)}
-              {const src = $derived(graph.nodeById[ll.link.sourceId])}
-              {const tgt = $derived(graph.nodeById[ll.link.targetId])}
-              {const direct = $derived(isDirectlySelected("link", ll.link.id))}
-              <path
-                d={ll.path}
-                fill={ll.link.color}
-                fill-opacity={linkFillOpacity(ll.link)}
-                stroke={direct ? ll.link.color : "none"}
-                stroke-width={direct ? 1 : 0}
-                stroke-opacity={direct ? 0.85 : 0}
-                class="flow-link cursor-pointer"
-                role="button"
-                tabindex="0"
-                aria-label={`${src?.label ?? ""} 流向 ${tgt?.label ?? ""}，成本 ${formatCNY(formatCentsToDecimal(ll.link.costCents))}，占总投入 ${ll.link.shareOfTotalPct.toFixed(1)}%`}
-                aria-pressed={validPinned?.type === "link" && validPinned.id === ll.link.id}
-                onpointerenter={(event) => {
-                  if (event.pointerType === "mouse") {
-                    hovered = { type: "link", id: ll.link.id };
-                  }
-                }}
-                onfocus={() => (hovered = { type: "link", id: ll.link.id })}
-                onblur={() => {
-                  if (hovered?.type === "link" && hovered.id === ll.link.id) hovered = null;
-                }}
-                onclick={(event) => {
-                  event.stopPropagation();
-                  togglePin({ type: "link", id: ll.link.id });
-                }}
-                onkeydown={(event) => handleKeySelection(event, { type: "link", id: ll.link.id })}
-              />
-            {/each}
-          </g>
-
-          <!-- Nodes, Leader Ticks, Labels & Interactive Groups -->
-          <g class="flow-nodes">
-            {#each layout.nodes as ln (ln.node.id)}
-              {const lit = $derived(isNodeHighlighted(ln.node.id))}
-              {const direct = $derived(isDirectlySelected("node", ln.node.id))}
-              {const hit = $derived(labelHitBox(ln))}
-              <g
-                class="flow-node hit-target cursor-pointer"
-                opacity={lit ? 1 : 0.22}
-                role="button"
-                tabindex="0"
-                aria-label={`${ln.node.label}，${ln.node.groupLabel}，成本 ${formatCNY(formatCentsToDecimal(ln.node.costCents))}，占比 ${ln.node.sharePct.toFixed(1)}%`}
-                aria-pressed={validPinned?.type === "node" && validPinned.id === ln.node.id}
-                onpointerenter={(event) => {
-                  if (event.pointerType === "mouse") {
-                    hovered = { type: "node", id: ln.node.id };
-                  }
-                }}
-                onfocus={() => (hovered = { type: "node", id: ln.node.id })}
-                onblur={() => {
-                  if (hovered?.type === "node" && hovered.id === ln.node.id) hovered = null;
-                }}
-                onclick={(event) => {
-                  event.stopPropagation();
-                  togglePin({ type: "node", id: ln.node.id });
-                }}
-                onkeydown={(event) => handleKeySelection(event, { type: "node", id: ln.node.id })}
-              >
-                {#if ln.leaderLine}
-                  <line
-                    x1={ln.leaderLine.x1}
-                    y1={ln.leaderLine.y1}
-                    x2={ln.leaderLine.x2}
-                    y2={ln.leaderLine.y2}
-                    stroke="var(--color-rule-2)"
-                    stroke-width="1"
+          {#key flowKey}
+            <defs>
+              {#each [0, 1, 2] as col (col)}
+                <clipPath id={`offramp-flow-reveal-${col}`}>
+                  <rect
+                    x={layout.columnX[col]}
+                    y="0"
+                    width={Math.max(1, layout.width - layout.columnX[col])}
+                    height={layout.height}
+                    class="flow-clip-rect"
+                    style:--col-delay={`${col * 120 + 60}ms`}
                   />
-                {/if}
-
-                <!-- Interactive Hit Area covering Node Bar & Label Text -->
+                </clipPath>
+              {/each}
+              <linearGradient id="offramp-flow-sheen-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#000000" />
+                <stop offset="30%" stop-color="#383838" />
+                <stop offset="50%" stop-color="#ffffff" />
+                <stop offset="70%" stop-color="#383838" />
+                <stop offset="100%" stop-color="#000000" />
+              </linearGradient>
+              <mask
+                id="offramp-flow-sheen-mask"
+                maskUnits="userSpaceOnUse"
+                x="0"
+                y="0"
+                width={layout.width}
+                height={layout.height}
+              >
+                <rect x="0" y="0" width={layout.width} height={layout.height} fill="#000000" />
                 <rect
-                  x={ln.x - 4}
-                  y={ln.y0 - 3}
-                  width={ln.width + 8}
-                  height={ln.height + 6}
-                  fill="transparent"
+                  x="0"
+                  y="0"
+                  width={Math.round(layout.width * 0.28)}
+                  height={layout.height}
+                  fill="url(#offramp-flow-sheen-grad)"
+                  class="flow-sheen-band"
+                  style:--sheen-from={`${-Math.round(layout.width * 0.32)}px`}
+                  style:--sheen-to={`${layout.width + 24}px`}
                 />
-                <rect
-                  x={hit.x}
-                  y={hit.y}
-                  width={hit.width}
-                  height={hit.height}
-                  fill="transparent"
-                />
+              </mask>
+            </defs>
 
-                <!-- Square Almanac Node Bar -->
-                <rect
-                  x={ln.x}
-                  y={ln.y0}
-                  width={ln.width}
-                  height={ln.height}
-                  fill={ln.node.color}
-                  stroke={direct ? "var(--color-ink)" : "var(--color-sheet)"}
-                  stroke-width={direct ? 1.5 : 0.75}
+            <!-- Links (Closed Bézier Ribbons) -->
+            <g class="flow-links">
+              {#each layout.links as ll (ll.link.id)}
+                {const src = $derived(graph.nodeById[ll.link.sourceId])}
+                {const tgt = $derived(graph.nodeById[ll.link.targetId])}
+                {const direct = $derived(isDirectlySelected("link", ll.link.id))}
+                <path
+                  d={ll.path}
+                  fill={ll.link.color}
+                  fill-opacity={linkFillOpacity(ll.link)}
+                  stroke={direct ? ll.link.color : "none"}
+                  stroke-width={direct ? 1 : 0}
+                  stroke-opacity={direct ? 0.85 : 0}
+                  clip-path={`url(#offramp-flow-reveal-${ll.sourceColumn})`}
+                  class="flow-link cursor-pointer"
+                  role="button"
+                  tabindex="0"
+                  aria-label={`${src?.label ?? ""} 流向 ${tgt?.label ?? ""}，成本 ${formatCNY(formatCentsToDecimal(ll.link.costCents))}，占总投入 ${ll.link.shareOfTotalPct.toFixed(1)}%`}
+                  aria-pressed={validPinned?.type === "link" && validPinned.id === ll.link.id}
+                  onpointerenter={(event) => {
+                    if (event.pointerType === "mouse") {
+                      hovered = { type: "link", id: ll.link.id };
+                    }
+                  }}
+                  onfocus={() => (hovered = { type: "link", id: ll.link.id })}
+                  onblur={() => {
+                    if (hovered?.type === "link" && hovered.id === ll.link.id) hovered = null;
+                  }}
+                  onclick={(event) => {
+                    event.stopPropagation();
+                    togglePin({ type: "link", id: ll.link.id });
+                  }}
+                  onkeydown={(event) => handleKeySelection(event, { type: "link", id: ll.link.id })}
                 />
+              {/each}
+            </g>
 
-                <!-- Crisp Haloed Label -->
-                {#if ln.labelSide === "top"}
-                  <text
-                    x={ln.labelX}
-                    y={ln.labelY}
-                    text-anchor={ln.labelAnchor}
-                    class={["node-label", { selected: direct }]}
-                  >
-                    {ln.node.label}
-                  </text>
-                {:else if ln.showSubline}
-                  <text
-                    x={ln.labelX}
-                    y={ln.labelY - 2}
-                    text-anchor={ln.labelAnchor}
-                    class={["node-label", { selected: direct }]}
-                  >
-                    {ln.node.label}
-                  </text>
-                  <text
-                    x={ln.labelX}
-                    y={ln.labelY + 11}
-                    text-anchor={ln.labelAnchor}
-                    class="node-sublabel"
-                  >
-                    {formatCompactCost(ln.node.costCents)} · {ln.node.sharePct.toFixed(1)}%
-                  </text>
-                {:else}
-                  <text
-                    x={ln.labelX}
-                    y={ln.labelY + 4}
-                    text-anchor={ln.labelAnchor}
-                    class={["node-label", { selected: direct }]}
-                  >
-                    {ln.node.label}
-                  </text>
-                {/if}
-              </g>
-            {/each}
-          </g>
+            <!-- Synchronized Ribbon-Wide Tonal Sheen Sweep -->
+            <g
+              class="flow-sheen-layer"
+              mask="url(#offramp-flow-sheen-mask)"
+              pointer-events="none"
+              aria-hidden="true"
+            >
+              {#each layout.links as ll (ll.link.id)}
+                {const focused = $derived(Boolean(highlight && highlight.linkIds.has(ll.link.id)))}
+                {const sheenOpacity = $derived(highlight ? (focused ? 0.34 : 0) : 0.16)}
+                <path
+                  d={ll.path}
+                  fill={ll.link.color}
+                  fill-opacity={sheenOpacity}
+                  clip-path={`url(#offramp-flow-reveal-${ll.sourceColumn})`}
+                  class="flow-sheen-ribbon"
+                />
+              {/each}
+            </g>
+
+            <!-- Nodes, Leader Ticks, Labels & Interactive Groups -->
+            <g class="flow-nodes">
+              {#each layout.nodes as ln (ln.node.id)}
+                {const lit = $derived(isNodeHighlighted(ln.node.id))}
+                {const direct = $derived(isDirectlySelected("node", ln.node.id))}
+                {const hit = $derived(labelHitBox(ln))}
+                <g
+                  class="flow-node hit-target cursor-pointer"
+                  opacity={lit ? 1 : 0.22}
+                  role="button"
+                  tabindex="0"
+                  aria-label={`${ln.node.label}，${ln.node.groupLabel}，成本 ${formatCNY(formatCentsToDecimal(ln.node.costCents))}，占比 ${ln.node.sharePct.toFixed(1)}%`}
+                  aria-pressed={validPinned?.type === "node" && validPinned.id === ln.node.id}
+                  onpointerenter={(event) => {
+                    if (event.pointerType === "mouse") {
+                      hovered = { type: "node", id: ln.node.id };
+                    }
+                  }}
+                  onfocus={() => (hovered = { type: "node", id: ln.node.id })}
+                  onblur={() => {
+                    if (hovered?.type === "node" && hovered.id === ln.node.id) hovered = null;
+                  }}
+                  onclick={(event) => {
+                    event.stopPropagation();
+                    togglePin({ type: "node", id: ln.node.id });
+                  }}
+                  onkeydown={(event) => handleKeySelection(event, { type: "node", id: ln.node.id })}
+                >
+                  {#if ln.leaderLine}
+                    <line
+                      x1={ln.leaderLine.x1}
+                      y1={ln.leaderLine.y1}
+                      x2={ln.leaderLine.x2}
+                      y2={ln.leaderLine.y2}
+                      stroke="var(--color-rule-2)"
+                      stroke-width="1"
+                      class="flow-label-enter"
+                      style:--label-delay={`${ln.node.column * 120 + 55}ms`}
+                    />
+                  {/if}
+
+                  <!-- Interactive Hit Area covering Node Bar & Label Text -->
+                  <rect
+                    x={ln.x - 4}
+                    y={ln.y0 - 3}
+                    width={ln.width + 8}
+                    height={ln.height + 6}
+                    fill="transparent"
+                  />
+                  <rect
+                    x={hit.x}
+                    y={hit.y}
+                    width={hit.width}
+                    height={hit.height}
+                    fill="transparent"
+                  />
+
+                  <!-- Square Almanac Node Bar -->
+                  <rect
+                    x={ln.x}
+                    y={ln.y0}
+                    width={ln.width}
+                    height={ln.height}
+                    fill={ln.node.color}
+                    stroke={direct ? "var(--color-ink)" : "var(--color-sheet)"}
+                    stroke-width={direct ? 1.5 : 0.75}
+                    class="flow-node-bar"
+                    style:--node-delay={`${ln.node.column * 120}ms`}
+                  />
+
+                  <!-- Crisp Haloed Label -->
+                  {#if ln.labelSide === "top"}
+                    <text
+                      x={ln.labelX}
+                      y={ln.labelY}
+                      text-anchor={ln.labelAnchor}
+                      class={["node-label flow-label-enter", { selected: direct }]}
+                      style:--label-delay={`${ln.node.column * 120 + 55}ms`}
+                    >
+                      {ln.node.label}
+                    </text>
+                  {:else if ln.showSubline}
+                    <text
+                      x={ln.labelX}
+                      y={ln.labelY - 2}
+                      text-anchor={ln.labelAnchor}
+                      class={["node-label flow-label-enter", { selected: direct }]}
+                      style:--label-delay={`${ln.node.column * 120 + 55}ms`}
+                    >
+                      {ln.node.label}
+                    </text>
+                    <text
+                      x={ln.labelX}
+                      y={ln.labelY + 11}
+                      text-anchor={ln.labelAnchor}
+                      class="node-sublabel flow-label-enter"
+                      style:--label-delay={`${ln.node.column * 120 + 55}ms`}
+                    >
+                      {formatCompactCost(ln.node.costCents)} · {ln.node.sharePct.toFixed(1)}%
+                    </text>
+                  {:else}
+                    <text
+                      x={ln.labelX}
+                      y={ln.labelY + 4}
+                      text-anchor={ln.labelAnchor}
+                      class={["node-label flow-label-enter", { selected: direct }]}
+                      style:--label-delay={`${ln.node.column * 120 + 55}ms`}
+                    >
+                      {ln.node.label}
+                    </text>
+                  {/if}
+                </g>
+              {/each}
+            </g>
+          {/key}
         </svg>
       </div>
     </div>
@@ -596,12 +672,59 @@
     stroke-linejoin: round;
     pointer-events: none;
   }
+  @keyframes flow-sheen-sweep {
+    0% {
+      transform: translateX(var(--sheen-from, -240px));
+    }
+    72%, 100% {
+      transform: translateX(var(--sheen-to, 960px));
+    }
+  }
+  @keyframes flow-node-grow {
+    from {
+      opacity: 0;
+      transform: scaleY(0.18);
+    }
+    to {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+  }
+  @keyframes flow-label-fade {
+    from {
+      opacity: 0;
+      transform: translateX(-5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  .flow-clip-rect {
+    transform-box: fill-box;
+    transform-origin: 0% 50%;
+    animation: almanac-bar-x 460ms var(--ease-expo-out) var(--col-delay, 0ms) both;
+  }
+  .flow-node-bar {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+    animation: flow-node-grow 380ms var(--ease-expo-out) var(--node-delay, 0ms) both;
+  }
+  .flow-label-enter {
+    animation: flow-label-fade 320ms var(--ease-expo-out) var(--label-delay, 0ms) both;
+  }
   .flow-link {
-    transition: fill-opacity var(--dur-micro) ease;
+    transition: fill-opacity 180ms var(--ease-expo-out);
     -webkit-tap-highlight-color: transparent;
   }
   .flow-node {
-    transition: opacity var(--dur-micro) ease;
+    transition: opacity 180ms var(--ease-expo-out);
+  }
+  .flow-sheen-band {
+    animation: flow-sheen-sweep 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  }
+  .flow-sheen-ribbon {
+    transition: fill-opacity 180ms var(--ease-expo-out);
   }
   .hit-target {
     -webkit-tap-highlight-color: transparent;
@@ -613,8 +736,18 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .flow-link,
-    .flow-node {
+    .flow-node,
+    .flow-sheen-ribbon {
       transition: none;
+    }
+    .flow-clip-rect,
+    .flow-node-bar,
+    .flow-label-enter,
+    .flow-sheen-band {
+      animation: none;
+    }
+    .flow-sheen-layer {
+      display: none;
     }
   }
 </style>

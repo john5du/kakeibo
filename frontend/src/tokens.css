@@ -24,9 +24,13 @@
 
   /* Motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-expo-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms;
   --dur-short: 220ms;
+  --dur-tab: 240ms;
+  --dur-enter: 260ms;
+  --dur-chart: 420ms;
   --motion-fast: var(--dur-micro);
   --motion-menu: 160ms;
   --motion-base: var(--dur-short);
@@ -182,14 +186,14 @@
   --color-accent-signal: oklch(72.0% 0.155 350);
   --color-focus: oklch(72.0% 0.155 350);
 
-  --chart-swatch-1: oklch(72.0% 0.145 350);
-  --chart-swatch-2: oklch(72.0% 0.115 245);
-  --chart-swatch-3: oklch(75.0% 0.120 152);
-  --chart-swatch-4: oklch(79.0% 0.125 76);
-  --chart-swatch-5: oklch(73.0% 0.140 30);
-  --chart-swatch-6: oklch(74.0% 0.100 196);
-  --chart-swatch-7: oklch(76.0% 0.105 118);
-  --chart-swatch-8: oklch(68.0% 0.025 245);
+  --chart-swatch-1: oklch(73.0% 0.125 350);
+  --chart-swatch-2: oklch(74.0% 0.105 245);
+  --chart-swatch-3: oklch(76.0% 0.105 152);
+  --chart-swatch-4: oklch(80.0% 0.110 76);
+  --chart-swatch-5: oklch(74.0% 0.120 30);
+  --chart-swatch-6: oklch(75.0% 0.092 196);
+  --chart-swatch-7: oklch(77.0% 0.095 118);
+  --chart-swatch-8: oklch(70.0% 0.022 245);
 
   --color-success: oklch(77.0% 0.130 152);
   --color-success-muted: oklch(79.0% 0.120 152);

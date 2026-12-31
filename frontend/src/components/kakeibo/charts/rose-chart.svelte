@@ -68,6 +68,7 @@
 
   const topSlice = $derived(slices[0] ?? null);
   const active = $derived(slices.find((slice) => slice.item.categoryId === highlightedId) ?? null);
+  const chartKey = $derived(slices.map((s) => `${s.item.categoryId}:${s.item.amountCny}`).join(","));
 
   const guideRings = $derived.by(() => {
     const span = layout.maxRadius - layout.innerRadius;
@@ -229,31 +230,35 @@
             </g>
 
             <!-- Nightingale Rose petals with crisp outer arc caps and smooth radial hover bloom -->
-            {#each slices as slice (slice.item.categoryId)}
-              {const selected = $derived(active?.item.categoryId === slice.item.categoryId)}
-              {const color = $derived(slice.item.color || "var(--color-ink)")}
-              <g class={["petal-group", { selected }]} pointer-events="none">
-                <path
-                  d={slice.path}
-                  fill={color}
-                  fill-opacity={active ? (selected ? 0.94 : 0.2) : 0.8}
-                  fill-rule="evenodd"
-                  stroke="var(--color-sheet)"
-                  stroke-width="1"
-                  stroke-linejoin="round"
-                  class="petal-fill"
-                />
-                <path
-                  d={slice.capPath}
-                  fill="none"
-                  stroke={color}
-                  stroke-width={selected ? 2.5 : 2}
-                  stroke-linecap="butt"
-                  opacity={active ? (selected ? 1 : 0.26) : 1}
-                  class="petal-cap"
-                />
-              </g>
-            {/each}
+            {#key chartKey}
+              {#each slices as slice (slice.item.categoryId)}
+                {const selected = $derived(active?.item.categoryId === slice.item.categoryId)}
+                {const color = $derived(slice.item.color || "var(--color-ink)")}
+                <g class={["petal-group", { selected }]} pointer-events="none">
+                  <g class="petal-bloom" style:--petal-index={slice.rank - 1}>
+                    <path
+                      d={slice.path}
+                      fill={color}
+                      fill-opacity={active ? (selected ? 0.94 : 0.2) : 0.8}
+                      fill-rule="evenodd"
+                      stroke="var(--color-sheet)"
+                      stroke-width="1"
+                      stroke-linejoin="round"
+                      class="petal-fill"
+                    />
+                    <path
+                      d={slice.capPath}
+                      fill="none"
+                      stroke={color}
+                      stroke-width={selected ? 2.5 : 2}
+                      stroke-linecap="butt"
+                      opacity={active ? (selected ? 1 : 0.26) : 1}
+                      class="petal-cap"
+                    />
+                  </g>
+                </g>
+              {/each}
+            {/key}
 
             <!-- Minimal precision center hub (masks tucked petal origins cleanly on hover) -->
             <g pointer-events="none">
@@ -385,11 +390,26 @@
 {/if}
 
 <style>
+  @keyframes rose-petal-bloom {
+    from {
+      opacity: 0;
+      transform: scale(0.72);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
   .petal-group {
     transform-box: view-box;
     transform-origin: 0px 0px;
     transform: scale(1);
     transition: transform var(--dur-short) var(--ease-out);
+  }
+  .petal-bloom {
+    transform-box: view-box;
+    transform-origin: 0px 0px;
+    animation: rose-petal-bloom 420ms var(--ease-expo-out) calc(var(--petal-index, 0) * 22ms) both;
   }
   .petal-group.selected {
     transform: scale(1.028);
@@ -397,7 +417,7 @@
   .petal-fill,
   .petal-cap,
   .callout-group {
-    transition: opacity var(--dur-micro) ease, fill-opacity var(--dur-micro) ease;
+    transition: opacity 160ms ease, fill-opacity 160ms ease, stroke 160ms ease;
   }
   .hub-ring {
     transition: stroke var(--dur-micro) ease;
@@ -450,6 +470,9 @@
     .callout-group,
     .hub-ring {
       transition: none;
+    }
+    .petal-bloom {
+      animation: none;
     }
   }
 </style>

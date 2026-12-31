@@ -1,7 +1,9 @@
 <script lang="ts">
   import { ArrowDown, ArrowDownUp, ChartColumnDecreasing, ChartPie, LayoutDashboard } from "@lucide/svelte";
+  import RollingNumber from "@/components/ui/rolling-number.svelte";
   import type { ExpenseChartMode } from "@/lib/analytics";
   import { decimalToNumber, formatCNY } from "@/lib/format";
+  import { slidingIndicator } from "@/lib/sliding-indicator";
   import type { CategoryAggregate } from "@/lib/types";
   import { cn } from "@/lib/utils";
   import ParetoBarChart from "./pareto-bar-chart.svelte";
@@ -110,13 +112,22 @@
   <div class="almanac-rule-firm flex flex-col sm:min-h-[3.25rem] sm:flex-row sm:items-center sm:justify-between sm:px-6">
     <div class="flex min-h-11 min-w-0 items-center gap-2 px-4 py-2 sm:min-h-0 sm:gap-2.5 sm:px-0 sm:py-0">
       <h2 class="text-base">{title}</h2>
-      <span class="num text-sm font-medium">{formatCNY(total)}</span>
+      <span class="num text-sm font-medium"><RollingNumber value={formatCNY(total)} /></span>
     </div>
     {#if showChart}
-      <div class="grid w-full grid-cols-3 border-t border-border text-sm font-medium sm:flex sm:w-auto sm:shrink-0 sm:items-stretch sm:border-t-0" role="group" aria-label="支出图表类型">
+      <div
+        {@attach slidingIndicator()}
+        class="relative grid w-full grid-cols-3 border-t border-border text-sm font-medium sm:flex sm:w-auto sm:shrink-0 sm:items-stretch sm:border-t-0"
+        role="group"
+        aria-label="支出图表类型"
+      >
+        <span
+          aria-hidden="true"
+          class="almanac-indicator pointer-events-none absolute bottom-0 left-0 h-[2px] bg-primary-signal"
+        ></span>
         <button
           type="button"
-          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center justify-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
+          class="chart-tab surface-transition focus-ring-inset inline-flex min-h-10 items-center justify-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
           aria-pressed={chartMode === "treemap"}
           onclick={() => setMode("treemap")}
         >
@@ -125,7 +136,7 @@
         </button>
         <button
           type="button"
-          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center justify-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
+          class="chart-tab surface-transition focus-ring-inset inline-flex min-h-10 items-center justify-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
           aria-pressed={chartMode === "pie"}
           onclick={() => setMode("pie")}
         >
@@ -134,7 +145,7 @@
         </button>
         <button
           type="button"
-          class="chart-tab focus-ring-inset inline-flex min-h-10 items-center justify-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
+          class="chart-tab surface-transition focus-ring-inset inline-flex min-h-10 items-center justify-center gap-1 px-2 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 sm:min-h-[3.25rem] sm:gap-1.5 sm:px-3"
           aria-pressed={chartMode === "bar"}
           onclick={() => setMode("bar")}
         >
@@ -157,13 +168,17 @@
   {:else}
     <div class="lg:grid lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:divide-x lg:divide-border">
       <div class="flex min-w-0 flex-col border-b border-border lg:border-b-0">
-        {#if chartMode === "bar"}
-          <ParetoBarChart {title} {items} bind:highlightedId {onSelect} />
-        {:else if chartMode === "pie"}
-          <RoseChart {title} {items} bind:highlightedId {onSelect} />
-        {:else}
-          <TreemapChart {title} {items} bind:highlightedId {onSelect} />
-        {/if}
+        {#key chartMode}
+          <div class="almanac-enter flex flex-1 flex-col">
+            {#if chartMode === "bar"}
+              <ParetoBarChart {title} {items} bind:highlightedId {onSelect} />
+            {:else if chartMode === "pie"}
+              <RoseChart {title} {items} bind:highlightedId {onSelect} />
+            {:else}
+              <TreemapChart {title} {items} bind:highlightedId {onSelect} />
+            {/if}
+          </div>
+        {/key}
       </div>
       <div class="table-pane min-w-0">
         {@render categoryTable()}
@@ -181,7 +196,6 @@
   }
   .chart-tab[aria-pressed="true"] {
     color: var(--color-accent-signal);
-    box-shadow: inset 0 -2px var(--color-accent-signal);
   }
   th {
     font-weight: 500;

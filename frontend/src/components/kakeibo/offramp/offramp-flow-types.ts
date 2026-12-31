@@ -86,6 +86,7 @@ export interface LayoutNode {
 export interface LayoutLink {
   link: FlowLink;
   path: string;
+  sourceColumn: FlowColumnIndex;
   sy0: number;
   ty0: number;
 }

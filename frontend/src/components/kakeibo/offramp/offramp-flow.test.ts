@@ -623,6 +623,7 @@ describe("layoutOfframpFlow & computeFlowHighlight", () => {
       expect(l.path.startsWith("M")).toBe(true);
       expect(l.path).toContain("C");
       expect(l.path.endsWith("Z")).toBe(true);
+      expect([0, 1, 2]).toContain(l.sourceColumn);
     }
   });
 
