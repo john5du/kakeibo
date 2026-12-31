@@ -44,29 +44,29 @@
 @keyframes dialog-in-soft {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 6px));
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes dialog-out-soft {
   from {
     opacity: 1;
-    transform: translate(-50%, -50%);
+    transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 4px));
+    transform: translateY(6px) scale(0.985);
   }
 }
 
 @keyframes slide-in-up-soft {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(18px);
   }
   to {
     opacity: 1;
@@ -81,7 +81,7 @@
   }
   to {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(18px);
   }
 }
 
@@ -143,6 +143,34 @@
   }
 }
 
+@utility animate-fade-in-fast {
+  animation: fade-in-soft var(--motion-menu) var(--ease-expo-out) both;
+}
+
+@utility animate-fade-out-fast {
+  animation: fade-out-soft var(--motion-fast) var(--motion-ease-soft) both;
+}
+
+@utility animate-scale-in {
+  animation: scale-in-soft var(--motion-base) var(--ease-expo-out) both;
+}
+
+@utility animate-dialog-in {
+  animation: dialog-in-soft var(--motion-base) var(--ease-expo-out) both;
+}
+
+@utility animate-dialog-out {
+  animation: dialog-out-soft var(--motion-fast) var(--motion-ease-soft) both;
+}
+
+@utility animate-slide-in-up {
+  animation: slide-in-up-soft var(--motion-base) var(--ease-expo-out) both;
+}
+
+@utility animate-slide-out-down {
+  animation: slide-out-down-soft var(--motion-fast) var(--motion-ease-soft) both;
+}
+
 @layer utilities {
   .almanac-enter {
     animation: almanac-sheet-in var(--dur-enter) var(--ease-expo-out) calc(var(--stagger, 0) * 45ms) both;
@@ -195,33 +223,6 @@
       transition: none;
       animation: none;
     }
-  }
-  .animate-fade-in-fast {
-    animation: fade-in-soft var(--motion-menu) var(--motion-ease-out) both;
-  }
-
-  .animate-fade-out-fast {
-    animation: fade-out-soft var(--motion-fast) var(--motion-ease-soft) both;
-  }
-
-  .animate-scale-in {
-    animation: scale-in-soft var(--motion-base) var(--motion-ease-out);
-  }
-
-  .animate-dialog-in {
-    animation: dialog-in-soft var(--motion-base) var(--motion-ease-out) both;
-  }
-
-  .animate-dialog-out {
-    animation: dialog-out-soft var(--motion-fast) var(--motion-ease-soft) both;
-  }
-
-  .animate-slide-in-up {
-    animation: slide-in-up-soft var(--motion-base) var(--motion-ease-out) both;
-  }
-
-  .animate-slide-out-down {
-    animation: slide-out-down-soft var(--motion-fast) var(--motion-ease-soft) both;
   }
 
   .overlay-scrim-strong {

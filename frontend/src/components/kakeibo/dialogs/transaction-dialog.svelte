@@ -43,7 +43,12 @@
     toDateTimeLocalValue
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
-  import { getCachedTrips, setCachedTrips } from "@/lib/view-cache";
+  import {
+    getCachedNoteSuggestions,
+    getCachedTrips,
+    setCachedNoteSuggestions,
+    setCachedTrips
+  } from "@/lib/view-cache";
   import type {
     Account,
     Category,
@@ -85,6 +90,7 @@
   let tripsRequestSeq = 0;
 
   let suggestions = $state<NoteSuggestion[]>([]);
+  let suggestionsLoading = $state(false);
   let submitting = $state(false);
   let formError = $state<string | null>(null);
   let validateAmounts = $state(false);
@@ -117,7 +123,6 @@
       validateAmounts = false;
       submitting = false;
       isTrip = false;
-      suggestions = [];
       dayOfMonth = clampDayOfMonth(recurring?.rule?.dayOfMonth ?? 1);
       const initialTime = parseTimeOfDay(recurring?.rule?.timeOfDay ?? "09:00");
       timeOfDay = formatTimeOfDay(initialTime.hour, initialTime.minute);
@@ -126,6 +131,14 @@
       direction = target?.direction ?? defDir;
       draft = entryDraft(target, availableCategories[0], availableAccounts[0]);
       occurredAt = toDateTimeLocalValue(editing?.occurredAt);
+      const initialCachedSuggestions = getCachedNoteSuggestions({
+        q: draft.note.trim() || undefined,
+        direction,
+        categoryId: Number(draft.categoryId) || undefined,
+        limit: 8
+      });
+      suggestions = initialCachedSuggestions ?? [];
+      suggestionsLoading = initialCachedSuggestions === null;
       if (!target) {
         const cached = getCachedTrips();
         trips = cached ?? [];
@@ -167,23 +180,51 @@
     const q = draft.note.trim();
     const dir = direction;
     const catNum = Number(draft.categoryId) || undefined;
+    const params = {
+      q: q || undefined,
+      direction: dir,
+      categoryId: catNum,
+      limit: 8
+    };
+    const cached = getCachedNoteSuggestions(params);
+    if (cached) {
+      suggestions = cached;
+      suggestionsLoading = false;
+      return;
+    }
+
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    if (untrack(() => suggestions.length === 0)) {
+      suggestionsLoading = true;
+    }
+
+    const load = async () => {
       try {
-        const items = await fetchNoteSuggestions({
-          q: q || undefined,
-          direction: dir,
-          categoryId: catNum,
-          limit: 8
-        });
+        const items = await fetchNoteSuggestions(params);
         if (!cancelled) {
+          setCachedNoteSuggestions(params, items);
           suggestions = items;
         }
       } catch {
-        if (!cancelled) {
+        if (!cancelled && untrack(() => suggestions.length === 0)) {
           suggestions = [];
         }
+      } finally {
+        if (!cancelled) {
+          suggestionsLoading = false;
+        }
       }
+    };
+
+    if (!q) {
+      void load();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setTimeout(() => {
+      void load();
     }, 180);
 
     return () => {
@@ -473,7 +514,10 @@
           feeInvalid={amountError?.field === "fee"}
           isTrip={isTripMode}
           recurring={Boolean(recurring)}
+          enableSuggestions
           {suggestions}
+          {suggestionsLoading}
+          hasNoteQuery={Boolean(draft.note.trim())}
           noteId="tx-note"
           feeId="tx-fee-amount"
           foreignId="tx-foreign-amount"

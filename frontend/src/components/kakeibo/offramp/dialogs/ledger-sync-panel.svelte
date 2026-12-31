@@ -138,6 +138,7 @@
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     untrack(() => {
+      const isInitialOpen = lastSyncQueryKey === "";
       const changed = lastSyncQueryKey !== key;
       if (changed) {
         syncReqSeq++;
@@ -156,9 +157,15 @@
       if (shouldAuto) {
         if (ready) {
           syncStaleNotice = false;
-          timer = setTimeout(() => {
+          if (isInitialOpen) {
+            syncOpen = true;
+            syncLoading = true;
             void runLedgerSync();
-          }, 150);
+          } else {
+            timer = setTimeout(() => {
+              void runLedgerSync();
+            }, 150);
+          }
         } else {
           syncPreview = null;
           syncPreviewQueryKey = null;
@@ -305,6 +312,14 @@
   {#if syncOpen}
     {#if syncError}
       <div class="surface-status-destructive border px-3 py-2 font-body text-xs">{syncError}</div>
+    {:else if syncLoading && !activePreview}
+      <div
+        role="status"
+        class="flex min-h-[4.5rem] items-center gap-2 border-t border-border pt-2.5 font-body text-xs text-muted-foreground"
+      >
+        <Spinner class="size-3.5" />
+        <span>正在从记账流水同步汇总…</span>
+      </div>
     {:else if activePreview}
       <div class="space-y-2.5 border-t border-border pt-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">

@@ -27,7 +27,10 @@
     direction = "expense",
     isTrip,
     recurring = false,
+    enableSuggestions = false,
     suggestions = [],
+    suggestionsLoading = false,
+    hasNoteQuery = false,
     invalid,
     feeInvalid = false,
     noteId,
@@ -41,7 +44,10 @@
     direction?: Direction;
     isTrip: boolean;
     recurring?: boolean;
+    enableSuggestions?: boolean;
     suggestions?: NoteSuggestion[];
+    suggestionsLoading?: boolean;
+    hasNoteQuery?: boolean;
     invalid: boolean;
     feeInvalid?: boolean;
     noteId: string;
@@ -356,7 +362,34 @@
     placeholder={recurring ? "例如：房租、工资、会员订阅" : isTrip ? "例如：酒店住宿、JR Pass、特色晚餐…" : "例如：午餐、停车费、话费…"}
     bind:value={draft.note}
   />
-  {#if suggestions.length > 0}
+  {#if enableSuggestions}
+    <div class="-mx-4 flex h-9 flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:h-8 sm:px-0">
+      <span class="inline-flex shrink-0 items-center gap-1 font-body text-xs text-muted-foreground">
+        <Sparkles class="size-3" aria-hidden="true" />
+        常用
+      </span>
+      {#if suggestions.length > 0}
+        {#each suggestions as item (item.note)}
+          <button
+            type="button"
+            onclick={() => (draft.note = item.note)}
+            title={item.note}
+            class="surface-transition focus-ring min-h-7 min-w-0 max-w-[14rem] shrink-0 truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover pointer-coarse:min-h-8"
+          >
+            {item.note}
+          </button>
+        {/each}
+      {:else if suggestionsLoading}
+        <span class="almanac-skeleton h-6 w-12 shrink-0 rounded-pill" aria-hidden="true"></span>
+        <span class="almanac-skeleton h-6 w-16 shrink-0 rounded-pill" aria-hidden="true"></span>
+        <span class="almanac-skeleton h-6 w-14 shrink-0 rounded-pill" aria-hidden="true"></span>
+      {:else}
+        <span class="shrink-0 font-body text-xs text-muted-foreground/75">
+          {hasNoteQuery ? "无匹配常用备注" : "暂无常用备注"}
+        </span>
+      {/if}
+    </div>
+  {:else if suggestions.length > 0}
     <div class="-mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
       <span class="inline-flex shrink-0 items-center gap-1 font-body text-xs text-muted-foreground">
         <Sparkles class="size-3" aria-hidden="true" />

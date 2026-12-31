@@ -548,9 +548,20 @@
           暂无已绑定记账账户的消费渠道，请先前往「设置 → 出金设置」为渠道绑定账户。
         </div>
       {:else if loading && entries.length === 0}
-        <div role="status" class="flex items-center justify-center gap-2 py-10 font-body text-sm text-muted-foreground">
-          <Spinner class="size-4" />
-          <span>正在拉取 {boundChannels.length} 个渠道的账本汇总…</span>
+        <div role="status" class="min-h-[16rem] space-y-3 py-1">
+          <div class="flex items-center gap-2 font-body text-xs text-muted-foreground">
+            <Spinner class="size-3.5" />
+            <span>正在拉取 {boundChannels.length} 个渠道的账本汇总…</span>
+          </div>
+          {#each [1, 2] as card (card)}
+            <div class="space-y-2.5 border border-border bg-surface-subtle/40 p-3.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="almanac-skeleton h-4 w-28"></div>
+                <div class="almanac-skeleton h-5 w-16 rounded-pill"></div>
+              </div>
+              <div class="almanac-skeleton h-10 w-full"></div>
+            </div>
+          {/each}
         </div>
       {:else}
         {#if missingCostPeriod}
@@ -562,7 +573,7 @@
           </div>
         {/if}
 
-        <div class="space-y-4">
+        <div class="min-h-[16rem] space-y-4">
           {@render renderChannelGroup("USDT 渠道", usdtEntries)}
           {@render renderChannelGroup("HKD 渠道", hkdEntries)}
         </div>
