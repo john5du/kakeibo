@@ -3,6 +3,8 @@ import {
   buildDuplicateBatchDateRouteKeys,
   checkBadgeVariant,
   closureBadgeVariant,
+  deriveKrakenCurrency,
+  deriveWiseOutCurrency,
   formatBatchLabel,
   formatBatchRefLabel,
   formatCashbackRatePct,
@@ -131,5 +133,23 @@ describe("offramp readable display labels", () => {
     expect(formatOfframpAlertLabel({ source: "batch", code: "WD-20261230-01", message: "" }, ws)).toBe("出金批次 · 2026-12-30 · GBP路");
     expect(formatOfframpAlertLabel({ source: "hkd_usage", code: "HK-0001", message: "" }, ws)).toBe("HKD 去向 · 2026-12 · HSBC 刷卡消费");
     expect(formatOfframpAlertLabel({ source: "usdt_usage", code: "US-0001", message: "" }, ws)).toBe("USDT 直刷 · 2026-12 · ether.fi");
+  });
+});
+
+describe("offramp currency derivation", () => {
+  it("derives Kraken currency from explicit override or route source", () => {
+    expect(deriveKrakenCurrency("GBP路", "  jpy ")).toBe("JPY");
+    expect(deriveKrakenCurrency("EUR路", "usd")).toBe("USD");
+    expect(deriveKrakenCurrency("GBP路", "")).toBe("GBP");
+    expect(deriveKrakenCurrency("EUR路", null)).toBe("EUR");
+    expect(deriveKrakenCurrency("ether.fi")).toBe("USD");
+    expect(deriveKrakenCurrency("其他", "")).toBe("");
+    expect(deriveKrakenCurrency(" GBP路 ", "   ")).toBe("GBP");
+  });
+
+  it("derives Wise out currency from route type", () => {
+    expect(deriveWiseOutCurrency("to_hkd")).toBe("HKD");
+    expect(deriveWiseOutCurrency("direct_cny")).toBe("CNY");
+    expect(deriveWiseOutCurrency("direct_card_cny")).toBe("CNY");
   });
 });

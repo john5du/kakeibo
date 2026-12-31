@@ -16,6 +16,33 @@ import type {
 
 export const ROUTE_SOURCE_OPTIONS = ["GBP路", "EUR路", "ether.fi", "其他"] as const;
 
+export function deriveKrakenCurrency(routeSource: string, explicit?: string | null): string {
+  const custom = explicit?.trim().toUpperCase() ?? "";
+  if (custom) return custom;
+  switch (routeSource.trim()) {
+    case "EUR路":
+      return "EUR";
+    case "GBP路":
+      return "GBP";
+    case "ether.fi":
+      return "USD";
+    default:
+      return "";
+  }
+}
+
+export function deriveWiseOutCurrency(routeType: OfframpRouteType): string {
+  switch (routeType) {
+    case "to_hkd":
+      return "HKD";
+    case "direct_cny":
+    case "direct_card_cny":
+      return "CNY";
+    default:
+      return "";
+  }
+}
+
 export const ROUTE_TYPE_LABELS: Record<OfframpRouteType, string> = {
   to_hkd: "先到 HKD",
   direct_cny: "直出 CNY",

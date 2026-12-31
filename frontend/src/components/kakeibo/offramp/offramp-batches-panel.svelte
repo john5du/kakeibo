@@ -204,11 +204,11 @@
                   <p class="num font-mono text-foreground">{formatQty(b.krakenGrossAmount, 2)}</p>
                 </div>
                 <div>
-                  <span class="font-body text-muted-foreground">Kraken 交易/提现费</span>
+                  <span class="font-body text-muted-foreground">Kraken 交易/提现费 ({b.derivedKrakenCurrency || "—"})</span>
                   <p class="num font-mono text-foreground">{formatQty(b.krakenTradeFee, 2)} / {formatQty(b.krakenWithdrawFee, 2)}</p>
                 </div>
                 <div>
-                  <span class="font-body text-muted-foreground">Wise 入金 / 出金费</span>
+                  <span class="font-body text-muted-foreground">Wise 入金 / 出金费 ({b.derivedKrakenCurrency || "—"} / {b.wiseOutCurrency || "—"})</span>
                   <p class="num font-mono text-foreground">{formatQty(b.wiseDepositAmount, 2)} / {formatQty(b.wiseFee, 2)}</p>
                 </div>
                 <div>

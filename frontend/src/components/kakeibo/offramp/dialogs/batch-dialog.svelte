@@ -14,6 +14,8 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import Textarea from "@/components/ui/textarea.svelte";
   import {
+    deriveKrakenCurrency,
+    deriveWiseOutCurrency,
     formatBatchLabel,
     formatCostPeriodLabel,
     formatRate,
@@ -66,6 +68,8 @@
   let formError = $state<string | null>(null);
 
   const reversedPeriods = $derived([...costPeriods].reverse());
+  const resolvedKrakenCurrency = $derived(deriveKrakenCurrency(routeSource, krakenCurrency));
+  const resolvedWiseOutCurrency = $derived(deriveWiseOutCurrency(routeType));
 
   $effect(() => {
     if (!open) return;
@@ -268,31 +272,55 @@
           </p>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div class="space-y-1">
-              <label for="b-kgross" class="block font-body text-xs text-muted-foreground">Kraken 到账额</label>
-              <Input id="b-kgross" type="text" inputmode="decimal" placeholder="GBP / EUR" bind:value={krakenGrossAmount} class="num" />
+              <label for="b-kgross" class="block font-body text-xs text-muted-foreground">
+                Kraken 到账额{resolvedKrakenCurrency ? ` (${resolvedKrakenCurrency})` : ""}
+              </label>
+              <Input
+                id="b-kgross"
+                type="text"
+                inputmode="decimal"
+                placeholder={resolvedKrakenCurrency || "GBP / EUR"}
+                bind:value={krakenGrossAmount}
+                class="num"
+              />
             </div>
             <div class="space-y-1">
-              <label for="b-ktrade" class="block font-body text-xs text-muted-foreground">Kraken 交易费</label>
+              <label for="b-ktrade" class="block font-body text-xs text-muted-foreground">
+                Kraken 交易费{resolvedKrakenCurrency ? ` (${resolvedKrakenCurrency})` : ""}
+              </label>
               <Input id="b-ktrade" type="text" inputmode="decimal" placeholder="0.00" bind:value={krakenTradeFee} class="num" />
             </div>
             <div class="space-y-1">
-              <label for="b-kwith" class="block font-body text-xs text-muted-foreground">Kraken 提现费</label>
+              <label for="b-kwith" class="block font-body text-xs text-muted-foreground">
+                Kraken 提现费{resolvedKrakenCurrency ? ` (${resolvedKrakenCurrency})` : ""}
+              </label>
               <Input id="b-kwith" type="text" inputmode="decimal" placeholder="0.00" bind:value={krakenWithdrawFee} class="num" />
             </div>
           </div>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div class="space-y-1">
-              <label for="b-wdep" class="block font-body text-xs text-muted-foreground">Wise 入金金额</label>
-              <Input id="b-wdep" type="text" inputmode="decimal" placeholder="GBP / EUR" bind:value={wiseDepositAmount} class="num" />
+              <label for="b-wdep" class="block font-body text-xs text-muted-foreground">
+                Wise 入金金额{resolvedKrakenCurrency ? ` (${resolvedKrakenCurrency})` : ""}
+              </label>
+              <Input
+                id="b-wdep"
+                type="text"
+                inputmode="decimal"
+                placeholder={resolvedKrakenCurrency || "GBP / EUR"}
+                bind:value={wiseDepositAmount}
+                class="num"
+              />
             </div>
             <div class="space-y-1">
               <label for="b-warr" class="block font-body text-xs text-muted-foreground">
-                {routeType === "direct_cny" ? "Wise 到账 CNY" : "Wise 到账 HKD"}
+                Wise 到账{resolvedWiseOutCurrency ? ` (${resolvedWiseOutCurrency})` : ""}
               </label>
               <Input id="b-warr" type="text" inputmode="decimal" placeholder="到账总额" bind:value={wiseArrivalAmount} class="num" />
             </div>
             <div class="space-y-1">
-              <label for="b-wfee" class="block font-body text-xs text-muted-foreground">Wise 出金费</label>
+              <label for="b-wfee" class="block font-body text-xs text-muted-foreground">
+                Wise 出金费{resolvedWiseOutCurrency ? ` (${resolvedWiseOutCurrency})` : ""}
+              </label>
               <Input id="b-wfee" type="text" inputmode="decimal" placeholder="0.00" bind:value={wiseFee} class="num" />
             </div>
           </div>
