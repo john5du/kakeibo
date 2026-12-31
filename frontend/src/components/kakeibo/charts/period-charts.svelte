@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronRight } from "@lucide/svelte";
-  import { cumulativeDays } from "@/lib/analytics";
+  import { cumulativeDays, isFutureLedgerMonth } from "@/lib/analytics";
   import { formatCNY, isNegativeDecimal, ledgerToday } from "@/lib/format";
   import type { MonthlyAnalytics, YearlyAnalytics } from "@/lib/types";
   import TrendPlot from "./trend-plot.svelte";
@@ -26,6 +26,7 @@
   });
   let period = $derived(Math.min(series.length, latest));
   const active = $derived(series[period - 1]);
+  const futurePeriod = $derived(!daily && isFutureLedgerMonth(data.year, period, today));
   const deficits = $derived(series.filter((row) => isNegativeDecimal(row.balanceCny)).length);
 </script>
 
@@ -44,11 +45,17 @@
     </div>
     <TrendPlot {series} {daily} {through} bind:period {onSelect} />
     <div class="chart-caption">
-      <button type="button" class="focus-ring-inset inline-flex min-h-9 items-center gap-1 font-display font-semibold hover:text-primary-signal pointer-coarse:min-h-11"
-        onclick={() => onSelect(period)}>
+      <button
+        type="button"
+        disabled={futurePeriod}
+        class="focus-ring-inset inline-flex min-h-9 items-center gap-1 font-display font-semibold hover:text-primary-signal disabled:cursor-default disabled:opacity-60 disabled:hover:text-current pointer-coarse:min-h-11"
+        onclick={() => onSelect(period)}
+      >
         {daily ? `${period} 日流水` : `${period} 月账单`}
         <span class="num ml-1 text-xs font-normal text-muted-foreground">{active.count} 笔</span>
-        <ChevronRight class="size-3.5" aria-hidden="true" />
+        {#if !futurePeriod}
+          <ChevronRight class="size-3.5" aria-hidden="true" />
+        {/if}
       </button>
       <div class="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground max-sm:w-full max-sm:justify-between">
         <span>{daily ? "累计收入" : "收入"} <span class="num font-medium text-success-muted">{formatCNY(active.incomeCny)}</span></span>
@@ -70,14 +77,17 @@
       <div class="chart-caption">
         <button
           type="button"
-          class="focus-ring-inset inline-flex min-h-9 items-center gap-1 font-display font-semibold hover:text-primary-signal pointer-coarse:min-h-11"
+          disabled={futurePeriod}
+          class="focus-ring-inset inline-flex min-h-9 items-center gap-1 font-display font-semibold hover:text-primary-signal disabled:cursor-default disabled:opacity-60 disabled:hover:text-current pointer-coarse:min-h-11"
           onclick={() => onSelect(period)}
         >
           <span>{period} 月结余</span>
           <span class="num ml-1 font-medium {isNegativeDecimal(active.balanceCny) ? 'text-destructive-muted' : 'text-foreground'}">
             {formatCNY(active.balanceCny)}
           </span>
-          <ChevronRight class="size-3.5" aria-hidden="true" />
+          {#if !futurePeriod}
+            <ChevronRight class="size-3.5" aria-hidden="true" />
+          {/if}
         </button>
         <span class="text-muted-foreground">超支 <span class="num">{deficits}</span> 个月</span>
       </div>

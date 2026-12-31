@@ -1,10 +1,12 @@
 <script lang="ts">
   import { CalendarDays } from "@lucide/svelte";
-  import { formatCNY, isNegativeDecimal } from "@/lib/format";
+  import { isFutureLedgerMonth } from "@/lib/analytics";
+  import { formatCNY, isNegativeDecimal, ledgerToday } from "@/lib/format";
   import type { MonthAggregate, YearlyAnalytics } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   let { data, onSelect }: { data: YearlyAnalytics; onSelect: (month: number) => void } = $props();
+  const today = ledgerToday();
 </script>
 
 {#snippet amounts(row: MonthAggregate | YearlyAnalytics)}
@@ -35,9 +37,15 @@
     </thead>
     <tbody class="divide-y divide-border">
       {#each data.months as row (row.month)}
-        <tr class="surface-transition relative hover:bg-surface-subtle/60">
+        {const future = $derived(isFutureLedgerMonth(data.year, row.month, today))}
+        <tr class={cn("surface-transition relative", future ? "opacity-55 text-muted-foreground" : "hover:bg-surface-subtle/60")}>
           <th scope="row">
-            <button type="button" onclick={() => onSelect(row.month)} class="row-link whitespace-nowrap font-display font-medium">
+            <button
+              type="button"
+              disabled={future}
+              onclick={() => onSelect(row.month)}
+              class="row-link whitespace-nowrap font-display font-medium disabled:cursor-default"
+            >
               {row.month} 月
             </button>
           </th>

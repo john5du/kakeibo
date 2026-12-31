@@ -20,6 +20,7 @@
   import PwaStatusBar from "@/components/pwa/pwa-status-bar.svelte";
   import { Button } from "@/components/ui/button";
   import { fetchBootstrapData, fetchMonthlyAnalytics, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
+  import { clampLedgerPeriod, clampRecordedLedgerYear } from "@/lib/analytics";
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
   import { slidingIndicator } from "@/lib/sliding-indicator";
   import { APP_VERSION, GITHUB_REPO_URL } from "@/lib/app-version";
@@ -97,13 +98,14 @@
     const section = NAV_ITEMS.find((item) => item.id === rawView)?.id ?? "ledger";
     const ledgerView = LEDGER_VIEWS.find((item) => item.id === rawView)?.id ?? "monthly";
     const parsedYear = Number(params.get("year"));
-    const year = Number.isInteger(parsedYear) && parsedYear >= 1970 && parsedYear <= 2100
+    const rawYear = Number.isInteger(parsedYear) && parsedYear >= 1970 && parsedYear <= 2100
       ? parsedYear
       : now.year;
     const parsedMonth = Number(params.get("month"));
-    const month = Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+    const rawMonth = Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
       ? parsedMonth
       : now.month;
+    const { year, month } = clampLedgerPeriod(rawYear, rawMonth, now);
     const parsedTrip = Number(params.get("trip"));
     const tripId = Number.isInteger(parsedTrip) && parsedTrip > 0 ? parsedTrip : null;
     const rawTab = params.get("tab");
@@ -207,8 +209,12 @@
       activeSection = next.section;
       if (next.section === "ledger") {
         ledgerView = next.ledgerView;
-        if (ledgerView !== "trips") selectedYear = next.year;
-        if (ledgerView === "monthly") selectedMonth = next.month;
+        if (ledgerView === "yearly") {
+          selectedYear = clampRecordedLedgerYear(next.year, availableYears, ledgerToday());
+        } else if (ledgerView === "monthly") {
+          selectedYear = next.year;
+          selectedMonth = next.month;
+        }
         selectedTripId = ledgerView === "trips" ? next.tripId : null;
       }
       if (next.section === "offramp") offrampTab = next.offrampTab;
@@ -240,6 +246,9 @@
         setCachedYearly(now.year, yearlyProbe);
         if (yearlyProbe.availableYears?.length) {
           availableYears = yearlyProbe.availableYears;
+          if (ledgerView === "yearly") {
+            selectedYear = clampRecordedLedgerYear(selectedYear, availableYears, now);
+          }
         }
       }
       if (monthlyProbe) {
@@ -306,6 +315,15 @@
   }
 
   function selectLedgerView(view: LedgerView, tripId: number | null = null) {
+    if (view === "yearly") {
+      const currentToday = ledgerToday();
+      selectedYear = clampRecordedLedgerYear(selectedYear, availableYears, currentToday);
+      selectedMonth = clampLedgerPeriod(selectedYear, selectedMonth, currentToday).month;
+    } else if (view === "monthly") {
+      const clamped = clampLedgerPeriod(selectedYear, selectedMonth, ledgerToday());
+      selectedYear = clamped.year;
+      selectedMonth = clamped.month;
+    }
     ledgerView = view;
     selectedTripId = tripId;
     navigateSection("ledger");
@@ -509,7 +527,9 @@
           {refreshSignal}
           onDrilldownTransactions={(filter) => navigateSection("transactions", filter)}
           onSelectMonth={(month) => {
-            selectedMonth = month;
+            const clamped = clampLedgerPeriod(selectedYear, month, ledgerToday());
+            selectedYear = clamped.year;
+            selectedMonth = clamped.month;
             selectLedgerView("monthly");
           }}
         />

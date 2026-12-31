@@ -4,14 +4,21 @@ import {
   buildRoseCallouts,
   buildRoseSlices,
   buildTreemapTiles,
+  clampLedgerPeriod,
+  clampRecordedLedgerYear,
   cumulativeDays,
   describeArcPath,
   describeRingSectorPath,
   getStoredExpenseChartMode,
+  isFutureLedgerMonth,
   ledgerDate,
+  maxSelectableLedgerMonth,
   niceAmountScale,
   paretoAxisLabel,
   relaxVerticalPositions,
+  selectableLedgerYears,
+  stepLedgerPeriod,
+  stepRecordedLedgerYear,
   travelTotals,
   tripDays
 } from "@/lib/analytics";
@@ -275,4 +282,48 @@ test("buildTreemapTiles conserves exact area without overlap and defaults expens
   const single = buildTreemapTiles([items[1]], { width, height });
   expect(single).toHaveLength(1);
   expect(single[0]).toMatchObject({ x: 0, y: 0, width, height, rank: 1, share: 1 });
+});
+
+test("ledger period helpers block future years and months cleanly", () => {
+  const today = { year: 2026, month: 4 };
+
+  expect(isFutureLedgerMonth(2025, 12, today)).toBe(false);
+  expect(isFutureLedgerMonth(2026, 4, today)).toBe(false);
+  expect(isFutureLedgerMonth(2026, 5, today)).toBe(true);
+  expect(isFutureLedgerMonth(2027, 1, today)).toBe(true);
+
+  expect(maxSelectableLedgerMonth(2025, today)).toBe(12);
+  expect(maxSelectableLedgerMonth(2026, today)).toBe(4);
+  expect(maxSelectableLedgerMonth(2027, today)).toBe(0);
+
+  expect(clampLedgerPeriod(2025, 11, today)).toEqual({ year: 2025, month: 11 });
+  expect(clampLedgerPeriod(2026, 11, today)).toEqual({ year: 2026, month: 4 });
+  expect(clampLedgerPeriod(2028, 1, today)).toEqual({ year: 2026, month: 4 });
+  expect(clampLedgerPeriod(1960, 0, today)).toEqual({ year: 1970, month: 1 });
+
+  expect(selectableLedgerYears([2024, 2025, 2027, 2028], 2027, today)).toEqual([2026, 2025, 2024]);
+  expect(selectableLedgerYears([2024], 2023, today)).toEqual([2026, 2024, 2023]);
+  expect(selectableLedgerYears([2024, 2022, 2028], undefined, today)).toEqual([2026, 2024, 2022]);
+
+  expect(clampRecordedLedgerYear(2024, [2024, 2022], today)).toBe(2024);
+  expect(clampRecordedLedgerYear(2020, [2024, 2022], today)).toBe(2022);
+  expect(clampRecordedLedgerYear(2028, [2024, 2022], today)).toBe(2026);
+  expect(clampRecordedLedgerYear(2025, [2024, 2022], today)).toBe(2024);
+  expect(clampRecordedLedgerYear(2023, [2024, 2022], today)).toBe(2022);
+  expect(clampRecordedLedgerYear(2020, [], today)).toBe(2026);
+
+  expect(stepRecordedLedgerYear(2026, -1, [2024, 2022], today)).toBe(2024);
+  expect(stepRecordedLedgerYear(2024, -1, [2024, 2022], today)).toBe(2022);
+  expect(stepRecordedLedgerYear(2022, -1, [2024, 2022], today)).toBe(2022);
+  expect(stepRecordedLedgerYear(2022, 1, [2024, 2022], today)).toBe(2024);
+  expect(stepRecordedLedgerYear(2024, 1, [2024, 2022], today)).toBe(2026);
+  expect(stepRecordedLedgerYear(2026, 1, [2024, 2022], today)).toBe(2026);
+  expect(stepRecordedLedgerYear(2025, 0, [2024, 2022], today)).toBe(2024);
+
+  expect(stepLedgerPeriod({ year: 2026, month: 4 }, 1, today)).toEqual({ year: 2026, month: 4 });
+  expect(stepLedgerPeriod({ year: 2026, month: 1 }, -1, today)).toEqual({ year: 2025, month: 12 });
+  expect(stepLedgerPeriod({ year: 2025, month: 12 }, 1, today)).toEqual({ year: 2026, month: 1 });
+  expect(stepLedgerPeriod({ year: 1970, month: 1 }, -1, today)).toEqual({ year: 1970, month: 1 });
+  expect(stepLedgerPeriod({ year: 2026 }, 1, today)).toEqual({ year: 2026 });
+  expect(stepLedgerPeriod({ year: 2026 }, -1, today)).toEqual({ year: 2025 });
 });

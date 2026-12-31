@@ -561,3 +561,95 @@ export function travelTotals(trips: TripAmounts[]) {
     posted: formatCentsToDecimal(posted)
   };
 }
+
+export interface LedgerYearMonth {
+  year: number;
+  month: number;
+}
+
+const MIN_LEDGER_YEAR = 1970;
+
+export function isFutureLedgerMonth(year: number, month: number, today: LedgerYearMonth): boolean {
+  return year > today.year || (year === today.year && month > today.month);
+}
+
+export function maxSelectableLedgerMonth(year: number, today: LedgerYearMonth): number {
+  if (year > today.year) return 0;
+  if (year === today.year) return Math.min(12, Math.max(1, today.month));
+  return 12;
+}
+
+export function clampLedgerPeriod(year: number, month: number, today: LedgerYearMonth): LedgerYearMonth {
+  if (year < MIN_LEDGER_YEAR) {
+    return { year: MIN_LEDGER_YEAR, month: 1 };
+  }
+  if (year > today.year) {
+    return { year: today.year, month: Math.min(12, Math.max(1, today.month)) };
+  }
+  const maxMonth = maxSelectableLedgerMonth(year, today);
+  const clampedMonth = Math.min(maxMonth, Math.max(1, month));
+  return { year, month: clampedMonth };
+}
+
+export function selectableLedgerYears(
+  availableYears: number[],
+  selectedYear: number | undefined,
+  today: LedgerYearMonth
+): number[] {
+  const set = new Set<number>([today.year]);
+  if (selectedYear !== undefined && selectedYear >= MIN_LEDGER_YEAR && selectedYear <= today.year) {
+    set.add(selectedYear);
+  }
+  for (const y of availableYears) {
+    if (Number.isInteger(y) && y >= MIN_LEDGER_YEAR && y <= today.year) {
+      set.add(y);
+    }
+  }
+  return [...set].sort((a, b) => b - a);
+}
+
+export function clampRecordedLedgerYear(
+  year: number,
+  availableYears: number[],
+  today: LedgerYearMonth
+): number {
+  const years = selectableLedgerYears(availableYears, undefined, today);
+  if (years.includes(year)) return year;
+  if (year >= years[0]) return years[0];
+  if (year <= years[years.length - 1]) return years[years.length - 1];
+  return years.find((y) => y < year) ?? years[0];
+}
+
+export function stepRecordedLedgerYear(
+  currentYear: number,
+  delta: number,
+  availableYears: number[],
+  today: LedgerYearMonth
+): number {
+  const years = selectableLedgerYears(availableYears, undefined, today);
+  if (delta < 0) {
+    return years.find((y) => y < currentYear) ?? currentYear;
+  }
+  if (delta > 0) {
+    for (let i = years.length - 1; i >= 0; i--) {
+      if (years[i] > currentYear) return years[i];
+    }
+    return currentYear;
+  }
+  return clampRecordedLedgerYear(currentYear, availableYears, today);
+}
+
+export function stepLedgerPeriod(
+  current: { year: number; month?: number },
+  delta: number,
+  today: LedgerYearMonth
+): { year: number; month?: number } {
+  if (current.month === undefined) {
+    const clamped = clampLedgerPeriod(current.year + delta, 1, today);
+    return { year: clamped.year };
+  }
+  const index = current.month - 1 + delta;
+  const rawYear = current.year + Math.floor(index / 12);
+  const rawMonth = (((index % 12) + 12) % 12) + 1;
+  return clampLedgerPeriod(rawYear, rawMonth, today);
+}

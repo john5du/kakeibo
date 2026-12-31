@@ -10,10 +10,12 @@
   import { fetchMonthlyAnalytics, fetchYearlyAnalytics, isAbortError } from "@/lib/api";
   import {
     getStoredExpenseChartMode,
+    isFutureLedgerMonth,
     ledgerDate,
     setStoredExpenseChartMode,
     type ExpenseChartMode
   } from "@/lib/analytics";
+  import { ledgerToday } from "@/lib/format";
   import { getCachedMonthly, getCachedYearly, setCachedMonthly, setCachedYearly } from "@/lib/view-cache";
   import type { CategoryAggregate, Direction, MonthlyAnalytics, TransactionDrilldown, YearlyAnalytics } from "@/lib/types";
 
@@ -74,7 +76,7 @@
 
   function selectPeriod(index: number) {
     if (monthly) onDrilldownTransactions({ date: ledgerDate(year, month, index) });
-    else onSelectMonth(index);
+    else if (!isFutureLedgerMonth(year, index, ledgerToday())) onSelectMonth(index);
   }
 </script>
 
