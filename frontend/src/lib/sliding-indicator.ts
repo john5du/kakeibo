@@ -1,4 +1,5 @@
 import type { Attachment } from "svelte/attachments";
+import { prefersReducedMotion } from "@/lib/utils";
 
 export const DEFAULT_SELECTOR = '[aria-current="page"], [aria-pressed="true"], [aria-selected="true"]';
 export const PERSIST_TTL_MS = 600;
@@ -48,11 +49,6 @@ export function shouldAnimatePersistedMetrics(
     Math.abs(prev.w - next.w) > 0.5 ||
     Math.abs(prev.h - next.h) > 0.5
   );
-}
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 export function slidingIndicator(

@@ -2,6 +2,7 @@ import { hierarchy, treemap as d3Treemap, treemapSquarify } from "d3-hierarchy";
 import { pathRound } from "d3-path";
 import { scaleLinear } from "d3-scale";
 import { arc as d3Arc, pie as d3Pie, type DefaultArcObject } from "d3-shape";
+import { shiftCalendarMonth } from "@/lib/entry";
 import { decimalToNumber, formatCentsToDecimal, formatDateOnly, parseDecimalToCents } from "@/lib/format";
 import type { AccountAggregate, CategoryAggregate, DayAggregate, TripExpense, TripSummary } from "@/lib/types";
 
@@ -168,7 +169,7 @@ function sortPositiveItems(items: BreakdownItem[]): PositiveBreakdownRow[] {
     );
 }
 
-export interface ParetoEntry {
+interface ParetoEntry {
   item: BreakdownItem;
   rank: number;
   amount: number;
@@ -735,8 +736,6 @@ export function stepLedgerPeriod(
     const clamped = clampLedgerPeriod(current.year + delta, 1, today);
     return { year: clamped.year };
   }
-  const index = current.month - 1 + delta;
-  const rawYear = current.year + Math.floor(index / 12);
-  const rawMonth = (((index % 12) + 12) % 12) + 1;
-  return clampLedgerPeriod(rawYear, rawMonth, today);
+  const { year, month } = shiftCalendarMonth(current.year, current.month, delta);
+  return clampLedgerPeriod(year, month, today);
 }

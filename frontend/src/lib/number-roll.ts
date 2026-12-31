@@ -52,7 +52,7 @@ export function isIncreasingNumeric(fromText: string, toText: string): boolean {
   return to >= from;
 }
 
-export function springResponse(seconds: number, damping: number, period: number): number {
+function springResponse(seconds: number, damping: number, period: number): number {
   const w = (2 * Math.PI) / period;
   if (damping >= 1) {
     return 1 - (1 + w * seconds) * Math.exp(-w * seconds);

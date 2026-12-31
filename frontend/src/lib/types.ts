@@ -1,6 +1,6 @@
 export type Direction = "expense" | "income";
 
-export type TripStatus = "ongoing" | "settled";
+type TripStatus = "ongoing" | "settled";
 
 export type TransactionSourceType = "normal" | "trip_settlement" | "recurring";
 
@@ -74,7 +74,7 @@ export interface BootstrapData {
   accounts: Account[];
 }
 
-export interface CurrencyTotal {
+interface CurrencyTotal {
   currency: string;
   amount: string;
 }
@@ -111,12 +111,8 @@ export interface MonthAggregate {
   count: number;
 }
 
-export interface YearlyAnalytics {
+interface PeriodSummary {
   year: number;
-  bookName: string;
-  trackingStartDate: string | null;
-  trackedDays: number;
-  availableYears: number[];
   incomeCny: string;
   expenseCny: string;
   balanceCny: string;
@@ -125,6 +121,13 @@ export interface YearlyAnalytics {
   expenseCategories: CategoryAggregate[];
   incomeCategories: CategoryAggregate[];
   expenseAccounts: AccountAggregate[];
+}
+
+export interface YearlyAnalytics extends PeriodSummary {
+  bookName: string;
+  trackingStartDate: string | null;
+  trackedDays: number;
+  availableYears: number[];
   months: MonthAggregate[];
 }
 
@@ -135,18 +138,9 @@ export interface DayAggregate {
   count: number;
 }
 
-export interface MonthlyAnalytics {
+export interface MonthlyAnalytics extends PeriodSummary {
   days: DayAggregate[];
-  year: number;
   month: number;
-  incomeCny: string;
-  expenseCny: string;
-  balanceCny: string;
-  savingsRate: string | null;
-  transactionCount: number;
-  expenseCategories: CategoryAggregate[];
-  incomeCategories: CategoryAggregate[];
-  expenseAccounts: AccountAggregate[];
 }
 
 export interface Transaction {
@@ -182,7 +176,7 @@ export interface CurrencySummary {
   count: number;
 }
 
-export interface TransactionSummary {
+interface TransactionSummary {
   incomeCny: string;
   expenseCny: string;
   netCny: string;
@@ -243,7 +237,7 @@ export interface RecurringRule extends RecurringRulePayload {
   lastRunMonth?: string;
 }
 
-export interface CreateTripExpenseRecordResult {
+interface CreateTripExpenseRecordResult {
   isTrip: true;
   trip: TripSummary;
   expense: TripExpense;
@@ -271,7 +265,7 @@ export interface TripSummary {
   needsResync: boolean;
 }
 
-export interface TripCategoryBreakdown {
+interface TripCategoryBreakdown {
   categoryId: number;
   categoryName: string;
   categoryEmoji: string;
@@ -281,7 +275,7 @@ export interface TripCategoryBreakdown {
   count: number;
 }
 
-export interface TripAccountBreakdown {
+interface TripAccountBreakdown {
   accountId: number;
   accountName: string;
   totalCny: string;

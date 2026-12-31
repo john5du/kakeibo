@@ -1,13 +1,7 @@
 export type {
-  FlowColumnIndex,
-  FlowGraph,
-  FlowHighlight,
-  FlowLayout,
   FlowLink,
   FlowNode,
-  FlowNodeKind,
   FlowSelection,
-  LayoutLink,
   LayoutNode
 } from "@/components/kakeibo/offramp/offramp-flow-types";
 

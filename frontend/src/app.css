@@ -30,17 +30,6 @@
   }
 }
 
-@keyframes scale-in-soft {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes dialog-in-soft {
   from {
     opacity: 0;
@@ -149,10 +138,6 @@
 
 @utility animate-fade-out-fast {
   animation: fade-out-soft var(--motion-fast) var(--motion-ease-soft) both;
-}
-
-@utility animate-scale-in {
-  animation: scale-in-soft var(--motion-base) var(--ease-expo-out) both;
 }
 
 @utility animate-dialog-in {

@@ -2,7 +2,7 @@ import { daysInMonth } from "@/lib/entry";
 import { formatMonthGroupLabel, getMonthGroupKey, ledgerToday } from "@/lib/format";
 import type { Transaction, TransactionDrilldown, TransactionFilterParams, TransactionSourceType } from "@/lib/types";
 
-export type TimeMode = "ym" | "range" | "all";
+type TimeMode = "ym" | "range" | "all";
 export type SourceFilter = TransactionSourceType | "all";
 
 export const SOURCE_LABELS: Record<SourceFilter, string> = {

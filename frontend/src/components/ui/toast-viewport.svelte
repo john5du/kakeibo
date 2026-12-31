@@ -5,7 +5,7 @@
   import { fly } from "svelte/transition";
   import { Check, CircleAlert, Info, X } from "@lucide/svelte";
   import { APP_TOAST_EVENT, type AppToastEventDetail, type ToastLevel } from "@/lib/toast";
-  import { cn } from "@/lib/utils";
+  import { cn, prefersReducedMotion } from "@/lib/utils";
 
   const SUCCESS_INFO_DURATION_MS = 3000;
   const ERROR_DURATION_MS = 4800;
@@ -19,11 +19,6 @@
 
   let toasts = $state<AppToastEventDetail[]>([]);
   const timers = new Map<string, ToastTimer>();
-
-  function prefersReducedMotion(): boolean {
-    if (typeof window === "undefined" || !window.matchMedia) return false;
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  }
 
   function durationFor(level: ToastLevel): number {
     return level === "error" ? ERROR_DURATION_MS : SUCCESS_INFO_DURATION_MS;
@@ -128,9 +123,9 @@
         role={toast.level === "error" ? "alert" : "status"}
         aria-live={toast.level === "error" ? "assertive" : "polite"}
         aria-atomic="true"
-        in:fly={{ y: -8, duration: prefersReducedMotion() ? 0 : 200, easing: cubicOut }}
-        out:fly={{ y: -6, duration: prefersReducedMotion() ? 0 : 150, easing: cubicIn }}
-        animate:flip={{ duration: prefersReducedMotion() ? 0 : 180 }}
+        in:fly={{ y: -8, duration: prefersReducedMotion(false) ? 0 : 200, easing: cubicOut }}
+        out:fly={{ y: -6, duration: prefersReducedMotion(false) ? 0 : 150, easing: cubicIn }}
+        animate:flip={{ duration: prefersReducedMotion(false) ? 0 : 180 }}
         onmouseenter={() => pauseToast(toast.id)}
         onmouseleave={() => resumeToast(toast.id)}
         onfocusin={() => pauseToast(toast.id)}

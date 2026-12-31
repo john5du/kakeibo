@@ -8,7 +8,7 @@
     splitNumericGlyphs,
     type NumericGlyphPart
   } from "@/lib/number-roll";
-  import { cn } from "@/lib/utils";
+  import { cn, prefersReducedMotion } from "@/lib/utils";
 
   let {
     value,
@@ -37,11 +37,6 @@
 
   const ROLL_DURATION_MS = 520;
   const WAVE_MAX_DELAY_MS = 150;
-
-  function prefersReducedMotion(): boolean {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  }
 
   $effect(() => {
     const toText = value;

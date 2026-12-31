@@ -1,6 +1,6 @@
 import type { OfframpTab } from "@/lib/types";
 
-export type FlowColumnIndex = 0 | 1 | 2 | 3;
+type FlowColumnIndex = 0 | 1 | 2 | 3;
 
 export type FlowNodeKind =
   | "buy"
