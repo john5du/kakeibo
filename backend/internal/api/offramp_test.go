@@ -111,6 +111,18 @@ func TestOfframpAPI_CRUDAndLedgerSyncWithTrips(t *testing.T) {
 		t.Fatalf("expected 1 unmatched (20.00 CNY), got %+v", syncPreview)
 	}
 
+	if len(syncPreview.Items) != 2 || syncPreview.Items[0].Source != "transaction" || syncPreview.Items[0].TripID != nil ||
+		syncPreview.Items[1].Source != "trip_expense" || syncPreview.Items[1].TripID == nil ||
+		*syncPreview.Items[1].TripID != trip.ID || syncPreview.Items[1].TripName != trip.Name {
+		t.Fatalf("unexpected ledger sources: %+v", syncPreview.Items)
+	}
+	mainOnly := decodeResponse[domain.OfframpLedgerSyncPreview](t, h.doJSON(http.MethodGet,
+		"/api/v1/offramp/ledger-sync?channelCode=HSBC&period=2026-10&includeTrips=false", testAdminToken, nil), http.StatusOK)
+	if mainOnly.MatchedCount != 1 || mainOnly.TripExpenseCount != 0 || mainOnly.MatchedCNYTotal != "90.50" ||
+		len(mainOnly.UnmatchedItems) != 1 || mainOnly.UnmatchedItems[0].ForeignAmount != nil {
+		t.Fatalf("unexpected main-only sync: %+v", mainOnly)
+	}
+
 	// 5. Create cost period + batch + synced HKD usage and verify workspace recalculation
 	cp := decodeResponse[domain.OfframpCostPeriod](t, h.doJSON(http.MethodPost, "/api/v1/offramp/cost-periods", testAdminToken, map[string]any{
 		"periodCode":    "COST-202610",

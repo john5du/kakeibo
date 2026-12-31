@@ -502,13 +502,7 @@ type OfframpLedgerSyncItem struct {
 	Note            string  `json:"note"`
 }
 
-type OfframpLedgerSyncSegment struct {
-	PeriodInput         string                  `json:"periodInput"`
-	StartDate           string                  `json:"startDate"`
-	EndDate             string                  `json:"endDate"`
-	MonthKey            string                  `json:"monthKey"`
-	CashbackRate        *string                 `json:"cashbackRate,omitempty"`
-	RateEffectiveDate   string                  `json:"rateEffectiveDate,omitempty"`
+type OfframpLedgerSyncMatches struct {
 	MatchedCount        int                     `json:"matchedCount"`
 	MainLedgerCount     int                     `json:"mainLedgerCount"`
 	TripExpenseCount    int                     `json:"tripExpenseCount"`
@@ -518,23 +512,27 @@ type OfframpLedgerSyncSegment struct {
 	Items               []OfframpLedgerSyncItem `json:"items"`
 }
 
+type OfframpLedgerSyncSegment struct {
+	PeriodInput       string  `json:"periodInput"`
+	StartDate         string  `json:"startDate"`
+	EndDate           string  `json:"endDate"`
+	MonthKey          string  `json:"monthKey"`
+	CashbackRate      *string `json:"cashbackRate,omitempty"`
+	RateEffectiveDate string  `json:"rateEffectiveDate,omitempty"`
+	OfframpLedgerSyncMatches
+}
+
 type OfframpLedgerSyncPreview struct {
-	ChannelCode         string                     `json:"channelCode"`
-	AccountID           int64                      `json:"accountId"`
-	AccountName         string                     `json:"accountName"`
-	StartDate           string                     `json:"startDate"`
-	EndDate             string                     `json:"endDate"`
-	IncludeTrips        bool                       `json:"includeTrips"`
-	ExpectedCurrencies  []string                   `json:"expectedCurrencies"`
-	MatchedCount        int                        `json:"matchedCount"`
-	MainLedgerCount     int                        `json:"mainLedgerCount"`
-	TripExpenseCount    int                        `json:"tripExpenseCount"`
-	MatchedCNYTotal     string                     `json:"matchedCnyTotal"`
-	MatchedFeeCNYTotal  string                     `json:"matchedFeeCnyTotal"`
-	MatchedForeignTotal string                     `json:"matchedForeignTotal"`
+	ChannelCode        string   `json:"channelCode"`
+	AccountID          int64    `json:"accountId"`
+	AccountName        string   `json:"accountName"`
+	StartDate          string   `json:"startDate"`
+	EndDate            string   `json:"endDate"`
+	IncludeTrips       bool     `json:"includeTrips"`
+	ExpectedCurrencies []string `json:"expectedCurrencies"`
+	OfframpLedgerSyncMatches
 	UnmatchedCount      int                        `json:"unmatchedCount"`
 	UnmatchedCNYTotal   string                     `json:"unmatchedCnyTotal"`
-	Items               []OfframpLedgerSyncItem    `json:"items"`
 	UnmatchedItems      []OfframpLedgerSyncItem    `json:"unmatchedItems"`
 	Segments            []OfframpLedgerSyncSegment `json:"segments"`
 	HasMultipleSegments bool                       `json:"hasMultipleSegments"`

@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"math/big"
 	"strings"
 )
@@ -115,17 +114,10 @@ func truncRat(r *big.Rat, scale int) *big.Rat {
 	if r == nil || r.Sign() == 0 {
 		return new(big.Rat)
 	}
-	neg := r.Sign() < 0
-	abs := ratAbs(r)
 	factor := pow10Big(scale)
-
-	num := new(big.Int).Mul(abs.Num(), factor)
-	q := new(big.Int).Quo(num, abs.Denom())
-	res := new(big.Rat).SetFrac(q, factor)
-	if neg && res.Sign() != 0 {
-		res.Neg(res)
-	}
-	return res
+	// Quo truncates toward zero for both signs.
+	scaled := new(big.Int).Mul(r.Num(), factor)
+	return new(big.Rat).SetFrac(scaled.Quo(scaled, r.Denom()), factor)
 }
 
 // FormatRatFixed formats r using half-away-from-zero rounding to exactly scale decimal places.
@@ -133,31 +125,13 @@ func FormatRatFixed(r *big.Rat, scale int) string {
 	if r == nil {
 		return ""
 	}
-	rounded := roundRatHalfUp(r, scale)
-	if rounded.Sign() == 0 {
-		if scale == 0 {
-			return "0"
-		}
-		return "0." + strings.Repeat("0", scale)
+	// Rat.FloatString rounds the exact fraction, including ties away from
+	// zero. Suppress the minus sign when a small negative rounds to zero.
+	text := r.FloatString(scale)
+	if text[0] == '-' && strings.Trim(text[1:], "0.") == "" {
+		return text[1:]
 	}
-	neg := rounded.Sign() < 0
-	abs := ratAbs(rounded)
-	factor := pow10Big(scale)
-	scaled := new(big.Int).Quo(new(big.Int).Mul(abs.Num(), factor), abs.Denom())
-
-	intPart, fracPart := new(big.Int).QuoRem(scaled, factor, new(big.Int))
-	sign := ""
-	if neg {
-		sign = "-"
-	}
-	if scale == 0 {
-		return sign + intPart.String()
-	}
-	fracStr := fracPart.String()
-	if len(fracStr) < scale {
-		fracStr = strings.Repeat("0", scale-len(fracStr)) + fracStr
-	}
-	return fmt.Sprintf("%s%s.%s", sign, intPart.String(), fracStr)
+	return text
 }
 
 // formatRatFixedPtr formats a nullable rational to a fixed decimal string pointer.

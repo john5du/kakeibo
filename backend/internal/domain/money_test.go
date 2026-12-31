@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"math/big"
 	"testing"
 )
 
@@ -75,9 +76,11 @@ func TestParseAndFormatForeign(t *testing.T) {
 		t.Fatalf("expected 5dp foreign amount to fail")
 	}
 	// Aggregated foreign totals may exceed single-row MaxForeignUnits (e.g. VND/KRW/JPY sums).
-	big, err := ParseForeignTotalUnits("250000000.1250")
-	if err != nil || big != 2_500_000_001_250 || FormatForeignUnits(big) != "250000000.125" {
-		t.Fatalf("unexpected foreign total parse: u=%d fmt=%q err=%v", big, FormatForeignUnits(big), err)
+	if _, err := ParseForeignUnits("250000000.1250"); err == nil {
+		t.Fatal("single foreign payment exceeded the column limit")
+	}
+	if got := FormatForeignUnits(2_500_000_001_250); got != "250000000.125" {
+		t.Fatalf("unexpected foreign total %q", got)
 	}
 	if got := FormatForeignUnits(-68800); got != "-6.88" {
 		t.Fatalf("expected -6.88, got %q", got)
@@ -194,6 +197,30 @@ func TestPercentRatioLargeTotalsAndRounding(t *testing.T) {
 	} {
 		if got := FormatPercentRatio(tc.part, tc.total); got != tc.want {
 			t.Errorf("FormatPercentRatio(%d,%d) = %q, want %q", tc.part, tc.total, got, tc.want)
+		}
+	}
+}
+
+func TestFormatRatFixed(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		scale int
+		want  string
+	}{
+		{"1.005", 2, "1.01"},
+		{"-1.005", 2, "-1.01"},
+		{"-0.0049", 2, "0.00"},
+		{"-0.4", 0, "0"},
+		{"-0.5", 0, "-1"},
+		{"999999999999.99995", 4, "1000000000000.0000"},
+		{"1/3", 6, "0.333333"},
+	} {
+		value, ok := new(big.Rat).SetString(tc.value)
+		if !ok {
+			t.Fatal(tc.value)
+		}
+		if got := FormatRatFixed(value, tc.scale); got != tc.want {
+			t.Errorf("FormatRatFixed(%s, %d) = %q, want %q", tc.value, tc.scale, got, tc.want)
 		}
 	}
 }

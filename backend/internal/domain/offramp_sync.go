@@ -32,6 +32,34 @@ type OfframpLedgerSyncBuildInput struct {
 	RawRows            []OfframpLedgerSyncRawRow
 }
 
+type syncTotals struct {
+	items             []OfframpLedgerSyncItem
+	main              int
+	net, fee, foreign big.Rat
+}
+
+func (t *syncTotals) add(item OfframpLedgerSyncItem, net, fee, foreign *big.Rat) {
+	t.items = append(t.items, item)
+	if item.Source == "transaction" {
+		t.main++
+	}
+	t.net.Add(&t.net, net)
+	t.fee.Add(&t.fee, fee)
+	t.foreign.Add(&t.foreign, foreign)
+}
+
+func (t *syncTotals) matches(scale int) OfframpLedgerSyncMatches {
+	return OfframpLedgerSyncMatches{
+		Items:               t.items,
+		MatchedCount:        len(t.items),
+		MainLedgerCount:     t.main,
+		TripExpenseCount:    len(t.items) - t.main,
+		MatchedCNYTotal:     FormatRatFixed(&t.net, 2),
+		MatchedFeeCNYTotal:  FormatRatFixed(&t.fee, 2),
+		MatchedForeignTotal: formatRatTrimmed(&t.foreign, 2, scale),
+	}
+}
+
 // BuildOfframpLedgerSyncPreview filters, aggregates, and partitions raw ledger
 // expense rows across calendar months and cashback rule effective dates.
 func BuildOfframpLedgerSyncPreview(in OfframpLedgerSyncBuildInput) (OfframpLedgerSyncPreview, error) {
@@ -55,33 +83,8 @@ func BuildOfframpLedgerSyncPreview(in OfframpLedgerSyncBuildInput) (OfframpLedge
 		return rawItems[i].Item.ID < rawItems[j].Item.ID
 	})
 
-	if len(expectedSet) == 0 {
-		detectedSet := make(map[string]bool)
-		var detected []string
-		for _, r := range rawItems {
-			if r.Item.ForeignAmount != nil && r.Item.ForeignCurrency != nil {
-				if fr, ok := new(big.Rat).SetString(*r.Item.ForeignAmount); ok && fr.Sign() > 0 {
-					cur := strings.ToUpper(strings.TrimSpace(*r.Item.ForeignCurrency))
-					if cur != "" && !detectedSet[cur] {
-						detectedSet[cur] = true
-						detected = append(detected, cur)
-					}
-				}
-			}
-		}
-		sort.Strings(detected)
-		if _, err := ValidateEquivalentCurrencies(detected); err != nil {
-			return OfframpLedgerSyncPreview{}, fmt.Errorf(
-				"%w: 该账户在所选区间存在多种非等值外币（%s），请指定目标币种 (currency) 或选择对应渠道后再同步",
-				ErrBadRequest, strings.Join(detected, ", "),
-			)
-		}
-		validatedExpected = detected
-		for _, cu := range detected {
-			expectedSet[cu] = true
-		}
-	}
-
+	detectCurrencies := len(expectedSet) == 0
+	var detected []string
 	preview := OfframpLedgerSyncPreview{
 		ChannelCode:        in.ChannelCode,
 		AccountID:          in.AccountID,
@@ -90,118 +93,80 @@ func BuildOfframpLedgerSyncPreview(in OfframpLedgerSyncBuildInput) (OfframpLedge
 		EndDate:            in.EndDate,
 		IncludeTrips:       in.IncludeTrips,
 		ExpectedCurrencies: validatedExpected,
-		Items:              []OfframpLedgerSyncItem{},
 		UnmatchedItems:     []OfframpLedgerSyncItem{},
 		Segments:           []OfframpLedgerSyncSegment{},
 	}
 
-	type matchedEntry struct {
-		localDate  string
-		item       OfframpLedgerSyncItem
-		netRat     *big.Rat
-		feeRat     *big.Rat
-		foreignRat *big.Rat
+	ranges := SplitLedgerSyncRanges(in.StartDate, in.EndDate, in.CashbackRules)
+	segments := make([]*syncTotals, len(ranges))
+	total := syncTotals{items: []OfframpLedgerSyncItem{}}
+	var unmatchedCNY big.Rat
+	for _, row := range rawItems {
+		item := row.Item
+		fee := mustParseRat(item.FeeCNY)
+		if fee.Sign() < 0 {
+			fee = ratZero
+		}
+		net := ratSub(mustParseRat(item.AmountCNY), fee)
+		if net.Sign() < 0 {
+			net = ratZero
+		}
+		item.FeeCNY = FormatRatFixed(fee, 2)
+		item.NetCNY = FormatRatFixed(net, 2)
+
+		currency := ""
+		if item.ForeignCurrency != nil {
+			currency = strings.ToUpper(strings.TrimSpace(*item.ForeignCurrency))
+		}
+		foreign, ok := parseRatPtr(item.ForeignAmount)
+		if !ok || foreign.Sign() <= 0 || currency == "" || (!detectCurrencies && !expectedSet[currency]) {
+			preview.UnmatchedItems = append(preview.UnmatchedItems, item)
+			unmatchedCNY.Add(&unmatchedCNY, net)
+			continue
+		}
+
+		if detectCurrencies && !expectedSet[currency] {
+			expectedSet[currency] = true
+			detected = append(detected, currency)
+		}
+
+		total.add(item, net, fee, foreign)
+		// The ranges are sorted and disjoint. Locate the row's one segment
+		// without rescanning all payments for every month or rate change.
+		i := sort.Search(len(ranges), func(i int) bool { return ranges[i].End >= row.LocalDate })
+		if i < len(ranges) && row.LocalDate >= ranges[i].Start {
+			if segments[i] == nil {
+				segments[i] = &syncTotals{}
+			}
+			segments[i].add(item, net, fee, foreign)
+		}
 	}
-	var matchedEntries []matchedEntry
 
-	matchedCNY := new(big.Rat)
-	matchedFeeCNY := new(big.Rat)
-	matchedForeign := new(big.Rat)
-	unmatchedCNY := new(big.Rat)
-
-	for _, r := range rawItems {
-		it := r.Item
-		cnyRat, _ := new(big.Rat).SetString(it.AmountCNY)
-		if cnyRat == nil {
-			cnyRat = new(big.Rat)
+	if detectCurrencies {
+		sort.Strings(detected)
+		if _, err := ValidateEquivalentCurrencies(detected); err != nil {
+			return OfframpLedgerSyncPreview{}, fmt.Errorf(
+				"%w: 该账户在所选区间存在多种非等值外币（%s），请指定目标币种 (currency) 或选择对应渠道后再同步",
+				ErrBadRequest, strings.Join(detected, ", "),
+			)
 		}
-		feeRat, _ := new(big.Rat).SetString(it.FeeCNY)
-		if feeRat == nil || feeRat.Sign() < 0 {
-			feeRat = new(big.Rat)
-		}
-		netRat := ratSub(cnyRat, feeRat)
-		if netRat.Sign() < 0 {
-			netRat = new(big.Rat)
-		}
-		it.FeeCNY = FormatRatFixed(feeRat, 2)
-		it.NetCNY = FormatRatFixed(netRat, 2)
-
-		matched := false
-		var foreignRat *big.Rat
-		if it.ForeignAmount != nil && it.ForeignCurrency != nil {
-			cur := strings.ToUpper(strings.TrimSpace(*it.ForeignCurrency))
-			if expectedSet[cur] {
-				if fr, ok := new(big.Rat).SetString(*it.ForeignAmount); ok && fr.Sign() > 0 {
-					foreignRat = fr
-					matched = true
-				}
-			}
-		}
-
-		if matched {
-			preview.Items = append(preview.Items, it)
-			preview.MatchedCount++
-			if it.Source == "transaction" {
-				preview.MainLedgerCount++
-			} else {
-				preview.TripExpenseCount++
-			}
-			matchedCNY = ratAdd(matchedCNY, netRat)
-			matchedFeeCNY = ratAdd(matchedFeeCNY, feeRat)
-			matchedForeign = ratAdd(matchedForeign, foreignRat)
-			matchedEntries = append(matchedEntries, matchedEntry{
-				localDate:  r.LocalDate,
-				item:       it,
-				netRat:     netRat,
-				feeRat:     feeRat,
-				foreignRat: foreignRat,
-			})
-		} else {
-			preview.UnmatchedItems = append(preview.UnmatchedItems, it)
-			preview.UnmatchedCount++
-			unmatchedCNY = ratAdd(unmatchedCNY, netRat)
-		}
+		preview.ExpectedCurrencies = detected
 	}
 
 	scale := in.ForeignMaxScale
 	if scale <= 0 {
 		scale = 2
 	}
-	preview.MatchedCNYTotal = FormatRatFixed(matchedCNY, 2)
-	preview.MatchedFeeCNYTotal = FormatRatFixed(matchedFeeCNY, 2)
-	preview.MatchedForeignTotal = formatRatTrimmed(matchedForeign, 2, scale)
-	preview.UnmatchedCNYTotal = FormatRatFixed(unmatchedCNY, 2)
+	preview.OfframpLedgerSyncMatches = total.matches(scale)
+	preview.UnmatchedCount = len(preview.UnmatchedItems)
+	preview.UnmatchedCNYTotal = FormatRatFixed(&unmatchedCNY, 2)
 
-	subRanges := SplitLedgerSyncRanges(in.StartDate, in.EndDate, in.CashbackRules)
-	totalRangeCount := len(subRanges)
-	distinctMonths := make(map[string]bool)
-	distinctRateKeys := make(map[string]bool)
-	for _, sr := range subRanges {
-		segCNY := new(big.Rat)
-		segFeeCNY := new(big.Rat)
-		segForeign := new(big.Rat)
-		segMain := 0
-		segTrip := 0
-		segItems := make([]OfframpLedgerSyncItem, 0)
-		for _, me := range matchedEntries {
-			if me.localDate >= sr.Start && me.localDate <= sr.End {
-				segItems = append(segItems, me.item)
-				segCNY = ratAdd(segCNY, me.netRat)
-				segFeeCNY = ratAdd(segFeeCNY, me.feeRat)
-				segForeign = ratAdd(segForeign, me.foreignRat)
-				if me.item.Source == "transaction" {
-					segMain++
-				} else {
-					segTrip++
-				}
-			}
-		}
-		if len(segItems) == 0 {
+	for i, segment := range segments {
+		if segment == nil {
 			continue
 		}
+		sr := ranges[i]
 		monthKey := sr.Start[:7]
-		distinctMonths[monthKey] = true
-
 		var (
 			cbRate  *string
 			effDate string
@@ -210,44 +175,33 @@ func BuildOfframpLedgerSyncPreview(in OfframpLedgerSyncBuildInput) (OfframpLedge
 			rVal := matchedRule.Rate
 			cbRate = &rVal
 			effDate = matchedRule.EffectiveDate
-			distinctRateKeys[effDate+"|"+rVal] = true
 		} else if len(in.CashbackRules) == 0 {
 			zeroRate := "0.000000"
 			cbRate = &zeroRate
 		}
 
 		periodInput := sr.End
-		if in.IsWholeMonthQuery && totalRangeCount == 1 {
+		if in.IsWholeMonthQuery && len(ranges) == 1 {
 			periodInput = monthKey
 		}
 
 		preview.Segments = append(preview.Segments, OfframpLedgerSyncSegment{
-			PeriodInput:         periodInput,
-			StartDate:           sr.Start,
-			EndDate:             sr.End,
-			MonthKey:            monthKey,
-			CashbackRate:        cbRate,
-			RateEffectiveDate:   effDate,
-			MatchedCount:        len(segItems),
-			MainLedgerCount:     segMain,
-			TripExpenseCount:    segTrip,
-			MatchedCNYTotal:     FormatRatFixed(segCNY, 2),
-			MatchedFeeCNYTotal:  FormatRatFixed(segFeeCNY, 2),
-			MatchedForeignTotal: formatRatTrimmed(segForeign, 2, scale),
-			Items:               segItems,
+			PeriodInput:              periodInput,
+			StartDate:                sr.Start,
+			EndDate:                  sr.End,
+			MonthKey:                 monthKey,
+			CashbackRate:             cbRate,
+			RateEffectiveDate:        effDate,
+			OfframpLedgerSyncMatches: segment.matches(scale),
 		})
 	}
 
 	preview.HasMultipleSegments = len(preview.Segments) > 1
-	preview.CrossesMonth = len(distinctMonths) > 1 || in.StartDate[:7] != in.EndDate[:7]
-	if len(distinctRateKeys) > 1 {
-		preview.CrossesRateChange = true
-	} else {
-		for _, r := range in.CashbackRules {
-			if r.EffectiveDate > in.StartDate && r.EffectiveDate <= in.EndDate {
-				preview.CrossesRateChange = true
-				break
-			}
+	preview.CrossesMonth = in.StartDate[:7] != in.EndDate[:7]
+	for _, rule := range in.CashbackRules {
+		if rule.EffectiveDate > in.StartDate && rule.EffectiveDate <= in.EndDate {
+			preview.CrossesRateChange = true
+			break
 		}
 	}
 

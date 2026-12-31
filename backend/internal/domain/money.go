@@ -17,8 +17,6 @@ const (
 	MaxCNYCents int64 = 999_999_999_999
 	// MaxForeignUnits fits within NUMERIC(12, 4) -> max 99,999,999.9999.
 	MaxForeignUnits int64 = 999_999_999_999
-	// MaxForeignTotalUnits fits within NUMERIC(16, 4) -> max 999,999,999,999.9999.
-	MaxForeignTotalUnits int64 = 9_999_999_999_999_999
 )
 
 // FlexibleDecimal accepts either a JSON number (e.g. 45.5) or a JSON string
@@ -269,12 +267,7 @@ func ParseScaledDecimal(raw string, scale int, maxAbs int64) (int64, error) {
 		s = s[1:]
 	}
 
-	intPart := s
-	fracPart := ""
-	if dot := strings.IndexByte(s, '.'); dot >= 0 {
-		intPart = s[:dot]
-		fracPart = s[dot+1:]
-	}
+	intPart, fracPart, _ := strings.Cut(s, ".")
 	if intPart == "" {
 		intPart = "0"
 	}
@@ -370,11 +363,6 @@ func ParseForeignUnits(raw string) (int64, error) {
 	return ParseScaledDecimal(raw, 4, MaxForeignUnits)
 }
 
-// ParseForeignTotalUnits parses an aggregated foreign total string (up to 4 decimal places).
-func ParseForeignTotalUnits(raw string) (int64, error) {
-	return ParseScaledDecimal(raw, 4, MaxForeignTotalUnits)
-}
-
 // FormatForeignUnits formats 4-decimal scaled units cleanly (keeping 2..4 decimals).
 func FormatForeignUnits(units int64) string {
 	neg := units < 0
@@ -402,9 +390,5 @@ func FormatPercentRatio(partCents int64, totalCents int64) string {
 		return "0.00"
 	}
 	ratio := big.NewRat(partCents, totalCents)
-	result := ratio.Mul(ratio, big.NewRat(100, 1)).FloatString(2)
-	if result == "-0.00" {
-		return "0.00"
-	}
-	return result
+	return FormatRatFixed(ratio.Mul(ratio, ratHundred), 2)
 }
