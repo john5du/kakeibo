@@ -31,6 +31,7 @@
   }
 
   let roll = $state<RollState | null>(null);
+  const displayParts = $derived(roll ? roll.after : splitNumericGlyphs(value));
   let lastValue = untrack(() => value);
   let activeRunId = 0;
 
@@ -75,18 +76,25 @@
     };
   });
 
-  function runRoll(state: RollState): Attachment<HTMLElement> {
+  function runRoll(state: RollState | null): Attachment<HTMLElement> {
     return (stage) => {
+      if (!state) return;
       if (typeof stage.animate !== "function") {
         if (roll?.id === state.id) roll = null;
         return;
       }
 
+      const measure = stage.querySelector<HTMLElement>(".rolling-measure");
+      const measureRect = measure?.getBoundingClientRect();
+      const useRect = Boolean(measureRect && measureRect.width > 0);
       const measureNodes = stage.querySelectorAll<HTMLElement>("[data-measure-index]");
       const oldOffsets = new Map<number, number>();
       measureNodes.forEach((node) => {
         const idx = Number(node.dataset.measureIndex);
-        oldOffsets.set(idx, node.offsetLeft);
+        const left = useRect && measureRect
+          ? node.getBoundingClientRect().left - measureRect.left
+          : node.offsetLeft;
+        oldOffsets.set(idx, left);
       });
 
       const incomingNodes = Array.from(stage.querySelectorAll<HTMLElement>("[data-in-index]"));
@@ -95,6 +103,7 @@
       outgoingNodes.forEach((node) => {
         const idx = Number(node.dataset.outIndex);
         node.style.left = `${oldOffsets.get(idx) ?? 0}px`;
+        node.style.opacity = "";
       });
 
       const changedSpan = Math.max(incomingNodes.length, outgoingNodes.length);
@@ -152,42 +161,30 @@
   }
 </script>
 
-<span class={cn("rolling-number", className)}>
-  <span class="sr-only">{value}</span>
-  {#if roll}
-    {#key roll.id}
-      <span class="rolling-stage" aria-hidden="true" {@attach runRoll(roll)}>
-        <span class="rolling-measure" aria-hidden="true">
-          {#each roll.before as part, i (i)}
-            <span class="rolling-glyph" data-measure-index={i}>{part.char}</span>
-          {/each}
-        </span>
-        {#each roll.after as part, i (i)}
-          {#if i >= roll.prefix}
-            <span
-              class="rolling-glyph"
-              data-in-index={i}
-              data-key={part.key}
-              data-numeric={part.numeric ? "true" : "false"}
-            >{part.char}</span>
-          {:else}
-            <span class="rolling-glyph">{part.char}</span>
-          {/if}
-        {/each}
-        {#each roll.before.slice(roll.prefix) as part, offset (offset)}
-          <span
-            class="rolling-glyph rolling-outgoing"
-            data-out-index={roll.prefix + offset}
-            data-key={part.key}
-            data-numeric={part.numeric ? "true" : "false"}
-          >{part.char}</span>
-        {/each}
-      </span>
-    {/key}
-  {:else}
-    <span aria-hidden="true">{value}</span>
-  {/if}
-</span>
+<span class={cn("rolling-number", className)}
+  ><span class="sr-only">{value}</span
+  ><span
+    class={["rolling-stage", roll !== null && "is-rolling"]}
+    aria-hidden="true"
+    {@attach runRoll(roll)}
+  >{#each displayParts as part, i (i)}<span
+      class={["rolling-glyph", roll !== null && i >= roll.prefix && "is-animating"]}
+      data-in-index={roll && i >= roll.prefix ? i : undefined}
+      data-key={part.key}
+      data-numeric={part.numeric ? "true" : "false"}
+    >{part.char}</span>{/each}{#if roll}{#key roll.id}<span
+      class="rolling-measure"
+      aria-hidden="true"
+    >{#each roll.before as part, i (i)}<span
+        class="rolling-glyph"
+        data-measure-index={i}
+      >{part.char}</span>{/each}</span>{#each roll.before.slice(roll.prefix) as part, offset (offset)}<span
+      class="rolling-glyph rolling-outgoing"
+      data-out-index={roll.prefix + offset}
+      data-key={part.key}
+      data-numeric={part.numeric ? "true" : "false"}
+    >{part.char}</span>{/each}{/key}{/if}</span></span
+>
 
 <style>
   .rolling-number {
@@ -199,30 +196,37 @@
   .rolling-stage {
     display: inline-block;
     position: relative;
-    overflow: hidden;
-    white-space: pre;
-    padding-block: 0.14em;
-    margin-block: -0.14em;
-    vertical-align: top;
+    white-space: nowrap;
+    vertical-align: baseline;
+  }
+
+  .rolling-stage.is-rolling {
+    clip-path: inset(-0.14em -0.12em);
   }
 
   .rolling-measure {
     position: absolute;
-    top: 0.14em;
+    top: 0;
     left: 0;
     visibility: hidden;
     pointer-events: none;
-    white-space: pre;
+    white-space: nowrap;
   }
 
   .rolling-glyph {
     display: inline-block;
+    white-space: pre;
+    vertical-align: baseline;
+  }
+
+  .rolling-glyph.is-animating,
+  .rolling-outgoing {
     will-change: transform, opacity;
   }
 
   .rolling-outgoing {
     position: absolute;
-    top: 0.14em;
+    top: 0;
     pointer-events: none;
   }
 </style>
