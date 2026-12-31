@@ -35,23 +35,31 @@ type BatchCreateOfframpHKDUsagesRequest struct {
 	Items []SaveOfframpHKDUsageRequest `json:"items"`
 }
 
+func validateUsageBatch[Req, Input any](items []Req, label string, validate func(Req) (Input, error)) ([]Input, error) {
+	if len(items) == 0 {
+		return nil, fmt.Errorf("%w: 批量创建列表不能为空", domain.ErrBadRequest)
+	}
+	if len(items) > maxOfframpBatchCreateItems {
+		return nil, fmt.Errorf("%w: 单次最多批量创建 %d 条记录", domain.ErrBadRequest, maxOfframpBatchCreateItems)
+	}
+	inputs := make([]Input, len(items))
+	for i, item := range items {
+		in, err := validate(item)
+		if err != nil {
+			return nil, fmt.Errorf("第 %d 条%s无效: %w", i+1, label, err)
+		}
+		inputs[i] = in
+	}
+	return inputs, nil
+}
+
 func (s *Service) BatchCreateOfframpHKDUsages(ctx context.Context, req BatchCreateOfframpHKDUsagesRequest) ([]domain.OfframpHKDUsage, error) {
 	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
-	if len(req.Items) == 0 {
-		return nil, fmt.Errorf("%w: 批量创建列表不能为空", domain.ErrBadRequest)
-	}
-	if len(req.Items) > maxOfframpBatchCreateItems {
-		return nil, fmt.Errorf("%w: 单次最多批量创建 %d 条记录", domain.ErrBadRequest, maxOfframpBatchCreateItems)
-	}
-	inputs := make([]store.OfframpHKDUsageInput, 0, len(req.Items))
-	for i, item := range req.Items {
-		in, err := validateHKDUsageInput(item)
-		if err != nil {
-			return nil, fmt.Errorf("第 %d 条 HKD 去向无效: %w", i+1, err)
-		}
-		inputs = append(inputs, in)
+	inputs, err := validateUsageBatch(req.Items, " HKD 去向", validateHKDUsageInput)
+	if err != nil {
+		return nil, err
 	}
 	created, err := s.store.BatchCreateOfframpHKDUsages(ctx, inputs)
 	if err != nil {
@@ -129,48 +137,29 @@ func validateHKDUsageInput(req SaveOfframpHKDUsageRequest) (store.OfframpHKDUsag
 		}
 	}
 
-	optPosDec := func(v *domain.FlexibleDecimal, maxIntDigits int, scale int, label string) (*string, error) {
-		if v == nil || v.String() == "" {
-			return nil, nil
-		}
-		res, err := validateExactDecimal(v.String(), maxIntDigits, scale, false, label)
-		if err != nil {
-			return nil, err
-		}
-		return &res, nil
-	}
-
-	usedHKD, err := optPosDec(req.UsedHKD, 12, 2, "使用 HKD")
+	usedHKD, err := validateOptionalDecimal(req.UsedHKD, 12, 2, false, "使用 HKD")
 	if err != nil {
 		return store.OfframpHKDUsageInput{}, err
 	}
-	spendCNY, err := optPosDec(req.SpendCNY, 12, 2, "消费 CNY")
+	spendCNY, err := validateOptionalDecimal(req.SpendCNY, 12, 2, false, "消费 CNY")
 	if err != nil {
 		return store.OfframpHKDUsageInput{}, err
 	}
-	feeCNY := "0.00"
-	if req.FeeCNY != nil && req.FeeCNY.String() != "" {
-		f, err := validateExactDecimal(req.FeeCNY.String(), 12, 2, true, "支付手续费 CNY")
-		if err != nil {
-			return store.OfframpHKDUsageInput{}, err
-		}
-		if usageType != domain.OfframpHKDCardSpend && f != "0.00" {
-			return store.OfframpHKDUsageInput{}, fmt.Errorf("%w: 仅刷卡消费支持填写支付手续费", domain.ErrBadRequest)
-		}
-		feeCNY = f
+	feeCNY, err := validatePaymentFee(req.FeeCNY)
+	if err != nil {
+		return store.OfframpHKDUsageInput{}, err
 	}
-	fxCNY, err := optPosDec(req.FXReceivedCNY, 12, 2, "换汇 CNY 到账")
+	if usageType != domain.OfframpHKDCardSpend && feeCNY != "0.00" {
+		return store.OfframpHKDUsageInput{}, fmt.Errorf("%w: 仅刷卡消费支持填写支付手续费", domain.ErrBadRequest)
+	}
+	fxCNY, err := validateOptionalDecimal(req.FXReceivedCNY, 12, 2, false, "换汇 CNY 到账")
 	if err != nil {
 		return store.OfframpHKDUsageInput{}, err
 	}
 
-	var lockedRate *string
-	if req.LockedCashbackRate != nil && req.LockedCashbackRate.String() != "" {
-		r, err := validateCashbackRate(req.LockedCashbackRate.String())
-		if err != nil {
-			return store.OfframpHKDUsageInput{}, err
-		}
-		lockedRate = &r
+	lockedRate, err := validateLockedRate(req.LockedCashbackRate)
+	if err != nil {
+		return store.OfframpHKDUsageInput{}, err
 	}
 
 	channelCode := normalizeHKDChannelAlias(domain.CleanText(req.ChannelCode))
@@ -233,19 +222,9 @@ func (s *Service) BatchCreateOfframpUSDTUsages(ctx context.Context, req BatchCre
 	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
-	if len(req.Items) == 0 {
-		return nil, fmt.Errorf("%w: 批量创建列表不能为空", domain.ErrBadRequest)
-	}
-	if len(req.Items) > maxOfframpBatchCreateItems {
-		return nil, fmt.Errorf("%w: 单次最多批量创建 %d 条记录", domain.ErrBadRequest, maxOfframpBatchCreateItems)
-	}
-	inputs := make([]store.OfframpUSDTUsageInput, 0, len(req.Items))
-	for i, item := range req.Items {
-		in, err := validateUSDTUsageInput(item)
-		if err != nil {
-			return nil, fmt.Errorf("第 %d 条直刷消费无效: %w", i+1, err)
-		}
-		inputs = append(inputs, in)
+	inputs, err := validateUsageBatch(req.Items, "直刷消费", validateUSDTUsageInput)
+	if err != nil {
+		return nil, err
 	}
 	created, err := s.store.BatchCreateOfframpUSDTUsages(ctx, inputs)
 	if err != nil {
@@ -320,25 +299,17 @@ func validateUSDTUsageInput(req SaveOfframpUSDTUsageRequest) (store.OfframpUSDTU
 	if err != nil {
 		return store.OfframpUSDTUsageInput{}, err
 	}
-	feeCNY := "0.00"
-	if req.FeeCNY != nil && req.FeeCNY.String() != "" {
-		f, err := validateExactDecimal(req.FeeCNY.String(), 12, 2, true, "支付手续费 CNY")
-		if err != nil {
-			return store.OfframpUSDTUsageInput{}, err
-		}
-		feeCNY = f
+	feeCNY, err := validatePaymentFee(req.FeeCNY)
+	if err != nil {
+		return store.OfframpUSDTUsageInput{}, err
 	}
 	grossUSDC, err := validateExactDecimal(req.GrossUSDC.String(), 11, 3, false, "扣除 USDC")
 	if err != nil {
 		return store.OfframpUSDTUsageInput{}, err
 	}
-	var lockedRate *string
-	if req.LockedCashbackRate != nil && req.LockedCashbackRate.String() != "" {
-		r, err := validateCashbackRate(req.LockedCashbackRate.String())
-		if err != nil {
-			return store.OfframpUSDTUsageInput{}, err
-		}
-		lockedRate = &r
+	lockedRate, err := validateLockedRate(req.LockedCashbackRate)
+	if err != nil {
+		return store.OfframpUSDTUsageInput{}, err
 	}
 	return store.OfframpUSDTUsageInput{
 		SeqNo:              req.SeqNo,
@@ -432,13 +403,9 @@ func validateReconciliationInput(req SaveOfframpReconciliationRequest) (store.Of
 	if err != nil {
 		return store.OfframpReconciliationInput{}, err
 	}
-	var tokenQty *string
-	if req.RedeemedTokenQty != nil && req.RedeemedTokenQty.String() != "" {
-		t, err := validateExactDecimal(req.RedeemedTokenQty.String(), 12, 4, true, "累计已兑换代币数量")
-		if err != nil {
-			return store.OfframpReconciliationInput{}, err
-		}
-		tokenQty = &t
+	tokenQty, err := validateOptionalDecimal(req.RedeemedTokenQty, 12, 4, true, "累计已兑换代币数量")
+	if err != nil {
+		return store.OfframpReconciliationInput{}, err
 	}
 	return store.OfframpReconciliationInput{
 		ChannelCode:         ch,

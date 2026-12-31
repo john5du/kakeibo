@@ -83,7 +83,7 @@ func (s *Store) ImportOfframpData(ctx context.Context, payload OfframpBulkImport
 
 		var conflicts []string
 		if len(payload.HKDUsages) > 0 {
-			if err := lockOfframpSeqTx(ctx, tx, hkdSeqLockKey); err != nil {
+			if err := hkdUsageTable.lock(ctx, tx); err != nil {
 				return err
 			}
 			var hkdConflicts []string
@@ -94,7 +94,7 @@ func (s *Store) ImportOfframpData(ctx context.Context, payload OfframpBulkImport
 			conflicts = append(conflicts, hkdConflicts...)
 		}
 		if len(payload.USDTUsages) > 0 {
-			if err := lockOfframpSeqTx(ctx, tx, usdtSeqLockKey); err != nil {
+			if err := usdtUsageTable.lock(ctx, tx); err != nil {
 				return err
 			}
 			var usdtConflicts []string
@@ -181,6 +181,9 @@ ON CONFLICT (id) DO UPDATE SET monthly_fx_loss_allowance_cny = EXCLUDED.monthly_
 }
 
 func importOfframpChannelsTx(ctx context.Context, tx *sql.Tx, channels []OfframpChannelImportItem) error {
+	if len(channels) == 0 {
+		return nil
+	}
 	accList, err := listAccounts(ctx, tx, true)
 	if err != nil {
 		return err
@@ -204,7 +207,7 @@ ON CONFLICT (code) DO UPDATE
       sync_currencies = EXCLUDED.sync_currencies,
       account_id = COALESCE(EXCLUDED.account_id, offramp_channels.account_id),
       sort_order = EXCLUDED.sort_order`,
-			ch.Code, ch.Name, string(ch.UsageScope), ch.Currency, ch.SyncCurrencies, nullableInt64Arg(accID), ch.SortOrder,
+			ch.Code, ch.Name, string(ch.UsageScope), ch.Currency, ch.SyncCurrencies, nullablePositiveArg(accID), ch.SortOrder,
 		); err != nil {
 			return mapOfframpChannelPGError(err, "导入渠道失败")
 		}
@@ -307,37 +310,54 @@ func resolveUsageImportKey(explicitKey string, prefix string, seqNo *int, autoOc
 	return fmt.Sprintf("%s:auto:%s#%d", prefix, fp, autoOcc[fp])
 }
 
-func checkHKDSeqConflictTx(ctx context.Context, tx *sql.Tx, seqNo int, excludeID int64) (string, error) {
-	var (
-		otherID     int64
-		otherPeriod string
-		otherSource string
-		otherKey    sql.NullString
-		err         error
-	)
-	if excludeID > 0 {
-		err = tx.QueryRowContext(
-			ctx,
-			`SELECT id, period_input, import_source, import_key FROM offramp_hkd_usages WHERE seq_no = $1 AND id <> $2`,
-			seqNo, excludeID,
-		).Scan(&otherID, &otherPeriod, &otherSource, &otherKey)
-	} else {
-		err = tx.QueryRowContext(
-			ctx,
-			`SELECT id, period_input, import_source, import_key FROM offramp_hkd_usages WHERE seq_no = $1`,
-			seqNo,
-		).Scan(&otherID, &otherPeriod, &otherSource, &otherKey)
+type usageImportTarget struct {
+	id       int64
+	seqNo    int
+	conflict string
+}
+
+// Import holds the sequence lock. Preserve an existing row's number unless
+// the source explicitly moves it, and report all clashes before rolling back.
+func (table usageTable) importTarget(ctx context.Context, tx *sql.Tx, source, key string, requested *int) (usageImportTarget, error) {
+	var target usageImportTarget
+	err := tx.QueryRowContext(ctx,
+		`SELECT id, seq_no FROM `+table.name+` WHERE import_source = $1 AND import_key = $2`,
+		source, key,
+	).Scan(&target.id, &target.seqNo)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return target, err
 	}
+	if requested == nil || *requested <= 0 {
+		if target.id == 0 {
+			target.seqNo, err = table.nextSeq(ctx, tx)
+			return target, err
+		}
+		return target, nil
+	}
+	if *requested == target.seqNo {
+		return target, nil
+	}
+
+	target.seqNo = *requested
+	var period, spend, owner string
+	var ownerKey sql.NullString
+	err = tx.QueryRowContext(ctx,
+		`SELECT period_input, COALESCE(spend_cny::text, ''), import_source, import_key
+FROM `+table.name+` WHERE seq_no = $1 AND id <> $2`, target.seqNo, target.id,
+	).Scan(&period, &spend, &owner, &ownerKey)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return target, nil
 	}
 	if err != nil {
-		return "", err
+		return target, err
 	}
-	return fmt.Sprintf(
-		"HKD去向 seqNo=%d 与现有记录 HK-%04d（%s，来源:%s）冲突",
-		seqNo, seqNo, otherPeriod, describeImportOrigin(otherSource, otherKey),
-	), nil
+	origin := describeImportOrigin(owner, ownerKey)
+	if table == hkdUsageTable {
+		target.conflict = fmt.Sprintf("HKD去向 seqNo=%d 与现有记录 HK-%04d（%s，来源:%s）冲突", target.seqNo, target.seqNo, period, origin)
+	} else {
+		target.conflict = fmt.Sprintf("USDT去向 seqNo=%d 与现有记录 US-%04d（%s，¥%s，来源:%s）冲突", target.seqNo, target.seqNo, period, spend, origin)
+	}
+	return target, nil
 }
 
 func importOfframpHKDUsagesTx(ctx context.Context, tx *sql.Tx, importSource string, items []OfframpHKDUsageInput) (int, []string, error) {
@@ -350,31 +370,15 @@ func importOfframpHKDUsagesTx(ctx context.Context, tx *sql.Tx, importSource stri
 			return fingerprintHKDUsage(u)
 		})
 
-		var existingID int64
-		var existingSeq int
-		findErr := tx.QueryRowContext(
-			ctx,
-			`SELECT id, seq_no FROM offramp_hkd_usages WHERE import_source = $1 AND import_key = $2`,
-			importSource, importKey,
-		).Scan(&existingID, &existingSeq)
-		if findErr != nil && !errors.Is(findErr, sql.ErrNoRows) {
-			return count, conflicts, findErr
+		target, err := hkdUsageTable.importTarget(ctx, tx, importSource, importKey, u.SeqNo)
+		if err != nil {
+			return count, conflicts, err
 		}
-
-		if findErr == nil {
-			targetSeq := existingSeq
-			if u.SeqNo != nil && *u.SeqNo > 0 && *u.SeqNo != existingSeq {
-				msg, err := checkHKDSeqConflictTx(ctx, tx, *u.SeqNo, existingID)
-				if err != nil {
-					return count, conflicts, err
-				}
-				if msg != "" {
-					conflicts = append(conflicts, msg)
-					continue
-				}
-				targetSeq = *u.SeqNo
-			}
-
+		if target.conflict != "" {
+			conflicts = append(conflicts, target.conflict)
+			continue
+		}
+		if target.id != 0 {
 			if _, err := tx.ExecContext(
 				ctx,
 				`UPDATE offramp_hkd_usages
@@ -382,35 +386,18 @@ SET seq_no = $1, entry_mode = $2, period_input = $3, usage_type = $4, channel_co
     used_hkd = $6, spend_cny = $7, fee_cny = $8, fx_received_cny = $9, locked_cashback_rate = $10,
     pinned_batch_code = $11, ledger_tx_count = $12, note = $13, audit_note = $14, updated_at = NOW()
 WHERE id = $15`,
-				targetSeq, string(u.EntryMode), u.PeriodInput, string(u.UsageType), u.ChannelCode,
+				target.seqNo, string(u.EntryMode), u.PeriodInput, string(u.UsageType), u.ChannelCode,
 				nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), defaultZeroCNY(u.FeeCNY), nullableStringArg(u.FXReceivedCNY),
 				nullableStringArg(u.LockedCashbackRate), u.PinnedBatchCode, u.LedgerTxCount,
-				u.Note, u.AuditNote, existingID,
+				u.Note, u.AuditNote, target.id,
 			); err != nil {
 				return count, conflicts, mapPGError(err, "更新已导入 HKD 去向失败")
 			}
-			if _, err := replacePinnedSplitsTx(ctx, tx, existingID, u.PinnedSplits); err != nil {
+			if _, err := replacePinnedSplitsTx(ctx, tx, target.id, u.PinnedSplits); err != nil {
 				return count, conflicts, err
 			}
 			count++
 			continue
-		}
-
-		seqNo := 0
-		if u.SeqNo != nil && *u.SeqNo > 0 {
-			msg, err := checkHKDSeqConflictTx(ctx, tx, *u.SeqNo, 0)
-			if err != nil {
-				return count, conflicts, err
-			}
-			if msg != "" {
-				conflicts = append(conflicts, msg)
-				continue
-			}
-			seqNo = *u.SeqNo
-		} else {
-			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq_no), 0) + 1 FROM offramp_hkd_usages`).Scan(&seqNo); err != nil {
-				return count, conflicts, err
-			}
 		}
 
 		var usageID int64
@@ -422,54 +409,20 @@ WHERE id = $15`,
   pinned_batch_code, ledger_tx_count, import_source, import_key, note, audit_note
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 RETURNING id`,
-			seqNo, string(u.EntryMode), u.PeriodInput, string(u.UsageType), u.ChannelCode,
+			target.seqNo, string(u.EntryMode), u.PeriodInput, string(u.UsageType), u.ChannelCode,
 			nullableStringArg(u.UsedHKD), nullableStringArg(u.SpendCNY), defaultZeroCNY(u.FeeCNY), nullableStringArg(u.FXReceivedCNY),
 			nullableStringArg(u.LockedCashbackRate), u.PinnedBatchCode, u.LedgerTxCount,
 			importSource, importKey, u.Note, u.AuditNote,
 		).Scan(&usageID); err != nil {
 			return count, conflicts, mapPGError(err, "导入 HKD 去向失败")
 		}
-		if _, err := replacePinnedSplitsTx(ctx, tx, usageID, u.PinnedSplits); err != nil {
+		if _, err := insertPinnedSplitsTx(ctx, tx, usageID, u.PinnedSplits); err != nil {
 			return count, conflicts, err
 		}
 		count++
 	}
 
 	return count, conflicts, nil
-}
-
-func checkUSDTSeqConflictTx(ctx context.Context, tx *sql.Tx, seqNo int, excludeID int64) (string, error) {
-	var (
-		otherID     int64
-		otherPeriod string
-		otherCNY    string
-		otherSource string
-		otherKey    sql.NullString
-		err         error
-	)
-	if excludeID > 0 {
-		err = tx.QueryRowContext(
-			ctx,
-			`SELECT id, period_input, spend_cny::text, import_source, import_key FROM offramp_usdt_usages WHERE seq_no = $1 AND id <> $2`,
-			seqNo, excludeID,
-		).Scan(&otherID, &otherPeriod, &otherCNY, &otherSource, &otherKey)
-	} else {
-		err = tx.QueryRowContext(
-			ctx,
-			`SELECT id, period_input, spend_cny::text, import_source, import_key FROM offramp_usdt_usages WHERE seq_no = $1`,
-			seqNo,
-		).Scan(&otherID, &otherPeriod, &otherCNY, &otherSource, &otherKey)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf(
-		"USDT去向 seqNo=%d 与现有记录 US-%04d（%s，¥%s，来源:%s）冲突",
-		seqNo, seqNo, otherPeriod, otherCNY, describeImportOrigin(otherSource, otherKey),
-	), nil
 }
 
 func importOfframpUSDTUsagesTx(ctx context.Context, tx *sql.Tx, importSource string, items []OfframpUSDTUsageInput) (int, []string, error) {
@@ -482,61 +435,28 @@ func importOfframpUSDTUsagesTx(ctx context.Context, tx *sql.Tx, importSource str
 			return fingerprintUSDTUsage(u)
 		})
 
-		var existingID int64
-		var existingSeq int
-		findErr := tx.QueryRowContext(
-			ctx,
-			`SELECT id, seq_no FROM offramp_usdt_usages WHERE import_source = $1 AND import_key = $2`,
-			importSource, importKey,
-		).Scan(&existingID, &existingSeq)
-		if findErr != nil && !errors.Is(findErr, sql.ErrNoRows) {
-			return count, conflicts, findErr
+		target, err := usdtUsageTable.importTarget(ctx, tx, importSource, importKey, u.SeqNo)
+		if err != nil {
+			return count, conflicts, err
 		}
-
-		if findErr == nil {
-			targetSeq := existingSeq
-			if u.SeqNo != nil && *u.SeqNo > 0 && *u.SeqNo != existingSeq {
-				msg, err := checkUSDTSeqConflictTx(ctx, tx, *u.SeqNo, existingID)
-				if err != nil {
-					return count, conflicts, err
-				}
-				if msg != "" {
-					conflicts = append(conflicts, msg)
-					continue
-				}
-				targetSeq = *u.SeqNo
-			}
-
+		if target.conflict != "" {
+			conflicts = append(conflicts, target.conflict)
+			continue
+		}
+		if target.id != 0 {
 			if _, err := tx.ExecContext(
 				ctx,
 				`UPDATE offramp_usdt_usages
 SET seq_no = $1, period_input = $2, channel_code = $3, spend_cny = $4, fee_cny = $5, gross_usdc = $6,
     locked_cashback_rate = $7, ledger_tx_count = $8, note = $9, updated_at = NOW()
 WHERE id = $10`,
-				targetSeq, u.PeriodInput, u.ChannelCode, u.SpendCNY, defaultZeroCNY(u.FeeCNY), u.GrossUSDC,
-				nullableStringArg(u.LockedCashbackRate), u.LedgerTxCount, u.Note, existingID,
+				target.seqNo, u.PeriodInput, u.ChannelCode, u.SpendCNY, defaultZeroCNY(u.FeeCNY), u.GrossUSDC,
+				nullableStringArg(u.LockedCashbackRate), u.LedgerTxCount, u.Note, target.id,
 			); err != nil {
 				return count, conflicts, mapPGError(err, "更新已导入 USDT 去向失败")
 			}
 			count++
 			continue
-		}
-
-		seqNo := 0
-		if u.SeqNo != nil && *u.SeqNo > 0 {
-			msg, err := checkUSDTSeqConflictTx(ctx, tx, *u.SeqNo, 0)
-			if err != nil {
-				return count, conflicts, err
-			}
-			if msg != "" {
-				conflicts = append(conflicts, msg)
-				continue
-			}
-			seqNo = *u.SeqNo
-		} else {
-			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq_no), 0) + 1 FROM offramp_usdt_usages`).Scan(&seqNo); err != nil {
-				return count, conflicts, err
-			}
 		}
 
 		if _, err := tx.ExecContext(
@@ -545,7 +465,7 @@ WHERE id = $10`,
   seq_no, period_input, channel_code, spend_cny, fee_cny, gross_usdc,
   locked_cashback_rate, ledger_tx_count, import_source, import_key, note
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			seqNo, u.PeriodInput, u.ChannelCode, u.SpendCNY, defaultZeroCNY(u.FeeCNY), u.GrossUSDC,
+			target.seqNo, u.PeriodInput, u.ChannelCode, u.SpendCNY, defaultZeroCNY(u.FeeCNY), u.GrossUSDC,
 			nullableStringArg(u.LockedCashbackRate), u.LedgerTxCount,
 			importSource, importKey, u.Note,
 		); err != nil {
@@ -653,14 +573,6 @@ func fingerprintReconciliation(rec OfframpReconciliationInput) string {
 
 // --- Small SQL helpers ---
 
-func nullStrPtr(ns sql.NullString) *string {
-	if !ns.Valid {
-		return nil
-	}
-	v := ns.String
-	return &v
-}
-
 func nullableStringArg(s *string) any {
 	if s == nil || strings.TrimSpace(*s) == "" {
 		return nil
@@ -668,7 +580,7 @@ func nullableStringArg(s *string) any {
 	return strings.TrimSpace(*s)
 }
 
-func nullableInt64Arg(v *int64) any {
+func nullablePositiveArg[T int | int64](v *T) any {
 	if v == nil || *v <= 0 {
 		return nil
 	}

@@ -27,23 +27,12 @@ FROM offramp_channels c
 LEFT JOIN accounts a ON a.id = c.account_id`
 
 func scanOfframpChannel(row rowScanner) (domain.OfframpChannel, error) {
-	var (
-		item      domain.OfframpChannel
-		scope     string
-		accountID sql.NullInt64
+	var item domain.OfframpChannel
+	err := row.Scan(
+		&item.ID, &item.Code, &item.Name, &item.UsageScope, &item.Currency, &item.SyncCurrencies,
+		&item.AccountID, &item.AccountName, &item.SortOrder, &item.IsActive, &item.CreatedAt,
 	)
-	if err := row.Scan(
-		&item.ID, &item.Code, &item.Name, &scope, &item.Currency, &item.SyncCurrencies,
-		&accountID, &item.AccountName, &item.SortOrder, &item.IsActive, &item.CreatedAt,
-	); err != nil {
-		return item, err
-	}
-	item.UsageScope = domain.OfframpUsageScope(scope)
-	if accountID.Valid {
-		v := accountID.Int64
-		item.AccountID = &v
-	}
-	return item, nil
+	return item, err
 }
 
 func listOfframpChannelsQ(ctx context.Context, q querier) ([]domain.OfframpChannel, error) {
@@ -51,16 +40,7 @@ func listOfframpChannelsQ(ctx context.Context, q querier) ([]domain.OfframpChann
 	if err != nil {
 		return nil, fmt.Errorf("list offramp channels: %w", err)
 	}
-	defer rows.Close()
-	items := []domain.OfframpChannel{}
-	for rows.Next() {
-		item, err := scanOfframpChannel(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 0, scanOfframpChannel)
 }
 
 func (s *Store) GetOfframpChannelByID(ctx context.Context, id int64) (domain.OfframpChannel, error) {
@@ -105,7 +85,7 @@ func (s *Store) CreateOfframpChannel(ctx context.Context, in OfframpChannelInput
 		`INSERT INTO offramp_channels (code, name, usage_scope, currency, sync_currencies, account_id, sort_order, is_active)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id`,
-		in.Code, in.Name, string(in.UsageScope), in.Currency, in.SyncCurrencies, nullableInt64Arg(in.AccountID), in.SortOrder, in.IsActive,
+		in.Code, in.Name, string(in.UsageScope), in.Currency, in.SyncCurrencies, nullablePositiveArg(in.AccountID), in.SortOrder, in.IsActive,
 	).Scan(&id)
 	if err != nil {
 		return domain.OfframpChannel{}, mapOfframpChannelPGError(err, "渠道标识已存在")
@@ -145,7 +125,7 @@ SET code = $1, name = $2, usage_scope = $3, currency = $4, sync_currencies = $5,
     account_id = $6, sort_order = $7, is_active = $8
 WHERE id = $9`,
 			in.Code, in.Name, string(in.UsageScope), in.Currency, in.SyncCurrencies,
-			nullableInt64Arg(in.AccountID), in.SortOrder, in.IsActive, id,
+			nullablePositiveArg(in.AccountID), in.SortOrder, in.IsActive, id,
 		); err != nil {
 			return mapOfframpChannelPGError(err, "渠道标识冲突或关联账户无效")
 		}
@@ -316,20 +296,11 @@ func (s *Store) DeleteOfframpCashbackRule(ctx context.Context, id int64) error {
 // --- Cost Periods ---
 
 func scanOfframpCostPeriod(row rowScanner) (domain.OfframpCostPeriod, error) {
-	var (
-		p      domain.OfframpCostPeriod
-		manual sql.NullString
+	var p domain.OfframpCostPeriod
+	err := row.Scan(
+		&p.ID, &p.PeriodCode, &p.InvestedCNY, &p.PurchasedUSDT, &p.ManualOutCost, &p.Note, &p.CreatedAt, &p.UpdatedAt,
 	)
-	if err := row.Scan(
-		&p.ID, &p.PeriodCode, &p.InvestedCNY, &p.PurchasedUSDT, &manual, &p.Note, &p.CreatedAt, &p.UpdatedAt,
-	); err != nil {
-		return p, err
-	}
-	if manual.Valid {
-		v := manual.String
-		p.ManualOutCost = &v
-	}
-	return p, nil
+	return p, err
 }
 
 const offrampCostPeriodCols = `id, period_code, invested_cny::text, purchased_usdt::text, manual_out_cost::text, note, created_at, updated_at`
@@ -339,16 +310,7 @@ func listOfframpCostPeriodsQ(ctx context.Context, q querier) ([]domain.OfframpCo
 	if err != nil {
 		return nil, fmt.Errorf("list cost periods: %w", err)
 	}
-	defer rows.Close()
-	items := []domain.OfframpCostPeriod{}
-	for rows.Next() {
-		item, err := scanOfframpCostPeriod(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 0, scanOfframpCostPeriod)
 }
 
 type OfframpCostPeriodInput struct {
@@ -434,29 +396,15 @@ const offrampBatchCols = `id, batch_code, to_char(withdrawal_date, 'YYYY-MM-DD')
   to_char(effective_pool_date, 'YYYY-MM-DD'), note, created_at, updated_at`
 
 func scanOfframpBatch(row rowScanner) (domain.OfframpBatch, error) {
-	var (
-		b                                                        domain.OfframpBatch
-		routeType, recordStatus                                  string
-		kGross, kTrade, kWithdraw, wDep, wArr, wFee, effPoolDate sql.NullString
-	)
-	if err := row.Scan(
-		&b.ID, &b.BatchCode, &b.WithdrawalDate, &b.RouteSource, &routeType, &recordStatus,
+	var b domain.OfframpBatch
+	err := row.Scan(
+		&b.ID, &b.BatchCode, &b.WithdrawalDate, &b.RouteSource, &b.RouteType, &b.RecordStatus,
 		&b.Platform, &b.StartUSDT, &b.CostPeriodCode, &b.KrakenCurrency,
-		&kGross, &kTrade, &kWithdraw, &wDep, &wArr, &wFee, &effPoolDate,
+		&b.KrakenGrossAmount, &b.KrakenTradeFee, &b.KrakenWithdrawFee,
+		&b.WiseDepositAmount, &b.WiseArrivalAmount, &b.WiseFee, &b.EffectivePoolDate,
 		&b.Note, &b.CreatedAt, &b.UpdatedAt,
-	); err != nil {
-		return b, err
-	}
-	b.RouteType = domain.OfframpRouteType(routeType)
-	b.RecordStatus = domain.OfframpRecordStatus(recordStatus)
-	b.KrakenGrossAmount = nullStrPtr(kGross)
-	b.KrakenTradeFee = nullStrPtr(kTrade)
-	b.KrakenWithdrawFee = nullStrPtr(kWithdraw)
-	b.WiseDepositAmount = nullStrPtr(wDep)
-	b.WiseArrivalAmount = nullStrPtr(wArr)
-	b.WiseFee = nullStrPtr(wFee)
-	b.EffectivePoolDate = nullStrPtr(effPoolDate)
-	return b, nil
+	)
+	return b, err
 }
 
 func listOfframpBatchesQ(ctx context.Context, q querier) ([]domain.OfframpBatch, error) {
@@ -464,16 +412,7 @@ func listOfframpBatchesQ(ctx context.Context, q querier) ([]domain.OfframpBatch,
 	if err != nil {
 		return nil, fmt.Errorf("list offramp batches: %w", err)
 	}
-	defer rows.Close()
-	items := []domain.OfframpBatch{}
-	for rows.Next() {
-		item, err := scanOfframpBatch(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 0, scanOfframpBatch)
 }
 
 func (s *Store) GetOfframpBatchByID(ctx context.Context, id int64) (domain.OfframpBatch, error) {

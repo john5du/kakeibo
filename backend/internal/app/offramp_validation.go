@@ -45,6 +45,35 @@ func validateExactDecimal(raw string, maxIntDigits int, maxScale int, allowZero 
 	return domain.FormatRatFixed(r, maxScale), nil
 }
 
+func validateOptionalDecimal(v *domain.FlexibleDecimal, maxIntDigits, scale int, allowZero bool, label string) (*string, error) {
+	if v == nil || v.String() == "" {
+		return nil, nil
+	}
+	res, err := validateExactDecimal(v.String(), maxIntDigits, scale, allowZero, label)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func validatePaymentFee(v *domain.FlexibleDecimal) (string, error) {
+	if v == nil || v.String() == "" {
+		return "0.00", nil
+	}
+	return validateExactDecimal(v.String(), 12, 2, true, "支付手续费 CNY")
+}
+
+func validateLockedRate(v *domain.FlexibleDecimal) (*string, error) {
+	if v == nil || v.String() == "" {
+		return nil, nil
+	}
+	rate, err := validateCashbackRate(v.String())
+	if err != nil {
+		return nil, err
+	}
+	return &rate, nil
+}
+
 func validateCashbackRate(raw string) (string, error) {
 	cleaned := domain.CleanText(raw)
 	if cleaned == "" {

@@ -39,47 +39,40 @@ func loadOfframpRawData(ctx context.Context, q querier) (domain.OfframpRawData, 
 	}
 	data.Settings = settings
 
-	channels, err := listOfframpChannelsQ(ctx, q)
+	data.Channels, err = listOfframpChannelsQ(ctx, q)
 	if err != nil {
 		return data, err
 	}
-	data.Channels = channels
 
-	rules, err := listOfframpCashbackRulesQ(ctx, q)
+	data.CashbackRules, err = listOfframpCashbackRulesQ(ctx, q)
 	if err != nil {
 		return data, err
 	}
-	data.CashbackRules = rules
 
-	periods, err := listOfframpCostPeriodsQ(ctx, q)
+	data.CostPeriods, err = listOfframpCostPeriodsQ(ctx, q)
 	if err != nil {
 		return data, err
 	}
-	data.CostPeriods = periods
 
-	batches, err := listOfframpBatchesQ(ctx, q)
+	data.Batches, err = listOfframpBatchesQ(ctx, q)
 	if err != nil {
 		return data, err
 	}
-	data.Batches = batches
 
-	hkdUsages, err := listOfframpHKDUsagesQ(ctx, q)
+	data.HKDUsages, err = listOfframpHKDUsagesQ(ctx, q)
 	if err != nil {
 		return data, err
 	}
-	data.HKDUsages = hkdUsages
 
-	usdtUsages, err := listOfframpUSDTUsagesQ(ctx, q)
+	data.USDTUsages, err = listOfframpUSDTUsagesQ(ctx, q)
 	if err != nil {
 		return data, err
 	}
-	data.USDTUsages = usdtUsages
 
-	recons, err := listOfframpReconciliationsQ(ctx, q)
+	data.Reconciliations, err = listOfframpReconciliationsQ(ctx, q)
 	if err != nil {
 		return data, err
 	}
-	data.Reconciliations = recons
 
 	return data, nil
 }

@@ -285,13 +285,9 @@ func validateCostPeriodInput(req SaveOfframpCostPeriodRequest) (store.OfframpCos
 	if err != nil {
 		return store.OfframpCostPeriodInput{}, err
 	}
-	var manualCost *string
-	if req.ManualOutCost != nil && req.ManualOutCost.String() != "" {
-		v, err := validateExactDecimal(req.ManualOutCost.String(), 8, 6, false, "手动转出成本")
-		if err != nil {
-			return store.OfframpCostPeriodInput{}, err
-		}
-		manualCost = &v
+	manualCost, err := validateOptionalDecimal(req.ManualOutCost, 8, 6, false, "手动转出成本")
+	if err != nil {
+		return store.OfframpCostPeriodInput{}, err
 	}
 	return store.OfframpCostPeriodInput{
 		PeriodCode:    code,
@@ -411,38 +407,27 @@ func validateBatchInput(req SaveOfframpBatchRequest, defaultKrakenCurrency strin
 		return store.OfframpBatchInput{}, fmt.Errorf("%w: 关联成本期次格式须为 COST-YYYYMM（如 COST-202612）", domain.ErrBadRequest)
 	}
 
-	optDec := func(v *domain.FlexibleDecimal, maxIntDigits int, scale int, label string) (*string, error) {
-		if v == nil || v.String() == "" {
-			return nil, nil
-		}
-		res, err := validateExactDecimal(v.String(), maxIntDigits, scale, true, label)
-		if err != nil {
-			return nil, err
-		}
-		return &res, nil
-	}
-
-	kGross, err := optDec(req.KrakenGrossAmount, 10, 4, "Kraken 成交额")
+	kGross, err := validateOptionalDecimal(req.KrakenGrossAmount, 10, 4, true, "Kraken 成交额")
 	if err != nil {
 		return store.OfframpBatchInput{}, err
 	}
-	kTrade, err := optDec(req.KrakenTradeFee, 10, 4, "Kraken 交易费")
+	kTrade, err := validateOptionalDecimal(req.KrakenTradeFee, 10, 4, true, "Kraken 交易费")
 	if err != nil {
 		return store.OfframpBatchInput{}, err
 	}
-	kWithdraw, err := optDec(req.KrakenWithdrawFee, 10, 4, "Kraken 提现费")
+	kWithdraw, err := validateOptionalDecimal(req.KrakenWithdrawFee, 10, 4, true, "Kraken 提现费")
 	if err != nil {
 		return store.OfframpBatchInput{}, err
 	}
-	wDep, err := optDec(req.WiseDepositAmount, 10, 4, "Wise 入金金额")
+	wDep, err := validateOptionalDecimal(req.WiseDepositAmount, 10, 4, true, "Wise 入金金额")
 	if err != nil {
 		return store.OfframpBatchInput{}, err
 	}
-	wArr, err := optDec(req.WiseArrivalAmount, 10, 4, "Wise 到账金额")
+	wArr, err := validateOptionalDecimal(req.WiseArrivalAmount, 10, 4, true, "Wise 到账金额")
 	if err != nil {
 		return store.OfframpBatchInput{}, err
 	}
-	wFee, err := optDec(req.WiseFee, 10, 4, "Wise 手续费")
+	wFee, err := validateOptionalDecimal(req.WiseFee, 10, 4, true, "Wise 手续费")
 	if err != nil {
 		return store.OfframpBatchInput{}, err
 	}
