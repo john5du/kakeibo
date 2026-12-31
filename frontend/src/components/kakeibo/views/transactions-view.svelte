@@ -32,7 +32,8 @@
     readTransactionFiltersFromSearch,
     serializeTransactionFiltersToSearch,
     type SourceFilter,
-    type TimeMode
+    type TimeMode,
+    type TransactionFilterState
   } from "@/lib/transactions-filter";
   import { getCachedTransactions, setCachedTransactions } from "@/lib/view-cache";
   import type {
@@ -64,11 +65,10 @@
     onOpenTrip: (tripId: number) => void;
   } = $props();
 
-  const defaultYear = String(ledgerToday().year);
   const initialFilters =
     typeof window === "undefined"
-      ? defaultTransactionFilterState(defaultYear)
-      : readTransactionFiltersFromSearch(window.location.search, defaultYear);
+      ? defaultTransactionFilterState()
+      : readTransactionFiltersFromSearch(window.location.search);
   const initialResult = untrack(() =>
     drilldown ? null : getCachedTransactions(buildTransactionFilterParams(initialFilters))
   );
@@ -159,24 +159,27 @@
     }
   });
 
+  function applyFilters(next: TransactionFilterState) {
+    timeMode = next.timeMode;
+    filterYear = next.filterYear;
+    filterMonth = next.filterMonth;
+    startDate = next.startDate;
+    endDate = next.endDate;
+    filterDirection = next.filterDirection;
+    filterCategoryId = next.filterCategoryId;
+    filterAccountId = next.filterAccountId;
+    filterCurrency = next.filterCurrency;
+    filterSource = next.filterSource;
+    searchInput = next.q;
+    appliedQuery = next.q;
+    page = next.page;
+  }
+
   onMount(() => {
     const onPopState = () => {
       const p = new URLSearchParams(window.location.search);
       if (p.get("view") !== "transactions") return;
-      const next = readTransactionFiltersFromSearch(window.location.search, String(ledgerToday().year));
-      timeMode = next.timeMode;
-      filterYear = next.filterYear;
-      filterMonth = next.filterMonth;
-      startDate = next.startDate;
-      endDate = next.endDate;
-      filterDirection = next.filterDirection;
-      filterCategoryId = next.filterCategoryId;
-      filterAccountId = next.filterAccountId;
-      filterCurrency = next.filterCurrency;
-      filterSource = next.filterSource;
-      searchInput = next.q;
-      appliedQuery = next.q;
-      page = next.page;
+      applyFilters(readTransactionFiltersFromSearch(window.location.search));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -251,6 +254,11 @@
     timeMode === "range" && Boolean(startDate && endDate && startDate > endDate)
   );
 
+  const hasCustomTime = $derived.by(() => {
+    const defaults = defaultTransactionFilterState();
+    return timeMode !== defaults.timeMode || filterYear !== defaults.filterYear || filterMonth !== defaults.filterMonth;
+  });
+
   const hasActiveFilters = $derived(
     filterDirection !== "all" ||
       filterCategoryId !== "all" ||
@@ -258,9 +266,7 @@
       filterCurrency !== "all" ||
       filterSource !== "all" ||
       Boolean(appliedQuery) ||
-      timeMode !== "ym" ||
-      filterMonth !== "all" ||
-      filterYear !== String(ledgerToday().year)
+      hasCustomTime
   );
 
   const groupedItems = $derived(groupTransactionsByMonth(result?.items ?? []));
@@ -340,19 +346,7 @@
   });
 
   function resetFilters() {
-    timeMode = "ym";
-    filterYear = String(ledgerToday().year);
-    filterMonth = "all";
-    startDate = "";
-    endDate = "";
-    filterDirection = "all";
-    filterCategoryId = "all";
-    filterAccountId = "all";
-    filterCurrency = "all";
-    filterSource = "all";
-    searchInput = "";
-    appliedQuery = "";
-    page = 1;
+    applyFilters(defaultTransactionFilterState());
   }
 
   function openCreateDialog() {
@@ -448,6 +442,7 @@
       {yearOptions}
       {currencyFilterOptions}
       {invalidRange}
+      {hasCustomTime}
       {hasActiveFilters}
       {result}
       {activeForeignSummaries}
@@ -476,10 +471,10 @@
   {:else if result && groupedItems.length === 0}
     <div class="almanac-sheet flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
       <p class="font-display text-base font-semibold text-foreground">
-        {hasActiveFilters ? "没有符合筛选条件的流水" : "今年还没有流水"}
+        {hasActiveFilters ? "没有符合筛选条件的流水" : "本月还没有流水"}
       </p>
       <p class="text-sm text-muted-foreground">
-        {hasActiveFilters ? "试试其他关键词，或重置筛选条件。" : "可以切换年份查看历史账单，或记下第一笔收支。"}
+        {hasActiveFilters ? "试试其他关键词，或重置筛选条件。" : "可以切换月份查看历史账单，或记下第一笔收支。"}
       </p>
       <div class="flex items-center gap-2 pt-1">
         {#if hasActiveFilters}

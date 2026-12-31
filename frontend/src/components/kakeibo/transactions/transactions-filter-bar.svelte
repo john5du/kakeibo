@@ -10,11 +10,11 @@
     formatForeign,
     formatImpliedRate,
     isNegativeDecimal,
-    ledgerToday,
     maxCNYLength
   } from "@/lib/format";
   import { slidingIndicator } from "@/lib/sliding-indicator";
   import {
+    defaultTransactionFilterState,
     parseSourceFilter,
     SOURCE_LABELS,
     type SourceFilter,
@@ -49,6 +49,7 @@
     yearOptions,
     currencyFilterOptions,
     invalidRange,
+    hasCustomTime,
     hasActiveFilters,
     result,
     activeForeignSummaries,
@@ -75,6 +76,7 @@
     yearOptions: number[];
     currencyFilterOptions: string[];
     invalidRange: boolean;
+    hasCustomTime: boolean;
     hasActiveFilters: boolean;
     result: TransactionListResult | null;
     activeForeignSummaries: CurrencySummary[];
@@ -115,16 +117,9 @@
         : filterCurrency
   );
 
-  const defaultYear = String(ledgerToday().year);
-
   const activeFilterChips = $derived.by(() => {
     const chips: { key: string; label: string; clear: () => void }[] = [];
-    const isCustomTime =
-      timeMode === "range" ||
-      timeMode === "all" ||
-      filterMonth !== "all" ||
-      filterYear !== defaultYear;
-    if (isCustomTime) {
+    if (hasCustomTime) {
       const timeLabel =
         timeMode === "range"
           ? `${startDate || "不限"} ~ ${endDate || "不限"}`
@@ -135,12 +130,7 @@
         key: "time",
         label: timeLabel,
         clear: () => {
-          timeMode = "ym";
-          filterYear = defaultYear;
-          filterMonth = "all";
-          startDate = "";
-          endDate = "";
-          page = 1;
+          ({ timeMode, filterYear, filterMonth, startDate, endDate, page } = defaultTransactionFilterState());
         }
       });
     }

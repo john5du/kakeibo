@@ -3,6 +3,7 @@ import {
   formatForeignUnitsToDecimal,
   formatMonthGroupLabel,
   getMonthGroupKey,
+  ledgerToday,
   parseDecimalToCents,
   parseDecimalToForeignUnits
 } from "@/lib/format";
@@ -54,11 +55,11 @@ export function parseSourceFilter(value: string | null): SourceFilter {
   return value && Object.hasOwn(SOURCE_LABELS, value) ? (value as SourceFilter) : "all";
 }
 
-export function defaultTransactionFilterState(defaultYear: string): TransactionFilterState {
+export function defaultTransactionFilterState(today = ledgerToday()): TransactionFilterState {
   return {
     timeMode: "ym",
-    filterYear: defaultYear,
-    filterMonth: "all",
+    filterYear: String(today.year),
+    filterMonth: String(today.month),
     startDate: "",
     endDate: "",
     filterDirection: "all",
@@ -73,14 +74,17 @@ export function defaultTransactionFilterState(defaultYear: string): TransactionF
 
 export function readTransactionFiltersFromSearch(
   search: string,
-  defaultYear: string
+  today = ledgerToday()
 ): TransactionFilterState {
   const p = new URLSearchParams(search);
+  const defaults = defaultTransactionFilterState(today);
   const rawMode = p.get("mode");
   const timeMode: TimeMode =
     rawMode === "range" || rawMode === "all" || rawMode === "ym" ? rawMode : "ym";
-  const filterYear = p.get("year") || defaultYear;
-  const filterMonth = p.get("month") || "all";
+  // A year without a month is an explicit full-year filter.
+  const year = p.get("year");
+  const filterYear = year || defaults.filterYear;
+  const filterMonth = p.get("month") || (year ? "all" : defaults.filterMonth);
   const startDate = p.get("start") || "";
   const endDate = p.get("end") || "";
   const rawDir = p.get("dir");

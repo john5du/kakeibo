@@ -30,6 +30,27 @@ function makeTx(overrides: Partial<Transaction>): Transaction {
 }
 
 describe("transactions-filter", () => {
+  const today = { year: 2026, month: 1, day: 1 };
+
+  it("uses the current ledger month for both a fresh view and a reset", () => {
+    const defaults = defaultTransactionFilterState(today);
+    expect(readTransactionFiltersFromSearch("?view=transactions", today)).toEqual(defaults);
+    expect(serializeTransactionFiltersToSearch(defaults)).toBe("?view=transactions&year=2026&month=1");
+    expect(buildTransactionFilterParams(defaults)).toEqual({
+      page: 1, pageSize: PAGE_SIZE, year: 2026, month: 1
+    });
+  });
+
+  it("preserves explicit full-year filters, including the current year", () => {
+    for (const year of [2025, 2026]) {
+      const search = `?view=transactions&year=${year}`;
+      const state = readTransactionFiltersFromSearch(search, today);
+      expect(state.filterMonth).toBe("all");
+      expect(serializeTransactionFiltersToSearch(state)).toBe(search);
+      expect(buildTransactionFilterParams(state)).toEqual({ page: 1, pageSize: PAGE_SIZE, year });
+    }
+  });
+
   it("round-trips ym filter state through URL search params", () => {
     const state: TransactionFilterState = {
       timeMode: "ym",
@@ -46,13 +67,13 @@ describe("transactions-filter", () => {
       page: 2
     };
     const search = serializeTransactionFiltersToSearch(state);
-    const parsed = readTransactionFiltersFromSearch(search, "2026");
+    const parsed = readTransactionFiltersFromSearch(search, today);
     expect(parsed).toEqual(state);
   });
 
   it("round-trips range filter state through URL search params", () => {
     const state: TransactionFilterState = {
-      ...defaultTransactionFilterState("2026"),
+      ...defaultTransactionFilterState(today),
       timeMode: "range",
       startDate: "2026-01-01",
       endDate: "2026-01-31",
@@ -60,17 +81,17 @@ describe("transactions-filter", () => {
       filterSource: "trip_settlement"
     };
     const search = serializeTransactionFiltersToSearch(state);
-    expect(readTransactionFiltersFromSearch(search, "2026")).toEqual(state);
+    expect(readTransactionFiltersFromSearch(search, today)).toEqual(state);
   });
 
   it("sanitizes invalid URL query params to safe defaults", () => {
     const parsed = readTransactionFiltersFromSearch(
       "?mode=bogus&dir=weird&cur=usd&sourceType=unknown&page=-3",
-      "2026"
+      today
     );
     expect(parsed.timeMode).toBe("ym");
     expect(parsed.filterYear).toBe("2026");
-    expect(parsed.filterMonth).toBe("all");
+    expect(parsed.filterMonth).toBe("1");
     expect(parsed.filterDirection).toBe("all");
     expect(parsed.filterCurrency).toBe("USD");
     expect(parsed.filterSource).toBe("all");
@@ -81,7 +102,7 @@ describe("transactions-filter", () => {
 
   it("builds TransactionFilterParams according to timeMode", () => {
     const ymParams = buildTransactionFilterParams({
-      ...defaultTransactionFilterState("2026"),
+      ...defaultTransactionFilterState(today),
       filterMonth: "4",
       filterDirection: "income",
       filterCategoryId: "12",
@@ -105,14 +126,14 @@ describe("transactions-filter", () => {
     });
 
     const allParams = buildTransactionFilterParams({
-      ...defaultTransactionFilterState("2026"),
+      ...defaultTransactionFilterState(today),
       timeMode: "all",
       filterMonth: "4"
     });
     expect(allParams).toEqual({ page: 1, pageSize: PAGE_SIZE });
 
     const rangeParams = buildTransactionFilterParams({
-      ...defaultTransactionFilterState("2026"),
+      ...defaultTransactionFilterState(today),
       timeMode: "range",
       startDate: "2026-02-01",
       endDate: "2026-02-28"
