@@ -226,14 +226,9 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-        <div class="min-w-0 space-y-0.5">
-          <span class="block font-display text-sm font-medium text-foreground">记账起始</span>
-          <p class="font-body text-xs text-muted-foreground">
-            取最早一笔记录的日期。
-          </p>
-        </div>
-        <div class="flex shrink-0 items-center gap-2">
+      <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:gap-y-0.5 sm:px-5 sm:py-4">
+        <span class="min-w-0 font-display text-sm font-medium text-foreground">记账起始</span>
+        <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:row-span-2">
           <span class="inline-flex items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">
             <CalendarDays class="size-3.5 shrink-0" aria-hidden="true" />
             <span class="num">{settings.trackingStartDate || "—"}</span>
@@ -242,6 +237,9 @@
             {settings.baseCurrency || "CNY"}
           </span>
         </div>
+        <p class="col-span-2 font-body text-xs text-muted-foreground sm:col-span-1">
+          取最早一笔记录的日期。
+        </p>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-3 bg-surface-subtle/50 px-4 py-3 sm:px-5">
@@ -312,16 +310,9 @@
   <section class="space-y-2.5">
     <h2 class="font-display text-base font-semibold text-foreground">应用</h2>
     <div class="almanac-sheet divide-y divide-border">
-      <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
-        <div class="min-w-0 space-y-0.5">
-          <span class="block font-display text-sm font-medium text-foreground">运行模式</span>
-          {#if pwaModeDescription}
-            <p class="font-body text-xs leading-relaxed text-muted-foreground">
-              {pwaModeDescription}
-            </p>
-          {/if}
-        </div>
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:gap-y-0.5 sm:px-5 sm:py-4">
+        <span class="min-w-0 font-display text-sm font-medium text-foreground">运行模式</span>
+        <div class={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", pwaModeDescription && "sm:row-span-2")}>
           <Badge variant={pwa.standalone ? "success" : "secondary"} class="px-2.5 py-1">
             {pwa.standalone ? "独立应用" : "浏览器标签页"}
           </Badge>
@@ -338,16 +329,16 @@
             </Button>
           {/if}
         </div>
+        {#if pwaModeDescription}
+          <p class="col-span-2 font-body text-xs leading-relaxed text-muted-foreground sm:col-span-1">
+            {pwaModeDescription}
+          </p>
+        {/if}
       </div>
 
-      <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
-        <div class="min-w-0 space-y-0.5">
-          <span class="block font-display text-sm font-medium text-foreground">离线缓存</span>
-          <p class="font-body text-xs text-muted-foreground">
-            仅缓存静态资源，账目数据直连服务端。
-          </p>
-        </div>
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:gap-y-0.5 sm:px-5 sm:py-4">
+        <span class="min-w-0 font-display text-sm font-medium text-foreground">离线缓存</span>
+        <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:row-span-2">
           <Badge variant={pwa.swStatus === "ready" ? "success" : "secondary"} class="px-2.5 py-1">
             {pwaSwStatusLabel}
           </Badge>
@@ -375,6 +366,9 @@
             </Button>
           {/if}
         </div>
+        <p class="col-span-2 font-body text-xs text-muted-foreground sm:col-span-1">
+          仅缓存静态资源，账目数据直连服务端。
+        </p>
       </div>
 
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">

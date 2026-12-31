@@ -164,19 +164,14 @@
 <div class="space-y-6 sm:space-y-7">
   <!-- Apple Shortcuts Downloads -->
   <section class="space-y-2.5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="min-w-0 space-y-0.5">
-        <h2 class="font-display text-base font-semibold text-foreground">Apple 快捷指令</h2>
-        <p class="font-body text-xs text-muted-foreground">
-          首次运行填入服务器地址与 Token，配置自动同步至 iCloud。
-        </p>
-      </div>
+    <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:gap-y-0.5">
+      <h2 class="min-w-0 font-display text-base font-semibold text-foreground">Apple 快捷指令</h2>
       <Button
         type="button"
         variant="outline"
         size="sm"
         title={apiOrigin}
-        class="shrink-0"
+        class="shrink-0 justify-self-end sm:row-span-2"
         onclick={() => copyText("api-origin", apiOrigin)}
       >
         {#if copiedKey === "api-origin"}
@@ -187,31 +182,32 @@
           <span>复制地址</span>
         {/if}
       </Button>
+      <p class="col-span-2 font-body text-xs text-muted-foreground sm:col-span-1">
+        首次运行填入服务器地址与 Token，配置自动同步至 iCloud。
+      </p>
     </div>
 
     <div class="almanac-sheet divide-y divide-border overflow-hidden">
       {#each SHORTCUT_DOWNLOADS as sc (sc.id)}
-        <div class="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
-          <div class="min-w-0 space-y-0.5">
-            <div class="flex items-center gap-2">
-              {#if sc.id === "trip-control"}
-                <Plane class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              {:else}
-                <Smartphone class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              {/if}
-              <h3 class="font-display text-sm font-medium text-foreground">{sc.title}</h3>
-            </div>
-            <p class="font-body text-xs leading-relaxed text-muted-foreground">{sc.description}</p>
+        <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:gap-y-0.5 sm:px-5 sm:py-4">
+          <div class="flex min-w-0 items-center gap-2">
+            {#if sc.id === "trip-control"}
+              <Plane class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {:else}
+              <Smartphone class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {/if}
+            <h3 class="font-display text-sm font-medium text-foreground">{sc.title}</h3>
           </div>
           <a
             aria-label={`下载${sc.title}`}
             href={sc.href}
             download={sc.download}
-            class={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 self-start no-underline sm:self-center")}
+            class={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 justify-self-end no-underline sm:row-span-2")}
           >
             <Download class="size-3.5" aria-hidden="true" />
             <span>下载</span>
           </a>
+          <p class="col-span-2 font-body text-xs leading-relaxed text-muted-foreground sm:col-span-1">{sc.description}</p>
         </div>
       {/each}
     </div>

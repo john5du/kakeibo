@@ -23,8 +23,8 @@
 </script>
 
 <div class="settings-entry">
-  <div class="row flex flex-wrap items-center gap-x-1 gap-y-1 px-2.5 py-2 min-[375px]:px-3 sm:px-5 sm:py-3">
-    <div class="name flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+  <div class="row flex items-center justify-between gap-x-3 px-4 py-2.5 sm:px-5 sm:py-3">
+    <div class="name flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
       {#if "emoji" in item}
         <span class="size-2.5 shrink-0 border border-rule-2" style:background-color={item.color || "var(--color-ink)"} aria-hidden="true"></span>
       {/if}
@@ -75,14 +75,17 @@
 
 <style>
   .settings-entry { container-type: inline-size; }
-  .name { flex: 1 1 6rem; }
   @container (width < 28rem) {
-    .name { flex: 1 0 max-content; min-width: 5.5rem; }
-    .actions { justify-content: space-between; flex: 1 0 auto; }
-  }
-  @container (width < 19.5rem) {
-    .row { padding-block: var(--space-sm) var(--space-2xs); }
-    .name { flex-basis: 100%; }
-    .actions { width: 100%; }
+    .row {
+      flex-wrap: wrap;
+      padding-block: 0.75rem 0.25rem;
+      row-gap: 0.125rem;
+    }
+    .name { flex: 1 0 100%; }
+    .actions {
+      width: calc(100% + 1.5rem);
+      margin-inline: -0.75rem;
+      justify-content: space-between;
+    }
   }
 </style>

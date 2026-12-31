@@ -97,21 +97,16 @@
       </div>
     </div>
 
-    <div class="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
-      <div class="min-w-0 space-y-0.5">
-        <div class="flex items-center gap-2">
-          <FileJson class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <h3 class="font-display text-sm font-medium text-foreground">全量备份 JSON</h3>
-        </div>
-        <p class="font-body text-xs leading-relaxed text-muted-foreground">
-          含设置、分类、账户、自动记账、全部流水、旅行与出金数据。
-        </p>
+    <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:gap-y-0.5 sm:px-5 sm:py-4">
+      <div class="flex min-w-0 items-center gap-2">
+        <FileJson class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <h3 class="font-display text-sm font-medium text-foreground">全量备份 JSON</h3>
       </div>
       <Button
         type="button"
         variant="outline"
         size="sm"
-        class="shrink-0 self-start sm:self-center"
+        class="shrink-0 justify-self-end sm:row-span-2"
         disabled={exportingJSON}
         onclick={handleExportJSON}
       >
@@ -122,6 +117,9 @@
         {/if}
         <span>下载 JSON</span>
       </Button>
+      <p class="col-span-2 font-body text-xs leading-relaxed text-muted-foreground sm:col-span-1">
+        含设置、分类、账户、自动记账、全部流水、旅行与出金数据。
+      </p>
     </div>
   </div>
 </section>
