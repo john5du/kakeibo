@@ -86,17 +86,8 @@ ORDER BY (tr.status = 'ongoing') DESC, COALESCE(agg.last_expense_at, tr.created_
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	items := make([]domain.TripSummary, 0)
-	for rows.Next() {
-		item, err := scanTripSummaryRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
+	items, err := collectRows(rows, 0, scanTripSummaryRow)
+	if err != nil {
 		return nil, err
 	}
 	if len(items) == 0 {

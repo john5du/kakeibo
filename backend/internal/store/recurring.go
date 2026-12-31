@@ -45,17 +45,9 @@ FROM recurring_rules ORDER BY next_month NULLS LAST, day_of_month, time_of_day, 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	items := make([]domain.RecurringRule, 0)
-	for rows.Next() {
-		r, err := scanRecurringRule(rows, loc)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, r)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 0, func(row rowScanner) (domain.RecurringRule, error) {
+		return scanRecurringRule(row, loc)
+	})
 }
 
 // A NULL next_month means paused. Keep last_month even if the corresponding

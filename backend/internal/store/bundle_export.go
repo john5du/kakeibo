@@ -28,17 +28,10 @@ func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezon
 		if err != nil {
 			return err
 		}
-		defer tripRows.Close()
-
-		trips := make([]domain.Trip, 0, 16)
-		for tripRows.Next() {
-			tr, err := scanTrip(tripRows)
-			if err != nil {
-				return err
-			}
-			trips = append(trips, tr)
-		}
-		if err := tripRows.Err(); err != nil {
+		trips, err := collectRows(tripRows, 16, func(row rowScanner) (domain.Trip, error) {
+			return scanTrip(row)
+		})
+		if err != nil {
 			return err
 		}
 
@@ -46,17 +39,8 @@ func (s *Store) ExportFullBackup(ctx context.Context, versionStr string, timezon
 		if err != nil {
 			return err
 		}
-		defer expRows.Close()
-
-		tripExpenses := make([]domain.TripExpense, 0, 64)
-		for expRows.Next() {
-			exp, err := scanTripExpense(expRows)
-			if err != nil {
-				return err
-			}
-			tripExpenses = append(tripExpenses, exp)
-		}
-		if err := expRows.Err(); err != nil {
+		tripExpenses, err := collectRows(expRows, 64, scanTripExpense)
+		if err != nil {
 			return err
 		}
 

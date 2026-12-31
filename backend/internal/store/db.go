@@ -36,6 +36,20 @@ func queryRows(ctx context.Context, q querier, query string, args ...any) (*sql.
 	return q.QueryContext(ctx, rebind(query), args...)
 }
 
+// collectRows owns rows and keeps empty API lists as [] instead of null.
+func collectRows[T any](rows *sql.Rows, capacity int, scan func(rowScanner) (T, error)) ([]T, error) {
+	defer rows.Close()
+	items := make([]T, 0, capacity)
+	for rows.Next() {
+		item, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func queryRow(ctx context.Context, q querier, query string, args ...any) *sql.Row {
 	if ctx == nil {
 		ctx = context.Background()
@@ -48,37 +62,25 @@ func (s *Store) queryRowContext(ctx context.Context, query string, args ...any) 
 }
 
 func (s *Store) withTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
-	if err := fn(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.withTxOptions(ctx, nil, fn)
 }
 
-// withReadOnlyTx runs fn inside a consistent REPEATABLE READ READ ONLY snapshot.
 func (s *Store) withReadOnlyTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	return s.withTxOptions(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	}, fn)
+}
+
+func (s *Store) withTxOptions(ctx context.Context, opts *sql.TxOptions, fn func(*sql.Tx) error) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{
-		Isolation: sql.LevelRepeatableRead,
-		ReadOnly:  true,
-	})
+	tx, err := s.db.BeginTx(ctx, opts)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
+	defer tx.Rollback()
 	if err := fn(tx); err != nil {
 		return err
 	}

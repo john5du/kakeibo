@@ -245,12 +245,7 @@ type MonthAggregate struct {
 	Count      int    `json:"count"`
 }
 
-type YearlyAnalytics struct {
-	Year              int                 `json:"year"`
-	BookName          string              `json:"bookName"`
-	TrackingStartDate *string             `json:"trackingStartDate"`
-	TrackedDays       int                 `json:"trackedDays"`
-	AvailableYears    []int               `json:"availableYears"`
+type PeriodSummary struct {
 	IncomeCNY         string              `json:"incomeCny"`
 	ExpenseCNY        string              `json:"expenseCny"`
 	BalanceCNY        string              `json:"balanceCny"`
@@ -259,7 +254,16 @@ type YearlyAnalytics struct {
 	ExpenseCategories []CategoryAggregate `json:"expenseCategories"`
 	IncomeCategories  []CategoryAggregate `json:"incomeCategories"`
 	ExpenseAccounts   []AccountAggregate  `json:"expenseAccounts"`
-	Months            []MonthAggregate    `json:"months"`
+}
+
+type YearlyAnalytics struct {
+	Year              int     `json:"year"`
+	BookName          string  `json:"bookName"`
+	TrackingStartDate *string `json:"trackingStartDate"`
+	TrackedDays       int     `json:"trackedDays"`
+	AvailableYears    []int   `json:"availableYears"`
+	PeriodSummary
+	Months []MonthAggregate `json:"months"`
 }
 
 type DayAggregate struct {
@@ -270,17 +274,10 @@ type DayAggregate struct {
 }
 
 type MonthlyAnalytics struct {
-	Days              []DayAggregate      `json:"days"`
-	Year              int                 `json:"year"`
-	Month             int                 `json:"month"`
-	IncomeCNY         string              `json:"incomeCny"`
-	ExpenseCNY        string              `json:"expenseCny"`
-	BalanceCNY        string              `json:"balanceCny"`
-	SavingsRate       *string             `json:"savingsRate"`
-	TransactionCount  int                 `json:"transactionCount"`
-	ExpenseCategories []CategoryAggregate `json:"expenseCategories"`
-	IncomeCategories  []CategoryAggregate `json:"incomeCategories"`
-	ExpenseAccounts   []AccountAggregate  `json:"expenseAccounts"`
+	Days  []DayAggregate `json:"days"`
+	Year  int            `json:"year"`
+	Month int            `json:"month"`
+	PeriodSummary
 }
 
 type APIToken struct {

@@ -154,17 +154,7 @@ WHERE 1 = 1`
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	items := make([]domain.Category, 0, 16)
-	for rows.Next() {
-		c, err := scanCategory(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, c)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 16, scanCategory)
 }
 
 func (s *Store) GetCategoryByID(ctx context.Context, id int64) (domain.Category, error) {
@@ -367,17 +357,7 @@ FROM accounts`
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	items := make([]domain.Account, 0, 8)
-	for rows.Next() {
-		a, err := scanAccount(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, a)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 8, scanAccount)
 }
 
 func (s *Store) GetAccountByID(ctx context.Context, id int64) (domain.Account, error) {
@@ -566,17 +546,7 @@ ORDER BY is_active DESC, created_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	items := make([]domain.APIToken, 0, 8)
-	for rows.Next() {
-		tok, err := scanAPIToken(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, tok)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 8, scanAPIToken)
 }
 
 func (s *Store) CreateAPIToken(ctx context.Context, name string, tokenPrefix string, tokenHash string) (domain.APIToken, error) {

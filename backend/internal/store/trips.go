@@ -186,17 +186,7 @@ func listTripExpenses(ctx context.Context, q querier, tripID int64, order string
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	items := make([]domain.TripExpense, 0, 32)
-	for rows.Next() {
-		item, err := scanTripExpense(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 32, scanTripExpense)
 }
 
 func (s *Store) GetTripExpenseByID(ctx context.Context, tripID int64, expenseID int64) (domain.TripExpense, error) {

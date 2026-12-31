@@ -246,17 +246,7 @@ ORDER BY t.occurred_at DESC, t.id DESC`
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	items := make([]domain.Transaction, 0, 64)
-	for rows.Next() {
-		item, err := scanTransaction(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	return collectRows(rows, 64, scanTransaction)
 }
 
 func (s *Store) GetTransactionByID(ctx context.Context, id int64) (domain.Transaction, error) {

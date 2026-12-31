@@ -35,15 +35,8 @@ func (s *Store) GetYearlyAnalytics(ctx context.Context, year int, loc *time.Loca
 		return domain.YearlyAnalytics{
 			Year: year, Months: months, AvailableYears: settings.AvailableYears,
 			BookName: settings.BookName, TrackingStartDate: settings.TrackingStartDate,
-			TrackedDays:       computeTrackedDays(settings.TrackingStartDate, now.In(loc)),
-			IncomeCNY:         domain.FormatCNYCents(report.income),
-			ExpenseCNY:        domain.FormatCNYCents(report.expense),
-			BalanceCNY:        domain.FormatCNYCents(report.income - report.expense),
-			SavingsRate:       report.savingsRate(),
-			TransactionCount:  report.count,
-			ExpenseCategories: report.expenseCategories,
-			IncomeCategories:  report.incomeCategories,
-			ExpenseAccounts:   report.expenseAccounts,
+			TrackedDays:   computeTrackedDays(settings.TrackingStartDate, now.In(loc)),
+			PeriodSummary: report.summary(),
 		}, nil
 	})
 }
@@ -70,14 +63,7 @@ func (s *Store) GetMonthlyAnalytics(ctx context.Context, year int, month int, lo
 		}
 		return domain.MonthlyAnalytics{
 			Year: year, Month: month, Days: days,
-			IncomeCNY:         domain.FormatCNYCents(report.income),
-			ExpenseCNY:        domain.FormatCNYCents(report.expense),
-			BalanceCNY:        domain.FormatCNYCents(report.income - report.expense),
-			SavingsRate:       report.savingsRate(),
-			TransactionCount:  report.count,
-			ExpenseCategories: report.expenseCategories,
-			IncomeCategories:  report.incomeCategories,
-			ExpenseAccounts:   report.expenseAccounts,
+			PeriodSummary: report.summary(),
 		}, nil
 	})
 }
@@ -113,6 +99,19 @@ type periodReport struct {
 	expenseCategories []domain.CategoryAggregate
 	incomeCategories  []domain.CategoryAggregate
 	expenseAccounts   []domain.AccountAggregate
+}
+
+func (r *periodReport) summary() domain.PeriodSummary {
+	return domain.PeriodSummary{
+		IncomeCNY:         domain.FormatCNYCents(r.income),
+		ExpenseCNY:        domain.FormatCNYCents(r.expense),
+		BalanceCNY:        domain.FormatCNYCents(r.income - r.expense),
+		SavingsRate:       r.savingsRate(),
+		TransactionCount:  r.count,
+		ExpenseCategories: r.expenseCategories,
+		IncomeCategories:  r.incomeCategories,
+		ExpenseAccounts:   r.expenseAccounts,
+	}
 }
 
 // SUM(numeric) can exceed the precision of one payment. Convert to integer
