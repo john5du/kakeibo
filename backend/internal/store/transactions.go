@@ -305,6 +305,7 @@ func insertTransaction(ctx context.Context, q querier, in TransactionInput, idem
   source_type, trip_id, note, foreign_amount, foreign_currency, idempotency_key
 )
 VALUES (?, ?, ?, ?::numeric(12, 2), ?::numeric(12, 2), ?, 'normal', NULL, ?, ?::numeric(12, 4), ?, NULLIF(?, ''))
+ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
 RETURNING id`),
 		in.OccurredAt,
 		string(in.Direction),
@@ -323,22 +324,18 @@ RETURNING id`),
 // CreateTransaction inserts a normal transaction. If idempotencyKey already
 // exists, it returns the existing transaction with duplicate=true.
 func (s *Store) CreateTransaction(ctx context.Context, in TransactionInput, idempotencyKey string) (domain.Transaction, bool, error) {
-	if idempotencyKey != "" {
-		if existing, found, err := s.GetTransactionByIdempotencyKey(ctx, idempotencyKey); err != nil {
-			return domain.Transaction{}, false, err
-		} else if found {
-			return existing, true, nil
-		}
-	}
-
 	id, err := insertTransaction(ctx, s.db, in, idempotencyKey)
-	if err != nil {
-		// Handle concurrent race on identical idempotency key.
-		if idempotencyKey != "" {
-			if existing, found, lookupErr := s.GetTransactionByIdempotencyKey(ctx, idempotencyKey); lookupErr == nil && found {
-				return existing, true, nil
-			}
+	if errors.Is(err, sql.ErrNoRows) && idempotencyKey != "" {
+		existing, found, err := s.GetTransactionByIdempotencyKey(ctx, idempotencyKey)
+		if err != nil {
+			return domain.Transaction{}, false, err
 		}
+		if !found {
+			return domain.Transaction{}, false, fmt.Errorf("%w: 该幂等键对应的流水已删除", domain.ErrConflict)
+		}
+		return existing, true, nil
+	}
+	if err != nil {
 		return domain.Transaction{}, false, mapPGError(err, "invalid transaction parameters")
 	}
 

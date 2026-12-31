@@ -144,14 +144,8 @@ func (s *Service) ListTripExpenses(ctx context.Context, tripID int64, order stri
 }
 
 type TripExpenseRequest struct {
-	OccurredAt      string                 `json:"occurredAt"`
-	CategoryID      int64                  `json:"categoryId"`
-	AmountCNY       domain.FlexibleDecimal `json:"amountCny"`
-	FeeCNY          domain.FlexibleDecimal `json:"feeCny"`
-	AccountID       int64                  `json:"accountId"`
-	Note            string                 `json:"note"`
-	ForeignAmount   domain.FlexibleDecimal `json:"foreignAmount"`
-	ForeignCurrency string                 `json:"foreignCurrency"`
+	TransactionFields
+	OccurredAt string `json:"occurredAt"`
 }
 
 type CreateTripExpenseRequest struct {
@@ -164,38 +158,21 @@ func (s *Service) tripExpenseFields(ctx context.Context, req TripExpenseRequest)
 	if err != nil {
 		return store.TripExpenseInput{}, err
 	}
-	cents, err := domain.ParseCNYCents(req.AmountCNY.String())
-	if err != nil || cents <= 0 {
-		return store.TripExpenseInput{}, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
-	}
-	feeCNY, err := validateOptionalFee(req.FeeCNY.String(), domain.DirectionExpense, cents)
+	dir, err := domain.ParseDirection(req.Direction, true)
 	if err != nil {
 		return store.TripExpenseInput{}, err
 	}
-	cat, err := s.store.GetCategoryByID(ctx, req.CategoryID)
-	if err != nil {
-		return store.TripExpenseInput{}, fmt.Errorf("%w: 支出分类不存在", domain.ErrBadRequest)
+	if dir != domain.DirectionExpense {
+		return store.TripExpenseInput{}, fmt.Errorf("%w: 旅行记账仅支持支出，不支持收入", domain.ErrBadRequest)
 	}
-	if cat.Direction != domain.DirectionExpense {
-		return store.TripExpenseInput{}, fmt.Errorf("%w: 旅行明细仅支持支出分类", domain.ErrBadRequest)
-	}
-	acc, err := s.store.GetAccountByID(ctx, req.AccountID)
-	if err != nil {
-		return store.TripExpenseInput{}, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
-	}
-	foreignAmt, foreignCur, err := domain.ParseOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
+	fields, err := s.validateEntryFields(ctx, req.TransactionFields, dir)
 	if err != nil {
 		return store.TripExpenseInput{}, err
 	}
 	return store.TripExpenseInput{
-		OccurredAt:      occurredAt,
-		CategoryID:      cat.ID,
-		AmountCNY:       domain.FormatCNYCents(cents),
-		FeeCNY:          feeCNY,
-		AccountID:       acc.ID,
-		Note:            domain.CleanText(req.Note),
-		ForeignAmount:   foreignAmt,
-		ForeignCurrency: foreignCur,
+		OccurredAt: occurredAt, CategoryID: fields.CategoryID, AccountID: *fields.AccountID,
+		AmountCNY: fields.AmountCNY, FeeCNY: fields.FeeCNY, Note: fields.Note,
+		ForeignAmount: fields.ForeignAmount, ForeignCurrency: fields.ForeignCurrency,
 	}, nil
 }
 
@@ -207,14 +184,15 @@ func (s *Service) CreateTripExpense(ctx context.Context, tripID int64, req Creat
 	if err != nil {
 		return domain.TripExpense{}, false, err
 	}
-	return s.createTripExpense(ctx, trip, req)
+	return s.createTripExpense(ctx, trip, req, false)
 }
 
-func (s *Service) createTripExpense(ctx context.Context, trip domain.Trip, req CreateTripExpenseRequest) (domain.TripExpense, bool, error) {
+func (s *Service) createTripExpense(ctx context.Context, trip domain.Trip, req CreateTripExpenseRequest, requireOngoing bool) (domain.TripExpense, bool, error) {
 	in, err := s.tripExpenseFields(ctx, req.TripExpenseRequest)
 	if err != nil {
 		return domain.TripExpense{}, false, err
 	}
+	in.RequireOngoing = requireOngoing
 	created, duplicate, err := s.store.CreateTripExpense(ctx, trip.ID, in, domain.CleanText(req.IdempotencyKey))
 	if err != nil {
 		return domain.TripExpense{}, false, err
@@ -244,7 +222,10 @@ func (s *Service) UpdateTripExpense(ctx context.Context, tripID int64, expenseID
 	if err != nil {
 		return domain.TripExpense{}, err
 	}
-	trip, _ := s.store.GetTrip(ctx, tripID)
+	trip, err := s.store.GetTrip(ctx, tripID)
+	if err != nil {
+		return domain.TripExpense{}, err
+	}
 	updated, err := s.store.UpdateTripExpense(ctx, tripID, expenseID, in)
 	if err != nil {
 		return domain.TripExpense{}, err
@@ -274,7 +255,10 @@ func (s *Service) DeleteTripExpense(ctx context.Context, tripID int64, expenseID
 	if err != nil {
 		return err
 	}
-	trip, _ := s.store.GetTrip(ctx, tripID)
+	trip, err := s.store.GetTrip(ctx, tripID)
+	if err != nil {
+		return err
+	}
 	if err := s.store.DeleteTripExpense(ctx, tripID, expenseID); err != nil {
 		return err
 	}
@@ -298,13 +282,18 @@ type SettleTripRequest struct {
 }
 
 func (s *Service) SettleTrip(ctx context.Context, tripID int64, req SettleTripRequest) (domain.TripDetail, error) {
+	return s.settleTrip(ctx, tripID, req, false)
+}
+
+func (s *Service) settleTrip(ctx context.Context, tripID int64, req SettleTripRequest, requireOngoing bool) (domain.TripDetail, error) {
 	if err := s.requireStore(); err != nil {
 		return domain.TripDetail{}, err
 	}
 
 	in := store.SettleTripInput{
-		CategoryID: req.CategoryID,
-		Now:        s.Now(),
+		RequireOngoing: requireOngoing,
+		CategoryID:     req.CategoryID,
+		Now:            s.Now(),
 	}
 
 	if req.SplitReimbursementCNY != nil {
@@ -341,13 +330,11 @@ func (s *Service) SettleTrip(ctx context.Context, tripID int64, req SettleTripRe
 		in.Note = &cleaned
 	}
 
-	beforeTrip, _ := s.store.GetTrip(ctx, tripID)
-	wasSettled := beforeTrip.Status == domain.TripStatusSettled
-
-	detail, err := s.store.SettleTrip(ctx, tripID, in)
+	detail, beforeTrip, err := s.store.SettleTrip(ctx, tripID, in)
 	if err != nil {
 		return domain.TripDetail{}, err
 	}
+	wasSettled := beforeTrip.Status == domain.TripStatusSettled
 	verb := "结账旅行"
 	if wasSettled {
 		verb = "同步更新旅行结账"
@@ -387,8 +374,7 @@ func (s *Service) UnsettleTrip(ctx context.Context, tripID int64) (domain.TripDe
 	if err := s.requireStore(); err != nil {
 		return domain.TripDetail{}, err
 	}
-	beforeTrip, _ := s.store.GetTrip(ctx, tripID)
-	detail, err := s.store.UnsettleTrip(ctx, tripID)
+	detail, beforeTrip, err := s.store.UnsettleTrip(ctx, tripID)
 	if err != nil {
 		return domain.TripDetail{}, err
 	}

@@ -231,6 +231,9 @@ func (s *Store) GetTripExpenseByIdempotencyKey(ctx context.Context, key string) 
 }
 
 type TripExpenseInput struct {
+	// Quick-add requires the trip to stay active. Explicit edits may backfill
+	// a settled trip and trigger a later resync.
+	RequireOngoing  bool
 	OccurredAt      time.Time
 	CategoryID      int64
 	AmountCNY       string
@@ -245,13 +248,21 @@ func insertTripExpense(ctx context.Context, q querier, tripID int64, in TripExpe
 	var id int64
 	err := q.QueryRowContext(
 		ctx,
-		rebind(`INSERT INTO trip_expenses (
+		rebind(`WITH target AS (
+  SELECT id FROM trips
+  WHERE id = ? AND (NOT ? OR status = 'ongoing')
+  FOR SHARE
+)
+INSERT INTO trip_expenses (
   trip_id, occurred_at, category_id, amount_cny, fee_cny, account_id,
   note, foreign_amount, foreign_currency, idempotency_key
 )
-VALUES (?, ?, ?, ?::numeric(12, 2), ?::numeric(12, 2), ?, ?, ?::numeric(12, 4), ?, NULLIF(?, ''))
+SELECT id, ?, ?, ?::numeric(12, 2), ?::numeric(12, 2), ?, ?, ?::numeric(12, 4), ?, NULLIF(?, '')
+FROM target
+ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
 RETURNING id`),
 		tripID,
+		in.RequireOngoing,
 		in.OccurredAt,
 		in.CategoryID,
 		in.AmountCNY,
@@ -266,21 +277,28 @@ RETURNING id`),
 }
 
 func (s *Store) CreateTripExpense(ctx context.Context, tripID int64, in TripExpenseInput, idempotencyKey string) (domain.TripExpense, bool, error) {
-	if idempotencyKey != "" {
-		if existing, found, err := s.GetTripExpenseByIdempotencyKey(ctx, idempotencyKey); err != nil {
-			return domain.TripExpense{}, false, err
-		} else if found {
-			return existing, true, nil
-		}
-	}
-
+	// The unique index arbitrates simultaneous retries. Only replay an entry
+	// when it belongs to this trip, never a different trip sharing the key.
 	id, err := insertTripExpense(ctx, s.db, tripID, in, idempotencyKey)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		if idempotencyKey != "" {
-			if existing, found, lookupErr := s.GetTripExpenseByIdempotencyKey(ctx, idempotencyKey); lookupErr == nil && found {
+			existing, found, err := s.GetTripExpenseByIdempotencyKey(ctx, idempotencyKey)
+			if err != nil {
+				return domain.TripExpense{}, false, err
+			}
+			if found {
+				if existing.TripID != tripID {
+					return domain.TripExpense{}, false, fmt.Errorf("%w: 该幂等键无法匹配当前旅行明细", domain.ErrConflict)
+				}
 				return existing, true, nil
 			}
 		}
+		if in.RequireOngoing {
+			return domain.TripExpense{}, false, fmt.Errorf("%w: 当前旅行已结束，请确认后重新记账", domain.ErrConflict)
+		}
+		return domain.TripExpense{}, false, fmt.Errorf("%w: trip %d not found", domain.ErrNotFound, tripID)
+	}
+	if err != nil {
 		return domain.TripExpense{}, false, mapPGError(err, "invalid trip expense parameters")
 	}
 
@@ -301,7 +319,7 @@ SET occurred_at = ?,
     foreign_amount = ?::numeric(12, 4),
     foreign_currency = ?,
     updated_at = NOW()
-WHERE trip_id = ? AND id = ?`,
+WHERE trip_id = (SELECT id FROM trips WHERE id = ? FOR SHARE) AND id = ?`,
 		in.OccurredAt,
 		in.CategoryID,
 		in.AmountCNY,
@@ -327,7 +345,7 @@ WHERE trip_id = ? AND id = ?`,
 }
 
 func (s *Store) DeleteTripExpense(ctx context.Context, tripID int64, expenseID int64) error {
-	res, err := s.execContext(ctx, `DELETE FROM trip_expenses WHERE trip_id = ? AND id = ?`, tripID, expenseID)
+	res, err := s.execContext(ctx, `DELETE FROM trip_expenses WHERE trip_id = (SELECT id FROM trips WHERE id = ? FOR SHARE) AND id = ?`, tripID, expenseID)
 	if err != nil {
 		return err
 	}
@@ -342,6 +360,7 @@ func (s *Store) DeleteTripExpense(ctx context.Context, tripID int64, expenseID i
 }
 
 type SettleTripInput struct {
+	RequireOngoing          bool
 	SplitReimbursementCents *int64
 	SplitNote               *string
 	OccurredAt              *time.Time
@@ -376,37 +395,41 @@ SET status = 'settled',
     settled_at = COALESCE($5::timestamptz, NOW())
 WHERE id = $6`
 
-// SettleTrip atomically settles an ongoing trip into transactions, or resyncs
-// an already-settled trip's main ledger summary transaction.
-func (s *Store) SettleTrip(ctx context.Context, tripID int64, in SettleTripInput) (domain.TripDetail, error) {
-	if err := s.withTx(ctx, func(tx *sql.Tx) error {
-		var (
-			tripName       string
-			status         string
-			existingSplit  string
-			existingNote   string
-			settlementTxID sql.NullInt64
-		)
-		if err := tx.QueryRowContext(
-			ctx,
-			`SELECT name, status, split_reimbursement_cny::numeric(12, 2)::text, split_note, settlement_transaction_id
-FROM trips
-WHERE id = $1
-FOR UPDATE`,
-			tripID,
-		).Scan(&tripName, &status, &existingSplit, &existingNote, &settlementTxID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("%w: trip %d not found", domain.ErrNotFound, tripID)
-			}
+// changeTripSettlement locks the same parent row as expense writes. Capture the
+// pre-change state for the audit log and read the response before committing.
+func (s *Store) changeTripSettlement(ctx context.Context, tripID int64, apply func(*sql.Tx, domain.Trip) error) (domain.TripDetail, domain.Trip, error) {
+	var before domain.Trip
+	var detail domain.TripDetail
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		before, err = scanTrip(tx.QueryRowContext(ctx, tripSelect+` WHERE tr.id = $1 FOR UPDATE`, tripID))
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: trip %d not found", domain.ErrNotFound, tripID)
+		}
+		if err != nil {
 			return err
 		}
+		if err := apply(tx, before); err != nil {
+			return err
+		}
+		detail, err = getTripDetail(ctx, tx, tripID, "desc")
+		return err
+	})
+	return detail, before, err
+}
 
+// SettleTrip settles an ongoing trip or resyncs a previously posted settlement.
+func (s *Store) SettleTrip(ctx context.Context, tripID int64, in SettleTripInput) (domain.TripDetail, domain.Trip, error) {
+	return s.changeTripSettlement(ctx, tripID, func(tx *sql.Tx, trip domain.Trip) error {
+		if in.RequireOngoing && trip.Status != domain.TripStatusOngoing {
+			return fmt.Errorf("%w: 当前旅行已结束，无需重复结账", domain.ErrConflict)
+		}
 		totalCents, lastExpenseAt, err := tripExpenseTotals(ctx, tx, tripID)
 		if err != nil {
 			return err
 		}
 
-		splitCents, err := domain.ParseCNYCents(existingSplit)
+		splitCents, err := domain.ParseCNYCents(trip.SplitReimbursementCNY)
 		if err != nil {
 			return err
 		}
@@ -427,7 +450,7 @@ FOR UPDATE`,
 			return fmt.Errorf("%w: 旅行入主账金额超过单笔金额上限", domain.ErrBadRequest)
 		}
 
-		splitNote := existingNote
+		splitNote := trip.SplitNote
 		if in.SplitNote != nil {
 			splitNote = *in.SplitNote
 		}
@@ -436,14 +459,18 @@ FOR UPDATE`,
 		var existingTxCatID int64
 		var existingTxTime time.Time
 		var existingTxNote string
-		hasExistingTx := false
-		if settlementTxID.Valid {
-			if err := tx.QueryRowContext(
-				ctx,
-				`SELECT category_id, occurred_at, note FROM transactions WHERE id = $1`,
-				settlementTxID.Int64,
-			).Scan(&existingTxCatID, &existingTxTime, &existingTxNote); err == nil {
-				hasExistingTx = true
+		hasExistingTx := trip.SettlementTransactionID != nil
+		var txID int64
+		if hasExistingTx {
+			txID = *trip.SettlementTransactionID
+			err := tx.QueryRowContext(ctx, `SELECT category_id, occurred_at, note FROM transactions
+WHERE id = $1 AND trip_id = $2 AND source_type = 'trip_settlement' FOR UPDATE`, txID, tripID).
+				Scan(&existingTxCatID, &existingTxTime, &existingTxNote)
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("%w: 旅行关联的结账流水不匹配", domain.ErrConflict)
+			}
+			if err != nil {
+				return err
 			}
 		}
 
@@ -487,7 +514,7 @@ FOR UPDATE`,
 			occurredAt = lastExpenseAt.Time
 		}
 
-		txNote := tripName
+		txNote := trip.Name
 		if in.Note != nil && *in.Note != "" {
 			txNote = *in.Note
 		} else if hasExistingTx && existingTxNote != "" {
@@ -497,8 +524,7 @@ FOR UPDATE`,
 		splitStr := domain.FormatCNYCents(splitCents)
 		netStr := domain.FormatCNYCents(netCents)
 
-		txID := settlementTxID.Int64
-		if status == string(domain.TripStatusSettled) && hasExistingTx {
+		if hasExistingTx {
 			if _, err := tx.ExecContext(
 				ctx,
 				`UPDATE transactions
@@ -524,32 +550,13 @@ WHERE id = $5 AND trip_id = $6 AND source_type = 'trip_settlement'`,
 
 		_, err = tx.ExecContext(ctx, markTripSettledSQL, splitStr, splitNote, netStr, txID, nil, tripID)
 		return err
-	}); err != nil {
-		return domain.TripDetail{}, err
-	}
-
-	return s.GetTripDetail(ctx, tripID, "desc")
+	})
 }
 
-// UnsettleTrip atomically removes the main ledger settlement transaction and
-// restores the trip to ongoing status.
-func (s *Store) UnsettleTrip(ctx context.Context, tripID int64) (domain.TripDetail, error) {
-	if err := s.withTx(ctx, func(tx *sql.Tx) error {
-		var (
-			status         string
-			settlementTxID sql.NullInt64
-		)
-		if err := tx.QueryRowContext(
-			ctx,
-			`SELECT status, settlement_transaction_id FROM trips WHERE id = $1 FOR UPDATE`,
-			tripID,
-		).Scan(&status, &settlementTxID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("%w: trip %d not found", domain.ErrNotFound, tripID)
-			}
-			return err
-		}
-		if status != string(domain.TripStatusSettled) {
+// UnsettleTrip removes the main ledger settlement and restores ongoing status.
+func (s *Store) UnsettleTrip(ctx context.Context, tripID int64) (domain.TripDetail, domain.Trip, error) {
+	return s.changeTripSettlement(ctx, tripID, func(tx *sql.Tx, trip domain.Trip) error {
+		if trip.Status != domain.TripStatusSettled {
 			return fmt.Errorf("%w: 该旅行尚未结账", domain.ErrConflict)
 		}
 
@@ -580,29 +587,9 @@ WHERE id = $1`,
 			return err
 		}
 
-		if settlementTxID.Valid {
-			if _, err := tx.ExecContext(
-				ctx,
-				`DELETE FROM transactions WHERE id = $1 AND trip_id = $2 AND source_type = 'trip_settlement'`,
-				settlementTxID.Int64,
-				tripID,
-			); err != nil {
-				return err
-			}
-		} else {
-			if _, err := tx.ExecContext(
-				ctx,
-				`DELETE FROM transactions WHERE trip_id = $1 AND source_type = 'trip_settlement'`,
-				tripID,
-			); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	}); err != nil {
-		return domain.TripDetail{}, err
-	}
-
-	return s.GetTripDetail(ctx, tripID, "desc")
+		// uq_transactions_trip_id permits at most one settlement for this trip.
+		_, err := tx.ExecContext(ctx, `DELETE FROM transactions
+WHERE trip_id = $1 AND source_type = 'trip_settlement'`, tripID)
+		return err
+	})
 }

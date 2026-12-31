@@ -490,7 +490,7 @@ func (s *Service) IngestTripControl(ctx context.Context, req IngestTripRequest) 
 			settleReq.Note = &cleaned
 		}
 
-		detail, err := s.SettleTrip(ctx, active.ID, settleReq)
+		detail, err := s.settleTrip(ctx, active.ID, settleReq, true)
 		if err != nil {
 			return IngestTripResult{}, err
 		}

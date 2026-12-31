@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -74,14 +75,18 @@ type CreateTripExpenseRecordResult struct {
 	Expense domain.TripExpense `json:"expense"`
 }
 
-// Keep manual entries and recurring templates on the same exact-decimal,
-// category, account and optional foreign currency validation path.
 func (s *Service) transactionFields(ctx context.Context, req TransactionFields) (store.TransactionInput, error) {
-	var in store.TransactionInput
 	dir, err := domain.ParseDirection(req.Direction, false)
 	if err != nil {
-		return in, err
+		return store.TransactionInput{}, err
 	}
+	return s.validateEntryFields(ctx, req, dir)
+}
+
+// Manual entries, travel expenses and recurring templates share the same
+// decimal, category, account and optional foreign currency validation.
+func (s *Service) validateEntryFields(ctx context.Context, req TransactionFields, dir domain.Direction) (store.TransactionInput, error) {
+	var in store.TransactionInput
 	cents, err := domain.ParseCNYCents(req.AmountCNY.String())
 	if err != nil || cents <= 0 {
 		return in, fmt.Errorf("%w: 金额必须为大于 0 的正数（最多 2 位小数）", domain.ErrBadRequest)
@@ -94,8 +99,11 @@ func (s *Service) transactionFields(ctx context.Context, req TransactionFields) 
 		return in, fmt.Errorf("%w: 请选择分类", domain.ErrBadRequest)
 	}
 	cat, err := s.store.GetCategoryByID(ctx, req.CategoryID)
-	if err != nil {
+	if errors.Is(err, domain.ErrNotFound) {
 		return in, fmt.Errorf("%w: 分类不存在", domain.ErrBadRequest)
+	}
+	if err != nil {
+		return in, err
 	}
 	if cat.Direction != dir {
 		return in, fmt.Errorf("%w: 所选分类与收支类型不匹配", domain.ErrBadRequest)
@@ -104,8 +112,11 @@ func (s *Service) transactionFields(ctx context.Context, req TransactionFields) 
 		return in, fmt.Errorf("%w: 请选择账户", domain.ErrBadRequest)
 	}
 	acc, err := s.store.GetAccountByID(ctx, *req.AccountID)
-	if err != nil {
+	if errors.Is(err, domain.ErrNotFound) {
 		return in, fmt.Errorf("%w: 账户不存在", domain.ErrBadRequest)
+	}
+	if err != nil {
+		return in, err
 	}
 	foreignAmt, foreignCur, err := domain.ParseOptionalForeign(req.ForeignAmount.String(), req.ForeignCurrency, acc.DefaultCurrency)
 	if err != nil {
@@ -172,14 +183,6 @@ func (s *Service) CreateActiveTripExpense(ctx context.Context, req CreateTransac
 		}
 	}
 
-	dir, err := domain.ParseDirection(req.Direction, true)
-	if err != nil {
-		return CreateTripExpenseRecordResult{}, false, err
-	}
-	if dir != domain.DirectionExpense {
-		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 旅行记账仅支持支出，不支持收入", domain.ErrBadRequest)
-	}
-
 	activeTrip, found, err := s.store.FindOngoingTrip(ctx)
 	if err != nil {
 		return CreateTripExpenseRecordResult{}, false, err
@@ -188,26 +191,10 @@ func (s *Service) CreateActiveTripExpense(ctx context.Context, req CreateTransac
 		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 当前没有进行中的旅行，无法记入旅行账本，请先新建旅行", domain.ErrBadRequest)
 	}
 
-	if req.AccountID == nil || *req.AccountID <= 0 {
-		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 请选择账户", domain.ErrBadRequest)
-	}
-	if req.CategoryID <= 0 {
-		return CreateTripExpenseRecordResult{}, false, fmt.Errorf("%w: 请选择支出分类", domain.ErrBadRequest)
-	}
-
 	expense, duplicate, err := s.createTripExpense(ctx, activeTrip, CreateTripExpenseRequest{
-		TripExpenseRequest: TripExpenseRequest{
-			OccurredAt:      req.OccurredAt,
-			CategoryID:      req.CategoryID,
-			AmountCNY:       req.AmountCNY,
-			FeeCNY:          req.FeeCNY,
-			AccountID:       *req.AccountID,
-			Note:            req.Note,
-			ForeignAmount:   req.ForeignAmount,
-			ForeignCurrency: req.ForeignCurrency,
-		},
-		IdempotencyKey: req.IdempotencyKey,
-	})
+		TripExpenseRequest: TripExpenseRequest{TransactionFields: req.TransactionFields, OccurredAt: req.OccurredAt},
+		IdempotencyKey:     req.IdempotencyKey,
+	}, true)
 	if err != nil {
 		return CreateTripExpenseRecordResult{}, false, err
 	}
