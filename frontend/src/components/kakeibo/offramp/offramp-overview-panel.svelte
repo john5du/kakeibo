@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlertTriangle, CheckCircle2, ShieldAlert } from "@lucide/svelte";
+  import { CheckCircle2, ShieldAlert } from "@lucide/svelte";
   import OfframpFlowChart from "@/components/kakeibo/offramp/offramp-flow-chart.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
@@ -7,7 +7,6 @@
     checkBadgeVariant,
     closureBadgeVariant,
     formatCostPeriodLabel,
-    formatOfframpAlertLabel,
     formatQty,
     formatRate,
     formatSignedCNY,
@@ -16,7 +15,7 @@
     ROUTE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
   import { decimalToNumber, formatCNY, parseDecimalToCents } from "@/lib/format";
-  import type { ComputedBatch, OfframpAlert, OfframpTab, OfframpWorkspace } from "@/lib/types";
+  import type { ComputedBatch, OfframpTab, OfframpWorkspace } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   let {
@@ -87,47 +86,15 @@
     }
   });
 
-  function alertTargetTab(alert: OfframpAlert): OfframpTab {
-    switch (alert.source) {
-      case "cost_period":
-        return "cost";
-      case "batch":
-        return "batches";
-      case "hkd_usage":
-      case "usdt_usage":
-        return "usages";
-      default:
-        return "overview";
-    }
-  }
-
-  const primaryAlertTarget = $derived.by(() => {
-    for (const al of ov.alerts) {
-      const target = alertTargetTab(al);
-      if (target !== "overview") return target;
-    }
-    return null;
-  });
-
-  const primaryAlertLabel = $derived.by(() => {
-    switch (primaryAlertTarget) {
-      case "cost":
-        return "前往成本池处理";
-      case "batches":
-        return "前往出金批次处理";
-      case "usages":
-        return "前往资金去向处理";
-      default:
-        return "";
-    }
-  });
-
   function routeBarColor(index: number): string {
     return index === 0 ? "var(--color-accent-signal)" : "var(--chart-swatch-2)";
   }
 </script>
 
 <div class="space-y-4 [overflow-wrap:anywhere] sm:space-y-6">
+  <!-- 4-Layer Cost Conservation Flow Topology -->
+  <OfframpFlowChart {workspace} {onJumpTab} />
+
   <!-- Top 4 Core KPIs + Conservation & FX Allowance Strip -->
   <div class="almanac-sheet">
     <div class="metrics grid grid-cols-2 gap-px bg-border lg:grid-cols-4"
@@ -244,48 +211,6 @@
       </div>
     </div>
   </div>
-
-  <!-- Alerts Banner (only when alerts exist) -->
-  {#if ov.alerts.length > 0}
-    <div class="almanac-sheet border-warning-border">
-      <div class="surface-status-warning flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-6">
-        <div class="flex items-center gap-2 font-display text-sm font-semibold">
-          <AlertTriangle class="size-4 shrink-0" aria-hidden="true" />
-          <span>待核与异常提示（{ov.alerts.length} 项）</span>
-        </div>
-        {#if primaryAlertTarget}
-          <Button type="button" variant="outline" size="sm" class="bg-sheet" onclick={() => onJumpTab(primaryAlertTarget)}>
-            {primaryAlertLabel}
-          </Button>
-        {/if}
-      </div>
-      <div class="divide-y divide-border">
-        {#each ov.alerts as al, idx (`${al.source}-${al.code}-${idx}`)}
-          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm sm:px-6">
-            <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <span class="num font-body text-xs font-medium text-foreground">{formatOfframpAlertLabel(al, workspace)}</span>
-              <Badge variant={checkBadgeVariant(al.statusCode)}>{al.message}</Badge>
-              {#if al.detail}
-                <span class="font-body text-xs text-muted-foreground">{al.detail}</span>
-              {/if}
-            </div>
-            {#if alertTargetTab(al) !== "overview"}
-              <button
-                type="button"
-                onclick={() => onJumpTab(alertTargetTab(al))}
-                class="focus-ring font-display text-xs font-medium text-primary-signal hover:underline"
-              >
-                查看 →
-              </button>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  <!-- 4-Layer Cost Conservation Flow Topology -->
-  <OfframpFlowChart {workspace} {onJumpTab} />
 
   <!-- Pools Stacked Distribution + Realized Breakdown (2-column Almanac layout) -->
   <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
