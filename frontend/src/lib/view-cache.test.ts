@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { MonthlyAnalytics, TransactionListResult, YearlyAnalytics } from "@/lib/types";
 import {
   clearViewCache,
   getCachedAPITokens,
@@ -79,4 +80,29 @@ test("invalidateLedgerViewCache clears ledger caches without clearing API tokens
 
   clearViewCache();
   expect(getCachedAPITokens()).toBeNull();
+});
+
+test("reports and transactions evict the least recently read result", () => {
+  clearViewCache();
+  const list = {} as TransactionListResult;
+  const month = {} as MonthlyAnalytics;
+  const year = {} as YearlyAnalytics;
+  for (let i = 1; i <= 24; i++) {
+    setCachedTransactions({ page: i }, list);
+    setCachedMonthly(2023 + Math.floor((i - 1) / 12), ((i - 1) % 12) + 1, month);
+    if (i <= 12) setCachedYearly(2000 + i, year);
+  }
+  expect(getCachedTransactions({ page: 1 })).toBe(list);
+  expect(getCachedMonthly(2023, 1)).toBe(month);
+  expect(getCachedYearly(2001)).toBe(year);
+  setCachedTransactions({ page: 25 }, list);
+  setCachedMonthly(2025, 1, month);
+  setCachedYearly(2013, year);
+  expect(getCachedTransactions({ page: 2 })).toBeNull();
+  expect(getCachedMonthly(2023, 2)).toBeNull();
+  expect(getCachedYearly(2002)).toBeNull();
+  expect(getCachedTransactions({ page: 1 })).toBe(list);
+  expect(getCachedMonthly(2023, 1)).toBe(month);
+  expect(getCachedYearly(2001)).toBe(year);
+  clearViewCache();
 });

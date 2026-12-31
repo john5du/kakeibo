@@ -1,5 +1,6 @@
+import { daysInMonth } from "@/lib/entry";
 import { formatMonthGroupLabel, getMonthGroupKey, ledgerToday } from "@/lib/format";
-import type { Transaction, TransactionFilterParams, TransactionSourceType } from "@/lib/types";
+import type { Transaction, TransactionDrilldown, TransactionFilterParams, TransactionSourceType } from "@/lib/types";
 
 export type TimeMode = "ym" | "range" | "all";
 export type SourceFilter = TransactionSourceType | "all";
@@ -55,6 +56,37 @@ export function defaultTransactionFilterState(today = ledgerToday()): Transactio
   };
 }
 
+export function transactionDrilldownFilters(
+  filter: TransactionDrilldown,
+  today = ledgerToday()
+): TransactionFilterState {
+  const defaults = defaultTransactionFilterState(today);
+  return {
+    ...defaults,
+    timeMode: filter.date ? "range" : filter.year ? "ym" : "all",
+    filterYear: filter.year ? String(filter.year) : defaults.filterYear,
+    filterMonth: filter.month ? String(filter.month) : filter.year ? "all" : defaults.filterMonth,
+    startDate: filter.date ?? "",
+    endDate: filter.date ?? "",
+    filterDirection: filter.direction ?? "all",
+    filterCategoryId: filter.categoryId ? String(filter.categoryId) : "all",
+    filterAccountId: filter.accountId ? String(filter.accountId) : "all",
+    filterSource: filter.sourceType ?? "all"
+  };
+}
+
+function positiveInteger(raw: string | null, min = 1, max = Number.MAX_SAFE_INTEGER) {
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= min && value <= max ? String(value) : null;
+}
+
+function calendarDate(raw: string | null) {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return "";
+  const [year, month, day] = raw.split("-").map(Number);
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month) ? raw : "";
+}
+
 export function readTransactionFiltersFromSearch(
   search: string,
   today = ledgerToday()
@@ -65,15 +97,18 @@ export function readTransactionFiltersFromSearch(
   const timeMode: TimeMode =
     rawMode === "range" || rawMode === "all" || rawMode === "ym" ? rawMode : "ym";
   // A year without a month is an explicit full-year filter.
-  const year = p.get("year");
-  const filterYear = year || defaults.filterYear;
-  const filterMonth = p.get("month") || (year ? "all" : defaults.filterMonth);
-  const startDate = p.get("start") || "";
-  const endDate = p.get("end") || "";
+  const year = positiveInteger(p.get("year"), 1970, 2100);
+  const month = p.get("month");
+  const filterYear = p.get("year") === "all" ? "all" : year ?? defaults.filterYear;
+  const filterMonth = filterYear === "all" || month === "all" || (!month && year)
+    ? "all"
+    : positiveInteger(month, 1, 12) ?? defaults.filterMonth;
+  const startDate = calendarDate(p.get("start"));
+  const endDate = calendarDate(p.get("end"));
   const rawDir = p.get("dir");
   const filterDirection = rawDir === "expense" || rawDir === "income" ? rawDir : "all";
-  const filterCategoryId = p.get("cat") || "all";
-  const filterAccountId = p.get("acc") || "all";
+  const filterCategoryId = positiveInteger(p.get("cat")) ?? "all";
+  const filterAccountId = positiveInteger(p.get("acc")) ?? "all";
   const rawCur = (p.get("cur") || "all").trim();
   const filterCurrency =
     rawCur === "" || rawCur.toLowerCase() === "all"
@@ -81,9 +116,8 @@ export function readTransactionFiltersFromSearch(
       : rawCur.toLowerCase() === "foreign"
         ? "foreign"
         : rawCur.toUpperCase();
-  const q = p.get("q") || "";
-  const parsedPage = Number(p.get("page"));
-  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1;
+  const q = p.get("q")?.trim() ?? "";
+  const page = Number(positiveInteger(p.get("page")) ?? 1);
   return {
     timeMode,
     filterYear,

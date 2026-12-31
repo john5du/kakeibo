@@ -17,8 +17,7 @@
     defaultTransactionFilterState,
     parseSourceFilter,
     SOURCE_LABELS,
-    type SourceFilter,
-    type TimeMode
+    type TransactionFilterState
   } from "@/lib/transactions-filter";
   import type {
     Account,
@@ -32,18 +31,8 @@
 
   let {
     searchInput = $bindable(""),
-    filtersOpen = $bindable(false),
-    timeMode = $bindable<TimeMode>("ym"),
-    filterYear = $bindable(""),
-    filterMonth = $bindable("all"),
-    startDate = $bindable(""),
-    endDate = $bindable(""),
-    filterDirection = $bindable("all"),
-    filterCategoryId = $bindable("all"),
-    filterAccountId = $bindable("all"),
-    filterCurrency = $bindable("all"),
-    filterSource = $bindable<SourceFilter>("all"),
-    page = $bindable(1),
+    filters,
+    onChange,
     categories,
     accounts,
     yearOptions,
@@ -59,18 +48,8 @@
     onReset
   }: {
     searchInput: string;
-    filtersOpen: boolean;
-    timeMode: TimeMode;
-    filterYear: string;
-    filterMonth: string;
-    startDate: string;
-    endDate: string;
-    filterDirection: string;
-    filterCategoryId: string;
-    filterAccountId: string;
-    filterCurrency: string;
-    filterSource: SourceFilter;
-    page: number;
+    filters: TransactionFilterState;
+    onChange: (patch: Partial<TransactionFilterState>) => void;
     categories: Category[];
     accounts: Account[];
     yearOptions: number[];
@@ -85,6 +64,20 @@
     onExportCSV: () => void;
     onReset: () => void;
   } = $props();
+
+  let filtersOpen = $state(false);
+  const {
+    timeMode, filterYear, filterMonth, startDate, endDate, filterDirection,
+    filterCategoryId, filterAccountId, filterCurrency, filterSource
+  } = $derived(filters);
+
+  function changeDirection(direction: string) {
+    const category = categories.find((c) => String(c.id) === filterCategoryId);
+    onChange({
+      filterDirection: direction,
+      filterCategoryId: category && direction !== "all" && category.direction !== direction ? "all" : filterCategoryId
+    });
+  }
 
   const visibleCategories = $derived.by(() => {
     const list =
@@ -130,7 +123,11 @@
         key: "time",
         label: timeLabel,
         clear: () => {
-          ({ timeMode, filterYear, filterMonth, startDate, endDate, page } = defaultTransactionFilterState());
+          const defaults = defaultTransactionFilterState();
+          onChange({
+            timeMode: defaults.timeMode, filterYear: defaults.filterYear, filterMonth: defaults.filterMonth,
+            startDate: "", endDate: ""
+          });
         }
       });
     }
@@ -138,50 +135,35 @@
       chips.push({
         key: "direction",
         label: filterDirection === "income" ? "仅收入" : "仅支出",
-        clear: () => {
-          filterDirection = "all";
-          page = 1;
-        }
+        clear: () => onChange({ filterDirection: "all" })
       });
     }
     if (filterCategoryId !== "all") {
       chips.push({
         key: "category",
         label: selectedCategoryLabel,
-        clear: () => {
-          filterCategoryId = "all";
-          page = 1;
-        }
+        clear: () => onChange({ filterCategoryId: "all" })
       });
     }
     if (filterAccountId !== "all") {
       chips.push({
         key: "account",
         label: selectedAccountLabel,
-        clear: () => {
-          filterAccountId = "all";
-          page = 1;
-        }
+        clear: () => onChange({ filterAccountId: "all" })
       });
     }
     if (filterCurrency !== "all") {
       chips.push({
         key: "currency",
         label: selectedCurrencyLabel,
-        clear: () => {
-          filterCurrency = "all";
-          page = 1;
-        }
+        clear: () => onChange({ filterCurrency: "all" })
       });
     }
     if (filterSource !== "all") {
       chips.push({
         key: "source",
         label: SOURCE_LABELS[filterSource],
-        clear: () => {
-          filterSource = "all";
-          page = 1;
-        }
+        clear: () => onChange({ filterSource: "all" })
       });
     }
     return chips;
@@ -281,15 +263,7 @@
       <div class="min-w-0 lg:col-span-2">
         <Select
           value={filterDirection}
-          onValueChange={(v) => {
-            filterDirection = v;
-            // Reset category if mismatched
-            if (filterCategoryId !== "all" && (v === "expense" || v === "income")) {
-              const cat = categories.find((c) => String(c.id) === filterCategoryId);
-              if (cat && cat.direction !== v) filterCategoryId = "all";
-            }
-            page = 1;
-          }}
+          onValueChange={changeDirection}
           items={[
             { value: "all", label: "全部收支" },
             { value: "expense", label: "仅支出" },
@@ -316,10 +290,7 @@
       <div class="min-w-0 lg:col-span-2">
         <Select
           value={filterCategoryId}
-          onValueChange={(v) => {
-            filterCategoryId = v;
-            page = 1;
-          }}
+          onValueChange={(v) => onChange({ filterCategoryId: v })}
         >
           <SelectTrigger size="sm" aria-label="筛选分类">
             <span>{selectedCategoryLabel}</span>
@@ -341,10 +312,7 @@
       <div class="min-w-0 lg:col-span-2">
         <Select
           value={filterAccountId}
-          onValueChange={(v) => {
-            filterAccountId = v;
-            page = 1;
-          }}
+          onValueChange={(v) => onChange({ filterAccountId: v })}
         >
           <SelectTrigger size="sm" aria-label="筛选账户">
             <span>{selectedAccountLabel}</span>
@@ -363,10 +331,7 @@
       <div class="min-w-0 lg:col-span-2">
         <Select
           value={filterCurrency}
-          onValueChange={(v) => {
-            filterCurrency = v;
-            page = 1;
-          }}
+          onValueChange={(v) => onChange({ filterCurrency: v })}
         >
           <SelectTrigger size="sm" aria-label="筛选币种">
             <span>{selectedCurrencyLabel}</span>
@@ -386,10 +351,7 @@
       <div class="min-w-0 max-md:col-span-2 lg:col-span-2">
         <Select
           value={filterSource}
-          onValueChange={(value) => {
-            filterSource = parseSourceFilter(value);
-            page = 1;
-          }}
+          onValueChange={(value) => onChange({ filterSource: parseSourceFilter(value) })}
         >
           <SelectTrigger size="sm" aria-label="筛选流水来源">
             <span>{SOURCE_LABELS[filterSource]}</span>
@@ -414,10 +376,7 @@
           <button
             type="button"
             aria-pressed={timeMode === "ym"}
-            onclick={() => {
-              timeMode = "ym";
-              page = 1;
-            }}
+            onclick={() => onChange({ timeMode: "ym" })}
             class={cn(
               "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "ym"
@@ -430,10 +389,7 @@
           <button
             type="button"
             aria-pressed={timeMode === "range"}
-            onclick={() => {
-              timeMode = "range";
-              page = 1;
-            }}
+            onclick={() => onChange({ timeMode: "range" })}
             class={cn(
               "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "range"
@@ -446,10 +402,7 @@
           <button
             type="button"
             aria-pressed={timeMode === "all"}
-            onclick={() => {
-              timeMode = "all";
-              page = 1;
-            }}
+            onclick={() => onChange({ timeMode: "all" })}
             class={cn(
               "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
               timeMode === "all"
@@ -465,11 +418,7 @@
           <div class="w-28 max-sm:flex-1">
             <Select
               value={filterYear}
-              onValueChange={(v) => {
-                filterYear = v;
-                if (v === "all") filterMonth = "all";
-                page = 1;
-              }}
+              onValueChange={(v) => onChange({ filterYear: v, filterMonth: v === "all" ? "all" : filterMonth })}
             >
               <SelectTrigger size="sm" aria-label="筛选年份">
                 <span class="num font-mono">{filterYear === "all" ? "全部年份" : `${filterYear} 年`}</span>
@@ -489,10 +438,7 @@
             <div class="w-24 max-sm:flex-1">
               <Select
                 value={filterMonth}
-                onValueChange={(v) => {
-                  filterMonth = v;
-                  page = 1;
-                }}
+                onValueChange={(v) => onChange({ filterMonth: v })}
               >
                 <SelectTrigger size="sm" aria-label="筛选月份">
                   <span class="num font-mono">{filterMonth === "all" ? "全年" : `${filterMonth} 月`}</span>
@@ -518,10 +464,8 @@
                 aria-label="开始日期"
                 aria-invalid={invalidRange}
                 aria-describedby={invalidRange ? "range-error" : undefined}
-                bind:value={startDate}
-                onchange={() => {
-                  page = 1;
-                }}
+                value={startDate}
+                oninput={(e) => onChange({ startDate: e.currentTarget.value })}
                 class="font-mono max-sm:px-2 sm:w-40"
               />
             </label>
@@ -534,10 +478,8 @@
                 aria-label="结束日期"
                 aria-invalid={invalidRange}
                 aria-describedby={invalidRange ? "range-error" : undefined}
-                bind:value={endDate}
-                onchange={() => {
-                  page = 1;
-                }}
+                value={endDate}
+                oninput={(e) => onChange({ endDate: e.currentTarget.value })}
                 class="font-mono max-sm:px-2 sm:w-40"
               />
             </label>
@@ -563,10 +505,7 @@
       <span>结束日期不能早于开始日期。</span>
       <Button
         type="button" size="sm" variant="outline" class="ml-auto"
-        onclick={() => {
-          [startDate, endDate] = [endDate, startDate];
-          page = 1;
-        }}
+        onclick={() => onChange({ startDate: endDate, endDate: startDate })}
       >
         交换日期
       </Button>

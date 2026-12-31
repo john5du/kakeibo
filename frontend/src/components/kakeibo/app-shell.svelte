@@ -32,6 +32,11 @@
   } from "@/lib/environment";
   import ThemeToggle from "@/components/theme-toggle.svelte";
   import { emitToast } from "@/lib/toast";
+  import {
+    defaultTransactionFilterState,
+    serializeTransactionFiltersToSearch,
+    transactionDrilldownFilters
+  } from "@/lib/transactions-filter";
   import { invalidateLedgerViewCache } from "@/lib/view-cache";
   import type {
     AuthVerifyResponse,
@@ -129,7 +134,6 @@
   let ledgerView = $state<LedgerView>(initialUrl.ledgerView);
   let selectedYear = $state(initialUrl.year);
   let selectedMonth = $state<number>(initialUrl.month);
-  let txDrilldown = $state<TransactionDrilldown | null>(null);
   let selectedTripId = $state<number | null>(initialUrl.ledgerView === "trips" ? initialUrl.tripId : null);
   let offrampTab = $state<OfframpTab>(initialUrl.offrampTab);
   let settingsTab = $state<SettingsTab>(initialUrl.settingsTab);
@@ -188,9 +192,8 @@
 
   function currentSearch() {
     // Transactions view owns its own extended filter query parameters once active
-    const params = activeSection === "transactions"
-      ? new URLSearchParams(window.location.search)
-      : new URLSearchParams();
+    if (activeSection === "transactions") return window.location.search;
+    const params = new URLSearchParams();
     params.set("view", currentView);
     if (currentView === "yearly" || currentView === "monthly") {
       params.set("year", String(selectedYear));
@@ -217,8 +220,6 @@
     void loadBootstrap();
     const onPopState = () => {
       const next = readUrlState();
-      // The history entry contains the user’s latest filters, including searches after a drilldown.
-      txDrilldown = null;
       activeSection = next.section;
       if (next.section === "ledger") {
         ledgerView = next.ledgerView;
@@ -290,11 +291,19 @@
   }
 
   function navigateSection(section: NavSection, filter: TransactionDrilldown | null = null) {
-    txDrilldown = filter;
+    // Put drilldowns in history before mounting the destination. Reload,
+    // back and forward then use the exact same path as a direct bookmark.
+    let transactionSearch: string | undefined;
+    if (section === "transactions") {
+      if (!filter && (currentView === "yearly" || currentView === "monthly")) {
+        filter = { year: selectedYear, month: currentView === "monthly" ? selectedMonth : undefined };
+      }
+      transactionSearch = serializeTransactionFiltersToSearch(
+        filter ? transactionDrilldownFilters(filter) : defaultTransactionFilterState()
+      );
+    }
     activeSection = section;
-    // Push before the destination mounts. Its own filter sync (especially
-    // TransactionsView) may immediately replace the new entry.
-    const search = currentSearch();
+    const search = transactionSearch ?? currentSearch();
     if (window.location.search !== search) window.history.pushState(null, "", search);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -527,7 +536,6 @@
             categories={bootstrap.categories}
             accounts={bootstrap.accounts}
             {availableYears}
-            drilldown={txDrilldown}
             {refreshSignal}
             onDataChanged={handleDataChanged}
             onOpenTrip={(id) => selectLedgerView("trips", id)}

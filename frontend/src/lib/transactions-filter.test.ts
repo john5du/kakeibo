@@ -8,6 +8,7 @@ import {
   parseSourceFilter,
   readTransactionFiltersFromSearch,
   serializeTransactionFiltersToSearch,
+  transactionDrilldownFilters,
   type TransactionFilterState
 } from "./transactions-filter";
 import type { Transaction } from "./types";
@@ -98,6 +99,42 @@ describe("transactions-filter", () => {
     expect(parsed.page).toBe(1);
     expect(parseSourceFilter("normal")).toBe("normal");
     expect(parseSourceFilter("invalid")).toBe("all");
+  });
+
+  it("keeps annual, monthly and daily drilldowns when reopening their URLs", () => {
+    for (const filter of [
+      { year: 2025, direction: "expense", categoryId: 8 },
+      { year: 2026, month: 1, accountId: 3 },
+      { year: 2026, sourceType: "trip_settlement" },
+      { date: "2024-02-29" }
+    ] as const) {
+      const state = transactionDrilldownFilters(filter, today);
+      const search = serializeTransactionFiltersToSearch(state);
+      expect(readTransactionFiltersFromSearch(search, today)).toEqual(state);
+      const { date, ...rest } = { date: "", ...filter };
+      expect(buildTransactionFilterParams(state)).toEqual({
+        page: 1, pageSize: PAGE_SIZE,
+        ...(date ? { startDate: date, endDate: date } : rest)
+      });
+    }
+  });
+
+  it("normalizes bookmark numbers before sending requests or looking up cached results", () => {
+    for (const raw of ["-1", "1.5", "1e3", "0x42", "NaN", "9007199254740992"]) {
+      const state = readTransactionFiltersFromSearch(
+        `?year=${raw}&month=${raw}&cat=${raw}&acc=${raw}&page=${raw}`, today
+      );
+      expect(state).toEqual(defaultTransactionFilterState(today));
+    }
+    const state = readTransactionFiltersFromSearch("?year=2025&month=02&cat=012&acc=7&page=003&q=%20tea%20", today);
+    expect(buildTransactionFilterParams(state)).toEqual({
+      year: 2025, month: 2, categoryId: 12, accountId: 7, q: "tea", page: 3, pageSize: PAGE_SIZE
+    });
+    expect(buildTransactionFilterParams(readTransactionFiltersFromSearch("?year=all&month=5", today)))
+      .toEqual({ page: 1, pageSize: PAGE_SIZE });
+    const dates = readTransactionFiltersFromSearch("?mode=range&start=2026-02-29&end=2026-03-01", today);
+    expect(dates.startDate).toBe("");
+    expect(dates.endDate).toBe("2026-03-01");
   });
 
   it("builds TransactionFilterParams according to timeMode", () => {

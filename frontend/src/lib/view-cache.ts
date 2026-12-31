@@ -9,13 +9,34 @@ import type {
   YearlyAnalytics
 } from "@/lib/types";
 
-const MAX_TRANSACTION_CACHE_ENTRIES = 24;
-const MAX_NOTE_SUGGESTION_CACHE_ENTRIES = 48;
+// Reads and replacements both count as use. Bound retained ledger data even
+// when a long-lived PWA session browses many years or combinations of filters.
+function lruCache<K extends string | number, V>(capacity: number) {
+  const entries = new Map<K, V>();
+  return {
+    get(key: K) {
+      const value = entries.get(key);
+      if (value === undefined) return null;
+      entries.delete(key);
+      entries.set(key, value);
+      return value;
+    },
+    set(key: K, value: V) {
+      entries.delete(key);
+      entries.set(key, value);
+      if (entries.size > capacity) {
+        const oldest = entries.keys().next();
+        if (!oldest.done) entries.delete(oldest.value);
+      }
+    },
+    clear: () => entries.clear()
+  };
+}
 
-const yearlyCache = new Map<number, YearlyAnalytics>();
-const monthlyCache = new Map<string, MonthlyAnalytics>();
-const transactionsCache = new Map<string, TransactionListResult>();
-const noteSuggestionsCache = new Map<string, NoteSuggestion[]>();
+const yearlyCache = lruCache<number, YearlyAnalytics>(12);
+const monthlyCache = lruCache<string, MonthlyAnalytics>(24);
+const transactionsCache = lruCache<string, TransactionListResult>(24);
+const noteSuggestionsCache = lruCache<string, NoteSuggestion[]>(48);
 let tripsCache: TripSummary[] | null = null;
 let apiTokensCache: APIToken[] | null = null;
 let offrampCache: OfframpWorkspace | null = null;
@@ -41,12 +62,14 @@ export function transactionsCacheKey(params: TransactionFilterParams): string {
   ]);
 }
 
-export function noteSuggestionsCacheKey(params: {
+interface NoteSuggestionParams {
   q?: string;
   direction?: string;
   categoryId?: number;
   limit?: number;
-}): string {
+}
+
+export function noteSuggestionsCacheKey(params: NoteSuggestionParams): string {
   return JSON.stringify([
     params.q?.trim() ?? "",
     params.direction ?? "",
@@ -55,44 +78,16 @@ export function noteSuggestionsCacheKey(params: {
   ]);
 }
 
-export function getCachedNoteSuggestions(params: {
-  q?: string;
-  direction?: string;
-  categoryId?: number;
-  limit?: number;
-}): NoteSuggestion[] | null {
-  const key = noteSuggestionsCacheKey(params);
-  const hit = noteSuggestionsCache.get(key);
-  if (!hit) return null;
-  // Refresh insertion order for LRU eviction.
-  noteSuggestionsCache.delete(key);
-  noteSuggestionsCache.set(key, hit);
-  return hit;
+export function getCachedNoteSuggestions(params: NoteSuggestionParams): NoteSuggestion[] | null {
+  return noteSuggestionsCache.get(noteSuggestionsCacheKey(params));
 }
 
-export function setCachedNoteSuggestions(
-  params: {
-    q?: string;
-    direction?: string;
-    categoryId?: number;
-    limit?: number;
-  },
-  items: NoteSuggestion[]
-): void {
-  const key = noteSuggestionsCacheKey(params);
-  if (noteSuggestionsCache.has(key)) {
-    noteSuggestionsCache.delete(key);
-  } else if (noteSuggestionsCache.size >= MAX_NOTE_SUGGESTION_CACHE_ENTRIES) {
-    const oldestKey = noteSuggestionsCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      noteSuggestionsCache.delete(oldestKey);
-    }
-  }
-  noteSuggestionsCache.set(key, items);
+export function setCachedNoteSuggestions(params: NoteSuggestionParams, items: NoteSuggestion[]): void {
+  noteSuggestionsCache.set(noteSuggestionsCacheKey(params), items);
 }
 
 export function getCachedYearly(year: number): YearlyAnalytics | null {
-  return yearlyCache.get(year) ?? null;
+  return yearlyCache.get(year);
 }
 
 export function setCachedYearly(year: number, data: YearlyAnalytics): void {
@@ -100,7 +95,7 @@ export function setCachedYearly(year: number, data: YearlyAnalytics): void {
 }
 
 export function getCachedMonthly(year: number, month: number): MonthlyAnalytics | null {
-  return monthlyCache.get(monthlyKey(year, month)) ?? null;
+  return monthlyCache.get(monthlyKey(year, month));
 }
 
 export function setCachedMonthly(year: number, month: number, data: MonthlyAnalytics): void {
@@ -108,23 +103,14 @@ export function setCachedMonthly(year: number, month: number, data: MonthlyAnaly
 }
 
 export function getCachedTransactions(params: TransactionFilterParams): TransactionListResult | null {
-  return transactionsCache.get(transactionsCacheKey(params)) ?? null;
+  return transactionsCache.get(transactionsCacheKey(params));
 }
 
 export function setCachedTransactions(
   params: TransactionFilterParams,
   data: TransactionListResult
 ): void {
-  const key = transactionsCacheKey(params);
-  if (transactionsCache.has(key)) {
-    transactionsCache.delete(key);
-  } else if (transactionsCache.size >= MAX_TRANSACTION_CACHE_ENTRIES) {
-    const oldestKey = transactionsCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      transactionsCache.delete(oldestKey);
-    }
-  }
-  transactionsCache.set(key, data);
+  transactionsCache.set(transactionsCacheKey(params), data);
 }
 
 export function getCachedTrips(): TripSummary[] | null {
