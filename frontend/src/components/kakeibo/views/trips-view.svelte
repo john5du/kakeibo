@@ -262,14 +262,14 @@
 
                 <!-- Right Figures & Independent Action Cluster -->
                 <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between lg:grid lg:grid-cols-[9.25rem_9.25rem_9.25rem_8.75rem] lg:items-center lg:gap-4">
-                  <div class="grid min-w-0 gap-1.5 [overflow-wrap:anywhere] min-[520px]:grid-cols-3 md:gap-3 lg:contents">
-                    <div class="flex min-w-0 items-center justify-between gap-2 min-[520px]:block lg:text-right">
+                  <div class="grid min-w-0 gap-2 [overflow-wrap:anywhere] min-[360px]:grid-cols-3 md:gap-3 lg:contents">
+                    <div class="flex min-w-0 items-center justify-between gap-2 min-[360px]:block lg:text-right">
                       <div class="shrink-0 text-xs text-muted-foreground lg:hidden">总花费</div>
                       <div class="num mt-0.5 font-mono text-sm font-medium text-foreground lg:mt-0">
                         {formatCNY(trip.totalCny)}
                       </div>
                     </div>
-                    <div class="flex min-w-0 items-center justify-between gap-2 min-[520px]:block lg:text-right">
+                    <div class="flex min-w-0 items-center justify-between gap-2 min-[360px]:block lg:text-right">
                       <div class="shrink-0 text-xs text-muted-foreground lg:hidden">同行分摊</div>
                       <div class={cn(
                         "num mt-0.5 font-mono text-sm font-medium lg:mt-0",
@@ -278,7 +278,7 @@
                         {decimalToNumber(trip.splitReimbursementCny) > 0 ? formatCNY(trip.splitReimbursementCny) : "¥0.00"}
                       </div>
                     </div>
-                    <div class="flex min-w-0 items-center justify-between gap-2 min-[520px]:block lg:text-right">
+                    <div class="flex min-w-0 items-center justify-between gap-2 min-[360px]:block lg:text-right">
                       <div class="shrink-0 text-xs text-muted-foreground lg:hidden">
                         {trip.status === "settled" ? "入主账净额" : "预计净额"}
                       </div>

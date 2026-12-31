@@ -49,7 +49,7 @@
       </p>
     </div>
 
-    <label class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none focus-within:outline-2 focus-within:outline-[var(--ring)]">
+    <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none focus-within:outline-2 focus-within:outline-[var(--ring)] pointer-coarse:min-h-10">
       <input
         type="checkbox"
         bind:checked={showExFeeCompare}
@@ -106,7 +106,7 @@
             </div>
 
             <!-- Right aligned metrics + actions -->
-            <div class="flex shrink-0 flex-wrap items-center justify-between gap-4 lg:flex-nowrap lg:justify-end">
+            <div class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 md:gap-4 lg:flex-nowrap lg:justify-end">
               <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-left sm:grid-cols-4 sm:text-right md:w-auto md:grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] md:gap-x-4 xl:gap-x-5">
                 <div>
                   <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">净用 USDC</p>
@@ -153,7 +153,7 @@
                 </div>
               </div>
 
-              <div class="ml-auto inline-flex shrink-0 items-center gap-1 md:ml-0">
+              <div class="ml-auto inline-flex w-full shrink-0 items-center justify-end gap-1 border-t border-border/60 pt-2 md:ml-0 md:w-auto md:border-t-0 md:pt-0">
                 <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(u)} title="编辑" aria-label={`编辑 ${formatUSDTUsageLabel(u)}`}>
                   <Pencil class="size-3.5" aria-hidden="true" />
                 </Button>

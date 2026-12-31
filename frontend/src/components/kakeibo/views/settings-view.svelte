@@ -57,6 +57,19 @@
       ? window.matchMedia("(min-width: 48rem)").matches
       : true
   );
+  let tablistEl = $state<HTMLDivElement | null>(null);
+  let tabFadeLeft = $state(false);
+  let tabFadeRight = $state(false);
+
+  function updateTabFades() {
+    if (!tablistEl || isDesktopNav) {
+      tabFadeLeft = false;
+      tabFadeRight = false;
+      return;
+    }
+    tabFadeLeft = tablistEl.scrollLeft > 2;
+    tabFadeRight = tablistEl.scrollLeft + tablistEl.clientWidth < tablistEl.scrollWidth - 2;
+  }
 
   $effect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -64,6 +77,7 @@
     isDesktopNav = mq.matches;
     const onChange = (event: MediaQueryListEvent) => {
       isDesktopNav = event.matches;
+      updateTabFades();
     };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
@@ -72,7 +86,16 @@
   $effect(() => {
     const id = `settings-tab-${activeTab}`;
     if (isDesktopNav || typeof document === "undefined") return;
-    document.getElementById(id)?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    document.getElementById(id)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    updateTabFades();
+  });
+
+  $effect(() => {
+    if (!tablistEl || isDesktopNav || typeof ResizeObserver === "undefined") return;
+    updateTabFades();
+    const ro = new ResizeObserver(updateTabFades);
+    ro.observe(tablistEl);
+    return () => ro.disconnect();
   });
 
   const TABS = [
@@ -125,45 +148,61 @@
 
   <div class="flex flex-col gap-5 md:flex-row md:items-start md:gap-8 lg:gap-10">
     <!-- Left Navigation Sidebar (horizontal scroll strip on mobile, sticky rail on desktop) -->
-    <div
-      role="tablist"
-      aria-label="设置分组"
-      aria-orientation={isDesktopNav ? "vertical" : "horizontal"}
-      class="flex shrink-0 items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:sticky md:top-20 md:w-48 md:flex-col md:items-stretch md:gap-1 md:overflow-visible md:pb-0 lg:w-56"
-    >
-      {#each TABS as tab, index (tab.id)}
-        <button
-          type="button"
-          role="tab"
-          id={`settings-tab-${tab.id}`}
-          aria-controls="settings-panel"
-          tabindex={activeTab === tab.id ? 0 : -1}
-          onkeydown={(event) => handleTabKey(event, index)}
-          aria-selected={activeTab === tab.id}
-          onclick={() => (activeTab = tab.id)}
-          class={cn(
-            "ui-control surface-transition focus-ring-inset relative flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-pill border px-3.5 py-2 font-display text-sm md:w-full md:justify-start md:gap-3",
-            activeTab === tab.id
-              ? "border-border bg-sheet font-semibold text-foreground"
-              : "border-transparent bg-transparent font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-          )}
-        >
-          {#if activeTab === tab.id}
-            <span
-              aria-hidden="true"
-              class="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] rounded-pill bg-primary-signal md:inset-x-auto md:inset-y-2 md:bottom-auto md:left-0 md:h-auto md:w-[3px]"
-            ></span>
-          {/if}
-          <tab.icon
+    <div class="relative min-w-0 shrink-0 border-b border-border pb-2 md:sticky md:top-20 md:w-48 md:border-b-0 md:pb-0 lg:w-56">
+      <div
+        bind:this={tablistEl}
+        onscroll={updateTabFades}
+        role="tablist"
+        aria-label="设置分组"
+        aria-orientation={isDesktopNav ? "vertical" : "horizontal"}
+        class="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-col md:items-stretch md:gap-1 md:overflow-visible"
+      >
+        {#each TABS as tab, index (tab.id)}
+          <button
+            type="button"
+            role="tab"
+            id={`settings-tab-${tab.id}`}
+            aria-controls="settings-panel"
+            tabindex={activeTab === tab.id ? 0 : -1}
+            onkeydown={(event) => handleTabKey(event, index)}
+            aria-selected={activeTab === tab.id}
+            onclick={() => (activeTab = tab.id)}
             class={cn(
-              "size-4 shrink-0",
-              activeTab === tab.id ? "text-primary-signal" : "text-muted-foreground"
+              "ui-control surface-transition focus-ring-inset relative flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-pill border px-3.5 py-2 font-display text-sm md:w-full md:justify-start md:gap-3",
+              activeTab === tab.id
+                ? "border-border bg-sheet font-semibold text-foreground"
+                : "border-transparent bg-transparent font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
             )}
-            aria-hidden="true"
-          />
-          <span>{tab.label}</span>
-        </button>
-      {/each}
+          >
+            {#if activeTab === tab.id}
+              <span
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] rounded-pill bg-primary-signal md:inset-x-auto md:inset-y-2 md:bottom-auto md:left-0 md:h-auto md:w-[3px]"
+              ></span>
+            {/if}
+            <tab.icon
+              class={cn(
+                "size-4 shrink-0",
+                activeTab === tab.id ? "text-primary-signal" : "text-muted-foreground"
+              )}
+              aria-hidden="true"
+            />
+            <span>{tab.label}</span>
+          </button>
+        {/each}
+      </div>
+      {#if tabFadeLeft}
+        <span
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background to-transparent md:hidden"
+        ></span>
+      {/if}
+      {#if tabFadeRight}
+        <span
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-background to-transparent md:hidden"
+        ></span>
+      {/if}
     </div>
 
     <!-- Right Content Panel -->

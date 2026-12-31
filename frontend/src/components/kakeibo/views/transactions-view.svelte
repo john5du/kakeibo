@@ -591,11 +591,18 @@
 />
 
 <style>
-  @media (width < 24rem) {
+  @media (width < 40rem) {
     .month-totals {
+      display: grid;
       width: 100%;
-      gap: var(--space-2xs);
-      justify-content: space-between;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-xs);
+      border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+      padding-top: var(--space-xs);
+    }
+    .month-totals > span {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     .month-totals .num { display: block; }
   }

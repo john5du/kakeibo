@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Download, RotateCcw, Search, SlidersHorizontal } from "@lucide/svelte";
+  import { Download, RotateCcw, Search, SlidersHorizontal, X } from "@lucide/svelte";
 
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@
     formatForeign,
     formatImpliedRate,
     isNegativeDecimal,
+    ledgerToday,
     maxCNYLength
   } from "@/lib/format";
   import {
@@ -113,6 +114,88 @@
         : filterCurrency
   );
 
+  const defaultYear = String(ledgerToday().year);
+
+  const activeFilterChips = $derived.by(() => {
+    const chips: { key: string; label: string; clear: () => void }[] = [];
+    const isCustomTime =
+      timeMode === "range" ||
+      timeMode === "all" ||
+      filterMonth !== "all" ||
+      filterYear !== defaultYear;
+    if (isCustomTime) {
+      const timeLabel =
+        timeMode === "range"
+          ? `${startDate || "不限"} ~ ${endDate || "不限"}`
+          : timeMode === "all" || filterYear === "all"
+            ? "全部时间"
+            : `${filterYear} 年${filterMonth === "all" ? "" : ` ${filterMonth} 月`}`;
+      chips.push({
+        key: "time",
+        label: timeLabel,
+        clear: () => {
+          timeMode = "ym";
+          filterYear = defaultYear;
+          filterMonth = "all";
+          startDate = "";
+          endDate = "";
+          page = 1;
+        }
+      });
+    }
+    if (filterDirection !== "all") {
+      chips.push({
+        key: "direction",
+        label: filterDirection === "income" ? "仅收入" : "仅支出",
+        clear: () => {
+          filterDirection = "all";
+          page = 1;
+        }
+      });
+    }
+    if (filterCategoryId !== "all") {
+      chips.push({
+        key: "category",
+        label: selectedCategoryLabel,
+        clear: () => {
+          filterCategoryId = "all";
+          page = 1;
+        }
+      });
+    }
+    if (filterAccountId !== "all") {
+      chips.push({
+        key: "account",
+        label: selectedAccountLabel,
+        clear: () => {
+          filterAccountId = "all";
+          page = 1;
+        }
+      });
+    }
+    if (filterCurrency !== "all") {
+      chips.push({
+        key: "currency",
+        label: selectedCurrencyLabel,
+        clear: () => {
+          filterCurrency = "all";
+          page = 1;
+        }
+      });
+    }
+    if (filterSource !== "all") {
+      chips.push({
+        key: "source",
+        label: SOURCE_LABELS[filterSource],
+        clear: () => {
+          filterSource = "all";
+          page = 1;
+        }
+      });
+    }
+    return chips;
+  });
+
   const filterDescription = $derived([
     timeMode === "range"
       ? `${startDate || "不限起始"} 至 ${endDate || "不限结束"}`
@@ -166,21 +249,39 @@
     >
       <SlidersHorizontal class="size-4" aria-hidden="true" />
       <span>{filtersOpen ? "收起" : "筛选"}</span>
-      {#if hasActiveFilters && !filtersOpen}
-        <span class="size-1.5 shrink-0 rounded-pill bg-primary-signal" aria-hidden="true"></span>
+      {#if activeFilterChips.length > 0 && !filtersOpen}
+        <span class="num rounded-pill bg-primary px-1.5 py-0.5 font-mono text-[11px] leading-none text-primary-foreground">
+          {activeFilterChips.length}
+        </span>
       {/if}
     </Button>
     {#if !filtersOpen}
-      <div class="col-span-2 flex items-center justify-between gap-2 text-sm lg:hidden">
-        <span class="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{filterDescription}</span>
-        <div class="ml-auto flex shrink-0 items-center gap-1.5">
+      <div class="col-span-2 flex min-w-0 items-center gap-2 text-sm lg:hidden">
+        {#if activeFilterChips.length > 0}
+          <div class="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {#each activeFilterChips as chip (chip.key)}
+              <button
+                type="button"
+                onclick={chip.clear}
+                aria-label={`移除筛选：${chip.label}`}
+                class="surface-transition focus-ring inline-flex min-h-8 shrink-0 items-center gap-1 rounded-pill border border-border bg-sheet px-2 py-0.5 font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-hover pointer-coarse:min-h-9"
+              >
+                <span class="max-w-[10rem] truncate">{chip.label}</span>
+                <X class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </button>
+            {/each}
+          </div>
+          <Button type="button" variant="ghost" size="sm" onclick={onReset} class="shrink-0 gap-1 px-2 text-muted-foreground">
+            <RotateCcw class="size-3.5" aria-hidden="true" />重置
+          </Button>
+        {:else}
+          <span class="min-w-0 truncate text-muted-foreground">{filterDescription}</span>
           {#if hasActiveFilters}
-            <Button type="button" variant="ghost" size="sm" onclick={onReset} class="gap-1 px-2 text-muted-foreground">
+            <Button type="button" variant="ghost" size="sm" onclick={onReset} class="ml-auto shrink-0 gap-1 px-2 text-muted-foreground">
               <RotateCcw class="size-3.5" aria-hidden="true" />重置
             </Button>
           {/if}
-          {@render exportButton()}
-        </div>
+        {/if}
       </div>
     {/if}
 
@@ -412,9 +513,9 @@
             </div>
           {/if}
         {:else if timeMode === "range"}
-          <div class="grid w-full gap-2 min-[400px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[400px]:items-center sm:w-auto">
+          <div class="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
             <label class="flex min-w-0 items-center gap-2">
-              <span class="shrink-0 text-sm min-[400px]:sr-only">开始</span>
+              <span class="shrink-0 text-sm sm:sr-only">开始</span>
               <Input
                 type="date"
                 size="sm"
@@ -428,9 +529,9 @@
                 class="font-mono max-sm:px-2 sm:w-40"
               />
             </label>
-            <span class="hidden text-sm text-muted-foreground min-[400px]:inline">至</span>
+            <span class="hidden text-sm text-muted-foreground sm:inline">至</span>
             <label class="flex min-w-0 items-center gap-2">
-              <span class="shrink-0 text-sm min-[400px]:sr-only">结束</span>
+              <span class="shrink-0 text-sm sm:sr-only">结束</span>
               <Input
                 type="date"
                 size="sm"

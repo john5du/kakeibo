@@ -121,7 +121,7 @@
 
   <div class="overflow-hidden rounded-pill border border-input bg-card">
     <!-- Single-row split trigger aligned with Input height -->
-    <div class="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] divide-x divide-border">
+    <div class="grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] divide-x divide-border">
       <button
         {id}
         type="button"
@@ -130,13 +130,13 @@
         aria-label={`${label}日期：${dateText}`}
         onclick={() => togglePicker("date")}
         class={cn(
-          "surface-transition focus-ring-inset relative flex min-h-[2.125rem] min-w-0 items-center justify-between gap-1 px-2.5 text-left lg:min-h-[2.375rem] pointer-coarse:min-h-[2.625rem]",
+          "surface-transition focus-ring-inset relative flex min-h-[2.125rem] min-w-0 items-center justify-between gap-1 px-2 text-left sm:px-2.5 lg:min-h-[2.375rem] pointer-coarse:min-h-[2.625rem]",
           openPicker === "date" ? "bg-selection/45" : "hover:bg-surface-subtle/50"
         )}
       >
         <span class="flex min-w-0 items-center gap-1.5">
           <Calendar class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span class="num truncate font-mono text-sm font-medium text-foreground">
+          <span class="num truncate font-mono text-[13px] font-medium text-foreground sm:text-sm">
             {dateText}
           </span>
         </span>
@@ -160,13 +160,13 @@
         aria-label={`${label}时间：${timeText}`}
         onclick={() => togglePicker("time")}
         class={cn(
-          "surface-transition focus-ring-inset relative flex min-h-[2.125rem] min-w-0 items-center justify-between gap-1 px-2.5 text-left lg:min-h-[2.375rem] pointer-coarse:min-h-[2.625rem]",
+          "surface-transition focus-ring-inset relative flex min-h-[2.125rem] min-w-0 items-center justify-between gap-1 px-2 text-left sm:px-2.5 lg:min-h-[2.375rem] pointer-coarse:min-h-[2.625rem]",
           openPicker === "time" ? "bg-selection/45" : "hover:bg-surface-subtle/50"
         )}
       >
         <span class="flex min-w-0 items-center gap-1.5">
           <Clock class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span class="num truncate font-mono text-sm font-medium text-foreground">
+          <span class="num truncate font-mono text-[13px] font-medium text-foreground sm:text-sm">
             {timeText}
           </span>
         </span>
@@ -198,7 +198,7 @@
                 aria-pressed={active}
                 onclick={() => selectDate(item.year, item.month, item.day)}
                 class={cn(
-                  "surface-transition focus-ring min-h-7 min-w-0 rounded-pill border px-2 font-body text-xs",
+                  "surface-transition focus-ring min-h-7 min-w-0 rounded-pill border px-2.5 font-body text-xs pointer-coarse:min-h-10",
                   active
                     ? "border-primary-signal bg-selection font-medium text-selection-foreground"
                     : "border-border bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle"
@@ -212,7 +212,7 @@
           <button
             type="button"
             onclick={() => (openPicker = null)}
-            class="surface-transition focus-ring min-h-7 min-w-0 shrink-0 rounded-pill px-2 font-display text-xs font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+            class="surface-transition focus-ring min-h-7 min-w-0 shrink-0 rounded-pill px-2.5 font-display text-xs font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground pointer-coarse:min-h-10"
           >
             收起
           </button>
@@ -224,7 +224,7 @@
             aria-label="上个月"
             disabled={viewYear <= 1970 && viewMonth === 1}
             onclick={() => stepMonth(-1)}
-            class="surface-transition focus-ring flex min-h-8 min-w-8 items-center justify-center rounded-pill border border-border bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
+            class="surface-transition focus-ring flex min-h-8 min-w-8 items-center justify-center rounded-pill border border-border bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
           >
             <ChevronLeft class="size-4" aria-hidden="true" />
           </button>
@@ -238,7 +238,7 @@
             aria-label="下个月"
             disabled={viewYear >= 2100 && viewMonth === 12}
             onclick={() => stepMonth(1)}
-            class="surface-transition focus-ring flex min-h-8 min-w-8 items-center justify-center rounded-pill border border-border bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
+            class="surface-transition focus-ring flex min-h-8 min-w-8 items-center justify-center rounded-pill border border-border bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
           >
             <ChevronRight class="size-4" aria-hidden="true" />
           </button>
@@ -264,7 +264,7 @@
                 aria-current={isToday ? "date" : undefined}
                 onclick={() => selectDate(viewYear, viewMonth, day)}
                 class={cn(
-                  "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-sm sm:min-h-8",
+                  "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-sm sm:min-h-8 pointer-coarse:min-h-10",
                   selected
                     ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
                     : isToday
@@ -290,14 +290,14 @@
             <button
               type="button"
               onclick={setCurrentTime}
-              class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill px-2 font-display text-xs font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+              class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill px-2.5 font-display text-xs font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground pointer-coarse:min-h-10"
             >
               此刻
             </button>
             <button
               type="button"
               onclick={() => (openPicker = null)}
-              class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill border border-border bg-card px-2.5 font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-subtle"
+              class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill border border-border bg-card px-2.5 font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-subtle pointer-coarse:min-h-10"
             >
               完成
             </button>
@@ -312,7 +312,7 @@
               aria-pressed={selected}
               onclick={() => selectPresetTime(preset)}
               class={cn(
-                "num surface-transition focus-ring-inset flex min-h-8 min-w-0 items-center justify-center rounded-pill border font-mono text-xs",
+                "num surface-transition focus-ring-inset flex min-h-8 min-w-0 items-center justify-center rounded-pill border font-mono text-xs pointer-coarse:min-h-10",
                 selected
                   ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
                   : "border-border/80 bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle"

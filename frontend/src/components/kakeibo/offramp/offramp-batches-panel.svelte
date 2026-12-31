@@ -75,7 +75,7 @@
           aria-pressed={filter === tab.id}
           onclick={() => (filter = tab.id as typeof filter)}
           class={cn(
-            "surface-transition focus-ring-inset inline-flex min-h-8 shrink-0 items-center rounded-pill px-2.5 py-1 font-display",
+            "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
             filter === tab.id
               ? "bg-card font-semibold text-foreground ring-1 ring-border"
               : "font-medium text-muted-foreground hover:text-foreground"
@@ -145,7 +145,7 @@
             </div>
 
             <!-- Right financial metrics + actions -->
-            <div class="flex shrink-0 flex-wrap items-center justify-between gap-4 lg:flex-nowrap lg:justify-end">
+            <div class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 md:gap-4 lg:flex-nowrap lg:justify-end">
               <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-left sm:grid-cols-4 sm:text-right md:w-auto md:grid-cols-[8rem_8.5rem_8.5rem_6.5rem] md:gap-x-5">
                 <div>
                   <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">起始 USDT / 成本</p>
@@ -184,7 +184,7 @@
                 </div>
               </div>
 
-              <div class="ml-auto inline-flex shrink-0 items-center gap-1 md:ml-0">
+              <div class="ml-auto inline-flex w-full shrink-0 items-center justify-end gap-1 border-t border-border/60 pt-2 md:ml-0 md:w-auto md:border-t-0 md:pt-0">
                 <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(b)} aria-label={`编辑 ${formatBatchLabel(b)}`}>
                   <Pencil class="size-3.5" aria-hidden="true" />
                 </Button>

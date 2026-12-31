@@ -19,7 +19,7 @@
   <div class="flex overflow-x-auto px-2 py-3 sm:px-4">
     {#each days as day (day.date)}
       <button type="button" aria-pressed={activeDate === day.date}
-        class="group focus-ring-inset num flex min-w-24 flex-1 flex-col items-center px-2 py-1 text-xs hover:bg-surface-subtle/60 aria-pressed:bg-selection"
+        class="group focus-ring-inset num flex min-w-[4.75rem] flex-1 flex-col items-center px-2 py-1 text-xs hover:bg-surface-subtle/60 aria-pressed:bg-selection sm:min-w-24"
         onclick={() => onSelect(activeDate === day.date ? null : day.date)}>
         <span class="flex h-32 w-full flex-col items-center justify-end gap-1 border-b border-rule-2">
           <span class="whitespace-nowrap">{formatCNY(day.amountCny)}</span>
@@ -31,4 +31,9 @@
       </button>
     {/each}
   </div>
+  {#if days.length > 4}
+    <div class="border-t border-border bg-surface-subtle/25 px-4 py-1.5 text-center font-body text-[11px] text-muted-foreground sm:hidden">
+      左右滑动查看更多日期
+    </div>
+  {/if}
 </section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronRight } from "@lucide/svelte";
   import { firstWeekdayOfMonth } from "@/lib/entry";
   import { decimalToNumber, formatCNY } from "@/lib/format";
   import type { MonthlyAnalytics } from "@/lib/types";
@@ -10,6 +11,7 @@
   } = $props();
 
   let income = $state(false);
+  let previewTouch = false;
   const field = $derived(income ? "incomeCny" : "expenseCny");
   const peak = $derived(Math.max(...data.days.map((day) => decimalToNumber(day[field]))));
   const firstColumn = $derived(firstWeekdayOfMonth(data.year, data.month) + 1);
@@ -26,7 +28,7 @@
     <h2 class="text-base">收支日历</h2>
     <div class="flex self-stretch text-sm font-medium">
       {#each ["支出", "收入"] as label, i (label)}
-        <button type="button" class="focus-ring-inset min-h-[3.25rem] px-3 font-display text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+        <button type="button" class="focus-ring-inset min-h-11 px-3 font-display text-muted-foreground hover:text-foreground sm:min-h-[3.25rem]"
           aria-pressed={income === Boolean(i)} onclick={() => (income = Boolean(i))}>{label}</button>
       {/each}
     </div>
@@ -46,8 +48,15 @@
           data-level={level(day[field])}
           aria-label={`${data.month} 月 ${day.day} 日，收入 ${formatCNY(day.incomeCny)}，支出 ${formatCNY(day.expenseCny)}，${day.count} 笔流水`}
           onpointerenter={(e) => { if (e.pointerType === "mouse") period = day.day; }}
+          onpointerdown={(e) => {
+            previewTouch = e.pointerType === "touch" && period !== day.day;
+          }}
           onfocus={() => (period = day.day)}
-          onclick={() => onSelect(day.day)}
+          onclick={() => {
+            period = day.day;
+            if (!previewTouch) onSelect(day.day);
+            previewTouch = false;
+          }}
         >{day.day}</button>
       {/each}
     </div>
@@ -63,8 +72,15 @@
       {/if}
     </div>
   </div>
-  <div class="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle/30 px-4 py-2 text-sm sm:px-6">
-    <span>{period} 日 <span class="num text-xs text-muted-foreground">{active.count} 笔</span></span>
+  <div class="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle/30 px-4 py-1.5 text-sm sm:px-6">
+    <button
+      type="button"
+      class="focus-ring-inset inline-flex min-h-9 items-center gap-1 font-display font-semibold hover:text-primary-signal pointer-coarse:min-h-11"
+      onclick={() => onSelect(period)}
+    >
+      {period} 日 <span class="num ml-1 text-xs font-normal text-muted-foreground">{active.count} 笔</span>
+      <ChevronRight class="size-3.5" aria-hidden="true" />
+    </button>
     <span>{income ? "收入" : "支出"} <span class="num font-medium">{formatCNY(active[field])}</span></span>
   </div>
 </section>

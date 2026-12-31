@@ -296,6 +296,18 @@
     selectedTripId = tripId;
     navigateSection("ledger");
   }
+
+  function handleMobileNavClick(section: NavSection) {
+    if (section === activeSection) {
+      if (section === "ledger" && ledgerView === "trips" && selectedTripId !== null) {
+        selectLedgerView("trips", null);
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return;
+    }
+    navigateSection(section);
+  }
 </script>
 
 {#snippet ledgerTabs()}
@@ -348,7 +360,7 @@
           <button
             type="button"
             data-nav-tab
-            onclick={() => navigateSection(item.id)}
+            onclick={() => handleMobileNavClick(item.id)}
             aria-current={activeSection === item.id ? "page" : undefined}
             class={cn(
               "ui-control surface-transition focus-ring-inset relative -mb-[2px] flex h-full items-center gap-1.5 whitespace-nowrap border-b-2 px-2 lg:px-3.5 font-display text-sm font-medium",
@@ -363,7 +375,7 @@
         {/each}
       </nav>
 
-      <div class="ml-auto flex shrink-0 items-center sm:gap-1.5">
+      <div class="ml-auto flex shrink-0 items-center gap-1.5">
         {#if bootstrap}
           <Button
             type="button"
@@ -409,7 +421,7 @@
   <div
     id="main-workspace"
     tabindex="-1"
-    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] outline-none sm:pt-6 md:pb-10"
+    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none sm:pt-6 md:pb-10"
   >
     <PwaStatusBar />
     {#if loading}
@@ -538,7 +550,7 @@
         <button
           type="button"
           data-nav-tab
-          onclick={() => navigateSection(item.id)}
+          onclick={() => handleMobileNavClick(item.id)}
           aria-current={activeSection === item.id ? "page" : undefined}
           class={cn(
             "surface-transition focus-ring-inset relative -mt-[2px] flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap border-t-2 py-1.5 font-display text-xs font-medium",

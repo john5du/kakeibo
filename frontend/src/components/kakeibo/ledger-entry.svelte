@@ -64,7 +64,7 @@
       {direction === "expense" ? `-${amount}` : amount}
     </span>
     {#if feeSplit?.hasFee}
-      <div class="text-xs font-normal leading-snug text-muted-foreground sm:whitespace-nowrap">
+      <div class="text-[11px] font-normal leading-snug text-muted-foreground sm:whitespace-nowrap sm:text-xs">
         {formatCNY(feeSplit.actualCny)} + 手续费 {formatCNY(feeSplit.feeCny)}
       </div>
     {/if}
@@ -75,7 +75,7 @@
     {/if}
   </div>
 
-  <div class="actions flex items-center justify-end gap-1">
+  <div class="actions flex items-center justify-end gap-1.5">
     {#if settlement}
       <button
         type="button"

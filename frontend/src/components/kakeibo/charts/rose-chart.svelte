@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronRight } from "@lucide/svelte";
   import { buildRoseCallouts, buildRoseSlices, describeRingSectorPath } from "@/lib/analytics";
   import { formatCNY } from "@/lib/format";
   import type { CategoryAggregate } from "@/lib/types";
@@ -132,9 +133,19 @@
           <span class="num font-medium text-foreground">{formatCNY(active.item.amountCny)}</span>
           <span class="num font-semibold text-primary-signal">{active.item.percentage}%</span>
         </div>
-        <span class="ml-auto shrink-0 text-muted-foreground">
-          <span class="num font-medium text-foreground">{active.item.count}</span> 笔
-        </span>
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          <span class="text-muted-foreground">
+            <span class="num font-medium text-foreground">{active.item.count}</span> 笔
+          </span>
+          <button
+            type="button"
+            onclick={() => onSelect(active.item)}
+            class="focus-ring inline-flex min-h-8 items-center gap-0.5 font-display text-xs font-medium text-primary-signal hover:underline pointer-coarse:min-h-10"
+          >
+            <span>查看流水</span>
+            <ChevronRight class="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
       {:else}
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span class="text-muted-foreground">占比最高</span>

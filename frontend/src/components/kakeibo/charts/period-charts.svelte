@@ -68,12 +68,17 @@
       </div>
       <TrendPlot {series} {through} balance bind:period {onSelect} />
       <div class="chart-caption">
-        <span class="inline-flex flex-wrap items-baseline gap-x-2">
-          {period} 月结余
-          <span class="num font-medium {isNegativeDecimal(active.balanceCny) ? 'text-destructive-muted' : 'text-foreground'}">
+        <button
+          type="button"
+          class="focus-ring-inset inline-flex min-h-9 items-center gap-1 font-display font-semibold hover:text-primary-signal pointer-coarse:min-h-11"
+          onclick={() => onSelect(period)}
+        >
+          <span>{period} 月结余</span>
+          <span class="num ml-1 font-medium {isNegativeDecimal(active.balanceCny) ? 'text-destructive-muted' : 'text-foreground'}">
             {formatCNY(active.balanceCny)}
           </span>
-        </span>
+          <ChevronRight class="size-3.5" aria-hidden="true" />
+        </button>
         <span class="text-muted-foreground">超支 <span class="num">{deficits}</span> 个月</span>
       </div>
     </section>
@@ -105,6 +110,9 @@
       min-height: 3rem;
       row-gap: 0;
     }
-    .chart-caption { padding-bottom: var(--space-xs); }
+    .chart-caption {
+      row-gap: var(--space-3xs);
+      padding-block: var(--space-xs);
+    }
   }
 </style>

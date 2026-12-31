@@ -5,8 +5,12 @@ html {
      propagates to the viewport instead of turning body into a scroll container
      that unsticks the sticky header. */
   scrollbar-color: var(--color-muted) var(--color-paper);
-  scrollbar-gutter: stable;
   scroll-padding-top: calc(var(--space-2xl) + env(safe-area-inset-top));
+}
+@media (width >= 48rem) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 body {
   overflow-x: clip;
@@ -79,6 +83,10 @@ svg {
 }
 button, input, select, textarea {
   font: inherit;
+}
+button, a, [role="button"], select, summary, input, textarea, label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 button:enabled, [role="button"]:not([aria-disabled="true"]) {
   cursor: pointer;

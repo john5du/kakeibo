@@ -13,14 +13,14 @@
   };
 
   const dialogContentBaseClassName =
-    "fixed z-[400] flex w-full flex-col gap-0 overflow-hidden rounded-none border-2 border-rule-strong bg-card text-foreground " +
-    "inset-x-0 bottom-0 max-h-[min(94dvh,calc(100dvh-env(safe-area-inset-top)))] border-b-0 p-0 " +
+    "fixed z-[400] flex w-full flex-col gap-0 overflow-hidden rounded-none border-x-0 border-t-2 border-b-0 border-rule-strong bg-card text-foreground " +
+    "inset-x-0 bottom-0 max-h-[min(94dvh,calc(100dvh-env(safe-area-inset-top)))] p-0 " +
     "data-[state=open]:animate-slide-in-up data-[state=closed]:animate-slide-out-down " +
-    "sm:inset-x-auto sm:bottom-auto sm:left-[50%] sm:top-[50%] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:border-b-2 sm:p-0 " +
+    "sm:inset-x-auto sm:bottom-auto sm:left-[50%] sm:top-[50%] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:border-2 sm:p-0 " +
     "sm:data-[state=open]:animate-dialog-in sm:data-[state=closed]:animate-dialog-out";
 
   const dialogCloseClassName =
-    "ui-control surface-transition focus-ring-inset absolute right-2 top-2.5 z-20 flex h-8 w-8 items-center justify-center whitespace-nowrap rounded-pill bg-transparent p-0 text-muted-foreground hover:bg-surface-subtle hover:text-foreground sm:right-4 sm:top-3 short-screen:top-1";
+    "ui-control surface-transition focus-ring-inset absolute right-1.5 top-1.5 z-20 flex h-8 w-8 items-center justify-center whitespace-nowrap rounded-pill bg-transparent p-0 text-muted-foreground hover:bg-surface-subtle hover:text-foreground sm:right-4 sm:top-3 short-screen:top-1";
 
   type Props = BitsDialogContentProps & {
     size?: DialogSize;

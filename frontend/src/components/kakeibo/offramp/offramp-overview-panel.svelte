@@ -110,10 +110,10 @@
 <div class="space-y-4 sm:space-y-6">
   <!-- Top 4 Core KPIs + Conservation & FX Allowance Strip -->
   <div class="almanac-sheet">
-    <div class="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
-      <div class="min-w-0 space-y-1 bg-card p-4 sm:p-5">
+    <div class="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
+      <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">原池持仓均价 (CNY/USDT)</p>
-        <p class="num font-mono text-xl font-medium tracking-tight text-foreground xl:text-2xl">
+        <p class="num font-mono text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere] min-[380px]:text-lg sm:text-xl xl:text-2xl">
           {formatRate(ov.poolAvgCostCnyPerUsdt, 6)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
@@ -121,9 +121,9 @@
         </p>
       </div>
 
-      <div class="min-w-0 space-y-1 bg-card p-4 sm:p-5">
+      <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">当前 USDT / USDC 持仓</p>
-        <p class="num font-mono text-xl font-medium tracking-tight text-foreground xl:text-2xl">
+        <p class="num font-mono text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere] min-[380px]:text-lg sm:text-xl xl:text-2xl">
           {formatQty(ov.holdingUsdt, 3)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
@@ -131,9 +131,9 @@
         </p>
       </div>
 
-      <div class="min-w-0 space-y-1 bg-card p-4 sm:p-5">
+      <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">原池持仓总成本</p>
-        <p class="num font-mono text-xl font-medium tracking-tight text-foreground xl:text-2xl">
+        <p class="num font-mono text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere] min-[380px]:text-lg sm:text-xl xl:text-2xl">
           {formatCNY(ov.holdingCostCny)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
@@ -141,10 +141,10 @@
         </p>
       </div>
 
-      <div class="min-w-0 space-y-1 bg-card p-4 sm:p-5">
+      <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">已实现成本差（负数=汇损）</p>
         <div class="flex flex-wrap items-baseline gap-2">
-          <p class={cn("num font-mono text-xl font-medium tracking-tight xl:text-2xl", pnlTextClass(ov.realizedCostDiffCny))}>
+          <p class={cn("num font-mono text-base font-medium tracking-tight [overflow-wrap:anywhere] min-[380px]:text-lg sm:text-xl xl:text-2xl", pnlTextClass(ov.realizedCostDiffCny))}>
             {formatSignedCNY(ov.realizedCostDiffCny)}
           </p>
           {#if ov.realizedCostDiffPct}
@@ -160,14 +160,14 @@
         {#if hasTotalPaymentFee}
           <p class="font-body text-xs text-muted-foreground">
             不含手续费
-            <span class={cn("num font-mono font-medium", pnlTextClass(ov.exFeeRealizedCostDiffCny))}>
+            <span class={cn("num whitespace-nowrap font-mono font-medium", pnlTextClass(ov.exFeeRealizedCostDiffCny))}>
               {formatSignedCNY(ov.exFeeRealizedCostDiffCny)}
             </span>{#if ov.exFeeRealizedCostDiffPct}
-              <span class={cn("num font-mono", pnlTextClass(ov.exFeeRealizedCostDiffPct))}>
+              <span class={cn("num whitespace-nowrap font-mono", pnlTextClass(ov.exFeeRealizedCostDiffPct))}>
                 ({formatSignedPct(ov.exFeeRealizedCostDiffPct)})
               </span>
             {/if}
-            · 费 <span class="num font-mono text-warning-muted">{formatCNY(ov.totalPaymentFeeCny)}</span>
+            · 费 <span class="num whitespace-nowrap font-mono text-warning-muted">{formatCNY(ov.totalPaymentFeeCny)}</span>
           </p>
         {/if}
       </div>
@@ -299,13 +299,13 @@
       </div>
 
       <!-- 2x2 Metric Grid -->
-      <div class="grid flex-1 grid-cols-1 gap-px bg-border sm:grid-cols-2">
+      <div class="grid flex-1 grid-cols-1 gap-px bg-border min-[360px]:grid-cols-2">
         {#each ov.pools as row (row.key)}
-          <div class="flex flex-col justify-between gap-2 bg-card p-4 sm:p-5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-body text-xs text-muted-foreground">{row.label}</span>
+          <div class="flex min-w-0 flex-col justify-between gap-2 bg-card p-3.5 sm:p-5">
+            <div class="flex items-start justify-between gap-2">
+              <span class="min-w-0 font-body text-xs text-muted-foreground">{row.label}</span>
               {#if row.key === "direct_spend"}
-                <span class="rounded-pill bg-surface-subtle px-1.5 py-0.5 font-display text-[10px] text-muted-foreground">
+                <span class="shrink-0 whitespace-nowrap rounded-pill bg-surface-subtle px-1.5 py-0.5 font-display text-[10px] text-muted-foreground">
                   已结转
                 </span>
               {/if}

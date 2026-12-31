@@ -111,7 +111,36 @@
         {#if usage.allocations.length === 0}
           <p class="py-8 text-center font-body text-sm text-muted-foreground">暂无关联出金批次。</p>
         {:else}
-          <div class="overflow-x-auto border border-border">
+          <div class="divide-y divide-border border border-border bg-card sm:hidden">
+            {#each usage.allocations as a (`m-${a.batchCode}-${a.legIndex}`)}
+              <div class="space-y-2 p-3 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <span class="num font-medium text-foreground">{resolveBatchDisplay(a.batchId, a.batchCode)}</span>
+                  <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-[10px]">
+                    {a.mode === "pinned" ? "原批次" : "FIFO"}
+                    {#if a.splitCount > 1} {a.legIndex}/{a.splitCount}{/if}
+                  </Badge>
+                </div>
+                <div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                  <div>
+                    <span class="font-body text-[11px] text-muted-foreground">分摊 HKD / 单价</span>
+                    <p class="num font-mono text-foreground">{formatQty(a.allocatedHkd, 2)} <span class="text-muted-foreground">· {formatRate(a.unitCostCny, 4)}</span></p>
+                  </div>
+                  <div>
+                    <span class="font-body text-[11px] text-muted-foreground">成本 / 已实现 CNY</span>
+                    <p class="num font-mono text-foreground">{formatCNY(a.allocatedCostCny)} / {formatCNY(a.realizedCny)}</p>
+                  </div>
+                  <div class="col-span-2 flex items-baseline justify-between border-t border-dashed border-border/60 pt-1.5">
+                    <span class="font-body text-[11px] text-muted-foreground">成本差 / 比例</span>
+                    <span class={cn("num font-mono font-medium", pnlTextClass(a.pnlCny))}>
+                      {formatSignedCNY(a.pnlCny)} ({formatSignedPct(a.costDiffPct)})
+                    </span>
+                  </div>
+                </div>
+              </div>
+            {/each}
+          </div>
+          <div class="hidden overflow-x-auto border border-border sm:block">
             <table class="w-full text-left text-xs">
               <thead class="border-b border-border bg-surface-subtle/50 font-body text-muted-foreground [&_th]:font-medium">
                 <tr>

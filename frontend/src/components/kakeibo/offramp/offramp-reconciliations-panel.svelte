@@ -67,7 +67,7 @@
           aria-pressed={activeFilter === "all"}
           onclick={() => (channelFilter = "all")}
           class={cn(
-            "surface-transition focus-ring-inset inline-flex min-h-8 shrink-0 items-center rounded-pill px-2.5 py-1 font-display",
+            "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
             activeFilter === "all"
               ? "bg-card font-semibold text-foreground ring-1 ring-border"
               : "font-medium text-muted-foreground hover:text-foreground"
@@ -81,7 +81,7 @@
             aria-pressed={activeFilter === code}
             onclick={() => (channelFilter = code)}
             class={cn(
-              "surface-transition focus-ring-inset inline-flex min-h-8 shrink-0 items-center rounded-pill px-2.5 py-1 font-mono",
+              "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-mono pointer-coarse:min-h-10",
               activeFilter === code
                 ? "bg-card font-semibold text-foreground ring-1 ring-border"
                 : "font-medium text-muted-foreground hover:text-foreground"
@@ -127,24 +127,24 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-px border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-        <div class="space-y-1 bg-card p-3.5">
+      <div class="grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4">
+        <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
           <p class="font-body text-[11px] text-muted-foreground">App 累计返现 (USD)</p>
-          <p class="num font-mono text-lg font-medium text-foreground">{formatQty(latestRecon.appTotalCashbackUsd, 2)}</p>
+          <p class="num font-mono text-base font-medium text-foreground sm:text-lg">{formatQty(latestRecon.appTotalCashbackUsd, 2)}</p>
         </div>
-        <div class="space-y-1 bg-card p-3.5">
+        <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
           <p class="font-body text-[11px] text-muted-foreground">累计实得 USDC / 未兑换</p>
-          <p class="num font-mono text-lg font-medium text-foreground">{formatQty(latestRecon.redeemedUsdc, 2)}</p>
+          <p class="num font-mono text-base font-medium text-foreground sm:text-lg">{formatQty(latestRecon.redeemedUsdc, 2)}</p>
           <p class="num font-mono text-xs text-muted-foreground">未兑 {formatQty(latestRecon.unredeemedUsd, 2)} USD</p>
         </div>
-        <div class="space-y-1 bg-card p-3.5">
+        <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
           <p class="font-body text-[11px] text-muted-foreground">差额 (USD) / 较基准</p>
-          <p class="num font-mono text-lg font-medium text-foreground">{formatQty(latestRecon.diffUsd, 2)}</p>
+          <p class="num font-mono text-base font-medium text-foreground sm:text-lg">{formatQty(latestRecon.diffUsd, 2)}</p>
           <p class="num font-mono text-xs text-muted-foreground">较基准 {formatQty(latestRecon.diffFromBaselineUsd, 2)}</p>
         </div>
-        <div class="space-y-1 bg-card p-3.5">
+        <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
           <p class="font-body text-[11px] text-muted-foreground">已兑换代币 / 均价</p>
-          <p class="num font-mono text-lg font-medium text-foreground">
+          <p class="num font-mono text-base font-medium text-foreground sm:text-lg">
             {latestRecon.redeemedTokenQty ? formatQty(latestRecon.redeemedTokenQty, 2) : "—"}
           </p>
           <p class="num font-mono text-xs text-muted-foreground">
@@ -173,7 +173,7 @@
                 {/if}
               </div>
 
-              <div class="flex shrink-0 flex-wrap items-center justify-between gap-4 lg:flex-nowrap lg:justify-end">
+              <div class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 md:gap-4 lg:flex-nowrap lg:justify-end">
                 <div class="grid w-full grid-cols-2 items-start gap-x-4 gap-y-2 text-left sm:grid-cols-4 sm:text-right md:w-auto md:grid-cols-[6.5rem_9.5rem_9rem_9rem] md:gap-x-5">
                   <div>
                     <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">App 累计 USD</p>
@@ -201,7 +201,7 @@
                   </div>
                 </div>
 
-                <div class="ml-auto inline-flex shrink-0 items-center gap-0.5 md:ml-0">
+                <div class="ml-auto inline-flex w-full shrink-0 items-center justify-end gap-0.5 border-t border-border/60 pt-2 md:ml-0 md:w-auto md:border-t-0 md:pt-0">
                   <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(rec)} aria-label="编辑核对快照">
                     <Pencil class="size-3.5" aria-hidden="true" />
                   </Button>

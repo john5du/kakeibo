@@ -169,7 +169,7 @@
         <button
           type="button"
           onclick={() => (openPicker = null)}
-          class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill px-2 font-display text-xs font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+          class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill px-2.5 font-display text-xs font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground pointer-coarse:min-h-10"
         >
           收起
         </button>
@@ -183,7 +183,7 @@
             aria-pressed={selected}
             onclick={() => selectDay(day)}
             class={cn(
-              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-sm sm:min-h-8",
+              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-sm sm:min-h-8 pointer-coarse:min-h-10",
               selected
                 ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
                 : "border-border/80 bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle"
@@ -208,7 +208,7 @@
         <button
           type="button"
           onclick={() => (openPicker = null)}
-          class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill border border-border bg-card px-2.5 font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-subtle"
+          class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill border border-border bg-card px-2.5 font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-subtle pointer-coarse:min-h-10"
         >
           完成
         </button>
@@ -222,7 +222,7 @@
             aria-pressed={selected}
             onclick={() => selectPresetTime(preset)}
             class={cn(
-              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-xs sm:min-h-8",
+              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-xs sm:min-h-8 pointer-coarse:min-h-10",
               selected
                 ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
                 : "border-border/80 bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle"

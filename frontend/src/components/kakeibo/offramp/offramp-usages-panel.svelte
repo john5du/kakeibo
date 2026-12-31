@@ -77,7 +77,7 @@
         aria-pressed={subView === "usdt"}
         onclick={() => (subView = "usdt")}
         class={cn(
-          "surface-transition focus-ring-inset inline-flex min-h-8 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm",
+          "surface-transition focus-ring-inset inline-flex min-h-9 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm pointer-coarse:min-h-10",
           subView === "usdt"
             ? "bg-sheet font-semibold text-foreground ring-1 ring-border"
             : "font-medium text-muted-foreground hover:text-foreground"
@@ -90,7 +90,7 @@
         aria-pressed={subView === "hkd"}
         onclick={() => (subView = "hkd")}
         class={cn(
-          "surface-transition focus-ring-inset inline-flex min-h-8 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm",
+          "surface-transition focus-ring-inset inline-flex min-h-9 items-center rounded-pill px-3 py-1 font-display text-xs sm:text-sm pointer-coarse:min-h-10",
           subView === "hkd"
             ? "bg-sheet font-semibold text-foreground ring-1 ring-border"
             : "font-medium text-muted-foreground hover:text-foreground"

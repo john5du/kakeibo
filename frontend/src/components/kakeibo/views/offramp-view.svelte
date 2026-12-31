@@ -74,6 +74,30 @@
   let workspace = $state<OfframpWorkspace | null>(initialWs);
   let usagesSubView = $state<"usdt" | "hkd">("usdt");
   let requestSeq = 0;
+  let tablistEl = $state<HTMLDivElement | null>(null);
+  let tabFadeLeft = $state(false);
+  let tabFadeRight = $state(false);
+
+  function updateTabFades() {
+    if (!tablistEl) return;
+    tabFadeLeft = tablistEl.scrollLeft > 2;
+    tabFadeRight = tablistEl.scrollLeft + tablistEl.clientWidth < tablistEl.scrollWidth - 2;
+  }
+
+  $effect(() => {
+    const id = `offramp-tab-${activeTab}`;
+    if (typeof window === "undefined") return;
+    document.getElementById(id)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    updateTabFades();
+  });
+
+  $effect(() => {
+    if (!tablistEl || typeof ResizeObserver === "undefined") return;
+    updateTabFades();
+    const ro = new ResizeObserver(updateTabFades);
+    ro.observe(tablistEl);
+    return () => ro.disconnect();
+  });
 
   // Dialog states
   let costDialogOpen = $state(false);
@@ -286,54 +310,74 @@
 
   <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
     <!-- Segmented Sub-Tabs matching Ledger views -->
-    <div
-      role="tablist"
-      aria-label="出金模块分页"
-      class="flex max-w-full divide-x divide-border overflow-x-auto rounded-pill border border-input bg-sheet [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {#each TABS as tab, idx (tab.id)}
-        <button
-          id={`offramp-tab-${tab.id}`}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === tab.id}
-          aria-controls={`offramp-panel-${tab.id}`}
-          tabindex={activeTab === tab.id ? 0 : -1}
-          onclick={() => (activeTab = tab.id)}
-          onkeydown={(e) => handleTabKeydown(e, idx)}
-          class={cn(
-            "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 font-display text-sm font-semibold sm:px-4 lg:min-h-10 pointer-coarse:min-h-11",
-            activeTab === tab.id
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-          )}
-        >
-          <tab.icon class="size-4 shrink-0" aria-hidden="true" />
-          <span>{tab.label}</span>
-          {#if alertCountByTab[tab.id] > 0}
-            <span
-              class={cn(
-                "num rounded-pill px-1.5 py-0.5 font-mono text-[11px] leading-none",
-                activeTab === tab.id
-                  ? "bg-background/20 text-background"
-                  : "bg-warning-soft text-warning-muted"
-              )}
-            >
-              {alertCountByTab[tab.id]}
-            </span>
-          {/if}
-        </button>
-      {/each}
+    <div class="relative w-full min-w-0 sm:w-auto">
+      <div
+        bind:this={tablistEl}
+        onscroll={updateTabFades}
+        role="tablist"
+        aria-label="出金模块分页"
+        class="flex max-w-full divide-x divide-border overflow-x-auto rounded-pill border border-input bg-sheet [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {#each TABS as tab, idx (tab.id)}
+          <button
+            id={`offramp-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls={`offramp-panel-${tab.id}`}
+            tabindex={activeTab === tab.id ? 0 : -1}
+            onclick={() => (activeTab = tab.id)}
+            onkeydown={(e) => handleTabKeydown(e, idx)}
+            class={cn(
+              "surface-transition focus-ring-inset inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 font-display text-sm font-semibold sm:px-4 lg:min-h-10 pointer-coarse:min-h-11",
+              activeTab === tab.id
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+            )}
+          >
+            <tab.icon class="size-4 shrink-0" aria-hidden="true" />
+            <span>{tab.label}</span>
+            {#if alertCountByTab[tab.id] > 0}
+              <span
+                class={cn(
+                  "num rounded-pill px-1.5 py-0.5 font-mono text-[11px] leading-none",
+                  activeTab === tab.id
+                    ? "bg-background/20 text-background"
+                    : "bg-warning-soft text-warning-muted"
+                )}
+              >
+                {alertCountByTab[tab.id]}
+              </span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+      {#if tabFadeLeft}
+        <span
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-y-[1px] left-[1px] w-6 bg-gradient-to-r from-sheet to-transparent md:hidden"
+        ></span>
+      {/if}
+      {#if tabFadeRight}
+        <span
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-y-[1px] right-[1px] w-6 bg-gradient-to-l from-sheet to-transparent md:hidden"
+        ></span>
+      {/if}
     </div>
 
-    <div class="ml-auto flex flex-wrap items-center gap-2">
+    <div class={cn(
+      activeTab === "overview"
+        ? "grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:items-center"
+        : "w-full sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2"
+    )}>
       {#if activeTab === "overview"}
-        <Button type="button" variant="outline" size="sm" onclick={openAddBatch}>
+        <Button type="button" variant="outline" size="sm" onclick={openAddBatch} class="w-full sm:w-auto">
           <Plus class="size-3.5" aria-hidden="true" />
           <span>新增出金批次</span>
         </Button>
       {/if}
-      <Button type="button" size="sm" onclick={handlePrimaryCTA}>
+      <Button type="button" size="sm" onclick={handlePrimaryCTA} class="w-full sm:w-auto">
         <Plus class="size-3.5" aria-hidden="true" />
         <span>{primaryCTALabel}</span>
       </Button>

@@ -62,13 +62,16 @@
     title="更多操作"
     class={cn(
       buttonVariants({ variant: "ghost", size: "icon-sm" }),
-      "md:hidden data-[state=open]:bg-surface-subtle data-[state=open]:text-foreground",
+      "relative md:hidden data-[state=open]:bg-surface-subtle data-[state=open]:text-foreground",
       settingsActive
         ? "text-primary-signal hover:text-primary-signal"
         : "text-muted-foreground hover:text-foreground"
     )}
   >
     <Ellipsis class="size-4" aria-hidden="true" />
+    {#if settingsActive}
+      <span class="pointer-events-none absolute top-2 right-2 size-1.5 rounded-pill bg-primary-signal" aria-hidden="true"></span>
+    {/if}
   </DropdownMenuPrimitive.Trigger>
 
   <DropdownMenuPrimitive.Portal>

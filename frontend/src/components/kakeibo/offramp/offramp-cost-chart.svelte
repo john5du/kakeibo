@@ -46,7 +46,7 @@
 
   const top = 16;
   const bottom = $derived(height - 28);
-  const right = $derived(Math.max(56, width - 10));
+  const right = $derived(Math.max(56, width - 18));
   const plotHeight = $derived(Math.max(10, bottom - top));
 
   const yPriceScale = $derived.by(() => {
@@ -119,11 +119,14 @@
     );
   });
 
-  const labelStep = $derived(Math.max(1, Math.ceil(items.length / 8)));
+  const maxLabels = $derived(Math.max(3, Math.floor(Math.max(120, right - left) / 56)));
+  const labelStep = $derived(Math.max(1, Math.ceil(items.length / maxLabels)));
 
   function shouldShowLabel(idx: number): boolean {
-    if (items.length <= 8) return true;
-    return idx === 0 || idx === items.length - 1 || idx % labelStep === 0;
+    if (items.length <= maxLabels) return true;
+    if (idx === 0 || idx === items.length - 1) return true;
+    if (idx % labelStep !== 0) return false;
+    return (items.length - 1 - idx) * interval >= 48;
   }
 </script>
 

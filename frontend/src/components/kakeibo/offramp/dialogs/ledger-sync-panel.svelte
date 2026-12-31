@@ -184,9 +184,9 @@
   </div>
 
   <div class="flex flex-wrap items-center gap-3 text-xs">
-    <div class="flex items-center gap-1.5">
-      <span class="text-muted-foreground">账户</span>
-      <div class="w-40">
+    <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
+      <span class="shrink-0 text-muted-foreground">账户</span>
+      <div class="min-w-0 flex-1 sm:w-40 sm:flex-none">
         <Select bind:value={syncAccountOverride}>
           <SelectTrigger size="sm" aria-label="选择同步账户" class="text-xs">
             <span>
@@ -353,7 +353,7 @@
         {/if}
 
         {#if activePreview.items.length > 0}
-          <div class="max-h-36 overflow-y-auto border border-border bg-card">
+          <div class="max-h-36 overflow-auto border border-border bg-card">
             <table class="w-full text-left text-xs">
               <thead class="border-b border-border bg-surface-subtle/60 font-body text-muted-foreground [&_th]:font-medium">
                 <tr>

@@ -68,7 +68,135 @@
         </Button>
       </div>
     {:else}
-      <div class="overflow-x-auto">
+      <!-- Mobile Card List -->
+      <div class="divide-y divide-border md:hidden">
+        {#each displayed as p (p.id)}
+          {const hasBatchOut = $derived(decimalToNumber(p.batchOutUsdt) > 0)}
+          {const hasDirectOut = $derived(decimalToNumber(p.directOutUsdt) > 0)}
+          <div>
+            <div class="space-y-2.5 px-4 py-3.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-expanded={expandedId === p.id}
+                      onclick={() => toggleExpand(p.id)}
+                      class="focus-ring inline-flex min-h-9 items-center gap-1 font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal pointer-coarse:min-h-10"
+                    >
+                      {#if expandedId === p.id}
+                        <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
+                      {:else}
+                        <ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
+                      {/if}
+                      <span class="num">{formatCostPeriodLabel(p.periodCode)}</span>
+                    </button>
+                    {#if p.manualOutCost}
+                      <Badge variant="warning" class="text-[10px]">手动 {formatRate(p.manualOutCost, 4)}</Badge>
+                    {/if}
+                    <Badge variant={checkBadgeVariant(p.checkStatusCode)} class="text-[11px]">{p.checkStatus}</Badge>
+                  </div>
+                  {#if p.note}
+                    <p class="font-body text-xs text-muted-foreground [overflow-wrap:anywhere]">{p.note}</p>
+                  {/if}
+                </div>
+                <div class="inline-flex shrink-0 items-center gap-0.5">
+                  <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(p)} aria-label={`编辑 ${formatCostPeriodLabel(p.periodCode)}`}>
+                    <Pencil class="size-3.5" aria-hidden="true" />
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(p)} aria-label={`删除 ${formatCostPeriodLabel(p.periodCode)}`}>
+                    <Trash2 class="size-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-left">
+                <div class="min-w-0">
+                  <p class="font-body text-[11px] text-muted-foreground">投入 / 入池</p>
+                  <p class="num font-mono text-sm {decimalToNumber(p.investedCny) > 0 ? 'text-foreground' : 'text-muted-foreground'}">
+                    {formatCNY(p.investedCny)}
+                  </p>
+                  <p class="num font-mono text-[11px] text-muted-foreground">
+                    {formatQty(p.purchasedUsdt, 2)} USDT
+                    {#if decimalToNumber(p.purchasedUsdt) > 0 && p.monthBuyAvg}
+                      · {formatRate(p.monthBuyAvg, 4)}
+                    {/if}
+                  </p>
+                </div>
+
+                <div class="min-w-0">
+                  <p class="font-body text-[11px] text-muted-foreground">本期转出</p>
+                  {#if !hasBatchOut && !hasDirectOut}
+                    <p class="num font-mono text-sm text-muted-foreground">—</p>
+                  {:else}
+                    {#if hasBatchOut}
+                      <p class="num font-mono text-sm text-foreground">
+                        批次 {formatQty(p.batchOutUsdt, 2)}
+                        <span class="text-[11px] text-muted-foreground">({p.batchOutCount})</span>
+                      </p>
+                    {/if}
+                    {#if hasDirectOut}
+                      <p class="num font-mono {hasBatchOut ? 'text-[11px] text-muted-foreground' : 'text-sm text-foreground'}">
+                        直刷 {formatQty(p.directOutUsdt, 3)}
+                      </p>
+                    {/if}
+                  {/if}
+                </div>
+
+                <div class="min-w-0">
+                  <p class="font-body text-[11px] text-muted-foreground">期末结余</p>
+                  <p class="num font-mono text-sm font-medium text-foreground">{formatQty(p.endingUsdt, 3)} USDT</p>
+                  <p class="num font-mono text-[11px] text-muted-foreground">
+                    {p.endingCostCny ? formatCNY(p.endingCostCny) : "—"}
+                  </p>
+                </div>
+
+                <div class="min-w-0">
+                  <p class="font-body text-[11px] text-muted-foreground">期末 / 本期均价</p>
+                  <p class="num font-mono text-sm text-foreground">{formatRate(p.endingAvgCost, 6)}</p>
+                  <p class="num font-mono text-[11px] text-muted-foreground">
+                    本期 {formatRate(p.periodAutoAvg, 4)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {#if expandedId === p.id}
+              <div class="almanac-well px-4 py-3">
+                <div class="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span class="font-body text-muted-foreground">累计投入 CNY</span>
+                    <p class="num font-mono text-foreground">{formatCNY(p.cumInvestedCny)}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">累计买入 USDT</span>
+                    <p class="num font-mono text-foreground">{formatQty(p.cumPurchasedUsdt, 2)}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">累计买价</span>
+                    <p class="num font-mono text-foreground">{formatRate(p.cumBuyAvg, 4)}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">批次转出成本 CNY</span>
+                    <p class="num font-mono text-foreground">{p.batchOutCostCny ? formatCNY(p.batchOutCostCny) : "—"}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">直刷结转成本 CNY</span>
+                    <p class="num font-mono text-foreground">{decimalToNumber(p.directOutCostCny) > 0 ? formatCNY(p.directOutCostCny) : "—"}</p>
+                  </div>
+                  <div>
+                    <span class="font-body text-muted-foreground">直刷检查状态</span>
+                    <p class="font-body text-foreground">{p.directCheckStatus || "—"}</p>
+                  </div>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+
+      <!-- Desktop Table -->
+      <div class="hidden overflow-x-auto md:block">
         <table class="w-full text-left text-sm">
           <thead class="border-b border-border bg-surface-subtle/50 font-body text-xs text-muted-foreground [&_th]:font-medium">
             <tr>

@@ -18,6 +18,7 @@
     splitTransactionFee
   } from "@/lib/format";
   import type { Account, Direction, NoteSuggestion } from "@/lib/types";
+  import { cn } from "@/lib/utils";
 
   let {
     draft = $bindable(),
@@ -138,61 +139,105 @@
   }
 </script>
 
-<div class="space-y-1.5">
-  <span class="block font-body text-sm font-medium text-foreground">
-    {isTrip ? "支付账户" : "账户"}
-  </span>
-  <Select
-    value={draft.accountId}
-    disabled={!availableAccounts.length}
-    onValueChange={handleAccountChange}
-    items={availableAccounts.map((a) => ({
-      value: String(a.id),
-      label: `${a.name} (${a.defaultCurrency})`
-    }))}
-  >
-    <SelectTrigger aria-label={isTrip ? "选择支付账户" : "选择账户"}>
-      <span class="flex min-w-0 items-center gap-1.5 truncate">
-        {#if selectedAccount}
-          <span class="truncate">{selectedAccount.name}</span>
-          <span class="shrink-0 font-mono text-xs text-muted-foreground">
-            {selectedAccount.defaultCurrency}
+{#if availableAccounts.length > 0 && availableAccounts.length <= 6}
+  <fieldset class="min-w-0 space-y-1.5">
+    <legend class="font-body text-sm font-medium text-foreground">
+      {isTrip ? "支付账户" : "账户"}
+    </legend>
+    <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+      {#each availableAccounts as acc (acc.id)}
+        {const selected = $derived(draft.accountId === String(acc.id))}
+        {const accFeeBadge = $derived(formatAccountFeeBadge(acc))}
+        <button
+          type="button"
+          aria-pressed={selected}
+          onclick={() => handleAccountChange(String(acc.id))}
+          class={cn(
+            "surface-transition focus-ring-inset flex min-h-9 min-w-0 flex-col items-start justify-center rounded-pill border px-2.5 py-1.5 text-left pointer-coarse:min-h-11",
+            selected
+              ? "border-primary-signal bg-selection text-selection-foreground"
+              : "border-border bg-sheet hover:border-rule-2 hover:bg-surface-subtle"
+          )}
+        >
+          <span class="flex w-full min-w-0 items-center justify-between gap-1.5">
+            <span class="truncate font-display text-[13px] font-medium leading-tight sm:text-sm">
+              {acc.name}
+            </span>
+            <span class="shrink-0 font-mono text-[11px] leading-none text-muted-foreground">
+              {acc.defaultCurrency}
+            </span>
           </span>
-          {#if selectedFeeBadge}
-            <span class="num shrink-0 font-mono text-xs text-warning-muted">
-              · {selectedFeeBadge}
+          {#if accFeeBadge || !acc.isActive}
+            <span class="mt-0.5 flex w-full items-center gap-1.5 text-[11px] leading-tight">
+              {#if accFeeBadge}
+                <span class="num truncate font-mono text-warning-muted">{accFeeBadge}</span>
+              {/if}
+              {#if !acc.isActive}
+                <span class="shrink-0 text-muted-foreground">停用</span>
+              {/if}
             </span>
           {/if}
-        {:else}
-          {availableAccounts.length ? "请选择账户" : "暂无可用账户"}
-        {/if}
-      </span>
-    </SelectTrigger>
-    <SelectContent>
-      {#each availableAccounts as acc (acc.id)}
-        <SelectItem value={String(acc.id)} label={acc.name}>
-          <span class="flex w-full items-center justify-between gap-2">
-            <span>
-              {acc.name}
-              {#if !acc.isActive}
-                <span class="ml-1 text-xs text-muted-foreground">（已停用）</span>
-              {/if}
-            </span>
-            <span class="flex shrink-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
-              {#if formatAccountFeeBadge(acc)}
-                <span class="num text-warning-muted">{formatAccountFeeBadge(acc)}</span>
-              {/if}
-              <span>{acc.defaultCurrency}</span>
-            </span>
-          </span>
-        </SelectItem>
+        </button>
       {/each}
-    </SelectContent>
-  </Select>
-  {#if !availableAccounts.length}
-    <p class="text-sm text-muted-foreground">请先在设置中启用或新增账户。</p>
-  {/if}
-</div>
+    </div>
+  </fieldset>
+{:else}
+  <div class="space-y-1.5">
+    <span class="block font-body text-sm font-medium text-foreground">
+      {isTrip ? "支付账户" : "账户"}
+    </span>
+    <Select
+      value={draft.accountId}
+      disabled={!availableAccounts.length}
+      onValueChange={handleAccountChange}
+      items={availableAccounts.map((a) => ({
+        value: String(a.id),
+        label: `${a.name} (${a.defaultCurrency})`
+      }))}
+    >
+      <SelectTrigger aria-label={isTrip ? "选择支付账户" : "选择账户"}>
+        <span class="flex min-w-0 items-center gap-1.5 truncate">
+          {#if selectedAccount}
+            <span class="truncate">{selectedAccount.name}</span>
+            <span class="shrink-0 font-mono text-xs text-muted-foreground">
+              {selectedAccount.defaultCurrency}
+            </span>
+            {#if selectedFeeBadge}
+              <span class="num shrink-0 font-mono text-xs text-warning-muted">
+                · {selectedFeeBadge}
+              </span>
+            {/if}
+          {:else}
+            {availableAccounts.length ? "请选择账户" : "暂无可用账户"}
+          {/if}
+        </span>
+      </SelectTrigger>
+      <SelectContent>
+        {#each availableAccounts as acc (acc.id)}
+          <SelectItem value={String(acc.id)} label={acc.name}>
+            <span class="flex w-full items-center justify-between gap-2">
+              <span>
+                {acc.name}
+                {#if !acc.isActive}
+                  <span class="ml-1 text-xs text-muted-foreground">（已停用）</span>
+                {/if}
+              </span>
+              <span class="flex shrink-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                {#if formatAccountFeeBadge(acc)}
+                  <span class="num text-warning-muted">{formatAccountFeeBadge(acc)}</span>
+                {/if}
+                <span>{acc.defaultCurrency}</span>
+              </span>
+            </span>
+          </SelectItem>
+        {/each}
+      </SelectContent>
+    </Select>
+    {#if !availableAccounts.length}
+      <p class="text-sm text-muted-foreground">请先在设置中启用或新增账户。</p>
+    {/if}
+  </div>
+{/if}
 
 {#if isExpense}
   {#if selectedAccount?.feeEnabled || draft.feeEnabled}
@@ -312,8 +357,8 @@
     bind:value={draft.note}
   />
   {#if suggestions.length > 0}
-    <div class="flex flex-wrap items-center gap-1.5 pt-1">
-      <span class="inline-flex items-center gap-1 font-body text-xs text-muted-foreground">
+    <div class="-mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      <span class="inline-flex shrink-0 items-center gap-1 font-body text-xs text-muted-foreground">
         <Sparkles class="size-3" aria-hidden="true" />
         常用
       </span>
@@ -322,7 +367,7 @@
           type="button"
           onclick={() => (draft.note = item.note)}
           title={item.note}
-          class="surface-transition focus-ring min-h-8 min-w-0 max-w-full truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover sm:min-h-7 sm:py-0.5"
+          class="surface-transition focus-ring min-h-8 min-w-0 max-w-[14rem] shrink-0 truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover sm:min-h-7 sm:max-w-full sm:py-0.5 pointer-coarse:min-h-9"
         >
           {item.note}
         </button>

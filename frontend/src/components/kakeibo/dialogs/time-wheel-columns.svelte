@@ -48,7 +48,7 @@
       bind:this={hourListEl}
       role="group"
       aria-label="选择小时"
-      class="relative h-40 touch-pan-y overflow-y-auto overscroll-contain p-1"
+      class="relative h-44 snap-y snap-proximity touch-pan-y overflow-y-auto overscroll-contain p-1 sm:h-40"
     >
       {#each HOURS as item (item)}
         {const selected = $derived(hour === item)}
@@ -58,7 +58,7 @@
           aria-pressed={selected}
           onclick={() => onHourChange(item)}
           class={cn(
-            "num surface-transition focus-ring-inset relative flex min-h-9 w-full min-w-0 items-center justify-center rounded-pill border border-transparent font-mono text-sm",
+            "num surface-transition focus-ring-inset relative flex min-h-9 w-full min-w-0 snap-center items-center justify-center rounded-pill border border-transparent font-mono text-sm pointer-coarse:min-h-10",
             selected
               ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
               : "text-foreground hover:bg-surface-subtle"
@@ -81,7 +81,7 @@
       bind:this={minuteListEl}
       role="group"
       aria-label="选择分钟"
-      class="relative h-40 touch-pan-y overflow-y-auto overscroll-contain p-1"
+      class="relative h-44 snap-y snap-proximity touch-pan-y overflow-y-auto overscroll-contain p-1 sm:h-40"
     >
       {#each MINUTES as item (item)}
         {const selected = $derived(minute === item)}
@@ -91,7 +91,7 @@
           aria-pressed={selected}
           onclick={() => onMinuteChange(item)}
           class={cn(
-            "num surface-transition focus-ring-inset relative flex min-h-9 w-full min-w-0 items-center justify-center rounded-pill border border-transparent font-mono text-sm",
+            "num surface-transition focus-ring-inset relative flex min-h-9 w-full min-w-0 snap-center items-center justify-center rounded-pill border border-transparent font-mono text-sm pointer-coarse:min-h-10",
             selected
               ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
               : "text-foreground hover:bg-surface-subtle"

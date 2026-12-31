@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronRight } from "@lucide/svelte";
   import { scaleBand, scaleLinear } from "d3-scale";
   import { line as d3Line } from "d3-shape";
   import { buildParetoSeries, niceAmountScale, paretoAxisLabel } from "@/lib/analytics";
@@ -101,10 +102,20 @@
           <span class="num font-medium text-foreground">{formatCNY(active.item.amountCny)}</span>
           <span class="num text-muted-foreground">{active.item.percentage}%</span>
         </div>
-        <span class="ml-auto shrink-0 text-muted-foreground">
-          前 <span class="num font-medium text-foreground">{active.rank}</span> 类累计
-          <span class="num font-semibold text-primary-signal">{active.cumulativePctText}%</span>
-        </span>
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          <span class="text-muted-foreground">
+            前 <span class="num font-medium text-foreground">{active.rank}</span> 类累计
+            <span class="num font-semibold text-primary-signal">{active.cumulativePctText}%</span>
+          </span>
+          <button
+            type="button"
+            onclick={() => onSelect(active.item)}
+            class="focus-ring inline-flex min-h-8 items-center gap-0.5 font-display text-xs font-medium text-primary-signal hover:underline pointer-coarse:min-h-10"
+          >
+            <span>查看流水</span>
+            <ChevronRight class="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
       {:else}
         <div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
           {#if showConcentration}

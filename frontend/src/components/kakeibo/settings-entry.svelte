@@ -42,29 +42,33 @@
       {/if}
     </div>
     <div class="actions flex shrink-0 items-center text-muted-foreground sm:gap-1.5">
-      <Button type="button" variant="ghost" size="icon-sm" class="text-inherit"
-        title="上移" aria-label={`上移${label}`} disabled={index === 0 || reordering} onclick={() => onMove(-1)}>
-        <ArrowUp class="size-3.5" aria-hidden="true" />
-      </Button>
-      <Button type="button" variant="ghost" size="icon-sm" class="text-inherit"
-        title="下移" aria-label={`下移${label}`} disabled={index === count - 1 || reordering} onclick={() => onMove(1)}>
-        <ArrowDown class="size-3.5" aria-hidden="true" />
-      </Button>
-      <Switch
-        checked={item.isActive}
-        title={item.isActive ? "停用" : "启用"}
-        aria-label={`启用或停用${label}`}
-        onCheckedChange={onToggle}
-        class="sm:mx-1"
-      />
-      <Button type="button" variant="ghost" size="icon-sm" class="text-inherit hover:text-foreground"
-        title="编辑" aria-label={`编辑${label}`} onclick={onEdit}>
-        <Pencil class="size-3.5" aria-hidden="true" />
-      </Button>
-      <Button type="button" variant="ghost" size="icon-sm" class="text-inherit hover:text-destructive-muted"
-        title="删除" aria-label={`删除${label}`} onclick={onDelete}>
-        <Trash2 class="size-3.5" aria-hidden="true" />
-      </Button>
+      <div class="flex items-center gap-0.5 sm:gap-1.5">
+        <Button type="button" variant="ghost" size="icon-sm" class="text-inherit"
+          title="上移" aria-label={`上移${label}`} disabled={index === 0 || reordering} onclick={() => onMove(-1)}>
+          <ArrowUp class="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button type="button" variant="ghost" size="icon-sm" class="text-inherit"
+          title="下移" aria-label={`下移${label}`} disabled={index === count - 1 || reordering} onclick={() => onMove(1)}>
+          <ArrowDown class="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
+      <div class="flex items-center gap-0.5 sm:gap-1.5">
+        <Switch
+          checked={item.isActive}
+          title={item.isActive ? "停用" : "启用"}
+          aria-label={`启用或停用${label}`}
+          onCheckedChange={onToggle}
+          class="sm:mx-1"
+        />
+        <Button type="button" variant="ghost" size="icon-sm" class="text-inherit hover:text-foreground"
+          title="编辑" aria-label={`编辑${label}`} onclick={onEdit}>
+          <Pencil class="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button type="button" variant="ghost" size="icon-sm" class="text-inherit hover:text-destructive-muted"
+          title="删除" aria-label={`删除${label}`} onclick={onDelete}>
+          <Trash2 class="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
     </div>
   </div>
 </div>
@@ -74,6 +78,12 @@
   @container (width < 28rem) {
     .row { padding-block: var(--space-sm) var(--space-2xs); }
     .name { flex-basis: 100%; }
-    .actions { width: 100%; justify-content: space-between; }
+    .actions {
+      margin-top: 0.25rem;
+      width: 100%;
+      justify-content: space-between;
+      border-top: 1px dashed color-mix(in oklab, var(--border) 60%, transparent);
+      padding-top: 0.375rem;
+    }
   }
 </style>
