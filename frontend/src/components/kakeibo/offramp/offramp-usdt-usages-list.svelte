@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { Pencil, Trash2 } from "@lucide/svelte";
+  import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpRecord from "./offramp-record.svelte";
   import { Badge } from "@/components/ui/badge";
-  import { Button } from "@/components/ui/button";
   import {
     checkBadgeVariant,
     formatCashbackRatePct,
@@ -15,7 +14,7 @@
     pnlTextClass
   } from "@/components/kakeibo/offramp/formatters";
   import OfframpExFeeStrip from "@/components/kakeibo/offramp/offramp-ex-fee-strip.svelte";
-  import { decimalToNumber, formatCNY, maxCNYLength, parseDecimalToCents } from "@/lib/format";
+  import { decimalToNumber, formatCNY, maxCNYLength, hasPaymentFee } from "@/lib/format";
   import type { ComputedUSDTUsage, OfframpChannel } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -37,10 +36,6 @@
 
   function resolveCurrency(code: string): string {
     return channelByCode.get(code)?.currency?.trim().toUpperCase() || "USDC";
-  }
-
-  function hasPaymentFee(feeCny?: string | null): boolean {
-    return (parseDecimalToCents(feeCny ?? "0") ?? 0) > 0;
   }
 
   const reversedUSDT = $derived([...usdtUsages].reverse());
@@ -148,12 +143,7 @@
               </div>
             {/snippet}
             {#snippet actions()}
-              <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(u)} title="编辑" aria-label={`编辑 ${formatUSDTUsageLabel(u)}`}>
-                <Pencil class="size-3.5" aria-hidden="true" />
-              </Button>
-              <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(u)} title="删除" aria-label={`删除 ${formatUSDTUsageLabel(u)}`}>
-                <Trash2 class="size-3.5" aria-hidden="true" />
-              </Button>
+              <OfframpRowActions label={formatUSDTUsageLabel(u)} onEdit={() => onEdit(u)} onDelete={() => onDelete(u)} />
             {/snippet}
           </OfframpRecord>
 

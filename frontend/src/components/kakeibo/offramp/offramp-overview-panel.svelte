@@ -14,7 +14,7 @@
     pnlTextClass,
     ROUTE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
-  import { decimalToNumber, formatCNY, parseDecimalToCents } from "@/lib/format";
+  import { decimalToNumber, formatCNY, hasPaymentFee } from "@/lib/format";
   import type { ComputedBatch, OfframpTab, OfframpWorkspace } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@
     formatCNY(ov.holdingCostCny).length,
     formatSignedCNY(ov.realizedCostDiffCny).length
   ));
-  const hasTotalPaymentFee = $derived((parseDecimalToCents(ov.totalPaymentFeeCny ?? "0") ?? 0) > 0);
+  const hasTotalPaymentFee = $derived(hasPaymentFee(ov.totalPaymentFeeCny));
 
   const priorityBatches = $derived(
     workspace.batches
@@ -322,7 +322,7 @@
               </span>
             </div>
 
-            {#if (parseDecimalToCents(row.feeCny ?? "0") ?? 0) > 0 && row.exFeeCostDiffCny}
+            {#if hasPaymentFee(row.feeCny) && row.exFeeCostDiffCny}
               <div class="flex flex-wrap items-baseline justify-between gap-2 font-body text-[11px] text-muted-foreground">
                 <span>手续费 <span class="num font-mono text-warning-muted">{formatCNY(row.feeCny)}</span></span>
                 <span class="num font-mono">
@@ -363,7 +363,7 @@
             </p>
           </div>
 
-          {#if (parseDecimalToCents(breakdownTotal.feeCny ?? "0") ?? 0) > 0 && breakdownTotal.exFeeCostDiffCny}
+          {#if hasPaymentFee(breakdownTotal.feeCny) && breakdownTotal.exFeeCostDiffCny}
             <div class="mt-2 flex flex-wrap items-baseline justify-between gap-2 border-t border-dashed border-border/80 pt-2 text-xs text-muted-foreground">
               <span class="font-body">
                 累计手续费 <span class="num font-mono font-medium text-warning-muted">{formatCNY(breakdownTotal.feeCny)}</span>

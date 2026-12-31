@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { Pencil, Trash2 } from "@lucide/svelte";
+  import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpRecord from "./offramp-record.svelte";
   import { Badge } from "@/components/ui/badge";
-  import { Button } from "@/components/ui/button";
   import { formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
   import { slidingIndicator } from "@/lib/sliding-indicator";
   import type { ComputedReconciliation } from "@/lib/types";
@@ -118,12 +117,7 @@
           {/if}
         </div>
         <div class="inline-flex shrink-0 items-center gap-1">
-          <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(latestRecon)} aria-label="编辑核对快照">
-            <Pencil class="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(latestRecon)} aria-label="删除核对快照">
-            <Trash2 class="size-3.5" aria-hidden="true" />
-          </Button>
+          <OfframpRowActions label="核对快照" onEdit={() => onEdit(latestRecon)} onDelete={() => onDelete(latestRecon)} />
         </div>
       </div>
 
@@ -199,12 +193,7 @@
                 </div>
               {/snippet}
               {#snippet actions()}
-                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(rec)} aria-label="编辑核对快照">
-                  <Pencil class="size-3.5" aria-hidden="true" />
-                </Button>
-                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(rec)} aria-label="删除核对快照">
-                  <Trash2 class="size-3.5" aria-hidden="true" />
-                </Button>
+                <OfframpRowActions label="核对快照" onEdit={() => onEdit(rec)} onDelete={() => onDelete(rec)} />
               {/snippet}
             </OfframpRecord>
           {/each}

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Pencil, Trash2 } from "@lucide/svelte";
+  import { ChevronDown, ChevronRight } from "@lucide/svelte";
+  import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpRecord from "./offramp-record.svelte";
   import { Badge } from "@/components/ui/badge";
-  import { Button } from "@/components/ui/button";
   import {
     checkBadgeVariant,
     closureBadgeVariant,
@@ -181,12 +181,7 @@
               </div>
             {/snippet}
             {#snippet actions()}
-              <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(b)} aria-label={`编辑 ${formatBatchLabel(b)}`}>
-                <Pencil class="size-3.5" aria-hidden="true" />
-              </Button>
-              <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(b)} aria-label={`删除 ${formatBatchLabel(b)}`}>
-                <Trash2 class="size-3.5" aria-hidden="true" />
-              </Button>
+              <OfframpRowActions label={formatBatchLabel(b)} onEdit={() => onEdit(b)} onDelete={() => onDelete(b)} />
             {/snippet}
           </OfframpRecord>
 

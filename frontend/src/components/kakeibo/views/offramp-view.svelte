@@ -28,7 +28,7 @@
   import OfframpReconciliationsPanel from "@/components/kakeibo/offramp/offramp-reconciliations-panel.svelte";
   import OfframpUsagesPanel from "@/components/kakeibo/offramp/offramp-usages-panel.svelte";
   import { Button } from "@/components/ui/button";
-  import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
+  import DeleteConfirmation from "@/components/kakeibo/offramp/dialogs/delete-confirmation.svelte";
   import {
     deleteOfframpBatch,
     deleteOfframpCostPeriod,
@@ -36,7 +36,6 @@
     deleteOfframpReconciliation,
     deleteOfframpUSDTUsage
   } from "@/lib/api";
-  import { emitToast } from "@/lib/toast";
   import { slidingIndicator } from "@/lib/sliding-indicator";
   import { useOfframpWorkspace } from "@/lib/view-loader.svelte";
   import type {
@@ -99,34 +98,7 @@
   let reconDialogOpen = $state(false);
   let editingRecon = $state<ComputedReconciliation | null>(null);
 
-  // Unified Delete Confirm Dialog state
-  let confirmOpen = $state(false);
-  let confirmBusy = $state(false);
-  let confirmTitle = $state("");
-  let confirmDesc = $state("");
-  let confirmAction = $state<(() => Promise<void>) | null>(null);
-
-  function requestConfirm(title: string, desc: string, fn: () => Promise<void>) {
-    confirmTitle = title;
-    confirmDesc = desc;
-    confirmAction = fn;
-    confirmOpen = true;
-  }
-
-  async function runConfirm() {
-    if (!confirmAction) return;
-    confirmBusy = true;
-    try {
-      await confirmAction();
-      confirmOpen = false;
-      confirmAction = null;
-      await view.reload();
-    } catch (err) {
-      emitToast({ level: "error", message: err instanceof Error ? err.message : "删除失败" });
-    } finally {
-      confirmBusy = false;
-    }
-  }
+  let deleteDialog: ReturnType<typeof DeleteConfirmation>;
 
   function openAddCost(zeroMonth = false) {
     editingCost = null;
@@ -362,14 +334,12 @@
             onEdit={openEditCost}
             onDelete={(p) => {
               const label = formatCostPeriodLabel(p.periodCode);
-              requestConfirm(
-                `删除成本期次「${label}」？`,
-                "删除后将重算后续均价，引用该期次的批次需重新核对。",
-                async () => {
-                  await deleteOfframpCostPeriod(p.id);
-                  emitToast({ level: "success", message: `已删除期次 ${label}` });
-                }
-              );
+              deleteDialog.request({
+                title: `删除成本期次「${label}」？`,
+                description: "删除后将重算后续均价，引用该期次的批次需重新核对。",
+                success: `已删除期次 ${label}`,
+                remove: () => deleteOfframpCostPeriod(p.id)
+              });
             }}
           />
         {:else if activeTab === "batches"}
@@ -378,14 +348,12 @@
             onEdit={openEditBatch}
             onDelete={(b) => {
               const label = formatBatchLabel(b);
-              requestConfirm(
-                `删除出金批次「${label}」？`,
-                "删除后将重算成本池与 HKD 分摊。",
-                async () => {
-                  await deleteOfframpBatch(b.id);
-                  emitToast({ level: "success", message: `已删除批次 ${label}` });
-                }
-              );
+              deleteDialog.request({
+                title: `删除出金批次「${label}」？`,
+                description: "删除后将重算成本池与 HKD 分摊。",
+                success: `已删除批次 ${label}`,
+                remove: () => deleteOfframpBatch(b.id)
+              });
             }}
           />
         {:else if activeTab === "usages"}
@@ -399,26 +367,22 @@
             onEditHKD={openEditHKD}
             onDeleteHKD={(u) => {
               const label = formatHKDUsageLabel(u);
-              requestConfirm(
-                `删除 HKD 去向「${label}」？`,
-                "删除后将重算 HKD 分摊。",
-                async () => {
-                  await deleteOfframpHKDUsage(u.id);
-                  emitToast({ level: "success", message: `已删除 HKD 去向 ${label}` });
-                }
-              );
+              deleteDialog.request({
+                title: `删除 HKD 去向「${label}」？`,
+                description: "删除后将重算 HKD 分摊。",
+                success: `已删除 HKD 去向 ${label}`,
+                remove: () => deleteOfframpHKDUsage(u.id)
+              });
             }}
             onEditUSDT={openEditUSDT}
             onDeleteUSDT={(u) => {
               const label = formatUSDTUsageLabel(u);
-              requestConfirm(
-                `删除 USDT 去向「${label}」？`,
-                "删除后将重算原池库存与均价。",
-                async () => {
-                  await deleteOfframpUSDTUsage(u.id);
-                  emitToast({ level: "success", message: `已删除 USDT 去向 ${label}` });
-                }
-              );
+              deleteDialog.request({
+                title: `删除 USDT 去向「${label}」？`,
+                description: "删除后将重算原池库存与均价。",
+                success: `已删除 USDT 去向 ${label}`,
+                remove: () => deleteOfframpUSDTUsage(u.id)
+              });
             }}
           />
         {:else}
@@ -426,14 +390,12 @@
             reconciliations={workspace.reconciliations}
             onEdit={openEditRecon}
             onDelete={(rec) =>
-              requestConfirm(
-                `删除 ${rec.reconcileDate} 的返现核对快照？`,
-                "仅删除核对记录，不影响原池库存。",
-                async () => {
-                  await deleteOfframpReconciliation(rec.id);
-                  emitToast({ level: "success", message: "已删除返现核对快照" });
-                }
-              )}
+              deleteDialog.request({
+                title: `删除 ${rec.reconcileDate} 的返现核对快照？`,
+                description: "仅删除核对记录，不影响原池库存。",
+                success: "已删除返现核对快照",
+                remove: () => deleteOfframpReconciliation(rec.id)
+              })}
           />
         {/if}
       </div>
@@ -496,11 +458,4 @@
   onSaved={view.reload}
 />
 
-<ConfirmDialog
-  bind:open={confirmOpen}
-  title={confirmTitle}
-  description={confirmDesc}
-  confirmLabel="确认删除"
-  busy={confirmBusy}
-  onConfirm={runConfirm}
-/>
+<DeleteConfirmation bind:this={deleteDialog} onDeleted={view.reload} />

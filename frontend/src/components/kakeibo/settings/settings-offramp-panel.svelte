@@ -6,7 +6,7 @@
   import SettingsOfframpDialogs from "@/components/kakeibo/settings/settings-offramp-dialogs.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
-  import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
+  import DeleteConfirmation from "@/components/kakeibo/offramp/dialogs/delete-confirmation.svelte";
   import { Input } from "@/components/ui/input";
   import Spinner from "@/components/ui/spinner.svelte";
   import {
@@ -44,11 +44,7 @@
   let editingRule = $state<OfframpCashbackRule | null>(null);
   let presetRuleChannel = $state<string | null>(null);
 
-  let confirmOpen = $state(false);
-  let confirmBusy = $state(false);
-  let confirmTitle = $state("");
-  let confirmDesc = $state("");
-  let confirmAction = $state<(() => Promise<void>) | null>(null);
+  let deleteDialog: ReturnType<typeof DeleteConfirmation>;
 
   const serverAllowance = $derived(workspace?.settings.monthlyFxLossAllowanceCny ?? "");
   const allowanceDirty = $derived(
@@ -119,28 +115,6 @@
     ruleDialogOpen = true;
   }
 
-  function requestConfirm(title: string, desc: string, fn: () => Promise<void>) {
-    confirmTitle = title;
-    confirmDesc = desc;
-    confirmAction = fn;
-    confirmOpen = true;
-  }
-
-  async function runConfirm() {
-    if (!confirmAction) return;
-    confirmBusy = true;
-    try {
-      await confirmAction();
-      confirmOpen = false;
-      confirmAction = null;
-      await view.reload();
-    } catch (err) {
-      emitToast({ level: "error", message: err instanceof Error ? err.message : "删除失败" });
-    } finally {
-      confirmBusy = false;
-    }
-  }
-
   async function saveAllowance(e: SubmitEvent) {
     e.preventDefault();
     savingAllowance = true;
@@ -155,14 +129,12 @@
     }
   }
   function confirmDeleteRule(rule: OfframpCashbackRule) {
-    requestConfirm(
-      `删除「${rule.channelCode}」${rule.effectiveDate} 的返现规则？`,
-      "删除后未锁定记录将按剩余规则重算。",
-      async () => {
-        await deleteOfframpCashbackRule(rule.id);
-        emitToast({ level: "success", message: "已删除返现规则" });
-      }
-    );
+    deleteDialog.request({
+      title: `删除「${rule.channelCode}」${rule.effectiveDate} 的返现规则？`,
+      description: "删除后未锁定记录将按剩余规则重算。",
+      success: "已删除返现规则",
+      remove: () => deleteOfframpCashbackRule(rule.id)
+    });
   }
 </script>
 
@@ -300,14 +272,12 @@
                           size="icon-sm"
                           class="text-muted-foreground hover:text-destructive-muted"
                           onclick={() =>
-                            requestConfirm(
-                              `删除渠道「${ch.code}」？`,
-                              "将同时删除该渠道的返现规则。",
-                              async () => {
-                                await deleteOfframpChannel(ch.id);
-                                emitToast({ level: "success", message: `已删除渠道 ${ch.code}` });
-                              }
-                            )}
+                            deleteDialog.request({
+                              title: `删除渠道「${ch.code}」？`,
+                              description: "将同时删除该渠道的返现规则。",
+                              success: `已删除渠道 ${ch.code}`,
+                              remove: () => deleteOfframpChannel(ch.id)
+                            })}
                           aria-label={`删除 ${ch.code}`}
                         >
                           <Trash2 class="size-3.5" aria-hidden="true" />
@@ -436,11 +406,4 @@
   onSaved={view.reload}
 />
 
-<ConfirmDialog
-  bind:open={confirmOpen}
-  title={confirmTitle}
-  description={confirmDesc}
-  confirmLabel="确认删除"
-  busy={confirmBusy}
-  onConfirm={runConfirm}
-/>
+<DeleteConfirmation bind:this={deleteDialog} onDeleted={view.reload} />

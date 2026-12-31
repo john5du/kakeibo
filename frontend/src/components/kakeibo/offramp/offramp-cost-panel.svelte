@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ArrowUpDown, ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "@lucide/svelte";
+  import { ArrowUpDown, ChevronDown, ChevronRight, Plus } from "@lucide/svelte";
+  import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpCostChart from "@/components/kakeibo/offramp/offramp-cost-chart.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
@@ -93,12 +94,7 @@
                   {/if}
                 </div>
                 <div class="inline-flex shrink-0 items-center gap-0.5">
-                  <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(p)} aria-label={`编辑 ${formatCostPeriodLabel(p.periodCode)}`}>
-                    <Pencil class="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(p)} aria-label={`删除 ${formatCostPeriodLabel(p.periodCode)}`}>
-                    <Trash2 class="size-3.5" aria-hidden="true" />
-                  </Button>
+                  <OfframpRowActions label={formatCostPeriodLabel(p.periodCode)} onEdit={() => onEdit(p)} onDelete={() => onDelete(p)} />
                 </div>
               </div>
 
@@ -282,12 +278,7 @@
                   <div class="inline-flex items-center justify-end gap-2">
                     <Badge variant={checkBadgeVariant(p.checkStatusCode)}>{p.checkStatus}</Badge>
                     <div class="inline-flex items-center gap-0.5">
-                      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => onEdit(p)} aria-label={`编辑 ${formatCostPeriodLabel(p.periodCode)}`}>
-                        <Pencil class="size-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => onDelete(p)} aria-label={`删除 ${formatCostPeriodLabel(p.periodCode)}`}>
-                        <Trash2 class="size-3.5" aria-hidden="true" />
-                      </Button>
+                      <OfframpRowActions label={formatCostPeriodLabel(p.periodCode)} onEdit={() => onEdit(p)} onDelete={() => onDelete(p)} />
                     </div>
                   </div>
                 </td>
