@@ -1,14 +1,14 @@
 <script lang="ts">
   import CategoryReadout from "./category-readout.svelte";
-  import { buildTreemapTiles, formatCompactPercent } from "@/lib/analytics";
+  import { buildTreemapTiles, formatCompactPercent, type BreakdownItem } from "@/lib/analytics";
   import { formatCNY } from "@/lib/format";
-  import type { CategoryAggregate } from "@/lib/types";
 
-  let { title, items, highlightedId = $bindable(null), onSelect }: {
+  let { title, items, countUnit = "类", highlightedId = $bindable(null), onSelect }: {
     title: string;
-    items: CategoryAggregate[];
+    items: BreakdownItem[];
+    countUnit?: string;
     highlightedId?: number | null;
-    onSelect: (item: CategoryAggregate) => void;
+    onSelect: (item: BreakdownItem) => void;
   } = $props();
 
   let width = $state(520);
@@ -32,7 +32,7 @@
 
   const tiles = $derived(buildTreemapTiles(items, { width, height }));
   const topTile = $derived(tiles[0] ?? null);
-  const active = $derived(tiles.find((tile) => tile.item.categoryId === highlightedId) ?? null);
+  const active = $derived(tiles.find((tile) => tile.item.id === highlightedId) ?? null);
 
   function tileBox(tile: (typeof tiles)[number]) {
     const gx = Math.min(1, tile.width / 4);
@@ -64,7 +64,8 @@
     <CategoryReadout
       item={active?.item ?? topTile.item}
       rank={active?.rank}
-      categoryCount={tiles.length}
+      itemCount={tiles.length}
+      {countUnit}
       {onSelect}
     />
 
@@ -83,9 +84,9 @@
           if (event.target === event.currentTarget) highlightedId = null;
         }}
       >
-        {#each tiles as tile (tile.item.categoryId)}
+        {#each tiles as tile (tile.item.id)}
           {const box = $derived(tileBox(tile))}
-          {const selected = $derived(active?.item.categoryId === tile.item.categoryId)}
+          {const selected = $derived(active?.item.id === tile.item.id)}
           {const dimmed = $derived(active !== null && !selected)}
           <button
             type="button"
@@ -98,17 +99,17 @@
             style:--tile-rank={tile.rank - 1}
             aria-label={`第 ${tile.rank} 大支出 ${tile.item.name}，${formatCNY(tile.item.amountCny)}，占比 ${tile.item.percentage}%，${tile.item.count} 笔`}
             onpointerenter={(event) => {
-              if (event.pointerType === "mouse") highlightedId = tile.item.categoryId;
+              if (event.pointerType === "mouse") highlightedId = tile.item.id;
             }}
             onpointerdown={(event) => {
-              previewTouch = event.pointerType === "touch" && highlightedId !== tile.item.categoryId;
+              previewTouch = event.pointerType === "touch" && highlightedId !== tile.item.id;
             }}
-            onfocus={() => (highlightedId = tile.item.categoryId)}
+            onfocus={() => (highlightedId = tile.item.id)}
             onblur={() => {
-              if (highlightedId === tile.item.categoryId) highlightedId = null;
+              if (highlightedId === tile.item.id) highlightedId = null;
             }}
             onclick={() => {
-              highlightedId = tile.item.categoryId;
+              highlightedId = tile.item.id;
               if (!previewTouch) onSelect(tile.item);
               previewTouch = false;
             }}

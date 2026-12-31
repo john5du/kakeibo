@@ -130,7 +130,7 @@
       filterCategoryId = drilldown.categoryId ? String(drilldown.categoryId) : "all";
       filterAccountId = drilldown.accountId ? String(drilldown.accountId) : "all";
       filterCurrency = "all";
-      filterSource = "all";
+      filterSource = drilldown.sourceType ?? "all";
       searchInput = "";
       appliedQuery = "";
       page = 1;

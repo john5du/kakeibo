@@ -217,6 +217,18 @@ type CategoryAggregate struct {
 	Count      int    `json:"count"`
 }
 
+type AccountAggregate struct {
+	AccountID        *int64 `json:"accountId"`
+	Name             string `json:"name"`
+	DefaultCurrency  string `json:"defaultCurrency"`
+	IsActive         bool   `json:"isActive"`
+	SortOrder        int    `json:"sortOrder"`
+	AmountCNY        string `json:"amountCny"`
+	Percentage       string `json:"percentage"`
+	Count            int    `json:"count"`
+	IsTripSettlement bool   `json:"isTripSettlement,omitempty"`
+}
+
 type MonthAggregate struct {
 	Month      int    `json:"month"`
 	IncomeCNY  string `json:"incomeCny"`
@@ -238,6 +250,7 @@ type YearlyAnalytics struct {
 	TransactionCount  int                 `json:"transactionCount"`
 	ExpenseCategories []CategoryAggregate `json:"expenseCategories"`
 	IncomeCategories  []CategoryAggregate `json:"incomeCategories"`
+	ExpenseAccounts   []AccountAggregate  `json:"expenseAccounts"`
 	Months            []MonthAggregate    `json:"months"`
 }
 
@@ -259,6 +272,7 @@ type MonthlyAnalytics struct {
 	TransactionCount  int                 `json:"transactionCount"`
 	ExpenseCategories []CategoryAggregate `json:"expenseCategories"`
 	IncomeCategories  []CategoryAggregate `json:"incomeCategories"`
+	ExpenseAccounts   []AccountAggregate  `json:"expenseAccounts"`
 }
 
 type APIToken struct {

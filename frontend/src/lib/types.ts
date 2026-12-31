@@ -91,6 +91,18 @@ export interface CategoryAggregate {
   count: number;
 }
 
+export interface AccountAggregate {
+  accountId: number | null;
+  name: string;
+  defaultCurrency: string;
+  isActive: boolean;
+  sortOrder: number;
+  amountCny: string;
+  percentage: string;
+  count: number;
+  isTripSettlement?: boolean;
+}
+
 export interface MonthAggregate {
   month: number;
   incomeCny: string;
@@ -112,6 +124,7 @@ export interface YearlyAnalytics {
   transactionCount: number;
   expenseCategories: CategoryAggregate[];
   incomeCategories: CategoryAggregate[];
+  expenseAccounts: AccountAggregate[];
   months: MonthAggregate[];
 }
 
@@ -133,6 +146,7 @@ export interface MonthlyAnalytics {
   transactionCount: number;
   expenseCategories: CategoryAggregate[];
   incomeCategories: CategoryAggregate[];
+  expenseAccounts: AccountAggregate[];
 }
 
 export interface Transaction {
@@ -404,6 +418,7 @@ export interface TransactionDrilldown {
   direction?: Direction;
   categoryId?: number;
   accountId?: number;
+  sourceType?: TransactionSourceType;
 }
 
 export * from "./offramp-types";

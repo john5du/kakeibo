@@ -2,15 +2,16 @@
   import CategoryReadout from "./category-readout.svelte";
   import { scaleBand, scaleLinear } from "d3-scale";
   import { line as d3Line } from "d3-shape";
-  import { buildParetoSeries, niceAmountScale, paretoAxisLabel } from "@/lib/analytics";
+  import { buildParetoSeries, niceAmountScale, paretoAxisLabel, type BreakdownItem } from "@/lib/analytics";
   import { formatCNY, formatCompactCNYAxis } from "@/lib/format";
-  import type { CategoryAggregate } from "@/lib/types";
 
-  let { title, items, highlightedId = $bindable(null), onSelect }: {
+  let { title, items, itemLabel = "分类", countUnit = "类", highlightedId = $bindable(null), onSelect }: {
     title: string;
-    items: CategoryAggregate[];
+    items: BreakdownItem[];
+    itemLabel?: string;
+    countUnit?: string;
     highlightedId?: number | null;
-    onSelect: (item: CategoryAggregate) => void;
+    onSelect: (item: BreakdownItem) => void;
   } = $props();
 
   let viewportWidth = $state(480);
@@ -20,7 +21,7 @@
   const pareto = $derived(buildParetoSeries(items));
   const entries = $derived(pareto.entries);
   const topEntry = $derived(entries[0] ?? null);
-  const active = $derived(entries.find((entry) => entry.item.categoryId === highlightedId) ?? null);
+  const active = $derived(entries.find((entry) => entry.item.id === highlightedId) ?? null);
   const showConcentration = $derived(
     pareto.pareto80Count !== null && pareto.pareto80Count < entries.length && pareto.pareto80PctText !== null
   );
@@ -44,7 +45,7 @@
   const right = $derived(Math.max(left + 40, svgWidth - rightMargin));
   const xScale = $derived(
     scaleBand<number>()
-      .domain(entries.map((entry) => entry.item.categoryId))
+      .domain(entries.map((entry) => entry.item.id))
       .range([left, right])
   );
   const interval = $derived(xScale.bandwidth() || 1);
@@ -55,7 +56,7 @@
 
   const bars = $derived(
     entries.map((entry, idx) => {
-      const bandX = xScale(entry.item.categoryId) ?? left + interval * idx;
+      const bandX = xScale(entry.item.id) ?? left + interval * idx;
       const x = bandX + interval / 2;
       const amountY = amountScale(entry.amount);
       const barH = Math.max(2, bottom - amountY);
@@ -82,7 +83,7 @@
     active && active.rank >= 2 ? (curveLine(bars.slice(0, active.rank)) ?? "") : ""
   );
   const activeBar = $derived(active ? bars[active.rank - 1] ?? null : null);
-  const chartKey = $derived(entries.map((entry) => `${entry.item.categoryId}:${entry.amount}`).join(","));
+  const chartKey = $derived(entries.map((entry) => `${entry.item.id}:${entry.amount}`).join(","));
 </script>
 
 {#if topEntry}
@@ -91,7 +92,8 @@
       <CategoryReadout
         item={active.item}
         rank={active.rank}
-        categoryCount={entries.length}
+        itemCount={entries.length}
+        {countUnit}
         cumulativePct={active.cumulativePctText}
         {onSelect}
       />
@@ -99,7 +101,7 @@
       <div class="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-surface-subtle/30 px-4 py-2 text-xs text-muted-foreground sm:px-6">
         {#if showConcentration}
           <span>
-            前 <span class="num font-semibold text-primary-signal">{pareto.pareto80Count}</span> 类占
+            前 <span class="num font-semibold text-primary-signal">{pareto.pareto80Count}</span> {countUnit}占
             <span class="num font-semibold text-foreground">{pareto.pareto80PctText}%</span>
           </span>
         {/if}
@@ -192,8 +194,8 @@
 
           <!-- Descending category expense bars & cumulative curve (re-keyed on data change, never hover) -->
           {#key chartKey}
-            {#each bars as bar, barIdx (bar.item.categoryId)}
-              {const selected = $derived(active?.item.categoryId === bar.item.categoryId)}
+            {#each bars as bar, barIdx (bar.item.id)}
+              {const selected = $derived(active?.item.id === bar.item.id)}
               {const inPrefix = $derived(active !== null && bar.rank < active.rank)}
               <rect
                 x={bar.barX}
@@ -250,8 +252,8 @@
           {/if}
 
           <!-- Cumulative curve nodes -->
-          {#each bars as bar (bar.item.categoryId)}
-            {const selected = $derived(active?.item.categoryId === bar.item.categoryId)}
+          {#each bars as bar (bar.item.id)}
+            {const selected = $derived(active?.item.id === bar.item.id)}
             {const inPrefix = $derived(active !== null && bar.rank < active.rank)}
             <circle
               cx={bar.x}
@@ -267,8 +269,8 @@
           {/each}
 
           <!-- X-axis category labels -->
-          {#each bars as bar (bar.item.categoryId)}
-            {const selected = $derived(active?.item.categoryId === bar.item.categoryId)}
+          {#each bars as bar (bar.item.id)}
+            {const selected = $derived(active?.item.id === bar.item.id)}
             <text
               x={bar.x}
               y={height - 7}
@@ -281,7 +283,7 @@
           {/each}
 
           <!-- Full-height interactive column hit targets -->
-          {#each bars as bar (bar.item.categoryId)}
+          {#each bars as bar (bar.item.id)}
             <rect
               x={bar.bandX}
               y="0"
@@ -291,19 +293,19 @@
               class="hit-target cursor-pointer"
               role="button"
               tabindex="0"
-              aria-label={`第 ${bar.rank} 大支出 ${bar.item.name}，${formatCNY(bar.item.amountCny)}，占比 ${bar.item.percentage}%，前 ${bar.rank} 类累计 ${bar.cumulativePctText}%`}
+              aria-label={`第 ${bar.rank} 大支出 ${bar.item.name}，${formatCNY(bar.item.amountCny)}，占比 ${bar.item.percentage}%，前 ${bar.rank} ${countUnit}累计 ${bar.cumulativePctText}%`}
               onpointerenter={(event) => {
-                if (event.pointerType === "mouse") highlightedId = bar.item.categoryId;
+                if (event.pointerType === "mouse") highlightedId = bar.item.id;
               }}
               onpointerdown={(event) => {
-                previewTouch = event.pointerType === "touch" && highlightedId !== bar.item.categoryId;
+                previewTouch = event.pointerType === "touch" && highlightedId !== bar.item.id;
               }}
-              onfocus={() => (highlightedId = bar.item.categoryId)}
+              onfocus={() => (highlightedId = bar.item.id)}
               onblur={() => {
-                if (highlightedId === bar.item.categoryId) highlightedId = null;
+                if (highlightedId === bar.item.id) highlightedId = null;
               }}
               onclick={() => {
-                highlightedId = bar.item.categoryId;
+                highlightedId = bar.item.id;
                 if (!previewTouch) onSelect(bar.item);
                 previewTouch = false;
               }}
@@ -322,7 +324,7 @@
       </div>
     </div>
     {#if svgWidth > viewportWidth}
-      <p class="border-t border-border py-1.5 text-center text-xs text-muted-foreground">左右滑动查看更多分类</p>
+      <p class="border-t border-border py-1.5 text-center text-xs text-muted-foreground">左右滑动查看更多{itemLabel}</p>
     {/if}
   </div>
 {/if}

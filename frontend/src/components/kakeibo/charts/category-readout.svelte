@@ -1,14 +1,15 @@
 <script lang="ts">
   import { ChevronRight } from "@lucide/svelte";
   import { formatCNY } from "@/lib/format";
-  import type { CategoryAggregate } from "@/lib/types";
+  import type { BreakdownItem } from "@/lib/analytics";
 
-  let { item, rank, categoryCount, cumulativePct, onSelect }: {
-    item: CategoryAggregate;
+  let { item, rank, itemCount, countUnit = "类", cumulativePct, onSelect }: {
+    item: BreakdownItem;
     rank?: number;
-    categoryCount: number;
+    itemCount: number;
+    countUnit?: string;
     cumulativePct?: string;
-    onSelect: (item: CategoryAggregate) => void;
+    onSelect: (item: BreakdownItem) => void;
   } = $props();
 </script>
 
@@ -29,7 +30,7 @@
     </span>
     {#if rank}
       {#if cumulativePct}
-        <span class="detail">前 {rank} 类累计 <span class="num font-medium text-foreground">{cumulativePct}%</span></span>
+        <span class="detail">前 {rank} {countUnit}累计 <span class="num font-medium text-foreground">{cumulativePct}%</span></span>
       {:else}
         <span class="detail"><span class="num">{item.count}</span> 笔</span>
       {/if}
@@ -42,7 +43,7 @@
         查看流水 <ChevronRight class="size-3.5" aria-hidden="true" />
       </button>
     {:else}
-      <span class="ml-auto"><span class="num font-medium text-foreground">{categoryCount}</span> 类有支出</span>
+      <span class="ml-auto"><span class="num font-medium text-foreground">{itemCount}</span> {countUnit}有支出</span>
     {/if}
   </div>
 </div>

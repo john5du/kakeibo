@@ -109,6 +109,10 @@ ORDER BY m ASC`,
 	if err != nil {
 		return domain.YearlyAnalytics{}, err
 	}
+	expenseAccounts, err := s.aggregateAccountsInRange(ctx, domain.DirectionExpense, yearStart, yearEnd, totalExpenseCents)
+	if err != nil {
+		return domain.YearlyAnalytics{}, err
+	}
 
 	balanceCents := totalIncomeCents - totalExpenseCents
 	trackedDays := computeTrackedDays(settings.TrackingStartDate, now.In(loc))
@@ -126,6 +130,7 @@ ORDER BY m ASC`,
 		TransactionCount:  totalCount,
 		ExpenseCategories: expenseCats,
 		IncomeCategories:  incomeCats,
+		ExpenseAccounts:   expenseAccounts,
 		Months:            months,
 	}, nil
 }
@@ -194,6 +199,10 @@ GROUP BY d`, loc.String(), monthStart, monthEnd)
 	if err != nil {
 		return domain.MonthlyAnalytics{}, err
 	}
+	expenseAccounts, err := s.aggregateAccountsInRange(ctx, domain.DirectionExpense, monthStart, monthEnd, expenseCents)
+	if err != nil {
+		return domain.MonthlyAnalytics{}, err
+	}
 
 	return domain.MonthlyAnalytics{
 		Days:              days,
@@ -206,6 +215,7 @@ GROUP BY d`, loc.String(), monthStart, monthEnd)
 		TransactionCount:  totalCount,
 		ExpenseCategories: expenseCats,
 		IncomeCategories:  incomeCats,
+		ExpenseAccounts:   expenseAccounts,
 	}, nil
 }
 
@@ -273,6 +283,124 @@ ORDER BY c.sort_order ASC, c.id ASC`,
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func (s *Store) aggregateAccountsInRange(
+	ctx context.Context,
+	direction domain.Direction,
+	start time.Time,
+	end time.Time,
+	directionTotalCents int64,
+) ([]domain.AccountAggregate, error) {
+	rows, err := s.queryContext(
+		ctx,
+		`SELECT
+  a.id,
+  a.name,
+  a.default_currency,
+  a.is_active,
+  a.sort_order,
+  COALESCE(SUM(t.amount_cny), 0)::numeric(14, 2)::text AS total_amount,
+  COUNT(t.id) AS tx_count
+FROM accounts a
+LEFT JOIN transactions t
+  ON t.account_id = a.id
+  AND t.direction = ?
+  AND t.occurred_at >= ?
+  AND t.occurred_at < ?
+GROUP BY a.id, a.name, a.default_currency, a.is_active, a.sort_order
+HAVING a.is_active = TRUE OR COUNT(t.id) > 0
+ORDER BY a.sort_order ASC, a.id ASC`,
+		string(direction),
+		start,
+		end,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := make([]domain.AccountAggregate, 0, 8)
+	maxSortOrder := 0
+	for rows.Next() {
+		var (
+			accID      int64
+			item       domain.AccountAggregate
+			amountText string
+		)
+		if err := rows.Scan(
+			&accID,
+			&item.Name,
+			&item.DefaultCurrency,
+			&item.IsActive,
+			&item.SortOrder,
+			&amountText,
+			&item.Count,
+		); err != nil {
+			return nil, err
+		}
+		amtCents, err := domain.ParseCNYCents(amountText)
+		if err != nil {
+			return nil, err
+		}
+		idCopy := accID
+		item.AccountID = &idCopy
+		item.AmountCNY = domain.FormatCNYCents(amtCents)
+		item.Percentage = domain.FormatPercentRatio(amtCents, directionTotalCents)
+		if len(items) == 0 || item.SortOrder > maxSortOrder {
+			maxSortOrder = item.SortOrder
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	var (
+		nullAmountText    string
+		nullCount         int
+		allTripSettlement bool
+	)
+	if err := s.queryRowContext(
+		ctx,
+		`SELECT
+  COALESCE(SUM(amount_cny), 0)::numeric(14, 2)::text,
+  COUNT(1),
+  COALESCE(BOOL_AND(source_type = 'trip_settlement'), FALSE)
+FROM transactions
+WHERE direction = ?
+  AND account_id IS NULL
+  AND occurred_at >= ?
+  AND occurred_at < ?`,
+		string(direction),
+		start,
+		end,
+	).Scan(&nullAmountText, &nullCount, &allTripSettlement); err != nil {
+		return nil, err
+	}
+	if nullCount > 0 {
+		amtCents, err := domain.ParseCNYCents(nullAmountText)
+		if err != nil {
+			return nil, err
+		}
+		name := "未指定账户"
+		if allTripSettlement {
+			name = "旅行结账"
+		}
+		items = append(items, domain.AccountAggregate{
+			AccountID:        nil,
+			Name:             name,
+			DefaultCurrency:  "CNY",
+			IsActive:         true,
+			SortOrder:        maxSortOrder + 10,
+			AmountCNY:        domain.FormatCNYCents(amtCents),
+			Percentage:       domain.FormatPercentRatio(amtCents, directionTotalCents),
+			Count:            nullCount,
+			IsTripSettlement: allTripSettlement,
+		})
+	}
+
+	return items, nil
 }
 
 func (s *Store) listAvailableYears(ctx context.Context, tzName string, currentYear int) ([]int, error) {

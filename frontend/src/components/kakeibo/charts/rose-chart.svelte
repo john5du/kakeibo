@@ -1,14 +1,14 @@
 <script lang="ts">
   import CategoryReadout from "./category-readout.svelte";
-  import { buildRoseCallouts, buildRoseSlices, describeRingSectorPath } from "@/lib/analytics";
+  import { buildRoseCallouts, buildRoseSlices, describeRingSectorPath, type BreakdownItem } from "@/lib/analytics";
   import { formatCNY } from "@/lib/format";
-  import type { CategoryAggregate } from "@/lib/types";
 
-  let { title, items, highlightedId = $bindable(null), onSelect }: {
+  let { title, items, countUnit = "类", highlightedId = $bindable(null), onSelect }: {
     title: string;
-    items: CategoryAggregate[];
+    items: BreakdownItem[];
+    countUnit?: string;
     highlightedId?: number | null;
-    onSelect: (item: CategoryAggregate) => void;
+    onSelect: (item: BreakdownItem) => void;
   } = $props();
 
   let width = $state(520);
@@ -67,8 +67,8 @@
   );
 
   const topSlice = $derived(slices[0] ?? null);
-  const active = $derived(slices.find((slice) => slice.item.categoryId === highlightedId) ?? null);
-  const chartKey = $derived(slices.map((s) => `${s.item.categoryId}:${s.item.amountCny}`).join(","));
+  const active = $derived(slices.find((slice) => slice.item.id === highlightedId) ?? null);
+  const chartKey = $derived(slices.map((s) => `${s.item.id}:${s.item.amountCny}`).join(","));
 
   const guideRings = $derived.by(() => {
     const span = layout.maxRadius - layout.innerRadius;
@@ -86,7 +86,7 @@
           const cos = Math.cos(a);
           const sin = Math.sin(a);
           return {
-            id: slice.item.categoryId,
+            id: slice.item.id,
             x1: layout.innerRadius * cos,
             y1: layout.innerRadius * sin,
             x2: layout.maxRadius * cos,
@@ -111,7 +111,7 @@
           bottomPadding: 15,
           compact: layout.labelMode === "compact",
           maxNameChars: layout.labelMode === "compact" ? 4 : 5,
-          activeCategoryId: highlightedId
+          activeId: highlightedId
         })
   );
 </script>
@@ -121,7 +121,8 @@
     <CategoryReadout
       item={active?.item ?? topSlice.item}
       rank={active?.rank}
-      categoryCount={slices.length}
+      itemCount={slices.length}
+      {countUnit}
       {onSelect}
     />
 
@@ -189,8 +190,8 @@
 
             <!-- Nightingale Rose petals with crisp outer arc caps and smooth radial hover bloom -->
             {#key chartKey}
-              {#each slices as slice (slice.item.categoryId)}
-                {const selected = $derived(active?.item.categoryId === slice.item.categoryId)}
+              {#each slices as slice (slice.item.id)}
+                {const selected = $derived(active?.item.id === slice.item.id)}
                 {const color = $derived(slice.item.color || "var(--color-ink)")}
                 <g class={["petal-group", { selected }]} pointer-events="none">
                   <g class="petal-bloom" style:--petal-index={slice.rank - 1}>
@@ -251,7 +252,7 @@
             </g>
 
             <!-- Full-wedge hit targets (placed beneath callout labels so both wedges and labels are interactive) -->
-            {#each slices as slice (slice.item.categoryId)}
+            {#each slices as slice (slice.item.id)}
               {const hitPath = $derived(
                 describeRingSectorPath(
                   layout.innerRadius,
@@ -269,17 +270,17 @@
                 tabindex="0"
                 aria-label={`第 ${slice.rank} 大支出 ${slice.item.name}，${formatCNY(slice.item.amountCny)}，占比 ${slice.item.percentage}%，${slice.item.count} 笔`}
                 onpointerenter={(event) => {
-                  if (event.pointerType === "mouse") highlightedId = slice.item.categoryId;
+                  if (event.pointerType === "mouse") highlightedId = slice.item.id;
                 }}
                 onpointerdown={(event) => {
-                  previewTouch = event.pointerType === "touch" && highlightedId !== slice.item.categoryId;
+                  previewTouch = event.pointerType === "touch" && highlightedId !== slice.item.id;
                 }}
-                onfocus={() => (highlightedId = slice.item.categoryId)}
+                onfocus={() => (highlightedId = slice.item.id)}
                 onblur={() => {
-                  if (highlightedId === slice.item.categoryId) highlightedId = null;
+                  if (highlightedId === slice.item.id) highlightedId = null;
                 }}
                 onclick={() => {
-                  highlightedId = slice.item.categoryId;
+                  highlightedId = slice.item.id;
                   if (!previewTouch) onSelect(slice.item);
                   previewTouch = false;
                 }}
@@ -297,8 +298,8 @@
           </g>
 
           <!-- Editorial left/right leader-line callout labels -->
-          {#each callouts as callout (callout.slice.item.categoryId)}
-            {const selected = $derived(active?.item.categoryId === callout.slice.item.categoryId)}
+          {#each callouts as callout (callout.slice.item.id)}
+            {const selected = $derived(active?.item.id === callout.slice.item.id)}
             {const dimmed = $derived(active !== null && !selected)}
             {const color = $derived(callout.slice.item.color || "var(--color-ink)")}
             <g class="callout-group" opacity={dimmed ? 0.24 : 1}>
@@ -325,13 +326,13 @@
                 aria-hidden="true"
                 class={["callout-label cursor-pointer", { compact: layout.labelMode === "compact", selected }]}
                 onpointerenter={(event) => {
-                  if (event.pointerType === "mouse") highlightedId = callout.slice.item.categoryId;
+                  if (event.pointerType === "mouse") highlightedId = callout.slice.item.id;
                 }}
                 onpointerdown={(event) => {
-                  previewTouch = event.pointerType === "touch" && highlightedId !== callout.slice.item.categoryId;
+                  previewTouch = event.pointerType === "touch" && highlightedId !== callout.slice.item.id;
                 }}
                 onclick={() => {
-                  highlightedId = callout.slice.item.categoryId;
+                  highlightedId = callout.slice.item.id;
                   if (!previewTouch) onSelect(callout.slice.item);
                   previewTouch = false;
                 }}

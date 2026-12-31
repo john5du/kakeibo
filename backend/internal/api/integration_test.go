@@ -261,6 +261,17 @@ func TestTransactionsFilteringAnalyticsAndTimezoneBoundaries(t *testing.T) {
 	if len(yearly.AvailableYears) < 2 || yearly.AvailableYears[0] != 2026 || yearly.AvailableYears[1] != 2025 {
 		t.Fatalf("expected available years [2026, 2025], got %+v", yearly.AvailableYears)
 	}
+	if len(yearly.ExpenseAccounts) != len(accounts) {
+		t.Fatalf("expected %d expense accounts in yearly analytics, got %+v", len(accounts), yearly.ExpenseAccounts)
+	}
+	if yearly.ExpenseAccounts[0].AccountID == nil || *yearly.ExpenseAccounts[0].AccountID != wechatID ||
+		yearly.ExpenseAccounts[0].AmountCNY != "150.50" || yearly.ExpenseAccounts[0].Percentage != "100.00" ||
+		yearly.ExpenseAccounts[0].Count != 2 {
+		t.Fatalf("unexpected primary yearly expense account: %+v", yearly.ExpenseAccounts[0])
+	}
+	if yearly.ExpenseAccounts[1].AmountCNY != "0.00" || yearly.ExpenseAccounts[1].Percentage != "0.00" || yearly.ExpenseAccounts[1].Count != 0 {
+		t.Fatalf("expected zero-spend active account in yearly analytics, got %+v", yearly.ExpenseAccounts[1])
+	}
 
 	// Monthly analytics for 2025-12 must include the 23:59:59+08:00 record
 	monthly2025 := decodeResponse[domain.MonthlyAnalytics](
@@ -280,6 +291,12 @@ func TestTransactionsFilteringAnalyticsAndTimezoneBoundaries(t *testing.T) {
 	if len(monthly2026.Days) != 31 || monthly2026.SavingsRate == nil || *monthly2026.SavingsRate != "94.95" ||
 		monthly2026.Days[0].ExpenseCNY != "50.50" || monthly2026.Days[9].IncomeCNY != "1000.00" || monthly2026.BalanceCNY != "949.50" {
 		t.Fatalf("unexpected December daily totals: %+v", monthly2026)
+	}
+	if len(monthly2026.ExpenseAccounts) != len(accounts) ||
+		monthly2026.ExpenseAccounts[0].AmountCNY != "50.50" ||
+		monthly2026.ExpenseAccounts[0].Percentage != "100.00" ||
+		monthly2026.ExpenseAccounts[0].Count != 1 {
+		t.Fatalf("unexpected 2026-12 expense accounts: %+v", monthly2026.ExpenseAccounts)
 	}
 	leap := decodeResponse[domain.MonthlyAnalytics](t,
 		h.doJSON(http.MethodGet, "/api/v1/analytics/monthly?year=2024&month=2", testAdminToken, nil), http.StatusOK)
@@ -320,6 +337,175 @@ func TestTransactionsFilteringAnalyticsAndTimezoneBoundaries(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409 deleting referenced category, got %d", rec.Code)
 	}
+}
+
+func TestAnalyticsExpenseAccountsWithInactiveAndTripSettlement(t *testing.T) {
+	h := newTestHarness(t)
+
+	expCats := decodeResponse[struct {
+		Items []domain.Category `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/categories?direction=expense", testAdminToken, nil), http.StatusOK).Items
+	accounts := decodeResponse[struct {
+		Items []domain.Account `json:"items"`
+	}](t, h.doJSON(http.MethodGet, "/api/v1/accounts", testAdminToken, nil), http.StatusOK).Items
+
+	foodID := expCats[0].ID
+	activeAccID := accounts[0].ID
+
+	inactiveWithSpend := decodeResponse[domain.Account](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name":            "旧卡",
+			"defaultCurrency": "CNY",
+		}),
+		http.StatusCreated,
+	)
+	inactiveEmpty := decodeResponse[domain.Account](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/accounts", testAdminToken, map[string]any{
+			"name":            "废弃卡",
+			"defaultCurrency": "CNY",
+		}),
+		http.StatusCreated,
+	)
+
+	// Record expenses on activeAcc and inactiveWithSpend in 2026-08
+	_ = decodeResponse[domain.Transaction](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+			"occurredAt": "2026-08-05 12:00:00",
+			"direction":  "expense",
+			"categoryId": foodID,
+			"amountCny":  "100.00",
+			"accountId":  activeAccID,
+			"note":       "午餐",
+		}),
+		http.StatusCreated,
+	)
+	_ = decodeResponse[domain.Transaction](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/transactions", testAdminToken, map[string]any{
+			"occurredAt": "2026-08-06 12:00:00",
+			"direction":  "expense",
+			"categoryId": foodID,
+			"amountCny":  "200.00",
+			"accountId":  inactiveWithSpend.ID,
+			"note":       "晚餐",
+		}),
+		http.StatusCreated,
+	)
+
+	// Deactivate both created accounts
+	_ = decodeResponse[domain.Account](
+		t,
+		h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/accounts/%d", inactiveWithSpend.ID), testAdminToken, map[string]any{
+			"isActive": false,
+		}),
+		http.StatusOK,
+	)
+	_ = decodeResponse[domain.Account](
+		t,
+		h.doJSON(http.MethodPut, fmt.Sprintf("/api/v1/accounts/%d", inactiveEmpty.ID), testAdminToken, map[string]any{
+			"isActive": false,
+		}),
+		http.StatusOK,
+	)
+
+	// Create and settle a trip in 2026-08 -> produces trip_settlement with account_id = NULL
+	trip := decodeResponse[domain.TripSummary](
+		t,
+		h.doJSON(http.MethodPost, "/api/v1/trips", testAdminToken, map[string]any{
+			"name": "夏日短途",
+		}),
+		http.StatusCreated,
+	)
+	_ = decodeResponse[domain.TripExpense](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/expenses", trip.ID), testAdminToken, map[string]any{
+			"occurredAt": "2026-08-10 10:00:00",
+			"categoryId": foodID,
+			"amountCny":  "500.00",
+			"accountId":  activeAccID,
+			"note":       "住宿",
+		}),
+		http.StatusCreated,
+	)
+	_ = decodeResponse[domain.TripDetail](
+		t,
+		h.doJSON(http.MethodPost, fmt.Sprintf("/api/v1/trips/%d/settle", trip.ID), testAdminToken, map[string]any{
+			"occurredAt":            "2026-08-12 20:00:00",
+			"splitReimbursementCny": "400.00",
+		}),
+		http.StatusOK,
+	)
+
+	checkAccounts := func(label string, totalExpense string, list []domain.AccountAggregate) {
+		t.Helper()
+		totalCents, err := domain.ParseCNYCents(totalExpense)
+		if err != nil {
+			t.Fatalf("%s: parse total expense: %v", label, err)
+		}
+		if totalCents != 40000 {
+			t.Fatalf("%s: expected total expense 400.00, got %s", label, totalExpense)
+		}
+
+		var (
+			sumCents          int64
+			foundActive       bool
+			foundInactiveUsed bool
+			foundTrip         bool
+		)
+		for _, item := range list {
+			cents, err := domain.ParseCNYCents(item.AmountCNY)
+			if err != nil {
+				t.Fatalf("%s: parse account %s amount: %v", label, item.Name, err)
+			}
+			sumCents += cents
+
+			if item.AccountID == nil {
+				foundTrip = true
+				if item.Name != "旅行结账" || !item.IsTripSettlement || item.AmountCNY != "100.00" || item.Percentage != "25.00" || item.Count != 1 {
+					t.Fatalf("%s: unexpected trip settlement bucket: %+v", label, item)
+				}
+				continue
+			}
+			switch *item.AccountID {
+			case activeAccID:
+				foundActive = true
+				if item.AmountCNY != "100.00" || item.Percentage != "25.00" || item.Count != 1 {
+					t.Fatalf("%s: unexpected active account row: %+v", label, item)
+				}
+			case inactiveWithSpend.ID:
+				foundInactiveUsed = true
+				if item.IsActive || item.AmountCNY != "200.00" || item.Percentage != "50.00" || item.Count != 1 {
+					t.Fatalf("%s: unexpected inactive-with-spend row: %+v", label, item)
+				}
+			case inactiveEmpty.ID:
+				t.Fatalf("%s: inactive account without expenses must be omitted: %+v", label, item)
+			}
+		}
+		if !foundActive || !foundInactiveUsed || !foundTrip {
+			t.Fatalf("%s: missing expected buckets (active=%v inactiveUsed=%v trip=%v): %+v",
+				label, foundActive, foundInactiveUsed, foundTrip, list)
+		}
+		if sumCents != totalCents {
+			t.Fatalf("%s: expenseAccounts sum %d != expenseCny %d", label, sumCents, totalCents)
+		}
+	}
+
+	monthly := decodeResponse[domain.MonthlyAnalytics](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/analytics/monthly?year=2026&month=8", testAdminToken, nil),
+		http.StatusOK,
+	)
+	checkAccounts("monthly 2026-08", monthly.ExpenseCNY, monthly.ExpenseAccounts)
+
+	yearly := decodeResponse[domain.YearlyAnalytics](
+		t,
+		h.doJSON(http.MethodGet, "/api/v1/analytics/yearly?year=2026", testAdminToken, nil),
+		http.StatusOK,
+	)
+	checkAccounts("yearly 2026", yearly.ExpenseCNY, yearly.ExpenseAccounts)
 }
 
 func TestTransactionsForeignCurrencySummaries(t *testing.T) {

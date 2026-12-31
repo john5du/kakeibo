@@ -1,14 +1,17 @@
 import { expect, test } from "bun:test";
 import {
+  accountToBreakdownItems,
   buildParetoSeries,
   buildRoseCallouts,
   buildRoseSlices,
   buildTreemapTiles,
+  categoryToBreakdownItems,
   clampLedgerPeriod,
   clampRecordedLedgerYear,
   cumulativeDays,
   describeArcPath,
   describeRingSectorPath,
+  getStoredExpenseBreakdownDimension,
   getStoredExpenseChartMode,
   isFutureLedgerMonth,
   ledgerDate,
@@ -20,17 +23,17 @@ import {
   stepLedgerPeriod,
   stepRecordedLedgerYear,
   travelTotals,
-  tripDays
+  tripDays,
+  type BreakdownItem
 } from "@/lib/analytics";
 import { setLedgerTimezone } from "@/lib/format";
-import type { CategoryAggregate } from "@/lib/types";
+import type { AccountAggregate, CategoryAggregate } from "@/lib/types";
 
-function makeCategory(overrides: Partial<CategoryAggregate> & Pick<CategoryAggregate, "categoryId" | "name" | "amountCny">): CategoryAggregate {
+function makeBreakdownItem(overrides: Partial<BreakdownItem> & Pick<BreakdownItem, "id" | "name" | "amountCny">): BreakdownItem {
   return {
     emoji: "",
     color: "#333333",
-    isActive: true,
-    sortOrder: overrides.categoryId,
+    sortOrder: overrides.id,
     percentage: "0.00",
     count: 1,
     ...overrides
@@ -70,11 +73,11 @@ test("posted travel amount excludes ongoing trips and uses the original settleme
 
 test("buildParetoSeries sorts descending, drops zero rows, and finds exact 80% threshold", () => {
   const series = buildParetoSeries([
-    makeCategory({ categoryId: 1, name: "零支出", amountCny: "0.00", sortOrder: 1 }),
-    makeCategory({ categoryId: 2, name: "交通", amountCny: "200.00", sortOrder: 5 }),
-    makeCategory({ categoryId: 3, name: "餐饮", amountCny: "500.00", sortOrder: 2 }),
-    makeCategory({ categoryId: 4, name: "购物", amountCny: "200.00", sortOrder: 3 }),
-    makeCategory({ categoryId: 5, name: "娱乐", amountCny: "100.00", sortOrder: 4 })
+    makeBreakdownItem({ id: 1, name: "零支出", amountCny: "0.00", sortOrder: 1 }),
+    makeBreakdownItem({ id: 2, name: "交通", amountCny: "200.00", sortOrder: 5 }),
+    makeBreakdownItem({ id: 3, name: "餐饮", amountCny: "500.00", sortOrder: 2 }),
+    makeBreakdownItem({ id: 4, name: "购物", amountCny: "200.00", sortOrder: 3 }),
+    makeBreakdownItem({ id: 5, name: "娱乐", amountCny: "100.00", sortOrder: 4 })
   ]);
 
   expect(series.totalCents).toBe(100000);
@@ -95,16 +98,16 @@ test("buildParetoSeries hits exact 80% boundary and handles empty or single cate
     pareto80PctText: null
   });
 
-  const single = buildParetoSeries([makeCategory({ categoryId: 1, name: "餐饮", amountCny: "88.88" })]);
+  const single = buildParetoSeries([makeBreakdownItem({ id: 1, name: "餐饮", amountCny: "88.88" })]);
   expect(single.entries).toHaveLength(1);
   expect(single.entries[0].cumulativePct).toBe(100);
   expect(single.entries[0].cumulativePctText).toBe("100.00");
   expect(single.pareto80Count).toBe(1);
 
   const exact80 = buildParetoSeries([
-    makeCategory({ categoryId: 1, name: "A", amountCny: "50.00", sortOrder: 1 }),
-    makeCategory({ categoryId: 2, name: "B", amountCny: "30.00", sortOrder: 2 }),
-    makeCategory({ categoryId: 3, name: "C", amountCny: "20.00", sortOrder: 3 })
+    makeBreakdownItem({ id: 1, name: "A", amountCny: "50.00", sortOrder: 1 }),
+    makeBreakdownItem({ id: 2, name: "B", amountCny: "30.00", sortOrder: 2 }),
+    makeBreakdownItem({ id: 3, name: "C", amountCny: "20.00", sortOrder: 3 })
   ]);
   expect(exact80.pareto80Count).toBe(2);
   expect(exact80.pareto80PctText).toBe("80.00");
@@ -139,10 +142,10 @@ test("buildRoseSlices sorts descending with area-proportional radii and handles 
 
   const slices = buildRoseSlices(
     [
-      makeCategory({ categoryId: 1, name: "零支出", amountCny: "0.00" }),
-      makeCategory({ categoryId: 2, name: "交通", emoji: "", amountCny: "100.00" }),
-      makeCategory({ categoryId: 3, name: "餐饮", emoji: "🍽️", amountCny: "400.00" }),
-      makeCategory({ categoryId: 4, name: "极小支出", emoji: "📦", amountCny: "1.00" })
+      makeBreakdownItem({ id: 1, name: "零支出", amountCny: "0.00" }),
+      makeBreakdownItem({ id: 2, name: "交通", emoji: "", amountCny: "100.00" }),
+      makeBreakdownItem({ id: 3, name: "餐饮", emoji: "🍽️", amountCny: "400.00" }),
+      makeBreakdownItem({ id: 4, name: "极小支出", emoji: "📦", amountCny: "1.00" })
     ],
     geo
   );
@@ -158,7 +161,7 @@ test("buildRoseSlices sorts descending with area-proportional radii and handles 
   expect(slices[0].capPath).toContain("A");
 
   // Single category draws a full 360-degree annulus and closed outer cap arc
-  const single = buildRoseSlices([makeCategory({ categoryId: 9, name: "餐饮", amountCny: "50.00" })], geo);
+  const single = buildRoseSlices([makeBreakdownItem({ id: 9, name: "餐饮", amountCny: "50.00" })], geo);
   expect(single).toHaveLength(1);
   expect(single[0].path.match(/A/g)?.length).toBe(4);
   expect(describeRingSectorPath(18, 100, 0, Math.PI * 2)).toBe(single[0].path);
@@ -173,15 +176,15 @@ test("relaxVerticalPositions resolves overlapping label coordinates within bound
 });
 
 test("buildRoseCallouts places left/right labels without overlap and keeps active category visible", () => {
-  const categories = Array.from({ length: 12 }, (_, idx) =>
-    makeCategory({
-      categoryId: idx + 1,
+  const items = Array.from({ length: 12 }, (_, idx) =>
+    makeBreakdownItem({
+      id: idx + 1,
       name: idx === 0 ? "非常长的分类名称" : `分类${idx + 1}`,
       amountCny: `${(12 - idx) * 100}.00`,
       percentage: idx === 0 ? "15.38" : "5.12"
     })
   );
-  const slices = buildRoseSlices(categories, { innerRadius: 18, maxRadius: 118 });
+  const slices = buildRoseSlices(items, { innerRadius: 18, maxRadius: 118 });
   const callouts = buildRoseCallouts(slices, {
     cx: 280,
     cy: 170,
@@ -192,8 +195,8 @@ test("buildRoseCallouts places left/right labels without overlap and keeps activ
   });
 
   expect(callouts).toHaveLength(12);
-  expect(callouts.find((c) => c.slice.item.categoryId === 1)?.nameText).toBe("非常长的…");
-  expect(callouts.find((c) => c.slice.item.categoryId === 1)?.pctText).toBe("15.38%");
+  expect(callouts.find((c) => c.slice.item.id === 1)?.nameText).toBe("非常长的…");
+  expect(callouts.find((c) => c.slice.item.id === 1)?.pctText).toBe("15.38%");
 
   for (const side of [1, -1] as const) {
     const group = callouts.filter((c) => c.side === side).sort((a, b) => a.labelY - b.labelY);
@@ -215,13 +218,13 @@ test("buildRoseCallouts places left/right labels without overlap and keeps activ
     railOffset: 15,
     minGap: 22,
     compact: true,
-    activeCategoryId: 12
+    activeId: 12
   });
-  expect(tight.some((c) => c.slice.item.categoryId === 12)).toBe(true);
-  expect(tight.find((c) => c.slice.item.categoryId === 1)?.pctText).toBe("15%");
+  expect(tight.some((c) => c.slice.item.id === 12)).toBe(true);
+  expect(tight.find((c) => c.slice.item.id === 1)?.pctText).toBe("15%");
 
   // Single category anchors cleanly on the right rail instead of straight down at 6 o'clock
-  const singleSlice = buildRoseSlices([categories[0]], { innerRadius: 18, maxRadius: 118 });
+  const singleSlice = buildRoseSlices([items[0]], { innerRadius: 18, maxRadius: 118 });
   const singleCallout = buildRoseCallouts(singleSlice, {
     cx: 280,
     cy: 170,
@@ -236,15 +239,15 @@ test("buildRoseCallouts places left/right labels without overlap and keeps activ
 test("buildTreemapTiles conserves exact area without overlap and defaults expense chart mode to treemap", () => {
   expect(getStoredExpenseChartMode()).toBe("treemap");
   expect(buildTreemapTiles([], { width: 500, height: 300 })).toEqual([]);
-  expect(buildTreemapTiles([makeCategory({ categoryId: 1, name: "餐饮", amountCny: "100.00" })], { width: 0, height: 300 })).toEqual([]);
+  expect(buildTreemapTiles([makeBreakdownItem({ id: 1, name: "餐饮", amountCny: "100.00" })], { width: 0, height: 300 })).toEqual([]);
 
   const items = [
-    makeCategory({ categoryId: 1, name: "零支出", amountCny: "0.00" }),
-    makeCategory({ categoryId: 2, name: "餐饮", amountCny: "500.00", sortOrder: 10 }),
-    makeCategory({ categoryId: 3, name: "购物", amountCny: "300.00", sortOrder: 20 }),
-    makeCategory({ categoryId: 4, name: "住宿", amountCny: "120.00", sortOrder: 30 }),
-    makeCategory({ categoryId: 5, name: "交通", amountCny: "50.00", sortOrder: 40 }),
-    makeCategory({ categoryId: 6, name: "其他", amountCny: "30.00", sortOrder: 50 })
+    makeBreakdownItem({ id: 1, name: "零支出", amountCny: "0.00" }),
+    makeBreakdownItem({ id: 2, name: "餐饮", amountCny: "500.00", sortOrder: 10 }),
+    makeBreakdownItem({ id: 3, name: "购物", amountCny: "300.00", sortOrder: 20 }),
+    makeBreakdownItem({ id: 4, name: "住宿", amountCny: "120.00", sortOrder: 30 }),
+    makeBreakdownItem({ id: 5, name: "交通", amountCny: "50.00", sortOrder: 40 }),
+    makeBreakdownItem({ id: 6, name: "其他", amountCny: "30.00", sortOrder: 50 })
   ];
 
   const width = 600;
@@ -326,4 +329,75 @@ test("ledger period helpers block future years and months cleanly", () => {
   expect(stepLedgerPeriod({ year: 1970, month: 1 }, -1, today)).toEqual({ year: 1970, month: 1 });
   expect(stepLedgerPeriod({ year: 2026 }, 1, today)).toEqual({ year: 2026 });
   expect(stepLedgerPeriod({ year: 2026 }, -1, today)).toEqual({ year: 2025 });
+});
+
+test("breakdown dimension defaults to category and adapters map categories and accounts cleanly", () => {
+  expect(getStoredExpenseBreakdownDimension()).toBe("category");
+
+  const categories: CategoryAggregate[] = [
+    {
+      categoryId: 7,
+      name: "餐饮",
+      emoji: "🍽️",
+      color: "#E07A5F",
+      isActive: true,
+      sortOrder: 10,
+      amountCny: "123.45",
+      percentage: "100.00",
+      count: 3
+    }
+  ];
+  expect(categoryToBreakdownItems(categories)).toEqual([
+    {
+      id: 7,
+      name: "餐饮",
+      emoji: "🍽️",
+      color: "#E07A5F",
+      sortOrder: 10,
+      amountCny: "123.45",
+      percentage: "100.00",
+      count: 3
+    }
+  ]);
+
+  const accounts: AccountAggregate[] = [
+    ...Array.from({ length: 8 }, (_, idx) => ({
+      accountId: idx + 1,
+      name: `账户${idx + 1}`,
+      defaultCurrency: "CNY",
+      isActive: true,
+      sortOrder: (idx + 1) * 10,
+      amountCny: "10.00",
+      percentage: "10.00",
+      count: 1
+    })),
+    {
+      accountId: null,
+      name: "旅行结账",
+      defaultCurrency: "CNY",
+      isActive: true,
+      sortOrder: 90,
+      amountCny: "20.00",
+      percentage: "20.00",
+      count: 1,
+      isTripSettlement: true
+    }
+  ];
+
+  const mapped = accountToBreakdownItems(accounts);
+  expect(mapped).toHaveLength(9);
+  expect(mapped[0]).toMatchObject({ id: 1, name: "账户1", emoji: "", color: "var(--chart-swatch-3)" });
+  expect(mapped[6].color).toBe("var(--chart-swatch-7)");
+  // 8th real account wraps around to swatch 3
+  expect(mapped[7].color).toBe("var(--chart-swatch-3)");
+  // Synthetic null account maps to id 0 and swatch 8
+  expect(mapped[8]).toMatchObject({
+    id: 0,
+    name: "旅行结账",
+    emoji: "",
+    color: "var(--chart-swatch-8)",
+    amountCny: "20.00",
+    percentage: "20.00",
+    count: 1
+  });
 });

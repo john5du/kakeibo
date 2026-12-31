@@ -3,11 +3,98 @@ import { pathRound } from "d3-path";
 import { scaleLinear } from "d3-scale";
 import { arc as d3Arc, pie as d3Pie, type DefaultArcObject } from "d3-shape";
 import { decimalToNumber, formatCentsToDecimal, formatDateOnly, parseDecimalToCents } from "@/lib/format";
-import type { CategoryAggregate, DayAggregate, TripExpense, TripSummary } from "@/lib/types";
+import type { AccountAggregate, CategoryAggregate, DayAggregate, TripExpense, TripSummary } from "@/lib/types";
 
 export type ExpenseChartMode = "treemap" | "pie" | "bar";
+export type ExpenseBreakdownDimension = "category" | "account";
+
+export interface BreakdownItem {
+  id: number;
+  name: string;
+  emoji: string;
+  color: string;
+  sortOrder: number;
+  amountCny: string;
+  percentage: string;
+  count: number;
+}
 
 const EXPENSE_CHART_MODE_KEY = "kakeibo:expense-chart-mode:v2";
+const EXPENSE_BREAKDOWN_DIMENSION_KEY = "kakeibo:expense-breakdown-dimension:v1";
+
+const ACCOUNT_CHART_SWATCHES = [
+  "var(--chart-swatch-3)",
+  "var(--chart-swatch-2)",
+  "var(--chart-swatch-4)",
+  "var(--chart-swatch-6)",
+  "var(--chart-swatch-5)",
+  "var(--chart-swatch-1)",
+  "var(--chart-swatch-7)"
+] as const;
+const TRIP_SETTLEMENT_SWATCH = "var(--chart-swatch-8)";
+
+export function getStoredExpenseBreakdownDimension(): ExpenseBreakdownDimension {
+  if (typeof window === "undefined") return "category";
+  try {
+    const raw = window.localStorage.getItem(EXPENSE_BREAKDOWN_DIMENSION_KEY);
+    if (raw === "account" || raw === "category") return raw;
+    return "category";
+  } catch {
+    return "category";
+  }
+}
+
+export function setStoredExpenseBreakdownDimension(dim: ExpenseBreakdownDimension): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(EXPENSE_BREAKDOWN_DIMENSION_KEY, dim);
+  } catch {
+    // Ignore storage failures in private browsing / quota exceeded.
+  }
+}
+
+export function categoryToBreakdownItems(items: CategoryAggregate[]): BreakdownItem[] {
+  return items.map((item) => ({
+    id: item.categoryId,
+    name: item.name,
+    emoji: item.emoji,
+    color: item.color,
+    sortOrder: item.sortOrder,
+    amountCny: item.amountCny,
+    percentage: item.percentage,
+    count: item.count
+  }));
+}
+
+export function accountToBreakdownItems(items: AccountAggregate[]): BreakdownItem[] {
+  let realIdx = 0;
+  return items.map((item) => {
+    if (item.accountId === null) {
+      return {
+        id: 0,
+        name: item.name,
+        emoji: "",
+        color: TRIP_SETTLEMENT_SWATCH,
+        sortOrder: item.sortOrder,
+        amountCny: item.amountCny,
+        percentage: item.percentage,
+        count: item.count
+      };
+    }
+    const color = ACCOUNT_CHART_SWATCHES[realIdx % ACCOUNT_CHART_SWATCHES.length];
+    realIdx += 1;
+    return {
+      id: item.accountId,
+      name: item.name,
+      emoji: "",
+      color,
+      sortOrder: item.sortOrder,
+      amountCny: item.amountCny,
+      percentage: item.percentage,
+      count: item.count
+    };
+  });
+}
 
 export function getStoredExpenseChartMode(): ExpenseChartMode {
   if (typeof window === "undefined") return "treemap";
@@ -61,12 +148,12 @@ export function relaxVerticalPositions(
   return ys;
 }
 
-interface PositiveCategoryRow {
-  item: CategoryAggregate;
+interface PositiveBreakdownRow {
+  item: BreakdownItem;
   amountCents: number;
 }
 
-function sortPositiveCategories(items: CategoryAggregate[]): PositiveCategoryRow[] {
+function sortPositiveItems(items: BreakdownItem[]): PositiveBreakdownRow[] {
   return items
     .map((item) => {
       const parsed = parseDecimalToCents(item.amountCny);
@@ -77,12 +164,12 @@ function sortPositiveCategories(items: CategoryAggregate[]): PositiveCategoryRow
     .sort((a, b) =>
       b.amountCents - a.amountCents ||
       a.item.sortOrder - b.item.sortOrder ||
-      a.item.categoryId - b.item.categoryId
+      a.item.id - b.item.id
     );
 }
 
 export interface ParetoEntry {
-  item: CategoryAggregate;
+  item: BreakdownItem;
   rank: number;
   amount: number;
   cumulativePct: number;
@@ -106,8 +193,8 @@ function formatExactPercent(partCents: number, totalCents: number): string {
   return `${whole}.${frac}`;
 }
 
-export function buildParetoSeries(items: CategoryAggregate[]): ParetoSeries {
-  const positive = sortPositiveCategories(items);
+export function buildParetoSeries(items: BreakdownItem[]): ParetoSeries {
+  const positive = sortPositiveItems(items);
 
   if (positive.length === 0) {
     return { entries: [], totalCents: 0, maxAmount: 0, pareto80Count: null, pareto80PctText: null };
@@ -155,7 +242,7 @@ export function niceAmountScale(maxAmount: number, targetSteps = 4) {
 }
 
 export function paretoAxisLabel(
-  item: Pick<CategoryAggregate, "name" | "emoji">,
+  item: Pick<BreakdownItem, "name" | "emoji">,
   intervalWidth: number
 ): string {
   const emoji = item.emoji.trim();
@@ -177,7 +264,7 @@ export function paretoAxisLabel(
 }
 
 export interface RoseSlice {
-  item: CategoryAggregate;
+  item: BreakdownItem;
   rank: number;
   startAngle: number;
   endAngle: number;
@@ -218,7 +305,7 @@ export interface RoseCalloutOptions {
   bottomPadding?: number;
   compact?: boolean;
   maxNameChars?: number;
-  activeCategoryId?: number | null;
+  activeId?: number | null;
 }
 
 function roundCoord(value: number): string {
@@ -226,7 +313,7 @@ function roundCoord(value: number): string {
 }
 
 const ringSectorArc = d3Arc<DefaultArcObject>().digits(2);
-const equalAnglePie = d3Pie<PositiveCategoryRow>().value(() => 1).sort(null);
+const equalAnglePie = d3Pie<PositiveBreakdownRow>().value(() => 1).sort(null);
 
 /**
  * Origin-centered SVG path for an annular sector clockwise from 12 o'clock (angle 0 = top),
@@ -261,10 +348,10 @@ export function describeArcPath(
  * Returned SVG paths are origin-centered for placement inside `<g transform="translate(cx, cy)">`.
  */
 export function buildRoseSlices(
-  items: CategoryAggregate[],
+  items: BreakdownItem[],
   options: RoseGeometryOptions
 ): RoseSlice[] {
-  const positive = sortPositiveCategories(items);
+  const positive = sortPositiveItems(items);
   if (positive.length === 0) return [];
 
   const { innerRadius, maxRadius } = options;
@@ -341,7 +428,7 @@ export function buildRoseCallouts(
     bottomPadding = 16,
     compact = false,
     maxNameChars = compact ? 4 : 5,
-    activeCategoryId = null
+    activeId = null
   } = options;
 
   const topBound = topPadding;
@@ -394,8 +481,8 @@ export function buildRoseCallouts(
     let chosen = entries;
     if (entries.length > maxPerSide) {
       const byPriority = [...entries].sort((a, b) => {
-        const aActive = a.slice.item.categoryId === activeCategoryId ? 0 : 1;
-        const bActive = b.slice.item.categoryId === activeCategoryId ? 0 : 1;
+        const aActive = a.slice.item.id === activeId ? 0 : 1;
+        const bActive = b.slice.item.id === activeId ? 0 : 1;
         return aActive - bActive || a.slice.rank - b.slice.rank;
       });
       chosen = byPriority.slice(0, maxPerSide);
@@ -442,7 +529,7 @@ export function buildRoseCallouts(
 }
 
 export interface TreemapTile {
-  item: CategoryAggregate;
+  item: BreakdownItem;
   rank: number;
   share: number;
   x: number;
@@ -456,11 +543,11 @@ export interface TreemapOptions {
   height: number;
 }
 
-interface RankedCategoryLeaf extends PositiveCategoryRow {
+interface RankedBreakdownLeaf extends PositiveBreakdownRow {
   rank: number;
 }
 
-type TreemapNodeDatum = { children: RankedCategoryLeaf[] } | RankedCategoryLeaf;
+type TreemapNodeDatum = { children: RankedBreakdownLeaf[] } | RankedBreakdownLeaf;
 
 /**
  * Squarified treemap layout via d3-hierarchy (`treemapSquarify`): packs descending
@@ -468,7 +555,7 @@ type TreemapNodeDatum = { children: RankedCategoryLeaf[] } | RankedCategoryLeaf;
  * to spending.
  */
 export function buildTreemapTiles(
-  items: CategoryAggregate[],
+  items: BreakdownItem[],
   options: TreemapOptions
 ): TreemapTile[] {
   const { width, height } = options;
@@ -476,7 +563,7 @@ export function buildTreemapTiles(
     return [];
   }
 
-  const positive: RankedCategoryLeaf[] = sortPositiveCategories(items).map((row, index) => ({
+  const positive: RankedBreakdownLeaf[] = sortPositiveItems(items).map((row, index) => ({
     ...row,
     rank: index + 1
   }));
@@ -497,7 +584,7 @@ export function buildTreemapTiles(
   return layout(root)
     .leaves()
     .map((leaf) => {
-      const data = leaf.data as RankedCategoryLeaf;
+      const data = leaf.data as RankedBreakdownLeaf;
       return {
         item: data.item,
         rank: data.rank,

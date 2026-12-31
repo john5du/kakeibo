@@ -9,15 +9,18 @@
   import PeriodPicker from "@/components/kakeibo/period-picker.svelte";
   import { fetchMonthlyAnalytics, fetchYearlyAnalytics, isAbortError } from "@/lib/api";
   import {
+    getStoredExpenseBreakdownDimension,
     getStoredExpenseChartMode,
     isFutureLedgerMonth,
     ledgerDate,
+    setStoredExpenseBreakdownDimension,
     setStoredExpenseChartMode,
+    type ExpenseBreakdownDimension,
     type ExpenseChartMode
   } from "@/lib/analytics";
   import { ledgerToday } from "@/lib/format";
   import { getCachedMonthly, getCachedYearly, setCachedMonthly, setCachedYearly } from "@/lib/view-cache";
-  import type { CategoryAggregate, Direction, MonthlyAnalytics, TransactionDrilldown, YearlyAnalytics } from "@/lib/types";
+  import type { AccountAggregate, CategoryAggregate, Direction, MonthlyAnalytics, TransactionDrilldown, YearlyAnalytics } from "@/lib/types";
 
   let {
     ledgerTabs, monthly, year = $bindable(), month = $bindable(), availableYears,
@@ -33,11 +36,16 @@
     onSelectMonth: (month: number) => void;
   } = $props();
 
+  let expenseDimension = $state<ExpenseBreakdownDimension>(getStoredExpenseBreakdownDimension());
   let expenseChartMode = $state<ExpenseChartMode>(getStoredExpenseChartMode());
   let data = $state<YearlyAnalytics | MonthlyAnalytics | null>(null);
   let error = $state<string | null>(null);
   let retry = $state(0);
   const period = $derived(monthly ? `${year} 年 ${month} 月` : `${year} 年`);
+
+  $effect(() => {
+    setStoredExpenseBreakdownDimension(expenseDimension);
+  });
 
   $effect(() => {
     setStoredExpenseChartMode(expenseChartMode);
@@ -72,6 +80,16 @@
 
   function drillToCategory(direction: Direction, cat?: CategoryAggregate) {
     onDrilldownTransactions({ year, month: monthly ? month : undefined, direction, categoryId: cat?.categoryId });
+  }
+
+  function drillToAccount(acc: AccountAggregate) {
+    if (acc.accountId !== null) {
+      onDrilldownTransactions({ year, month: monthly ? month : undefined, direction: "expense", accountId: acc.accountId });
+    } else if (acc.isTripSettlement) {
+      onDrilldownTransactions({ year, month: monthly ? month : undefined, direction: "expense", sourceType: "trip_settlement" });
+    } else {
+      onDrilldownTransactions({ year, month: monthly ? month : undefined, direction: "expense" });
+    }
   }
 
   function selectPeriod(index: number) {
@@ -142,11 +160,14 @@
 
 {#snippet breakdown(report: YearlyAnalytics | MonthlyAnalytics)}
   <CategoryBreakdown
-    items={report.expenseCategories}
+    categories={report.expenseCategories}
+    accounts={report.expenseAccounts ?? []}
     total={report.expenseCny}
     {monthly}
+    bind:dimension={expenseDimension}
     bind:chartMode={expenseChartMode}
-    onSelect={(cat) => drillToCategory("expense", cat)}
+    onSelectCategory={(cat) => drillToCategory("expense", cat)}
+    onSelectAccount={drillToAccount}
   />
   {#if "months" in report}
     <MonthlySummary data={report} onSelect={onSelectMonth} />
