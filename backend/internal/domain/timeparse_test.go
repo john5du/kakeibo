@@ -45,3 +45,33 @@ func TestParseOccurredAt(t *testing.T) {
 		}
 	}
 }
+
+func TestOccurredAtRespectsLedgerTimezone(t *testing.T) {
+	shanghai, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ParseOccurredAt("1969-12-31T16:00:00Z", shanghai, time.Time{}); err != nil || got.Year() != 1970 {
+		t.Fatalf("first local instant: %v, %v", got, err)
+	}
+	for _, raw := range []string{"1969-12-31T15:59:59Z", "2100-12-31T16:00:00Z", "2101-01-01 00:00"} {
+		if _, err := ParseOccurredAt(raw, shanghai, time.Time{}); err == nil {
+			t.Errorf("accepted unreportable local date %q", raw)
+		}
+	}
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseOccurredAt("2026-03-08 02:30", ny, time.Time{}); err == nil {
+		t.Error("accepted a nonexistent local time")
+	}
+	early, err := ParseOccurredAt("2026-11-01T01:30:00-04:00", ny, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	late, err := ParseOccurredAt("2026-11-01T01:30:00-05:00", ny, time.Time{})
+	if err != nil || late.Sub(early) != time.Hour {
+		t.Fatalf("lost explicit offset during repeated hour: %v, %v, %v", early, late, err)
+	}
+}

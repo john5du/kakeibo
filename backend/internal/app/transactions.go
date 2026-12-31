@@ -24,11 +24,22 @@ func (s *Service) normalizeTransactionFilter(filter domain.TransactionFilter) (d
 		}
 		filter.Direction = string(dir)
 	}
-	if filter.Month != 0 && (filter.Month < 1 || filter.Month > 12) {
+	if filter.Year != 0 && !domain.ValidLedgerYear(filter.Year) {
+		return domain.TransactionFilter{}, fmt.Errorf("%w: 无效的年份 %d", domain.ErrBadRequest, filter.Year)
+	}
+	if filter.Month < 0 || filter.Month > 12 {
 		return domain.TransactionFilter{}, fmt.Errorf("%w: month 必须在 1 到 12 之间", domain.ErrBadRequest)
 	}
 	if filter.Month != 0 && filter.Year == 0 {
 		filter.Year = s.Now().Year()
+	}
+	if filter.CategoryID < 0 || filter.AccountID < 0 {
+		return domain.TransactionFilter{}, fmt.Errorf("%w: 分类或账户编号无效", domain.ErrBadRequest)
+	}
+	switch domain.TransactionSourceType(filter.SourceType) {
+	case "", domain.SourceNormal, domain.SourceRecurring, domain.SourceTripSettlement:
+	default:
+		return domain.TransactionFilter{}, fmt.Errorf("%w: 无效的流水来源", domain.ErrBadRequest)
 	}
 	return filter, nil
 }
@@ -295,10 +306,10 @@ func (s *Service) GetYearlyAnalytics(ctx context.Context, year int) (domain.Year
 		return domain.YearlyAnalytics{}, err
 	}
 	now := s.Now()
-	if year <= 0 {
+	if year == 0 {
 		year = now.Year()
 	}
-	if year < 1970 || year > 2100 {
+	if !domain.ValidLedgerYear(year) {
 		return domain.YearlyAnalytics{}, fmt.Errorf("%w: 无效的年份 %d", domain.ErrBadRequest, year)
 	}
 	return s.store.GetYearlyAnalytics(ctx, year, s.Location(), now)
@@ -309,13 +320,13 @@ func (s *Service) GetMonthlyAnalytics(ctx context.Context, year int, month int) 
 		return domain.MonthlyAnalytics{}, err
 	}
 	now := s.Now()
-	if year <= 0 {
+	if year == 0 {
 		year = now.Year()
 	}
-	if month <= 0 {
+	if month == 0 {
 		month = int(now.Month())
 	}
-	if year < 1970 || year > 2100 || month < 1 || month > 12 {
+	if !domain.ValidLedgerYear(year) || month < 1 || month > 12 {
 		return domain.MonthlyAnalytics{}, fmt.Errorf("%w: 无效的年月 %d-%02d", domain.ErrBadRequest, year, month)
 	}
 	return s.store.GetMonthlyAnalytics(ctx, year, month, s.Location())
@@ -468,21 +479,23 @@ func (s *Service) ParseDateRange(startDateStr string, endDateStr string) (*time.
 	loc := s.Location()
 	var startPtr, endPtr *time.Time
 	if raw := domain.CleanText(startDateStr); raw != "" {
-		parsed, err := time.Parse("2006-01-02", raw)
+		parsed, err := time.ParseInLocation(time.DateOnly, raw, loc)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%w: startDate 必须为 YYYY-MM-DD", domain.ErrBadRequest)
 		}
-		t := time.Date(parsed.Year(), parsed.Month(), parsed.Day(), 0, 0, 0, 0, loc)
-		startPtr = &t
+		startPtr = &parsed
 	}
 	if raw := domain.CleanText(endDateStr); raw != "" {
-		parsed, err := time.Parse("2006-01-02", raw)
+		parsed, err := time.ParseInLocation(time.DateOnly, raw, loc)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%w: endDate 必须为 YYYY-MM-DD", domain.ErrBadRequest)
 		}
 		// Inclusive endDate -> exclusive next day 00:00:00 in local TZ.
-		t := time.Date(parsed.Year(), parsed.Month(), parsed.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, 1)
+		t := parsed.AddDate(0, 0, 1)
 		endPtr = &t
+	}
+	if startPtr != nil && endPtr != nil && !startPtr.Before(*endPtr) {
+		return nil, nil, fmt.Errorf("%w: 开始日期不能晚于结束日期", domain.ErrBadRequest)
 	}
 	return startPtr, endPtr, nil
 }

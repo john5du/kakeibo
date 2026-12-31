@@ -17,6 +17,11 @@ var (
 	fusedDateTimeRe = regexp.MustCompile(`^(\d{4})[-/](\d{1,2})[-/](\d{2,4}):(\d{2})(?::(\d{2}))?$`)
 )
 
+// ValidLedgerYear keeps entry dates and reporting periods in the same range.
+func ValidLedgerYear(year int) bool {
+	return year >= 1970 && year <= 2100
+}
+
 // ParseOccurredAt parses timestamps from UI forms, iOS Shortcuts, or legacy
 // Numbers exports. Empty input returns now in loc.
 func ParseOccurredAt(raw string, loc *time.Location, now time.Time) (time.Time, error) {
@@ -29,10 +34,12 @@ func ParseOccurredAt(raw string, loc *time.Location, now time.Time) (time.Time, 
 	}
 
 	// 1. ISO 8601 / RFC 3339 with explicit timezone offset or Z.
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
-		if parsed, err := time.Parse(layout, cleaned); err == nil {
-			return parsed.In(loc), nil
+	if parsed, err := time.Parse(time.RFC3339Nano, cleaned); err == nil {
+		local := parsed.In(loc)
+		if !ValidLedgerYear(local.Year()) {
+			return time.Time{}, fmt.Errorf("%w: invalid date in %q", ErrBadRequest, raw)
 		}
+		return local, nil
 	}
 
 	// Normalize Chinese date separators if any (e.g. 2026年12月29日 12:30).
@@ -83,7 +90,7 @@ func buildLocalTime(yStr, mStr, dStr, hStr, minStr, secStr string, loc *time.Loc
 }
 
 func validateAndBuildTime(year, month, day, hour, minute, second int, loc *time.Location, raw string) (time.Time, error) {
-	if year < 1970 || year > 2100 || month < 1 || month > 12 {
+	if !ValidLedgerYear(year) || month < 1 || month > 12 {
 		return time.Time{}, fmt.Errorf("%w: invalid date in %q", ErrBadRequest, raw)
 	}
 	if day < 1 || day > daysInMonth(year, month) {
@@ -92,7 +99,13 @@ func validateAndBuildTime(year, month, day, hour, minute, second int, loc *time.
 	if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
 		return time.Time{}, fmt.Errorf("%w: invalid time in %q", ErrBadRequest, raw)
 	}
-	return time.Date(year, time.Month(month), day, hour, minute, second, 0, loc), nil
+	t := time.Date(year, time.Month(month), day, hour, minute, second, 0, loc)
+	// During a daylight saving gap time.Date silently picks a different
+	// local time. Reject it instead of recording the wrong time of purchase.
+	if t.Day() != day || t.Hour() != hour || t.Minute() != minute || t.Second() != second {
+		return time.Time{}, fmt.Errorf("%w: invalid local time in %q", ErrBadRequest, raw)
+	}
+	return t, nil
 }
 
 func splitFusedDayHour(year, month int, digits string) (day int, hour int, ok bool) {

@@ -93,7 +93,8 @@ func buildTransactionWhere(filter domain.TransactionFilter, loc *time.Location) 
 	if filter.StartTime != nil {
 		clauses = append(clauses, "t.occurred_at >= ?")
 		args = append(args, *filter.StartTime)
-	} else if filter.Year > 0 {
+	}
+	if filter.Year > 0 {
 		if filter.Month >= 1 && filter.Month <= 12 {
 			start := time.Date(filter.Year, time.Month(filter.Month), 1, 0, 0, 0, 0, loc)
 			end := start.AddDate(0, 1, 0)

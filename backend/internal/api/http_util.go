@@ -54,13 +54,18 @@ func decodeJSONBodyWithLimit(w http.ResponseWriter, r *http.Request, dest any, m
 	}
 	defer r.Body.Close()
 
-	limited := http.MaxBytesReader(w, r.Body, maxBytes)
-	err := json.NewDecoder(limited).Decode(dest)
-	if err == nil {
-		return true
-	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes))
+	err := decoder.Decode(dest)
 	if allowEmpty && errors.Is(err, io.EOF) {
 		return true
+	}
+	if err == nil {
+		// Require one complete JSON value. The size limit includes trailing
+		// whitespace, which may still be buffered after the first Decode.
+		err = decoder.Decode(&struct{}{})
+		if errors.Is(err, io.EOF) {
+			return true
+		}
 	}
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {
