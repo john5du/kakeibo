@@ -109,22 +109,24 @@
                 </Badge>
               </div>
               <p class="num font-body text-muted-foreground">{resolveBatchDisplay(a.batchId, a.batchCode)}</p>
-              <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-0.5">
+              <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border/70 pt-2">
                 <div>
-                  <span class="font-body text-[11px] text-muted-foreground">分摊 HKD / 单价</span>
-                  <p class="num font-mono text-foreground">{formatQty(a.allocatedHkd, 2)} <span class="text-muted-foreground">· {formatRate(a.unitCostCny, 4)}</span></p>
+                  <dt class="font-body text-[11px] text-muted-foreground">分摊 HKD / 单价</dt>
+                  <dd class="num font-mono text-sm font-medium text-foreground">{formatQty(a.allocatedHkd, 2)}</dd>
+                  <dd class="num font-mono text-[11px] text-muted-foreground">单价 {formatRate(a.unitCostCny, 4)}</dd>
                 </div>
-                <div>
-                  <span class="font-body text-[11px] text-muted-foreground">成本 / 已实现 CNY</span>
-                  <p class="num font-mono text-foreground">{formatCNY(a.allocatedCostCny)} / {formatCNY(a.realizedCny)}</p>
+                <div class="text-right">
+                  <dt class="font-body text-[11px] text-muted-foreground">已实现 / 成本 CNY</dt>
+                  <dd class="num font-mono text-sm text-foreground">{formatCNY(a.realizedCny)}</dd>
+                  <dd class="num font-mono text-[11px] text-muted-foreground">成本 {formatCNY(a.allocatedCostCny)}</dd>
                 </div>
                 <div class="col-span-2 flex flex-wrap items-baseline justify-between gap-x-2 border-t border-dashed border-border/60 pt-1.5">
-                  <span class="font-body text-[11px] text-muted-foreground">成本差 / 比例</span>
-                  <span class={cn("num font-mono font-medium", pnlTextClass(a.pnlCny))}>
+                  <dt class="font-body text-[11px] text-muted-foreground">成本差 / 比例</dt>
+                  <dd class={cn("num font-mono font-medium", pnlTextClass(a.pnlCny))}>
                     {formatSignedCNY(a.pnlCny)} ({formatSignedPct(a.costDiffPct)})
-                  </span>
+                  </dd>
                 </div>
-              </div>
+              </dl>
             </div>
           {/each}
         </div>

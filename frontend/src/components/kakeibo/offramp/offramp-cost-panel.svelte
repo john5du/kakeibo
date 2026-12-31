@@ -103,10 +103,10 @@
               </div>
 
               <div class={cn(
-                "grid gap-x-4 gap-y-2.5 text-left [overflow-wrap:anywhere]",
+                "grid gap-x-4 gap-y-2.5 border-t border-border pt-2.5 text-left [overflow-wrap:anywhere]",
                 maxCNYLength(p.investedCny, p.endingCostCny ?? "0") > 14
-                  ? "min-[384px]:grid-cols-2 md:grid-cols-4"
-                  : "grid-cols-2 sm:grid-cols-4"
+                  ? "min-[384px]:grid-cols-2 min-[384px]:max-md:[&>div:nth-child(even)]:text-right md:grid-cols-4 md:text-right"
+                  : "grid-cols-2 max-sm:[&>div:nth-child(even)]:text-right sm:grid-cols-4 sm:text-right"
               )}>
                 <div class="min-w-0">
                   <p class="font-body text-[11px] text-muted-foreground">投入 / 入池</p>

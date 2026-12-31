@@ -287,8 +287,8 @@
         {#each breakdownItems as row, idx (row.key)}
           {const share = $derived(breakdownPeak > 0 ? Math.max(0, decimalToNumber(row.realizedCny)) / breakdownPeak : 0)}
           <div class="space-y-2 px-4 py-3 hover:bg-surface-subtle/35 sm:px-6">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span class="font-body text-sm font-medium text-foreground">{row.label}</span>
                 {#if row.netQuantity && decimalToNumber(row.netQuantity) > 0}
                   <span class="num font-mono text-xs text-muted-foreground">
@@ -297,12 +297,12 @@
                 {/if}
                 <span class="num font-mono text-xs text-muted-foreground">({row.count} 笔)</span>
               </div>
-              <div class="num flex items-baseline gap-1.5 font-mono text-sm">
-                <span class={cn("font-medium", pnlTextClass(row.costDiffCny))}>
+              <div class="num shrink-0 text-right font-mono text-sm sm:flex sm:items-baseline sm:gap-1.5">
+                <span class={cn("block font-medium sm:inline", pnlTextClass(row.costDiffCny))}>
                   {formatSignedCNY(row.costDiffCny)}
                 </span>
                 {#if row.costDiffPct}
-                  <span class={cn("text-xs", pnlTextClass(row.costDiffPct))}>
+                  <span class={cn("block text-xs sm:inline", pnlTextClass(row.costDiffPct))}>
                     {formatSignedPct(row.costDiffPct)}
                   </span>
                 {/if}
@@ -341,22 +341,26 @@
 
       {#if breakdownTotal}
         <div class="border-t border-border bg-surface-subtle/50 px-4 py-3 sm:px-6">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-baseline gap-2">
-              <span class="font-display text-sm font-semibold text-foreground">{breakdownTotal.label}</span>
-              <span class="num font-mono text-xs text-muted-foreground">({breakdownTotal.count} 笔)</span>
-            </div>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-right">
-              <span class="num font-mono text-xs text-muted-foreground">
-                已实现 <span class="text-foreground">{formatCNY(breakdownTotal.realizedCny)}</span> / 成本 {formatCNY(breakdownTotal.realizedCostCny)}
-              </span>
-              <span class={cn("num font-mono text-sm font-semibold", pnlTextClass(breakdownTotal.costDiffCny))}>
-                {formatSignedCNY(breakdownTotal.costDiffCny)}
+          <div class="space-y-1">
+            <div class="flex items-baseline justify-between gap-3">
+              <div class="flex items-baseline gap-2">
+                <span class="font-display text-sm font-semibold text-foreground">{breakdownTotal.label}</span>
+                <span class="num font-mono text-xs text-muted-foreground">({breakdownTotal.count} 笔)</span>
+              </div>
+              <div class="num shrink-0 text-right font-mono">
+                <span class={cn("text-sm font-semibold", pnlTextClass(breakdownTotal.costDiffCny))}>
+                  {formatSignedCNY(breakdownTotal.costDiffCny)}
+                </span>
                 {#if breakdownTotal.costDiffPct}
-                  <span class="ml-1 text-xs font-normal">{formatSignedPct(breakdownTotal.costDiffPct)}</span>
+                  <span class={cn("ml-1 text-xs font-normal", pnlTextClass(breakdownTotal.costDiffPct))}>
+                    {formatSignedPct(breakdownTotal.costDiffPct)}
+                  </span>
                 {/if}
-              </span>
+              </div>
             </div>
+            <p class="num font-mono text-xs text-muted-foreground">
+              已实现 <span class="text-foreground">{formatCNY(breakdownTotal.realizedCny)}</span> / 成本 {formatCNY(breakdownTotal.realizedCostCny)}
+            </p>
           </div>
 
           {#if (parseDecimalToCents(breakdownTotal.feeCny ?? "0") ?? 0) > 0 && breakdownTotal.exFeeCostDiffCny}

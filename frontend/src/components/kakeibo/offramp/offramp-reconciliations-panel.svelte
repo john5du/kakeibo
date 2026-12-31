@@ -174,27 +174,27 @@
               {/snippet}
               {#snippet figures()}
                 <div>
-                  <p class="font-body text-xs text-muted-foreground">App 累计 USD</p>
-                  <p class="num font-mono text-foreground">{formatQty(rec.appTotalCashbackUsd, 2)}</p>
+                  <p class="font-body text-xs text-muted-foreground">App 累计返现</p>
+                  <p class="num font-mono text-sm font-medium text-foreground">{formatQty(rec.appTotalCashbackUsd, 2)}</p>
+                  <p class="num font-mono text-xs text-muted-foreground">USD</p>
                 </div>
                 <div>
-                  <p class="font-body text-xs text-muted-foreground">实得 / 未兑</p>
-                  <p class="num font-mono text-foreground">{formatQty(rec.redeemedUsdc, 2)} / {formatQty(rec.unredeemedUsd, 2)}</p>
+                  <p class="font-body text-xs text-muted-foreground">已兑 USDC / 未兑</p>
+                  <p class="num font-mono text-sm text-foreground">{formatQty(rec.redeemedUsdc, 2)}</p>
+                  <p class="num font-mono text-xs text-muted-foreground">未兑 {formatQty(rec.unredeemedUsd, 2)}</p>
                 </div>
                 <div>
-                  <p class="font-body text-xs text-muted-foreground">差额 / 基准</p>
-                  <p class="num font-mono font-medium text-foreground">
-                    {formatQty(rec.diffUsd, 2)}
-                    <span class="font-normal text-muted-foreground">({formatQty(rec.diffFromBaselineUsd, 2)})</span>
-                  </p>
+                  <p class="font-body text-xs text-muted-foreground">差额 / 较基准</p>
+                  <p class="num font-mono text-sm font-medium text-foreground">{formatQty(rec.diffUsd, 2)}</p>
+                  <p class="num font-mono text-xs text-muted-foreground">较基准 {formatQty(rec.diffFromBaselineUsd, 2)}</p>
                 </div>
                 <div>
-                  <p class="font-body text-xs text-muted-foreground">代币 / 均价</p>
-                  <p class="num font-mono text-foreground">
+                  <p class="font-body text-xs text-muted-foreground">已兑代币 / 均价</p>
+                  <p class="num font-mono text-sm text-foreground">
                     {rec.redeemedTokenQty ? formatQty(rec.redeemedTokenQty, 2) : "—"}
-                    {#if rec.avgRedeemPriceUsdc}
-                      <span class="text-muted-foreground"> · {formatRate(rec.avgRedeemPriceUsdc, 4)}</span>
-                    {/if}
+                  </p>
+                  <p class="num font-mono text-xs text-muted-foreground">
+                    {rec.avgRedeemPriceUsdc ? `${formatRate(rec.avgRedeemPriceUsdc, 4)} USDC` : "—"}
                   </p>
                 </div>
               {/snippet}

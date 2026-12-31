@@ -48,7 +48,7 @@
         </DialogDescription>
       </DialogHeader>
       <DialogBody class="space-y-3">
-        <div class="almanac-well grid grid-cols-2 gap-3 p-3.5 text-xs sm:grid-cols-4">
+        <div class="almanac-well grid grid-cols-2 gap-x-4 gap-y-2.5 p-3.5 text-xs sm:grid-cols-4">
           <div class="space-y-0.5">
             <span class="font-body text-muted-foreground">净用 HKD</span>
             <p class="num font-mono text-sm font-medium text-foreground">
@@ -56,11 +56,11 @@
             </p>
             {#if usage.cashbackHkd && decimalToNumber(usage.cashbackHkd) > 0}
               <p class="num font-mono text-[11px] text-muted-foreground">
-                毛 {formatQty(usage.usedHkd, 2)} · 返 -{formatQty(usage.cashbackHkd, 2)}
+                <span class="inline-block">毛 {formatQty(usage.usedHkd, 2)}</span> <span class="inline-block">返 -{formatQty(usage.cashbackHkd, 2)}</span>
               </p>
             {/if}
           </div>
-          <div class="space-y-0.5">
+          <div class="space-y-0.5 max-sm:text-right">
             <span class="font-body text-muted-foreground">已实现 / 成本 CNY</span>
             <p class="num font-mono text-sm text-foreground">
               {usage.realizedCny ? formatCNY(usage.realizedCny) : "—"}
@@ -70,7 +70,7 @@
             </p>
           </div>
           <div class="space-y-0.5">
-            <span class="font-body text-muted-foreground">有效 / 成本汇率 (CNY/HKD)</span>
+            <span class="font-body text-muted-foreground">有效 / 成本汇率</span>
             <p class="num font-mono text-sm text-foreground">
               {formatRate(usage.effectiveRateCnyPerHkd, 4)}
             </p>
@@ -78,7 +78,7 @@
               成本 {formatRate(usage.costRateCnyPerHkd, 4)}
             </p>
           </div>
-          <div class="space-y-0.5">
+          <div class="space-y-0.5 max-sm:text-right">
             <span class="font-body text-muted-foreground">成本差 / 比例</span>
             <p class={cn("num font-mono text-sm font-medium", pnlTextClass(usage.costDiffCny))}>
               {formatSignedCNY(usage.costDiffCny)}
@@ -92,20 +92,29 @@
         </div>
 
         {#if hasPaymentFee(usage.feeCny) && usage.grossSpendCny}
-          <div class="flex flex-wrap items-baseline justify-between gap-2 border border-dashed border-border bg-surface-subtle/35 px-3.5 py-2 text-xs">
-            <span class="font-body text-muted-foreground">
-              不含费对照（费 <span class="num font-mono text-warning-muted">{formatCNY(usage.feeCny)}</span>）
-            </span>
-            <div class="num flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono">
-              <span class="text-muted-foreground">实付 <span class="text-foreground">{formatCNY(usage.grossSpendCny)}</span></span>
-              <span class="text-muted-foreground">汇率 <span class="text-foreground">{formatRate(usage.exFeeEffectiveRateCnyPerHkd, 4)}</span></span>
-              {#if usage.exFeeCostDiffCny}
-                <span class={cn("font-medium", pnlTextClass(usage.exFeeCostDiffCny))}>
-                  {formatSignedCNY(usage.exFeeCostDiffCny)}{#if usage.exFeeCostDiffPct} ({formatSignedPct(usage.exFeeCostDiffPct)}){/if}
-                </span>
-              {/if}
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border border-dashed border-border bg-surface-subtle/35 px-3.5 py-2.5 text-xs text-muted-foreground [overflow-wrap:anywhere] sm:grid-cols-4">
+            <div>
+              <dt>手续费</dt>
+              <dd class="num text-sm text-warning-muted">{formatCNY(usage.feeCny)}</dd>
             </div>
-          </div>
+            <div class="max-sm:text-right">
+              <dt>含费实付</dt>
+              <dd class="num text-sm text-foreground">{formatCNY(usage.grossSpendCny)}</dd>
+            </div>
+            <div>
+              <dt>不含费汇率</dt>
+              <dd class="num text-sm text-foreground">{formatRate(usage.exFeeEffectiveRateCnyPerHkd, 4)}</dd>
+            </div>
+            <div class="max-sm:text-right">
+              <dt>不含费成本差 / 比例</dt>
+              <dd class={cn("num", pnlTextClass(usage.exFeeCostDiffCny))}>
+                <span class="block text-sm font-medium">{formatSignedCNY(usage.exFeeCostDiffCny)}</span>
+                {#if usage.exFeeCostDiffCny && usage.exFeeCostDiffPct}
+                  <span>{formatSignedPct(usage.exFeeCostDiffPct)}</span>
+                {/if}
+              </dd>
+            </div>
+          </dl>
         {/if}
 
         {#if usage.allocations.length === 0}
@@ -121,22 +130,24 @@
                     {#if a.splitCount > 1} {a.legIndex}/{a.splitCount}{/if}
                   </Badge>
                 </div>
-                <div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border/70 pt-2">
                   <div>
-                    <span class="font-body text-[11px] text-muted-foreground">分摊 HKD / 单价</span>
-                    <p class="num font-mono text-foreground">{formatQty(a.allocatedHkd, 2)} <span class="text-muted-foreground">· {formatRate(a.unitCostCny, 4)}</span></p>
+                    <dt class="font-body text-[11px] text-muted-foreground">分摊 HKD / 单价</dt>
+                    <dd class="num font-mono text-sm font-medium text-foreground">{formatQty(a.allocatedHkd, 2)}</dd>
+                    <dd class="num font-mono text-[11px] text-muted-foreground">单价 {formatRate(a.unitCostCny, 4)}</dd>
                   </div>
-                  <div>
-                    <span class="font-body text-[11px] text-muted-foreground">成本 / 已实现 CNY</span>
-                    <p class="num font-mono text-foreground">{formatCNY(a.allocatedCostCny)} / {formatCNY(a.realizedCny)}</p>
+                  <div class="text-right">
+                    <dt class="font-body text-[11px] text-muted-foreground">已实现 / 成本 CNY</dt>
+                    <dd class="num font-mono text-sm text-foreground">{formatCNY(a.realizedCny)}</dd>
+                    <dd class="num font-mono text-[11px] text-muted-foreground">成本 {formatCNY(a.allocatedCostCny)}</dd>
                   </div>
                   <div class="col-span-2 flex flex-wrap items-baseline justify-between gap-x-2 border-t border-dashed border-border/60 pt-1.5">
-                    <span class="font-body text-[11px] text-muted-foreground">成本差 / 比例</span>
-                    <span class={cn("num font-mono font-medium", pnlTextClass(a.pnlCny))}>
+                    <dt class="font-body text-[11px] text-muted-foreground">成本差 / 比例</dt>
+                    <dd class={cn("num font-mono font-medium", pnlTextClass(a.pnlCny))}>
                       {formatSignedCNY(a.pnlCny)} ({formatSignedPct(a.costDiffPct)})
-                    </span>
+                    </dd>
                   </div>
-                </div>
+                </dl>
               </div>
             {/each}
           </div>

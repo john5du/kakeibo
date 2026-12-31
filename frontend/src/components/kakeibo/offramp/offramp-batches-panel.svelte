@@ -235,7 +235,29 @@
                           {#if a.splitCount > 1} ({a.legIndex}/{a.splitCount}){/if}
                         </Badge>
                       </div>
-                      <div class="grid w-full shrink-0 grid-cols-1 gap-1 text-left sm:grid-cols-[1fr_1.25fr_auto] sm:items-baseline sm:gap-x-4 lg:w-auto lg:grid-cols-[11rem_15rem_6rem] lg:text-right">
+                      <dl class="grid w-full grid-cols-2 gap-x-4 gap-y-2 border-t border-border/70 pt-2 [overflow-wrap:anywhere] sm:grid-cols-3 lg:hidden">
+                        <div>
+                          <dt class="font-body text-[11px] text-muted-foreground">分摊 HKD</dt>
+                          <dd class="num font-mono text-sm font-medium text-foreground">
+                            {formatQty(a.allocatedHkd, 2)} <span class="text-xs font-normal text-muted-foreground">HKD</span>
+                          </dd>
+                          {#if a.cashbackHkd && Number(a.cashbackHkd) > 0}
+                            <dd class="num font-mono text-[11px] text-muted-foreground">返 {formatQty(a.cashbackHkd, 2)}</dd>
+                          {/if}
+                        </div>
+                        <div class="text-right">
+                          <dt class="font-body text-[11px] text-muted-foreground">已实现 / 成本</dt>
+                          <dd class="num font-mono text-sm text-foreground">{formatCNY(a.realizedCny)}</dd>
+                          <dd class="num font-mono text-[11px] text-muted-foreground">成本 {formatCNY(a.allocatedCostCny)}</dd>
+                        </div>
+                        <div class="max-sm:col-span-2 max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:justify-between max-sm:gap-x-2 max-sm:border-t max-sm:border-dashed max-sm:border-border/60 max-sm:pt-1.5 sm:text-right">
+                          <dt class="font-body text-[11px] text-muted-foreground">成本差</dt>
+                          <dd class={cn("num font-mono text-sm font-medium", pnlTextClass(a.pnlCny))}>
+                            {formatSignedCNY(a.pnlCny)}
+                          </dd>
+                        </div>
+                      </dl>
+                      <div class="hidden shrink-0 items-baseline gap-x-4 text-right lg:grid lg:grid-cols-[11rem_15rem_6rem]">
                         <span class="num font-mono whitespace-nowrap text-foreground">
                           {formatQty(a.allocatedHkd, 2)} HKD
                           {#if a.cashbackHkd && Number(a.cashbackHkd) > 0}
