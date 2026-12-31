@@ -191,6 +191,20 @@ class TestImportWithdrawal(unittest.TestCase):
         self.assertEqual(len(payload["reconciliations"]), 1)
         self.assertEqual(mod.evaluate_parity(expected, expected)[0], [])
 
+    def test_date_cells_only_allow_months_for_usage_periods(self) -> None:
+        wb = _FakeWorkbook()
+        wb.active.append(["2024-02", "2024-02-29 09:00:00", "2025-02-29", "2026-13"])
+        reader = mod._CellReader(wb)
+        self.assertEqual(reader.read_date("Sheet", 1, 1, allow_month=True), "2024-02")
+        self.assertEqual(reader.read_date("Sheet", 1, 2), "2024-02-29")
+        self.assertEqual(reader.errors, [])
+        self.assertEqual(reader.read_date("Sheet", 1, 1), "")
+        self.assertEqual(reader.read_date("Sheet", 1, 3, allow_month=True), "")
+        self.assertEqual(reader.read_date("Sheet", 1, 4, allow_month=True), "")
+        self.assertEqual(len(reader.errors), 3)
+        for addr, error in zip(["A1", "C1", "D1"], reader.errors, strict=True):
+            self.assertIn(addr, error)
+
     def test_parse_synthetic_workbook_object(self) -> None:
         wb = _FakeWorkbook()
         populate_synthetic_workbook(wb)

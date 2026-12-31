@@ -146,44 +146,22 @@ def _is_blank(val: Any) -> bool:
     return val is None or (isinstance(val, str) and clean_text(val) == "")
 
 
-def to_decimal(val: Any) -> Decimal | None:
-    return parse_decimal_raw(val, allow_trailing_dot=False)
-
-
-def fmt_date(val: Any) -> str:
-    if val is None:
-        return ""
+def fmt_date(val: Any, *, allow_month: bool = False) -> str:
     if isinstance(val, dt.datetime):
         return val.date().isoformat()
     if isinstance(val, dt.date):
         return val.isoformat()
-    s = clean_text(val)
-    if len(s) >= 10 and re.match(r"^\d{4}-\d{2}-\d{2}$", s[:10]):
-        try:
-            dt.date.fromisoformat(s[:10])
-            return s[:10]
-        except ValueError:
-            return ""
-    return ""
-
-
-def fmt_period_or_date(val: Any) -> str:
-    if val is None:
+    text = clean_text(val)
+    if allow_month and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", text):
+        return text
+    # Excel exports can append a time to the ISO date.
+    date = text[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         return ""
-    if isinstance(val, dt.datetime):
-        return val.date().isoformat()
-    if isinstance(val, dt.date):
-        return val.isoformat()
-    s = clean_text(val)
-    if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", s):
-        return s
-    if len(s) >= 10 and re.match(r"^\d{4}-\d{2}-\d{2}", s):
-        try:
-            dt.date.fromisoformat(s[:10])
-            return s[:10]
-        except ValueError:
-            return ""
-    return s
+    try:
+        return dt.date.fromisoformat(date).isoformat()
+    except ValueError:
+        return ""
 
 
 def extract_ledger_count(note: str) -> int | None:
@@ -302,7 +280,7 @@ class _CellReader:
             if required:
                 self.errors.append(f"{addr}: 关键数值缺失 ({label or '必填项'})")
             return None
-        d = to_decimal(val)
+        d = parse_decimal_raw(val)
         if d is None:
             self.errors.append(f"{addr}: 数值格式非法 ({val!r})")
             return None
@@ -332,7 +310,7 @@ class _CellReader:
             if required:
                 self.errors.append(f"{addr}: 必填整数缺失 ({label or '必填项'})")
             return None
-        d = to_decimal(val)
+        d = parse_decimal_raw(val)
         if d is None or d != d.to_integral_value():
             self.errors.append(f"{addr}: 整数格式非法 ({val!r})")
             return None
@@ -342,33 +320,20 @@ class _CellReader:
             return None
         return iv
 
-    def read_date(self, sheet: str, row: int, col: int, *, required: bool = False, label: str = "") -> str:
+    def read_date(
+        self, sheet: str, row: int, col: int, *, required: bool = False, label: str = "", allow_month: bool = False
+    ) -> str:
         val, fval = self._raw(sheet, row, col)
         if not self._check_formula_or_error(sheet, row, col, val, fval):
             return ""
-        addr = _cell_addr(sheet, row, col)
+        kind = "月份/日期" if allow_month else "日期"
         if _is_blank(val):
             if required:
-                self.errors.append(f"{addr}: 必填日期缺失 ({label or '日期'})")
+                self.errors.append(f"{_cell_addr(sheet, row, col)}: 必填{kind}缺失 ({label or kind})")
             return ""
-        formatted = fmt_date(val)
+        formatted = fmt_date(val, allow_month=allow_month)
         if not formatted:
-            self.errors.append(f"{addr}: 日期格式非法 ({val!r})")
-        return formatted
-
-    def read_period_or_date(self, sheet: str, row: int, col: int, *, required: bool = False, label: str = "") -> str:
-        val, fval = self._raw(sheet, row, col)
-        if not self._check_formula_or_error(sheet, row, col, val, fval):
-            return ""
-        addr = _cell_addr(sheet, row, col)
-        if _is_blank(val):
-            if required:
-                self.errors.append(f"{addr}: 必填月份/日期缺失 ({label or '月份/日期'})")
-            return ""
-        formatted = fmt_period_or_date(val)
-        if not formatted or not (re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", formatted) or fmt_date(formatted)):
-            self.errors.append(f"{addr}: 月份/日期格式非法 ({val!r})")
-            return ""
+            self.errors.append(f"{_cell_addr(sheet, row, col)}: {kind}格式非法 ({val!r})")
         return formatted
 
     def read_bool(self, sheet: str, row: int, col: int) -> bool:
@@ -612,7 +577,7 @@ def parse_workbook_object(
         usage_code = f"HK-{seq_no:04d}" if seq_no is not None else ""
         mode_cn = reader.read_text("HKD去向", r, 1)
         entry_mode = HKD_ENTRY_MODE_MAP.get(mode_cn, mode_cn)
-        period_input = reader.read_period_or_date("HKD去向", r, 2, required=False, label="HKD去向日期")
+        period_input = reader.read_date("HKD去向", r, 2, allow_month=True, label="HKD去向日期")
         type_cn = reader.read_text("HKD去向", r, 3, required=True, label="去向类型")
         usage_type = HKD_USAGE_TYPE_MAP.get(type_cn, type_cn)
         ch_raw = reader.read_text("HKD去向", r, 4)
@@ -671,7 +636,7 @@ def parse_workbook_object(
         # Main USDT direct-spend rows (B..F)
         if any(reader.has_cell_content("USDT去向", r, c) for c in range(2, 7)):
             seq_no = reader.read_int("USDT去向", r, 26, required=False, min_value=1, label="USDT流水号")  # Z col
-            period_input = reader.read_period_or_date("USDT去向", r, 2, required=True, label="直刷消费月份/日期")
+            period_input = reader.read_date("USDT去向", r, 2, allow_month=True, required=True, label="直刷消费月份/日期")
             channel_code = reader.read_text("USDT去向", r, 3) or "ether.fi"
             spend_cny = reader.read_decimal("USDT去向", r, 4, 2, required=True, allow_zero=False, label="直刷消费CNY")
             gross_usdc = reader.read_decimal("USDT去向", r, 5, 3, required=True, allow_zero=False, label="毛扣USDC")
@@ -755,8 +720,8 @@ def evaluate_parity(expected: dict[str, Any], actual_overview: dict[str, Any]) -
             continue
         compared += 1
         act_val = actual_overview.get(key)
-        exp_dec = to_decimal(exp_val)
-        act_dec = to_decimal(act_val)
+        exp_dec = parse_decimal_raw(exp_val)
+        act_dec = parse_decimal_raw(act_val)
         if exp_dec is None or act_dec is None:
             if str(exp_val) != str(act_val):
                 mismatches.append(f"{key}: excel={exp_val} vs kakeibo={act_val}")
