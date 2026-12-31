@@ -44,11 +44,16 @@ export function formatForeign(amount: string | number, currency?: string | null)
   return cur ? `${sign}${grouped}.${frac} ${cur}` : `${sign}${grouped}.${frac}`;
 }
 
+// NUMERIC(12,2) and NUMERIC(12,4) have the same limit in their smallest
+// units. Apply this to individual entries, never to report or trip totals.
+export const MAX_ENTRY_UNITS = 999_999_999_999;
+
 /** Only strip commas when they form complete thousands groups. */
 export function normalizeDecimal(raw: string): string | null {
   const value = raw.trim();
-  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)) return null;
-  return value.replaceAll(",", "");
+  if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(value)) return null;
+  return value.replaceAll(",", "").replace(/^\+/, "").replace(/\.$/, "")
+    .replace(/^(-?)\./, (_, sign) => `${sign}0.`);
 }
 
 function parseDecimalUnits(raw: string, scale: 2 | 4): number | null {
@@ -56,8 +61,8 @@ function parseDecimalUnits(raw: string, scale: 2 | 4): number | null {
   if (!cleaned) return null;
   const sign = cleaned.startsWith("-") ? -1 : 1;
   const [whole, fraction = ""] = cleaned.replace(/^[+-]/, "").split(".");
-  if (fraction.length > scale) return null;
-  const units = Number(whole + fraction.padEnd(scale, "0"));
+  if (/[1-9]/.test(fraction.slice(scale))) return null;
+  const units = Number(whole + fraction.slice(0, scale).padEnd(scale, "0"));
   return Number.isSafeInteger(units) ? sign * units : null;
 }
 
@@ -83,20 +88,29 @@ export function parseDecimalToForeignUnits(raw: string): number | null {
 /** Validate the monetary fields shared by the main ledger and travel entries. */
 export function entryAmountError(cny: string, foreign = "", fee = "") {
   const cnyCents = parseDecimalToCents(cny);
-  if ((cnyCents ?? 0) <= 0) {
+  if (cnyCents === null || cnyCents <= 0) {
     return { field: "cny" as const, message: "人民币金额须大于 0，最多保留两位小数。" };
+  }
+  if (cnyCents > MAX_ENTRY_UNITS) {
+    return { field: "cny" as const, message: "单笔人民币金额不能超过 9,999,999,999.99 元。" };
   }
   if (fee.trim()) {
     const feeCents = parseDecimalToCents(fee);
     if (feeCents === null || feeCents < 0) {
       return { field: "fee" as const, message: "手续费须为非负数字，最多保留两位小数。" };
     }
-    if (feeCents >= (cnyCents ?? 0)) {
+    if (feeCents >= cnyCents) {
       return { field: "fee" as const, message: "手续费必须小于总金额。" };
     }
   }
-  if (foreign.trim() && (parseDecimalToForeignUnits(foreign) ?? 0) <= 0) {
-    return { field: "foreign" as const, message: "原币金额须大于 0，最多保留四位小数。" };
+  if (foreign.trim()) {
+    const units = parseDecimalToForeignUnits(foreign);
+    if (units === null || units <= 0) {
+      return { field: "foreign" as const, message: "原币金额须大于 0，最多保留四位小数。" };
+    }
+    if (units > MAX_ENTRY_UNITS) {
+      return { field: "foreign" as const, message: "单笔原币金额不能超过 99,999,999.9999。" };
+    }
   }
   return null;
 }
@@ -251,8 +265,8 @@ export function formatForeignUnitsToDecimal(units: number): string {
 }
 
 /**
- * Calculate equal-split reimbursement in exact cents:
- * totalCents * (totalPeople - myShares) / totalPeople, rounded half-up.
+ * Half-shares are the smallest selectable split. Double both sides of the
+ * ratio and round once to cents without losing precision in the product.
  */
 export function calculateSplitReimbursementCents(
   totalCents: number,
@@ -260,18 +274,29 @@ export function calculateSplitReimbursementCents(
   myShares: number
 ): number | null {
   if (
-    !Number.isFinite(totalCents) ||
+    !Number.isSafeInteger(totalCents) ||
     totalCents < 0 ||
-    !Number.isFinite(totalPeople) ||
+    !Number.isSafeInteger(totalPeople) ||
     totalPeople <= 0 ||
-    !Number.isFinite(myShares) ||
+    !Number.isSafeInteger(myShares * 2) ||
     myShares < 0 ||
     myShares > totalPeople
   ) {
     return null;
   }
-  const othersShares = totalPeople - myShares;
-  return Math.round((totalCents * othersShares) / totalPeople);
+  const shares = 2n * BigInt(totalPeople);
+  const others = shares - BigInt(myShares * 2);
+  return Number((BigInt(totalCents) * others + shares / 2n) / shares);
+}
+
+export function settlementAmountError(totalCents: number | null, splitCents: number | null): string | null {
+  if (totalCents === null) return "旅行总花费超出可结账范围。";
+  if (splitCents === null) return "请输入金额，最多保留两位小数。";
+  if (splitCents < 0) return "返还金额不能为负数。";
+  if (splitCents > totalCents) return `返还金额不能超过总花费 ${formatCNY(formatCentsToDecimal(totalCents))}。`;
+  if (splitCents > MAX_ENTRY_UNITS) return "返还金额不能超过 9,999,999,999.99 元。";
+  if (totalCents - splitCents > MAX_ENTRY_UNITS) return "入主账金额不能超过 9,999,999,999.99 元。";
+  return null;
 }
 
 /**

@@ -23,6 +23,7 @@
     fromDateTimeLocalValue,
     ledgerTimezoneLabel,
     parseDecimalToCents,
+    settlementAmountError,
     toDateTimeLocalValue
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
@@ -58,7 +59,7 @@
 
   const isResettling = $derived(detail.trip.status === "settled");
   const originalTime = $derived(detail.settlementTransaction?.occurredAt ?? detail.trip.lastExpenseAt);
-  const totalCents = $derived(parseDecimalToCents(detail.trip.totalCny) ?? 0);
+  const totalCents = $derived(parseDecimalToCents(detail.trip.totalCny));
 
   const parsedSplitCents = $derived.by(() => {
     const trimmed = splitAmount.trim();
@@ -67,22 +68,19 @@
   });
 
   const netCents = $derived(
-    parsedSplitCents !== null ? totalCents - parsedSplitCents : null
+    totalCents !== null && parsedSplitCents !== null ? totalCents - parsedSplitCents : null
   );
 
-  const splitInvalid = $derived(
-    parsedSplitCents === null || parsedSplitCents < 0 || (netCents !== null && netCents < 0)
-  );
+  const splitError = $derived(settlementAmountError(totalCents, parsedSplitCents));
+  const splitInvalid = $derived(splitError !== null);
 
   const trialReimbursementCents = $derived.by(() => {
-    const n = Number(totalPeople);
-    const m = Number(myShares);
-    if (!Number.isInteger(n) || !Number.isFinite(m)) return null;
-    return calculateSplitReimbursementCents(totalCents, n, m);
+    if (totalCents === null || myShares == null || myShares === "") return null;
+    return calculateSplitReimbursementCents(totalCents, Number(totalPeople), Number(myShares));
   });
 
   const trialMyShareCents = $derived(
-    trialReimbursementCents !== null ? totalCents - trialReimbursementCents : null
+    totalCents !== null && trialReimbursementCents !== null ? totalCents - trialReimbursementCents : null
   );
 
   const selectedCategory = $derived(
@@ -119,16 +117,9 @@
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    if (submitting || splitInvalid || parsedSplitCents === null) return;
     formError = null;
 
-    if (parsedSplitCents === null || parsedSplitCents < 0) {
-      formError = "同行分摊返还金额必须为非负数字（最多 2 位小数）。";
-      return;
-    }
-    if (netCents === null || netCents < 0) {
-      formError = "同行分摊返还金额不能超过旅行明细总花费。";
-      return;
-    }
     const catNum = Number(categoryId);
     if (!catNum) {
       formError = "请选择主账入账分类。";
@@ -255,7 +246,7 @@
             </dl>
           {:else}
             <p class="mt-2 font-body text-sm text-destructive-muted">
-              总人数须为正整数，自己承担的份数应在 0 和总人数之间。
+              总人数须为正整数，自己承担的份数须在 0 和总人数之间，以半份为单位。
             </p>
           {/if}
         </div>
@@ -286,13 +277,7 @@
             </div>
             {#if splitInvalid}
               <p role="alert" id="split-error" class="text-sm text-destructive-muted">
-                {#if parsedSplitCents === null}
-                  请输入金额，最多保留两位小数。
-                {:else if parsedSplitCents < 0}
-                  返还金额不能为负数。
-                {:else}
-                  返还金额不能超过总花费 {formatCNY(detail.trip.totalCny)}。
-                {/if}
+                {splitError}
               </p>
             {/if}
           </div>

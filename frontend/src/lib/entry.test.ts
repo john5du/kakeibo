@@ -112,3 +112,14 @@ test("calendar and datetime-local helpers handle leap years, month wraps, and va
 });
 
 
+
+test("submits accepted incomplete and grouped decimals in the API format", () => {
+  const draft = {
+    ...entryDraft(), amountCny: " +1,234. ", feeEnabled: true, feeCny: ".20",
+    showForeign: true, foreignAmount: "1,234.5600"
+  };
+  expect(entryPayload(draft)).toMatchObject({
+    amountCny: "1234", feeCny: "0.20", foreignAmount: "1234.5600"
+  });
+  expect(entryPayload({ ...draft, amountCny: "1,23" }).amountCny).toBe("1,23");
+});

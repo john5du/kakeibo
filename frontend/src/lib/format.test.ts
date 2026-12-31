@@ -18,12 +18,14 @@ import {
   fromDateTimeLocalValue,
   getMonthGroupKey,
   ledgerToday,
+  MAX_ENTRY_UNITS,
   maxCNYLength,
   normalizeDecimal,
   parseDecimalToCents,
   parseDecimalToForeignUnits,
   parseFeeRateToScaled,
   setLedgerTimezone,
+  settlementAmountError,
   splitTransactionFee,
   toDateTimeLocalValue
 } from "@/lib/format";
@@ -45,6 +47,30 @@ describe("formatCNY", () => {
 });
 
 describe("entryAmountError", () => {
+  it("uses column limits for writes while allowing larger totals", () => {
+    expect(entryAmountError("9,999,999,999.99", "99,999,999.9999")).toBeNull();
+    expect(entryAmountError("10000000000.00")?.field).toBe("cny");
+    expect(entryAmountError("1", "100000000.0000")?.field).toBe("foreign");
+    expect(parseDecimalToCents("10000000000.00")).toBe(MAX_ENTRY_UNITS + 1);
+    expect(parseDecimalToForeignUnits("100000000.0000")).toBe(MAX_ENTRY_UNITS + 1);
+    expect(entryAmountError(".30", ".00010", ".010")).toBeNull();
+    expect(entryAmountError("12.34001")?.field).toBe("cny");
+    expect(entryAmountError("12", "0.00001")?.field).toBe("foreign");
+    expect(normalizeDecimal("-.50")).toBe("-0.50");
+    expect(normalizeDecimal(".")).toBeNull();
+  });
+
+  it("validates both persisted settlement amounts independently of the sum", () => {
+    expect(settlementAmountError(MAX_ENTRY_UNITS + 1, 1)).toBeNull();
+    expect(settlementAmountError(MAX_ENTRY_UNITS + 1, 0)).toContain("入主账");
+    expect(settlementAmountError(MAX_ENTRY_UNITS + 1, MAX_ENTRY_UNITS + 1)).toContain("返还");
+    expect(settlementAmountError(null, 0)).not.toBeNull();
+    expect(settlementAmountError(0, 0)).toBeNull();
+    expect(settlementAmountError(20, 21)).toContain("总花费");
+    expect(settlementAmountError(20, -1)).not.toBeNull();
+    expect(settlementAmountError(20, null)).not.toBeNull();
+  });
+
   it("rejects invalid precision and non-positive values in the correct field", () => {
     expect(entryAmountError("0")?.field).toBe("cny");
     expect(entryAmountError("12.123")?.field).toBe("cny");
@@ -172,6 +198,13 @@ describe("formatForeign & exact decimal cents", () => {
     expect(calculateSplitReimbursementCents(10000, 3, 1)).toBe(6667);
     // Invalid input
     expect(calculateSplitReimbursementCents(10000, 2, 3)).toBeNull();
+    expect(calculateSplitReimbursementCents(1, 2, 1)).toBe(1);
+    expect(calculateSplitReimbursementCents(101, 3, 1.5)).toBe(51);
+    expect(calculateSplitReimbursementCents(999_999_998_666, 9999, 7.5)).toBe(999_249_923_659);
+    expect(calculateSplitReimbursementCents(100, 2, 0)).toBe(100);
+    expect(calculateSplitReimbursementCents(100, 2.5, 1)).toBeNull();
+    expect(calculateSplitReimbursementCents(100, 3, 0.3)).toBeNull();
+    expect(calculateSplitReimbursementCents(1.5, 3, 1)).toBeNull();
   });
 
   it("computes implied exchange rate", () => {

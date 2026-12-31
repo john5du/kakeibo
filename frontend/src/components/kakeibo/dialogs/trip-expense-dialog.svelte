@@ -80,6 +80,7 @@
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    if (submitting) return;
     formError = null;
 
     validateAmounts = true;

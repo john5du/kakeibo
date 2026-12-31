@@ -1,4 +1,4 @@
-import { parseDecimalToCents } from "@/lib/format";
+import { normalizeDecimal, parseDecimalToCents } from "@/lib/format";
 import type { Account, Category, Direction, RecurringRule, Transaction, TripExpense } from "@/lib/types";
 
 const FOREIGN_CURRENCIES = ["USD", "USDT", "USDC", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
@@ -48,14 +48,20 @@ export function entryDraft(
 
 export type EntryDraft = ReturnType<typeof entryDraft>;
 
+// Preserve malformed input for validation instead of silently turning it
+// into zero, while sending accepted forms like "1,234." as plain decimals.
+function entryDecimal(raw: string) {
+  return normalizeDecimal(raw) ?? raw.trim();
+}
+
 export function entryPayload(draft: EntryDraft, direction: Direction = "expense") {
-  const foreignAmount = draft.showForeign ? draft.foreignAmount.trim() : "";
+  const foreignAmount = draft.showForeign ? entryDecimal(draft.foreignAmount) : "";
   const feeCny = direction === "expense" && draft.feeEnabled && draft.feeCny.trim()
-    ? draft.feeCny.trim()
+    ? entryDecimal(draft.feeCny)
     : "0.00";
   return {
     categoryId: Number(draft.categoryId),
-    amountCny: draft.amountCny.trim(),
+    amountCny: entryDecimal(draft.amountCny),
     feeCny,
     accountId: Number(draft.accountId),
     note: draft.note.trim(),

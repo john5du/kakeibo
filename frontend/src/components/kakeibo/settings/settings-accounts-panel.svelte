@@ -24,6 +24,8 @@
     feeRateToPercentInput,
     formatCentsToDecimal,
     formatCNY,
+    MAX_ENTRY_UNITS,
+    normalizeDecimal,
     parseDecimalToCents,
     parseFeeRateToScaled
   } from "@/lib/format";
@@ -61,7 +63,7 @@
     const thresholdCents = accFeeThresholdCny.trim()
       ? parseDecimalToCents(accFeeThresholdCny.trim())
       : 0;
-    if (thresholdCents === null || thresholdCents < 0) return null;
+    if (thresholdCents === null || thresholdCents < 0 || thresholdCents > MAX_ENTRY_UNITS) return null;
     // Choose a clean sample principal above threshold (e.g. ¥300 for ¥200 threshold, ¥100 for ¥0).
     const sampleActual = thresholdCents > 0
       ? Math.ceil((thresholdCents + 10_000) / 10_000) * 10_000
@@ -134,9 +136,13 @@
       return;
     }
 
+    if (thresholdCents > MAX_ENTRY_UNITS) {
+      accFormError = "手续费阈值不能超过 9,999,999,999.99 元。";
+      return;
+    }
     const feePayload = {
       feeEnabled: accFeeEnabled,
-      feeRate: rateInput ? `${rateInput}%` : "0",
+      feeRate: rateInput ? `${normalizeDecimal(rateInput)}%` : "0",
       feeThresholdCny: formatCentsToDecimal(thresholdCents)
     };
 
