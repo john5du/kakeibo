@@ -62,10 +62,10 @@
       <div class="min-w-0 space-y-0.5">
         <div class="flex items-center gap-2">
           <FileSpreadsheet class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <h3 class="font-display text-sm font-medium text-foreground">导出交易流水 CSV</h3>
+          <h3 class="font-display text-sm font-medium text-foreground">交易流水 CSV</h3>
         </div>
         <p class="font-body text-xs leading-relaxed text-muted-foreground">
-          导出主账流水，可用 Numbers 或 Excel 打开。如需按分类或账户导出，请在流水页筛选。
+          导出主账流水；如需按条件筛选请在流水页导出。
         </p>
       </div>
       <div class="flex w-full shrink-0 flex-row items-center gap-2 sm:w-auto">
@@ -73,11 +73,11 @@
           <Select value={exportYear} onValueChange={(v) => (exportYear = v)}>
             <SelectTrigger size="sm" aria-label="选择导出年份">
               <span class="num font-mono">
-                {exportYear === "all" ? "全部历史年份" : `${exportYear} 年`}
+                {exportYear === "all" ? "全部年份" : `${exportYear} 年`}
               </span>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" label="全部历史年份">全部历史年份</SelectItem>
+              <SelectItem value="all" label="全部年份">全部年份</SelectItem>
               {#each exportYearOptions as y (y)}
                 <SelectItem value={String(y)} label={`${y} 年`}>
                   <span class="num font-mono">{y} 年</span>
@@ -101,10 +101,10 @@
       <div class="min-w-0 space-y-0.5">
         <div class="flex items-center gap-2">
           <FileJson class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <h3 class="font-display text-sm font-medium text-foreground">全量 JSON 数据备份</h3>
+          <h3 class="font-display text-sm font-medium text-foreground">全量备份 JSON</h3>
         </div>
         <p class="font-body text-xs leading-relaxed text-muted-foreground">
-          包含账本设置、分类、账户、自动记账规则、全部主账流水、旅行与旅行明细以及出金数据，涵盖所有年份。
+          含设置、分类、账户、自动记账、全部流水、旅行与出金数据。
         </p>
       </div>
       <Button

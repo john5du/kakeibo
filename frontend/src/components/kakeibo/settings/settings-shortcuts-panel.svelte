@@ -35,14 +35,14 @@
       title: "自动记账",
       href: "/shortcuts/kakeibo-auto-record.shortcut",
       download: "Kakeibo自动记账.shortcut",
-      description: "截屏识别金额与日期，自动同步最新分类/账户与外币设置，旅行支出自动归入旅行。"
+      description: "截屏识别金额与日期，自动同步分类、账户与旅行模式。"
     },
     {
       id: "trip-control",
       title: "旅行模式控制",
       href: "/shortcuts/kakeibo-trip-control.shortcut",
       download: "Kakeibo旅行模式控制.shortcut",
-      description: "开始、查看或结束当前旅行并结账入主账。"
+      description: "开始、查看或结束旅行并结账入主账。"
     }
   ] as const;
 
@@ -194,7 +194,7 @@
       <div class="min-w-0 space-y-0.5">
         <h2 class="font-display text-base font-semibold text-foreground">Apple 快捷指令</h2>
         <p class="font-body text-xs text-muted-foreground">
-          首次运行时填写服务器地址和 Token。配置保存在 iCloud，更新指令后无需重填。
+          首次运行填入服务器地址与 Token，配置自动同步至 iCloud。
         </p>
       </div>
       <Button
@@ -207,10 +207,10 @@
       >
         {#if copiedKey === "api-origin"}
           <Check class="size-3.5" aria-hidden="true" />
-          <span>已复制地址</span>
+          <span>已复制</span>
         {:else}
           <Copy class="size-3.5" aria-hidden="true" />
-          <span>复制服务器地址</span>
+          <span>复制地址</span>
         {/if}
       </Button>
     </div>
@@ -247,7 +247,7 @@
   <section class="space-y-2.5">
     <div class="space-y-0.5">
       <h2 class="font-display text-base font-semibold text-foreground">API Token</h2>
-      <p class="font-body text-xs text-muted-foreground">仅限快捷指令写入，可随时吊销或删除。</p>
+      <p class="font-body text-xs text-muted-foreground">仅限快捷指令写入，可随时吊销。</p>
     </div>
 
     <div class="almanac-sheet overflow-hidden">
@@ -256,7 +256,7 @@
           type="text"
           size="sm"
           aria-label="Token 设备备注"
-          placeholder="设备备注，例如 iPhone"
+          placeholder="设备备注，如 iPhone"
           bind:value={newTokenName}
           class="sm:max-w-xs"
         />
@@ -319,7 +319,7 @@
         <ErrorPanel embedded error={tokensError} title="加载 Token 列表失败" reset={loadTokens} />
       {:else if tokens.length === 0}
         <p class="py-6 text-center font-body text-sm text-muted-foreground">
-          暂无 Token，输入设备备注即可生成。
+          暂无 Token
         </p>
       {:else}
         <div class="divide-y divide-border">
@@ -383,7 +383,7 @@
   <!-- Optional Collapsible Developer API Reference -->
   <details class="almanac-well group">
     <summary class="focus-ring flex cursor-pointer list-none items-center justify-between px-4 py-3 font-display text-sm font-medium text-muted-foreground hover:text-foreground sm:px-5 [&::-webkit-details-marker]:hidden">
-      <span>开发者接口与 curl 测试</span>
+      <span>开发者接口 / curl</span>
       <ChevronDown class="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
     </summary>
     <div class="space-y-3 border-t border-border px-4 py-4 sm:px-5">
@@ -415,10 +415,10 @@
 
 <ConfirmDialog
   bind:open={revokeConfirmOpen}
-  title="吊销快捷指令 Token"
+  title="吊销 Token"
   description={revokingToken
-    ? `确定要吊销「${revokingToken.name}」(${revokingToken.tokenPrefix}…) 吗？吊销后使用该 Token 的快捷指令将立即失效。`
-    : "确定吊销该 Token 吗？"}
+    ? `确定吊销「${revokingToken.name}」(${revokingToken.tokenPrefix}…)？吊销后将立即失效。`
+    : "确定吊销该 Token？"}
   confirmLabel="确认吊销"
   busy={revokeBusy}
   onConfirm={confirmRevokeToken}
@@ -426,12 +426,12 @@
 
 <ConfirmDialog
   bind:open={deleteTokenConfirmOpen}
-  title="删除快捷指令 Token"
+  title="删除 Token"
   description={deletingToken
     ? deletingToken.isActive
-      ? `确定要直接删除生效中的「${deletingToken.name}」(${deletingToken.tokenPrefix}…) 吗？删除后该 Token 将立即永久失效并从列表移除（历史操作日志中仍保留该 Token 的备注）。`
-      : `确定要永久删除已吊销的「${deletingToken.name}」(${deletingToken.tokenPrefix}…) 吗？历史操作日志中仍保留该 Token 的备注。`
-    : "确定删除该 Token 吗？"}
+      ? `确定删除生效中的「${deletingToken.name}」(${deletingToken.tokenPrefix}…)？将立即永久失效，历史日志不受影响。`
+      : `确定永久删除「${deletingToken.name}」(${deletingToken.tokenPrefix}…)？历史日志不受影响。`
+    : "确定删除该 Token？"}
   confirmLabel="确认删除"
   busy={deleteTokenBusy}
   onConfirm={confirmDeleteToken}

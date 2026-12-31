@@ -119,7 +119,7 @@
     const rateScaled = rateInput ? parseFeeRateToScaled(`${rateInput}%`) : 0;
     if (accFeeEnabled) {
       if (rateScaled === null || rateScaled <= 0) {
-        accFormError = "手续费比例须大于 0% 且小于 100%（最多 4 位小数）。";
+        accFormError = "费率须在 0% ~ 100% 之间（最多 4 位小数）。";
         return;
       }
     } else if (rateInput && rateScaled === null) {
@@ -130,7 +130,7 @@
     const thresholdInput = accFeeThresholdCny.trim();
     const thresholdCents = thresholdInput ? parseDecimalToCents(thresholdInput) : 0;
     if (thresholdCents === null || thresholdCents < 0) {
-      accFormError = "起收阈值须为非负数字（最多保留两位小数）。";
+      accFormError = "阈值须为非负数（最多 2 位小数）。";
       return;
     }
 
@@ -216,7 +216,7 @@
     } catch (err) {
       emitToast({
         level: "error",
-        message: err instanceof Error ? err.message : "删除账户失败（若已有流水引用请改用停用）"
+        message: err instanceof Error ? err.message : "删除失败（已有流水引用请改用停用）"
       });
     } finally {
       accDeleteBusy = false;
@@ -261,8 +261,8 @@
 <Dialog bind:open={accDialogOpen}>
   <DialogContent size="sm">
     <DialogHeader>
-      <DialogTitle>{editingAcc ? "编辑账户" : "新增支付账户"}</DialogTitle>
-      <DialogDescription>选择外币后，记账时会自动展开原币金额输入框；可按需配置交易手续费规则。</DialogDescription>
+      <DialogTitle>{editingAcc ? "编辑账户" : "新增账户"}</DialogTitle>
+      <DialogDescription>外币账户自动显示原币输入，可按需配置手续费。</DialogDescription>
     </DialogHeader>
     <form onsubmit={handleSaveAccount} oninput={() => (accFormError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
@@ -271,7 +271,7 @@
           <Input id="acc-name" bind:value={accName} placeholder="例如：微信、银行卡、走U账户" required />
         </div>
         <div class="space-y-1.5">
-          <span class="block font-body text-sm font-medium text-foreground">默认币种偏好</span>
+          <span class="block font-body text-sm font-medium text-foreground">默认币种</span>
           <Select value={accCurrency} onValueChange={(v) => (accCurrency = v)}>
             <SelectTrigger aria-label="选择默认币种">
               <span class="font-mono">{accCurrency}</span>
@@ -291,7 +291,7 @@
             <div class="min-w-0 space-y-0.5">
               <span class="block font-body text-sm font-medium text-foreground">交易手续费</span>
               <p class="font-body text-xs leading-relaxed text-muted-foreground">
-                支出超过阈值时，按实付总额自动反推实际交易价与手续费。
+                超阈值时按实付反推手续费。
               </p>
             </div>
             <Switch
@@ -308,7 +308,7 @@
           {#if accFeeEnabled}
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div class="min-w-0 space-y-1">
-                <label for="acc-fee-rate" class="block font-body text-sm text-muted-foreground">手续费比例</label>
+                <label for="acc-fee-rate" class="block font-body text-sm text-muted-foreground">费率</label>
                 <div class="relative">
                   <Input
                     id="acc-fee-rate"
@@ -330,7 +330,7 @@
               </div>
 
               <div class="min-w-0 space-y-1">
-                <label for="acc-fee-threshold" class="block font-body text-sm text-muted-foreground">起收阈值（CNY）</label>
+                <label for="acc-fee-threshold" class="block font-body text-sm text-muted-foreground">起收阈值 (CNY)</label>
                 <div class="relative">
                   <span
                     class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-muted-foreground"
@@ -342,7 +342,7 @@
                     id="acc-fee-threshold"
                     type="text"
                     inputmode="decimal"
-                    placeholder="0 表示全额收取"
+                    placeholder="0 为全额收取"
                     bind:value={accFeeThresholdCny}
                     size="sm"
                     class="num pl-6 font-mono"
@@ -354,8 +354,8 @@
             {#if accFeePreview}
               <p class="border border-border bg-surface-subtle/60 px-2.5 py-1.5 font-body text-xs text-muted-foreground">
                 示例：实付 <span class="num font-mono text-foreground">{accFeePreview.total}</span> →
-                实际交易 <span class="num font-mono text-foreground">{accFeePreview.actual}</span> +
-                手续费 <span class="num font-mono text-foreground">{accFeePreview.fee}</span>
+                实价 <span class="num font-mono text-foreground">{accFeePreview.actual}</span> +
+                费 <span class="num font-mono text-foreground">{accFeePreview.fee}</span>
               </p>
             {/if}
           {/if}
@@ -369,7 +369,7 @@
           {#if accSaving}
             <Spinner class="size-4" />
           {/if}
-          <span>{editingAcc ? "保存修改" : "创建账户"}</span>
+          <span>{editingAcc ? "保存" : "创建"}</span>
         </Button>
       </DialogFooter>
     </form>
@@ -380,8 +380,8 @@
   bind:open={accDeleteOpen}
   title="删除账户"
   description={accDeleting
-    ? `确定要删除账户「${accDeleting.name}」吗？若该账户已有历史流水，请改为停用账户。`
-    : "确定删除该账户吗？"}
+    ? `确定删除「${accDeleting.name}」？已有流水的账户请改用停用。`
+    : "确定删除该账户？"}
   confirmLabel="确认删除"
   busy={accDeleteBusy}
   onConfirm={confirmDeleteAccount}

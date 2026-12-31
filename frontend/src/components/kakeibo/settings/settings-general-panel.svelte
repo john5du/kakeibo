@@ -83,30 +83,30 @@
       case "registering":
         return "注册中";
       case "dev":
-        return "开发模式未启用";
+        return "开发模式";
       case "insecure":
-        return "需 HTTPS 或 localhost";
+        return "需 HTTPS";
       case "error":
         return "注册失败";
       default:
-        return "当前浏览器不支持";
+        return "不支持";
     }
   });
 
   const pwaModeDescription = $derived.by(() => {
     if (pwa.standalone) {
-      return "已作为独立应用运行，支持长按图标快速「记一笔」。";
+      return "";
     }
     if (pwa.canInstall) {
-      return "可安装到桌面或主屏幕全屏运行，支持长按图标快速「记一笔」。";
+      return "可安装到设备主屏幕或桌面。";
     }
     if (pwa.isIOS) {
-      return "在 iOS Safari 中点击底部「分享」，选择「添加到主屏幕」即可独立运行。";
+      return "在 Safari 点「分享」→「添加到主屏幕」。";
     }
     if (!pwa.secureContext) {
-      return "通过 HTTPS 反向代理或本机 localhost 访问后，浏览器将自动启用应用安装。";
+      return "需通过 HTTPS 或 localhost 访问以启用安装。";
     }
-    return "可在浏览器地址栏右侧点击安装图标，或在浏览器菜单中选择「安装应用」。";
+    return "可在浏览器地址栏或菜单中安装应用。";
   });
 
   const databaseTypeLabel = $derived.by(() => {
@@ -153,7 +153,7 @@
   async function handleCheckPwaUpdate() {
     const found = await pwa.checkForUpdate();
     if (found) {
-      emitToast({ level: "info", message: "发现新版本，可点击「更新至最新版本」刷新" });
+      emitToast({ level: "info", message: "发现新版本，可点击「立即更新」" });
     } else {
       emitToast({ level: "success", message: "当前已是最新版本" });
     }
@@ -173,7 +173,7 @@
         defaultTripCategoryId: defaultTripCategoryId === "none" ? null : Number(defaultTripCategoryId)
       });
       await onBootstrapChanged();
-      emitToast({ level: "success", message: "账本基础配置已保存" });
+      emitToast({ level: "success", message: "配置已保存" });
     } catch (err) {
       emitToast({
         level: "error",
@@ -203,7 +203,7 @@
         <div class="min-w-0 space-y-0.5">
           <span class="block font-display text-sm font-medium text-foreground">旅行结账默认分类</span>
           <p class="font-body text-xs text-muted-foreground">
-            旅行结账时默认选中，可在入账前更改。
+            结账时默认选中，可临时更改。
           </p>
         </div>
         <div class="w-full shrink-0 sm:w-60">
@@ -230,7 +230,7 @@
         <div class="min-w-0 space-y-0.5">
           <span class="block font-display text-sm font-medium text-foreground">记账起始</span>
           <p class="font-body text-xs text-muted-foreground">
-            自动取主账和旅行明细中最早一笔记录的日期。
+            取最早一笔记录的日期。
           </p>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -247,9 +247,9 @@
       <div class="flex flex-wrap items-center justify-between gap-3 bg-surface-subtle/50 px-4 py-3 sm:px-5">
         <p class="font-body text-xs text-muted-foreground">
           {#if generalDirty}
-            <span class="font-medium text-primary-signal">有未保存的更改</span>
+            <span class="font-medium text-primary-signal">有未保存更改</span>
           {:else}
-            已启用 <span class="num text-foreground">{activeExpenseCategories.length + activeIncomeCount}</span> / <span class="num">{categories.length}</span> 个分类，<span class="num text-foreground">{activeAccountCount}</span> / <span class="num">{accounts.length}</span> 个账户
+            分类 <span class="num text-foreground">{activeExpenseCategories.length + activeIncomeCount}</span>/<span class="num">{categories.length}</span> · 账户 <span class="num text-foreground">{activeAccountCount}</span>/<span class="num">{accounts.length}</span>
           {/if}
         </p>
         <div class="flex items-center gap-2">
@@ -262,7 +262,7 @@
             {#if savingGeneral}
               <Spinner class="size-3.5" />
             {/if}
-            <span>保存配置</span>
+            <span>保存</span>
           </Button>
         </div>
       </div>
@@ -310,14 +310,16 @@
 
   <!-- Section: PWA -->
   <section class="space-y-2.5">
-    <h2 class="font-display text-base font-semibold text-foreground">应用（PWA）</h2>
+    <h2 class="font-display text-base font-semibold text-foreground">应用</h2>
     <div class="almanac-sheet divide-y divide-border">
       <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
         <div class="min-w-0 space-y-0.5">
           <span class="block font-display text-sm font-medium text-foreground">运行模式</span>
-          <p class="font-body text-xs leading-relaxed text-muted-foreground">
-            {pwaModeDescription}
-          </p>
+          {#if pwaModeDescription}
+            <p class="font-body text-xs leading-relaxed text-muted-foreground">
+              {pwaModeDescription}
+            </p>
+          {/if}
         </div>
         <div class="flex shrink-0 flex-wrap items-center gap-2">
           <Badge variant={pwa.standalone ? "success" : "secondary"} class="px-2.5 py-1">
@@ -332,7 +334,7 @@
               onclick={handleInstallPwa}
             >
               <Smartphone class="size-3.5 shrink-0" aria-hidden="true" />
-              <span>{installingPwa ? "正在打开安装…" : "安装到设备"}</span>
+              <span>{installingPwa ? "安装中…" : "安装应用"}</span>
             </Button>
           {/if}
         </div>
@@ -340,9 +342,9 @@
 
       <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
         <div class="min-w-0 space-y-0.5">
-          <span class="block font-display text-sm font-medium text-foreground">离线应用壳</span>
+          <span class="block font-display text-sm font-medium text-foreground">离线缓存</span>
           <p class="font-body text-xs text-muted-foreground">
-            仅缓存静态资源，所有账目 API 请求始终直连服务端。
+            仅缓存静态资源，账目数据直连服务端。
           </p>
         </div>
         <div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -358,7 +360,7 @@
               onclick={pwa.applyUpdate}
             >
               <RefreshCw class="size-3.5 shrink-0" aria-hidden="true" />
-              <span>{pwa.applyingUpdate ? "正在更新…" : "更新至最新版本"}</span>
+              <span>{pwa.applyingUpdate ? "更新中…" : "立即更新"}</span>
             </Button>
           {:else if pwa.swStatus === "ready"}
             <Button
@@ -369,7 +371,7 @@
               onclick={handleCheckPwaUpdate}
             >
               <RefreshCw class={cn("size-3.5 shrink-0", pwa.checkingUpdate && "animate-spin")} aria-hidden="true" />
-              <span>{pwa.checkingUpdate ? "正在检查…" : "检查更新"}</span>
+              <span>{pwa.checkingUpdate ? "检查中…" : "检查更新"}</span>
             </Button>
           {/if}
         </div>
@@ -391,12 +393,12 @@
       {#if isDevEnvironment(meta)}
         <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
           <span class="min-w-0 font-display text-sm font-medium text-foreground">运行环境</span>
-          <Badge variant="warning" class="shrink-0 px-2.5 py-1 font-mono text-xs">开发环境 (DEV)</Badge>
+          <Badge variant="warning" class="shrink-0 px-2.5 py-1 font-mono text-xs">开发环境</Badge>
         </div>
       {/if}
 
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
-        <span class="min-w-0 font-display text-sm font-medium text-foreground">数据库类型</span>
+        <span class="min-w-0 font-display text-sm font-medium text-foreground">数据库</span>
         <span class="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">
           <Database class="size-3.5 shrink-0" aria-hidden="true" />
           <span>{databaseTypeLabel}</span>
@@ -404,7 +406,7 @@
       </div>
 
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
-        <span class="min-w-0 font-display text-sm font-medium text-foreground">账本时区</span>
+        <span class="min-w-0 font-display text-sm font-medium text-foreground">时区</span>
         <span class="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-mono text-xs text-muted-foreground">
           <Globe class="size-3.5 shrink-0" aria-hidden="true" />
           <span>{timezoneLabel}</span>
@@ -421,7 +423,7 @@
 
       {#if authRequired && onSignOut}
         <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5 sm:py-4">
-          <span class="min-w-0 font-display text-sm font-medium text-foreground">当前会话</span>
+          <span class="min-w-0 font-display text-sm font-medium text-foreground">会话</span>
           <Button
             type="button"
             variant="outline"

@@ -171,7 +171,7 @@
     } catch (err) {
       emitToast({
         level: "error",
-        message: err instanceof Error ? err.message : "删除分类失败（若已有流水引用请改用停用）"
+        message: err instanceof Error ? err.message : "删除失败（已有流水引用请改用停用）"
       });
     } finally {
       catDeleteBusy = false;
@@ -230,7 +230,7 @@
   <DialogContent size="sm">
     <DialogHeader>
       <DialogTitle>{editingCat ? "编辑分类" : `新增${catDirection === "expense" ? "支出" : "收入"}分类`}</DialogTitle>
-      <DialogDescription>名称和符号会显示在记账页，配色用于收支图表。</DialogDescription>
+      <DialogDescription>用于记账选择与图表配色。</DialogDescription>
     </DialogHeader>
     <form onsubmit={handleSaveCategory} oninput={() => (catFormError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
@@ -276,7 +276,7 @@
             dialogOpen={catDialogOpen}
           />
           {#if invalidColor}
-            <p id="color-error" role="alert" class="text-sm text-destructive-muted">请输入有效的颜色值，或选择上方配色。</p>
+            <p id="color-error" role="alert" class="text-sm text-destructive-muted">颜色值无效。</p>
           {/if}
         </div>
       </DialogBody>
@@ -288,7 +288,7 @@
           {#if catSaving}
             <Spinner class="size-4" />
           {/if}
-          <span>{editingCat ? "保存修改" : "创建分类"}</span>
+          <span>{editingCat ? "保存" : "创建"}</span>
         </Button>
       </DialogFooter>
     </form>
@@ -299,8 +299,8 @@
   bind:open={catDeleteOpen}
   title="删除分类"
   description={catDeleting
-    ? `确定要删除分类「${catDeleting.emoji}${catDeleting.name}」吗？已有流水的分类无法删除，可改为停用。`
-    : "确定删除该分类吗？"}
+    ? `确定删除「${catDeleting.emoji}${catDeleting.name}」？已有流水的分类请改用停用。`
+    : "确定删除该分类？"}
   confirmLabel="确认删除"
   busy={catDeleteBusy}
   onConfirm={confirmDeleteCategory}

@@ -326,13 +326,13 @@
   {#if loading}
     <div class="flex items-center justify-center gap-2 py-12 font-body text-sm text-muted-foreground">
       <Spinner class="size-4" />
-      <span>正在加载操作日志…</span>
+      <span>加载中…</span>
     </div>
   {:else if error}
     <ErrorPanel embedded {error} title="加载操作日志失败" reset={() => loadLogs(filterParams, true)} />
   {:else if !result || result.items.length === 0}
     <div class="px-4 py-12 text-center font-body text-sm text-muted-foreground">
-      {hasActiveFilters ? "没有匹配当前筛选条件的操作日志。" : "暂无操作日志。修改账本或使用快捷指令后，记录会显示在这里。"}
+      {hasActiveFilters ? "无匹配日志" : "暂无操作日志"}
     </div>
   {:else}
     <div class="divide-y divide-border">

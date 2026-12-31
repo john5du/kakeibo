@@ -104,7 +104,7 @@
 <section class="recurring-panel space-y-2.5">
   <div class="flex items-center justify-between gap-3">
     <div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-      <h2 class="font-display text-base font-semibold text-foreground">每月自动记账</h2>
+      <h2 class="font-display text-base font-semibold text-foreground">自动记账</h2>
       {#if rules?.length}
         <span class="text-xs text-muted-foreground">已启用 <span class="num">{activeCount} / {rules.length}</span></span>
       {/if}
@@ -121,13 +121,13 @@
     <ErrorPanel embedded title="无法加载自动记账规则" error={loadError} reset={load} />
   {:else if !rules}
     <div class="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status">
-      <Spinner class="size-4" />正在加载规则…
+      <Spinner class="size-4" />加载中…
     </div>
   {:else if !rules.length}
     <div class="space-y-2 px-4 py-10 text-center text-sm sm:py-14">
       <CalendarClock class="mx-auto mb-3 size-7 text-muted-foreground" aria-hidden="true" />
-      <h3 class="text-base">还没有自动记账规则</h3>
-      <p class="text-muted-foreground">可以为工资、房租或订阅费分别设置记账日期和金额。</p>
+      <h3 class="text-base">暂无自动记账规则</h3>
+      <p class="text-muted-foreground">可为工资、房租或订阅设置定时记账。</p>
     </div>
   {:else}
     <ul class="divide-y divide-border">
@@ -182,7 +182,7 @@
 
           {#if unavailable}
             <p class="unavailable mt-2 border-l-2 border-warning bg-warning-soft/65 px-2.5 py-1 text-xs leading-relaxed text-warning-muted">
-              分类或账户已停用，请编辑规则后再启用。
+              分类或账户已停用，请编辑后再启用。
             </p>
           {/if}
 
@@ -222,7 +222,7 @@
   {/if}
 
   <p class="border-t border-border bg-surface-subtle/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5 sm:text-sm">
-    每月按账本时区{ledgerTimezoneLabel()}记入主账本。若当月没有指定日期，改在月末记账。暂停期间不补记。
+    每月按 {ledgerTimezoneLabel()} 记入主账；当月无该日则月末记账，暂停期间不补记。
   </p>
   </div>
 </section>
@@ -236,10 +236,10 @@
 />
 <ConfirmDialog
   bind:open={confirmOpen}
-  title="删除自动记账规则"
+  title="删除自动记账"
   description={deleting
-    ? `确定删除每月 ${deleting.dayOfMonth} 日 ${deleting.timeOfDay} 的「${deleting.note || formatCNY(deleting.amountCny)}」吗？已生成的流水会保留。`
-    : "已生成的流水会保留。"}
+    ? `确定删除每月 ${deleting.dayOfMonth} 日 ${deleting.timeOfDay} 的「${deleting.note || formatCNY(deleting.amountCny)}」？已生成流水会保留。`
+    : "已生成流水会保留。"}
   confirmLabel="确认删除"
   {busy}
   onConfirm={remove}
