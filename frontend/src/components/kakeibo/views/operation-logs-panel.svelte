@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import {
     ChevronDown,
     ChevronUp,
@@ -18,11 +17,11 @@
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
   import Spinner from "@/components/ui/spinner.svelte";
   import { fetchOperationLogs } from "@/lib/api";
+  import { createViewLoader } from "@/lib/view-loader.svelte";
   import { formatDateTimeWithSeconds } from "@/lib/format";
   import type {
     OperationLog,
     OperationLogFilterParams,
-    OperationLogListResult,
     OperationResourceType,
     OperationSource
   } from "@/lib/types";
@@ -120,12 +119,7 @@
   let page = $state<number>(1);
   let panel: HTMLElement;
 
-  let loading = $state<boolean>(true);
-  let refreshing = $state<boolean>(false);
-  let error = $state<string | null>(null);
-  let result = $state<OperationLogListResult | null>(null);
   let expanded = $state<Record<number, boolean>>({});
-  let requestSeq = 0;
 
   $effect(() => {
     const trimmed = searchInput.trim();
@@ -166,6 +160,15 @@
     RESOURCE_OPTIONS.find((item) => item.value === filterResource)?.label ?? "全部模块"
   );
 
+  const logs = createViewLoader({
+    request: (signal) => {
+      void refreshSignal;
+      return fetchOperationLogs(filterParams, signal);
+    },
+    fallback: "加载操作日志失败"
+  });
+  const result = $derived(logs.data);
+
   const totalPages = $derived(
     result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1
   );
@@ -176,37 +179,6 @@
       meta: actionBadge(item.action)
     }))
   );
-
-  async function loadLogs(params: OperationLogFilterParams, isManualRefresh = false) {
-    const seq = ++requestSeq;
-    error = null;
-    if (result === null) {
-      loading = true;
-    } else if (isManualRefresh) {
-      refreshing = true;
-    }
-    try {
-      const next = await fetchOperationLogs(params);
-      if (seq !== requestSeq) return;
-      result = next;
-    } catch (err) {
-      if (seq !== requestSeq) return;
-      error = err instanceof Error ? err.message : "加载操作日志失败";
-    } finally {
-      if (seq === requestSeq) {
-        loading = false;
-        refreshing = false;
-      }
-    }
-  }
-
-  $effect(() => {
-    const params = filterParams;
-    void refreshSignal;
-    untrack(() => {
-      void loadLogs(params);
-    });
-  });
 
   function changePage(next: number) {
     page = Math.max(1, Math.min(totalPages, next));
@@ -248,10 +220,10 @@
       type="button"
       variant="outline"
       size="sm"
-      disabled={loading || refreshing}
-      onclick={() => loadLogs(filterParams, true)}
+      disabled={logs.pending}
+      onclick={logs.reload}
     >
-      <RefreshCw class={cn("size-3.5", refreshing && "animate-spin")} aria-hidden="true" />
+      <RefreshCw class={cn("size-3.5", logs.pending && "animate-spin")} aria-hidden="true" />
       <span>刷新</span>
     </Button>
   </div>
@@ -323,13 +295,13 @@
   </div>
 
   <!-- Body -->
-  {#if loading}
+  {#if logs.pending && !result}
     <div class="flex items-center justify-center gap-2 py-12 font-body text-sm text-muted-foreground">
       <Spinner class="size-4" />
       <span>加载中…</span>
     </div>
-  {:else if error}
-    <ErrorPanel embedded {error} title="加载操作日志失败" reset={() => loadLogs(filterParams, true)} />
+  {:else if logs.error}
+    <ErrorPanel embedded error={logs.error} title="加载操作日志失败" reset={logs.reload} />
   {:else if !result || result.items.length === 0}
     <div class="px-4 py-12 text-center font-body text-sm text-muted-foreground">
       {hasActiveFilters ? "无匹配日志" : "暂无操作日志"}

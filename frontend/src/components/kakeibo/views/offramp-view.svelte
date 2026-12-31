@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import {
     ArrowLeftRight,
     ClipboardCheck,
@@ -35,12 +34,11 @@
     deleteOfframpCostPeriod,
     deleteOfframpHKDUsage,
     deleteOfframpReconciliation,
-    deleteOfframpUSDTUsage,
-    fetchOfframpWorkspace
+    deleteOfframpUSDTUsage
   } from "@/lib/api";
   import { emitToast } from "@/lib/toast";
   import { slidingIndicator } from "@/lib/sliding-indicator";
-  import { getCachedOfframp, setCachedOfframp } from "@/lib/view-cache";
+  import { useOfframpWorkspace } from "@/lib/view-loader.svelte";
   import type {
     Account,
     ComputedBatch,
@@ -48,8 +46,7 @@
     ComputedHKDUsage,
     ComputedReconciliation,
     ComputedUSDTUsage,
-    OfframpTab,
-    OfframpWorkspace
+    OfframpTab
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -71,12 +68,9 @@
     refreshSignal?: number;
   } = $props();
 
-  const initialWs = getCachedOfframp();
-  let loading = $state(initialWs === null);
-  let error = $state<string | null>(null);
-  let workspace = $state<OfframpWorkspace | null>(initialWs);
+  const view = useOfframpWorkspace(() => refreshSignal);
+  const workspace = $derived(view.data);
   let usagesSubView = $state<"usdt" | "hkd">("usdt");
-  let requestSeq = 0;
   let tablistEl: HTMLDivElement;
 
   // Links at the end of the overview should open the new panel at its start.
@@ -112,34 +106,6 @@
   let confirmDesc = $state("");
   let confirmAction = $state<(() => Promise<void>) | null>(null);
 
-  async function loadWorkspace(silent = false) {
-    const seq = ++requestSeq;
-    if (!silent && !workspace) {
-      loading = true;
-    }
-    error = null;
-    try {
-      const next = await fetchOfframpWorkspace();
-      if (seq !== requestSeq) return;
-      setCachedOfframp(next);
-      workspace = next;
-    } catch (err) {
-      if (seq !== requestSeq) return;
-      error = err instanceof Error ? err.message : "加载出金资金池失败";
-    } finally {
-      if (seq === requestSeq) {
-        loading = false;
-      }
-    }
-  }
-
-  $effect(() => {
-    void refreshSignal;
-    untrack(() => {
-      void loadWorkspace(Boolean(workspace));
-    });
-  });
-
   function requestConfirm(title: string, desc: string, fn: () => Promise<void>) {
     confirmTitle = title;
     confirmDesc = desc;
@@ -154,7 +120,7 @@
       await confirmAction();
       confirmOpen = false;
       confirmAction = null;
-      await loadWorkspace(true);
+      await view.reload();
     } catch (err) {
       emitToast({ level: "error", message: err instanceof Error ? err.message : "删除失败" });
     } finally {
@@ -352,7 +318,7 @@
     id={`offramp-panel-${activeTab}`}
     aria-labelledby={`offramp-tab-${activeTab}`}
   >
-  {#if loading && !workspace}
+  {#if view.pending && !workspace}
     <div role="status" aria-label="正在加载出金资金池" class="space-y-4">
       <div class="almanac-sheet grid grid-cols-2 gap-4 p-6 lg:grid-cols-4">
         {#each [1, 2, 3, 4] as i (i)}
@@ -366,9 +332,10 @@
         <div class="almanac-skeleton h-full w-full"></div>
       </div>
     </div>
-  {:else if error && !workspace}
-    <ErrorPanel {error} title="加载出金资金池失败" reset={() => loadWorkspace(false)} />
-  {:else if workspace}
+  {:else if view.error}
+    <ErrorPanel error={view.error} title={workspace ? "出金资金池刷新失败，以下为上次加载的数据" : "加载出金资金池失败"} reset={view.reload} />
+  {/if}
+  {#if workspace}
     {#key activeTab}
       <div class="almanac-enter">
         {#if activeTab === "overview" && emptyOverview}
@@ -480,7 +447,7 @@
   bind:open={costDialogOpen}
   editing={editingCost}
   presetZeroMonth={costPresetZero}
-  onSaved={() => void loadWorkspace(true)}
+  onSaved={view.reload}
 />
 
 <BatchDialog
@@ -488,7 +455,7 @@
   editing={editingBatch}
   costPeriods={workspace?.costPeriods ?? []}
   batches={workspace?.batches ?? []}
-  onSaved={() => void loadWorkspace(true)}
+  onSaved={view.reload}
 />
 
 <HKDUsageDialog
@@ -499,7 +466,7 @@
   channels={workspace?.channels ?? []}
   {accounts}
   batches={workspace?.batches ?? []}
-  onSaved={() => void loadWorkspace(true)}
+  onSaved={view.reload}
 />
 
 <USDTUsageDialog
@@ -509,7 +476,7 @@
   cashbackRules={workspace?.cashbackRules ?? []}
   channels={workspace?.channels ?? []}
   {accounts}
-  onSaved={() => void loadWorkspace(true)}
+  onSaved={view.reload}
 />
 
 <MonthlySyncDialog
@@ -519,14 +486,14 @@
   cashbackRules={workspace?.cashbackRules ?? []}
   usdtUsages={workspace?.usdtUsages ?? []}
   hkdUsages={workspace?.hkdUsages ?? []}
-  onSaved={() => void loadWorkspace(true)}
+  onSaved={view.reload}
 />
 
 <ReconciliationDialog
   bind:open={reconDialogOpen}
   editing={editingRecon}
   channels={workspace?.channels ?? []}
-  onSaved={() => void loadWorkspace(true)}
+  onSaved={view.reload}
 />
 
 <ConfirmDialog

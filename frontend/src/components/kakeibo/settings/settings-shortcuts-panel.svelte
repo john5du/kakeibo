@@ -25,6 +25,7 @@
   } from "@/lib/api";
   import { formatFullDateTime } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
+  import { createViewLoader } from "@/lib/view-loader.svelte";
   import { getCachedAPITokens, setCachedAPITokens } from "@/lib/view-cache";
   import type { APIToken, CreatedAPIToken } from "@/lib/types";
   import { cn } from "@/lib/utils";
@@ -46,11 +47,13 @@
     }
   ] as const;
 
-  const initialTokens = getCachedAPITokens();
-  let tokens = $state<APIToken[]>(initialTokens ?? []);
-  let tokensLoading = $state(false);
-  let tokensError = $state<string | null>(null);
-  let tokensRequestSeq = 0;
+  const tokenList = createViewLoader({
+    initial: getCachedAPITokens(),
+    cache: setCachedAPITokens,
+    request: fetchAPITokens,
+    fallback: "加载 Token 列表失败"
+  });
+  const tokens = $derived(tokenList.data ?? []);
   let newTokenName = $state("");
   let creatingToken = $state(false);
   let justCreatedToken = $state<CreatedAPIToken | null>(null);
@@ -74,35 +77,6 @@
       `  -H "Content-Type: application/json" \\\n` +
       `  -d '{"category":"餐饮","amount":"45.5","account":"微信","note":"午餐","isTrip":"auto"}'`
   );
-
-  async function loadTokens() {
-    const seq = ++tokensRequestSeq;
-    tokensError = null;
-    const cached = getCachedAPITokens();
-    if (cached !== null) {
-      tokens = cached;
-      tokensLoading = false;
-    } else {
-      tokensLoading = true;
-    }
-    try {
-      const next = await fetchAPITokens();
-      if (seq !== tokensRequestSeq) return;
-      setCachedAPITokens(next);
-      tokens = next;
-    } catch (err) {
-      if (seq !== tokensRequestSeq) return;
-      tokensError = err instanceof Error ? err.message : "请稍后重试。";
-    } finally {
-      if (seq === tokensRequestSeq) {
-        tokensLoading = false;
-      }
-    }
-  }
-
-  $effect(() => {
-    void loadTokens();
-  });
 
   async function copyText(key: string, text: string) {
     try {
@@ -128,7 +102,7 @@
       const created = await createAPIToken(newTokenName.trim());
       justCreatedToken = created;
       newTokenName = "";
-      await loadTokens();
+      await tokenList.reload();
       emitToast({ level: "success", message: "快捷指令 Token 已生成，请立即复制保存" });
     } catch (err) {
       emitToast({
@@ -151,7 +125,7 @@
       }
       revokeConfirmOpen = false;
       revokingToken = null;
-      await loadTokens();
+      await tokenList.reload();
       emitToast({ level: "success", message: "API Token 已吊销" });
     } catch (err) {
       emitToast({
@@ -174,7 +148,7 @@
       }
       deleteTokenConfirmOpen = false;
       deletingToken = null;
-      await loadTokens();
+      await tokenList.reload();
       emitToast({ level: "success", message: "API Token 已删除" });
     } catch (err) {
       emitToast({
@@ -310,13 +284,13 @@
         </div>
       {/if}
 
-      {#if tokensLoading && tokens.length === 0}
+      {#if tokenList.pending && !tokenList.data}
         <div class="flex items-center justify-center gap-2 py-6 font-body text-sm text-muted-foreground">
           <Spinner class="size-4" />
           <span>加载中…</span>
         </div>
-      {:else if tokensError}
-        <ErrorPanel embedded error={tokensError} title="加载 Token 列表失败" reset={loadTokens} />
+      {:else if tokenList.error}
+        <ErrorPanel embedded error={tokenList.error} title="加载 Token 列表失败" reset={tokenList.reload} />
       {:else if tokens.length === 0}
         <p class="py-6 text-center font-body text-sm text-muted-foreground">
           暂无 Token

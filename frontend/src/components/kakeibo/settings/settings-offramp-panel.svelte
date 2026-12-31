@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import { ChevronDown, ChevronRight, Link2, Pencil, Plus, Trash2 } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
@@ -13,17 +12,15 @@
   import {
     deleteOfframpCashbackRule,
     deleteOfframpChannel,
-    fetchOfframpWorkspace,
     updateOfframpSettings
   } from "@/lib/api";
   import { ledgerToday } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
-  import { getCachedOfframp, setCachedOfframp } from "@/lib/view-cache";
+  import { useOfframpWorkspace } from "@/lib/view-loader.svelte";
   import type {
     Account,
     OfframpCashbackRule,
-    OfframpChannel,
-    OfframpWorkspace
+    OfframpChannel
   } from "@/lib/types";
 
   let {
@@ -34,13 +31,9 @@
     refreshSignal?: number;
   } = $props();
 
-  const initialWs = getCachedOfframp();
-  let workspace = $state<OfframpWorkspace | null>(initialWs);
-  let loading = $state(initialWs === null);
-  let error = $state<string | null>(null);
-  let requestSeq = 0;
-
-  let allowanceInput = $state(initialWs?.settings.monthlyFxLossAllowanceCny ?? "");
+  const view = useOfframpWorkspace(() => refreshSignal);
+  const workspace = $derived(view.data);
+  let allowanceInput = $state("");
   let savingAllowance = $state(false);
   let expandedChannels = $state<Record<string, boolean>>({});
 
@@ -94,34 +87,6 @@
     allowanceInput = serverAllowance;
   });
 
-  async function loadWorkspace(silent = false) {
-    const seq = ++requestSeq;
-    if (!silent && !workspace) {
-      loading = true;
-    }
-    error = null;
-    try {
-      const next = await fetchOfframpWorkspace();
-      if (seq !== requestSeq) return;
-      setCachedOfframp(next);
-      workspace = next;
-    } catch (err) {
-      if (seq !== requestSeq) return;
-      error = err instanceof Error ? err.message : "加载出金设置失败";
-    } finally {
-      if (seq === requestSeq) {
-        loading = false;
-      }
-    }
-  }
-
-  $effect(() => {
-    void refreshSignal;
-    untrack(() => {
-      void loadWorkspace(Boolean(workspace));
-    });
-  });
-
   function getActiveRule(channelCode: string): OfframpCashbackRule | null {
     const list = rulesByChannel.get(channelCode);
     if (!list || list.length === 0) return null;
@@ -168,7 +133,7 @@
       await confirmAction();
       confirmOpen = false;
       confirmAction = null;
-      await loadWorkspace(true);
+      await view.reload();
     } catch (err) {
       emitToast({ level: "error", message: err instanceof Error ? err.message : "删除失败" });
     } finally {
@@ -182,7 +147,7 @@
     try {
       await updateOfframpSettings(allowanceInput.trim());
       emitToast({ level: "success", message: "每月汇损额度已更新" });
-      await loadWorkspace(true);
+      await view.reload();
     } catch (err) {
       emitToast({ level: "error", message: err instanceof Error ? err.message : "保存失败" });
     } finally {
@@ -227,7 +192,7 @@
   </div>
 {/snippet}
 
-{#if loading && !workspace}
+{#if view.pending && !workspace}
   <div role="status" aria-label="正在加载出金设置" class="space-y-6">
     <div class="almanac-sheet space-y-2 p-5">
       <div class="almanac-skeleton h-5 w-32"></div>
@@ -237,9 +202,10 @@
       <div class="almanac-skeleton h-full w-full"></div>
     </div>
   </div>
-{:else if error && !workspace}
-  <ErrorPanel embedded {error} title="加载出金设置失败" reset={() => loadWorkspace(false)} />
-{:else if workspace}
+{:else if view.error}
+  <ErrorPanel embedded error={view.error} title={workspace ? "出金设置刷新失败，以下为上次加载的数据" : "加载出金设置失败"} reset={view.reload} />
+{/if}
+{#if workspace}
   <div class="space-y-6 sm:space-y-7">
     <!-- Section 1: Global FX Loss Allowance -->
     <section class="space-y-2.5">
@@ -467,7 +433,7 @@
   {presetRuleChannel}
   {channels}
   {accounts}
-  onSaved={() => void loadWorkspace(true)}
+  onSaved={view.reload}
 />
 
 <ConfirmDialog

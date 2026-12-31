@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { CalendarClock, Pencil, Plus, Trash2 } from "@lucide/svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
@@ -11,19 +10,20 @@
   import { deleteRecurringRule, fetchRecurringRules, saveRecurringRule } from "@/lib/api";
   import { formatCNY, formatForeign, formatFullDateTime, ledgerTimezoneLabel, splitTransactionFee } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
+  import { createViewLoader } from "@/lib/view-loader.svelte";
   import type { Account, Category, RecurringRule } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   let { categories, accounts }: { categories: Category[]; accounts: Account[] } = $props();
 
-  let rules = $state<RecurringRule[] | null>(null);
-  let loadError = $state<string | null>(null);
+  const ruleList = createViewLoader({ request: fetchRecurringRules, fallback: "加载自动记账失败" });
+  const rules = $derived(ruleList.data);
+  const load = ruleList.reload;
   let editorOpen = $state(false);
   let editing = $state<RecurringRule | null>(null);
   let deleting = $state<RecurringRule | null>(null);
   let confirmOpen = $state(false);
   let busy = $state(false);
-  let requestSeq = 0;
 
   const rows = $derived((rules ?? []).map((rule) => {
     const category = categories.find((c) => c.id === rule.categoryId);
@@ -35,26 +35,10 @@
   }));
   const activeCount = $derived(rows.filter(({ rule }) => rule.isActive).length);
 
-  async function load() {
-    const seq = ++requestSeq;
-    try {
-      const next = await fetchRecurringRules();
-      if (seq !== requestSeq) return;
-      rules = next;
-      loadError = null;
-    } catch (err) {
-      if (seq === requestSeq) loadError = err instanceof Error ? err.message : "加载自动记账失败";
-    }
-  }
-
-  onMount(() => {
-    void load();
-    return () => { requestSeq++; };
-  });
-
   // Refresh after the next scheduled posting, including a same-minute save.
   $effect(() => {
-    if (loadError) {
+    if (ruleList.pending) return;
+    if (ruleList.error) {
       const retry = window.setInterval(load, 30_000);
       return () => window.clearInterval(retry);
     }
@@ -117,8 +101,8 @@
 
   <div class="almanac-sheet overflow-hidden">
 
-  {#if loadError}
-    <ErrorPanel embedded title="无法加载自动记账规则" error={loadError} reset={load} />
+  {#if ruleList.error}
+    <ErrorPanel embedded title="无法加载自动记账规则" error={ruleList.error} reset={load} />
   {:else if !rules}
     <div class="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status">
       <Spinner class="size-4" />加载中…

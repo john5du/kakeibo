@@ -250,8 +250,8 @@ export function fetchNoteSuggestions(params: {
 
 // --- Monthly recurring transactions ---
 
-export function fetchRecurringRules(): Promise<RecurringRule[]> {
-  return fetchItems("/api/v1/recurring-rules");
+export function fetchRecurringRules(signal?: AbortSignal): Promise<RecurringRule[]> {
+  return fetchItems("/api/v1/recurring-rules", signal);
 }
 
 export function saveRecurringRule(payload: RecurringRulePayload, id?: number): Promise<RecurringRule> {
@@ -399,8 +399,8 @@ export function reorderAccounts(ids: number[]): Promise<{ ok: boolean }> {
   });
 }
 
-export function fetchAPITokens(): Promise<APIToken[]> {
-  return fetchItems("/api/v1/tokens");
+export function fetchAPITokens(signal?: AbortSignal): Promise<APIToken[]> {
+  return fetchItems("/api/v1/tokens", signal);
 }
 
 export function createAPIToken(name: string): Promise<CreatedAPIToken> {
@@ -424,8 +424,11 @@ export function deleteAPIToken(id: number): Promise<{ deleted: boolean }> {
 
 // --- Operation Logs ---
 
-export function fetchOperationLogs(params: OperationLogFilterParams = {}): Promise<OperationLogListResult> {
-  return apiRequest(`/api/v1/operation-logs${buildQuery({ ...params })}`);
+export function fetchOperationLogs(
+  params: OperationLogFilterParams = {},
+  signal?: AbortSignal
+): Promise<OperationLogListResult> {
+  return apiRequest(`/api/v1/operation-logs${buildQuery({ ...params })}`, { signal });
 }
 
 // --- Exports ---
