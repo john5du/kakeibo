@@ -77,7 +77,7 @@
               aria-pressed={auditModeFilter === f.id}
               onclick={() => (auditModeFilter = f.id as typeof auditModeFilter)}
               class={cn(
-                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-10",
+                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-11",
                 auditModeFilter === f.id
                   ? "font-semibold text-foreground"
                   : "font-medium text-muted-foreground hover:text-foreground"
@@ -92,7 +92,7 @@
       {#if filteredAuditAllocs.length === 0}
         <p class="py-10 text-center font-body text-sm text-muted-foreground">暂无匹配的 HKD 分摊记录。</p>
       {:else}
-        <div class="divide-y divide-border border border-border bg-card sm:hidden">
+        <div class="divide-y divide-border border border-border bg-card [overflow-wrap:anywhere] lg:hidden">
           {#each filteredAuditAllocs as a (`m-${a.usageCode}-${a.batchCode}-${a.legIndex}`)}
             <div class="space-y-2 p-3 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -118,7 +118,7 @@
                   <span class="font-body text-[11px] text-muted-foreground">成本 / 已实现 CNY</span>
                   <p class="num font-mono text-foreground">{formatCNY(a.allocatedCostCny)} / {formatCNY(a.realizedCny)}</p>
                 </div>
-                <div class="col-span-2 flex items-baseline justify-between border-t border-dashed border-border/60 pt-1.5">
+                <div class="col-span-2 flex flex-wrap items-baseline justify-between gap-x-2 border-t border-dashed border-border/60 pt-1.5">
                   <span class="font-body text-[11px] text-muted-foreground">成本差 / 比例</span>
                   <span class={cn("num font-mono font-medium", pnlTextClass(a.pnlCny))}>
                     {formatSignedCNY(a.pnlCny)} ({formatSignedPct(a.costDiffPct)})
@@ -128,7 +128,7 @@
             </div>
           {/each}
         </div>
-        <div class="hidden overflow-x-auto border border-border sm:block">
+        <div class="hidden overflow-x-auto border border-border lg:block">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-border bg-surface-subtle/50 font-body text-muted-foreground [&_th]:font-medium">
               <tr>

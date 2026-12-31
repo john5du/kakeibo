@@ -93,6 +93,17 @@
     "offramp_usdt_usage.create": { label: "新增直刷消费", variant: "success" },
     "offramp_usdt_usage.update": { label: "更新直刷消费", variant: "info" },
     "offramp_usdt_usage.delete": { label: "删除直刷消费", variant: "destructive" },
+    "offramp_hkd_usage.batch_create": { label: "批量新增 HKD 去向", variant: "success" },
+    "offramp_usdt_usage.batch_create": { label: "批量新增直刷消费", variant: "success" },
+    "offramp_channel.create": { label: "新增消费渠道", variant: "success" },
+    "offramp_channel.update": { label: "更新消费渠道", variant: "info" },
+    "offramp_channel.delete": { label: "删除消费渠道", variant: "destructive" },
+    "offramp_cashback_rule.create": { label: "新增返现规则", variant: "success" },
+    "offramp_cashback_rule.update": { label: "更新返现规则", variant: "info" },
+    "offramp_cashback_rule.delete": { label: "删除返现规则", variant: "destructive" },
+    "offramp_reconciliation.create": { label: "新增返现核对", variant: "success" },
+    "offramp_reconciliation.update": { label: "更新返现核对", variant: "info" },
+    "offramp_reconciliation.delete": { label: "删除返现核对", variant: "destructive" },
     "offramp_settings.update": { label: "更新出金参数", variant: "info" }
   };
 
@@ -326,11 +337,11 @@
   {:else}
     <div class="divide-y divide-border">
       {#each displayItems as { item, meta } (item.id)}
-        <div class="surface-transition space-y-2 px-4 py-3.5 hover:bg-surface-subtle/40 sm:px-5">
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div class="surface-transition space-y-2 px-4 py-2.5 hover:bg-surface-subtle/40 sm:px-5 sm:py-3.5">
+          <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <div class="min-w-0 flex-1 space-y-1.5">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="num mr-1 font-mono text-xs text-muted-foreground">
+                <span class="num mr-1 font-mono text-xs text-muted-foreground max-[360px]:w-full">
                   {formatDateTimeWithSeconds(item.occurredAt)}
                 </span>
 

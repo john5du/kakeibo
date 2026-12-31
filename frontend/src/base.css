@@ -4,8 +4,10 @@ html {
   /* Keep overflow visible on html so body overflow (including overlay scroll locks)
      propagates to the viewport instead of turning body into a scroll container
      that unsticks the sticky header. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   scrollbar-color: var(--color-muted) var(--color-paper);
-  scroll-padding-top: calc(var(--space-2xl) + env(safe-area-inset-top));
+  scroll-padding-top: calc(var(--space-2xl) + var(--dev-banner-h, 0px) + env(safe-area-inset-top));
 }
 @media (width >= 48rem) {
   html {

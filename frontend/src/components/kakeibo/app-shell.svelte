@@ -334,7 +334,7 @@
       if (section === "ledger" && ledgerView === "trips" && selectedTripId !== null) {
         selectLedgerView("trips", null);
       } else {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
       }
       return;
     }
@@ -346,7 +346,7 @@
   <nav
     aria-label="账本视图"
     {@attach slidingIndicator({ persistKey: "ledger-tabs" })}
-    class="relative grid w-full grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet sm:w-auto"
+    class="relative grid w-full grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet md:w-auto"
   >
     <span
       aria-hidden="true"
@@ -358,7 +358,7 @@
         aria-current={ledgerView === item.id ? "page" : undefined}
         onclick={() => selectLedgerView(item.id)}
         class={cn(
-          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center gap-2 px-2 font-display text-sm font-semibold sm:px-5 lg:min-h-10 pointer-coarse:min-h-11",
+          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center gap-2 px-2 font-display text-sm font-semibold md:px-5 lg:min-h-10 pointer-coarse:min-h-11",
           index > 0 && "border-l border-border",
           ledgerView === item.id ? "text-background" : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
         )}
@@ -495,7 +495,7 @@
       <div role="status" aria-label="正在读取账本配置" class="space-y-6">
         <div class="almanac-sheet p-6">
           <div class="flex flex-wrap items-center justify-between gap-4 pb-5">
-            <div class="space-y-2">
+            <div class="min-w-0 space-y-2">
               <div class="almanac-skeleton h-7 w-44"></div>
               <div class="almanac-skeleton h-4 w-64"></div>
             </div>
@@ -619,7 +619,7 @@
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`GitHub 仓库（v${meta.version ?? APP_VERSION}）`}
-          class="num surface-transition focus-ring font-mono text-xs underline-offset-4 hover:text-foreground hover:underline"
+          class="num surface-transition focus-ring inline-flex items-center justify-end font-mono text-xs underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-foreground hover:underline"
         >
           {`v${meta.version ?? APP_VERSION}`}
         </a>
@@ -653,7 +653,7 @@
               : "text-muted-foreground"
           )}
         >
-          <item.icon class="size-[18px] shrink-0" aria-hidden="true" />
+          <item.icon class="size-5 shrink-0" aria-hidden="true" />
           <span>{item.label}</span>
         </button>
       {/each}

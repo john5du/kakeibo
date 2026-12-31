@@ -3,8 +3,10 @@ import {
   buildApiURL,
   downloadTransactionsCSV,
   fetchTransactions,
+  probeAPIAuth,
   resolveApiBase,
-  setUnauthorizedHandler
+  setUnauthorizedHandler,
+  validateAdminToken
 } from "@/lib/api";
 
 describe("resolveApiBase", () => {
@@ -29,6 +31,35 @@ it("uses the same filters for CSV and transaction requests, with pagination only
     const expected = { q: filters.q, sourceType: filters.sourceType };
     expect(Object.fromEntries(list.searchParams)).toEqual({ ...expected, page: "2", pageSize: "50" });
     expect(Object.fromEntries(csv.searchParams)).toEqual(expected);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("shows connection guidance for network failures and preserves request cancellation", async () => {
+  const abort = new DOMException("cancelled", "AbortError");
+  const request = spyOn(globalThis, "fetch")
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockRejectedValueOnce(new TypeError("Load failed"))
+    .mockRejectedValueOnce(abort);
+  try {
+    await expect(fetchTransactions({})).rejects.toThrow("请检查网络连接");
+    expect(await probeAPIAuth()).toMatchObject({ mode: "error", message: expect.stringContaining("请检查网络连接") });
+    await expect(fetchTransactions({})).rejects.toBe(abort);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("distinguishes an invalid key from a server or connection failure at sign-in", async () => {
+  const request = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockRejectedValueOnce(new TypeError("Load failed"));
+  try {
+    expect(await validateAdminToken("invalid")).toBeNull();
+    await expect(validateAdminToken("test")).rejects.toThrow("HTTP 503");
+    await expect(validateAdminToken("test")).rejects.toThrow("请检查网络连接");
   } finally {
     request.mockRestore();
   }

@@ -18,9 +18,8 @@
   const label = $derived(direction ? "流水" : "旅行明细");
   const amount = $derived(formatCNY(entry.amountCny, { signed: direction === "income" }));
   const feeSplit = $derived(splitTransactionFee(entry.amountCny, entry.feeCny));
+  const totalRate = $derived(formatImpliedRate(entry.amountCny, entry.foreignAmount, entry.foreignCurrency));
   const foreignTooltip = $derived.by(() => {
-    if (!entry.foreignAmount || !entry.foreignCurrency) return undefined;
-    const totalRate = formatImpliedRate(entry.amountCny, entry.foreignAmount, entry.foreignCurrency);
     if (!totalRate) return undefined;
     if (!feeSplit?.hasFee) return totalRate;
     const actualRate = formatImpliedRate(feeSplit.actualCny, entry.foreignAmount, entry.foreignCurrency);
@@ -28,14 +27,14 @@
   });
 </script>
 
-<div class="entry surface-transition relative grid items-center gap-x-3 px-4 py-2.5 text-sm hover:bg-surface-subtle/45 sm:gap-x-4 sm:px-6 sm:py-3">
+<div class="entry surface-transition relative grid items-center gap-x-2 px-4 pt-2.5 pb-1 text-sm hover:bg-surface-subtle/45 md:gap-x-4 md:px-6 md:py-3">
   <time datetime={entry.occurredAt} class="num text-xs text-muted-foreground">
     {formatShortDateTime(entry.occurredAt)}
   </time>
 
   <div class="description min-w-0 space-y-1 [overflow-wrap:anywhere]">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span class="inline-flex items-center gap-1 font-display font-medium leading-snug">
+      <span class="inline-flex min-w-0 items-baseline gap-1 font-display font-medium leading-snug">
         {#if entry.categoryEmoji}<span class="leading-none" aria-hidden="true">{entry.categoryEmoji}</span>{/if}
         <span>{entry.categoryName ?? "未分类"}</span>
       </span>
@@ -63,14 +62,22 @@
     <span class={cn(direction === "income" && "text-success-muted")}>
       {direction === "expense" ? `-${amount}` : amount}
     </span>
-    {#if feeSplit?.hasFee}
-      <div class="text-[11px] font-normal leading-snug text-muted-foreground sm:whitespace-nowrap sm:text-xs">
-        {formatCNY(feeSplit.actualCny)} + 手续费 {formatCNY(feeSplit.feeCny)}
-      </div>
-    {/if}
-    {#if entry.foreignAmount && entry.foreignCurrency}
-      <div class="text-xs font-normal text-info-muted" title={foreignTooltip}>
-        {formatForeign(entry.foreignAmount, entry.foreignCurrency)}
+    {#if feeSplit?.hasFee || (entry.foreignAmount && entry.foreignCurrency)}
+      <div class="payment text-xs font-normal text-muted-foreground">
+        {#if feeSplit?.hasFee}
+          <div class="flex flex-wrap gap-x-1 md:justify-end">
+            <span>{formatCNY(feeSplit.actualCny)}</span>
+            <span>+ 手续费 {formatCNY(feeSplit.feeCny)}</span>
+          </div>
+        {/if}
+        {#if entry.foreignAmount && entry.foreignCurrency}
+          <div class="flex flex-wrap items-baseline gap-x-2 md:justify-end" title={foreignTooltip}>
+            <span class="text-info-muted">{formatForeign(entry.foreignAmount, entry.foreignCurrency)}</span>
+            {#if totalRate}
+              <span>{feeSplit?.hasFee ? "含费 " : ""}{totalRate}</span>
+            {/if}
+          </div>
+        {/if}
       </div>
     {/if}
   </div>
@@ -107,27 +114,36 @@
 
 <style>
   .entry {
-    grid-template-areas: "description amount" "note note" "time actions";
+    grid-template-areas: "description amount" "payment payment" "note note" "time actions";
     grid-template-columns: minmax(0, 1fr) auto;
   }
   time { grid-area: time; }
   .description { grid-area: description; }
-  .amount { grid-area: amount; }
+  .amount { grid-area: amount; min-width: 0; overflow-wrap: anywhere; }
+  .payment { margin-top: var(--space-3xs); }
   .actions { grid-area: actions; }
-  @media (width < 40rem) {
-    .description { display: contents; }
+  @media (width < 48rem) {
+    .description, .amount { display: contents; }
     .description > div { grid-area: description; align-self: start; }
-    .description > p { grid-area: note; }
-    .amount { align-self: start; }
-    .actions { margin-block: -2px -6px; margin-right: -8px; }
+    .description > p { grid-area: note; margin-top: var(--space-2xs); }
+    .amount > span { grid-area: amount; align-self: start; }
+    .payment {
+      grid-area: payment;
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3xs) var(--space-md);
+      margin-top: var(--space-2xs);
+      text-align: left;
+    }
+    .actions { margin-right: -8px; }
   }
-  @media (width >= 40rem) {
+  @media (width >= 48rem) {
     .entry {
       grid-template-areas: "time description amount actions";
-      grid-template-columns: 6.5rem minmax(0, 1fr) auto 4.75rem;
+      grid-template-columns: 6.5rem minmax(0, 1fr) fit-content(44%) 4.75rem;
     }
   }
-  @media (width >= 40rem) and (pointer: coarse) {
-    .entry { grid-template-columns: 6.5rem minmax(0, 1fr) auto 5.75rem; }
+  @media (width >= 48rem) and (pointer: coarse) {
+    .entry { grid-template-columns: 6.5rem minmax(0, 1fr) fit-content(44%) 5.875rem; }
   }
 </style>

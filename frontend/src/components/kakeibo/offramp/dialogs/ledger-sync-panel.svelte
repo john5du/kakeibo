@@ -243,7 +243,7 @@
   }
 </script>
 
-<div class="almanac-well space-y-3 p-3.5">
+<div class="almanac-well space-y-3 p-3.5 [overflow-wrap:anywhere]">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div>
       <p class="font-display text-sm font-semibold text-foreground">从记账流水同步汇总</p>
@@ -259,10 +259,10 @@
     </Button>
   </div>
 
-  <div class="flex flex-wrap items-center gap-3 text-xs">
-    <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+    <div class="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
       <span class="shrink-0 text-muted-foreground">账户</span>
-      <div class="min-w-0 flex-1 sm:w-40 sm:flex-none">
+      <div class="min-w-0 flex-1">
         <Select bind:value={syncAccountOverride}>
           <SelectTrigger size="sm" aria-label="选择同步账户" class="text-xs">
             <span>
@@ -284,20 +284,20 @@
     </div>
 
     {#if allowDateRange}
-      <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-foreground">
+      <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-foreground pointer-coarse:min-h-11">
         <input type="checkbox" bind:checked={syncUseRange} class="size-4 accent-[var(--color-accent)]" />
         <span>按日期区间同步</span>
       </label>
     {/if}
 
-    <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-foreground">
+    <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-foreground pointer-coarse:min-h-11">
       <input type="checkbox" bind:checked={syncIncludeTrips} class="size-4 accent-[var(--color-accent)]" />
       <span>包含旅行明细消费</span>
     </label>
   </div>
 
   {#if allowDateRange && syncUseRange}
-    <div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10.5rem),1fr))] gap-2">
       <Input type="date" size="sm" aria-label="同步开始日期" bind:value={syncStartDate} class="num text-xs" />
       <Input type="date" size="sm" aria-label="同步结束日期" bind:value={syncEndDate} class="num text-xs" />
     </div>
@@ -323,17 +323,20 @@
     {:else if activePreview}
       <div class="space-y-2.5 border-t border-border pt-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="space-y-0.5 text-xs">
-            <p class="font-body text-foreground">
-              账户 <span class="font-medium">{activePreview.accountName}</span>（<span class="num">{activePreview.startDate} ~ {activePreview.endDate}</span>）
+          <div class="min-w-0 space-y-1 text-xs">
+            <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span>账户 <span class="font-medium">{activePreview.accountName}</span></span>
+              <span class="num text-muted-foreground">{activePreview.startDate} 至 {activePreview.endDate}</span>
             </p>
             <p class="text-muted-foreground">
               匹配 <span class="num font-medium text-foreground">{activePreview.matchedCount}</span> 笔
-              （主账 <span class="num">{activePreview.mainLedgerCount}</span> + 旅行 <span class="num">{activePreview.tripExpenseCount}</span>）·
-              合计 <span class="num font-medium text-foreground">{formatForeign(activePreview.matchedForeignTotal, currencyLabel)}</span> /
+              （主账 <span class="num">{activePreview.mainLedgerCount}</span> + 旅行 <span class="num">{activePreview.tripExpenseCount}</span>）
+            </p>
+            <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-muted-foreground">
+              <span>合计 <span class="num font-medium text-foreground">{formatForeign(activePreview.matchedForeignTotal, currencyLabel)}</span></span>
               <span class="num font-medium text-foreground">{formatCNY(activePreview.matchedCnyTotal)}</span>
               {#if (parseDecimalToCents(activePreview.matchedFeeCnyTotal ?? "0") ?? 0) > 0}
-                <span class="ml-1 text-warning-muted">（已扣手续费 <span class="num">{formatCNY(activePreview.matchedFeeCnyTotal ?? "0")}</span>）</span>
+                <span class="text-warning-muted">已扣手续费 <span class="num">{formatCNY(activePreview.matchedFeeCnyTotal ?? "0")}</span></span>
               {/if}
             </p>
           </div>
@@ -352,7 +355,7 @@
 
         {#if activePreview.hasMultipleSegments}
           <div class="surface-status-warning space-y-2.5 border px-3 py-2.5 text-xs">
-            <div class="flex items-start justify-between gap-2">
+            <div class="flex flex-col items-start justify-between gap-2 sm:flex-row">
               <div class="flex items-start gap-2">
                 <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <div>
@@ -391,20 +394,22 @@
             <div class="divide-y divide-border border border-border bg-card text-foreground">
               {#each activePreview.segments as seg (`${seg.startDate}-${seg.endDate}`)}
                 <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
-                  <div class="space-y-0.5">
-                    <p class="num font-mono font-medium">
-                      {seg.startDate} ~ {seg.endDate}
-                      <span class="ml-1.5 text-muted-foreground">→ 入账 {seg.periodInput}</span>
+                  <div class="min-w-0 space-y-1">
+                    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-medium">
+                      <span class="num">{seg.startDate} 至 {seg.endDate}</span>
+                      <span class="text-muted-foreground">入账 <span class="num">{seg.periodInput}</span></span>
                     </p>
-                    <p class="text-muted-foreground">
-                      {seg.matchedCount} 笔 ·
-                      <span class="num text-foreground">{formatForeign(seg.matchedForeignTotal, currencyLabel)}</span> /
-                      <span class="num text-foreground">{formatCNY(seg.matchedCnyTotal)}</span>
+                    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span class="text-muted-foreground">{seg.matchedCount} 笔</span>
+                      <span class="num">{formatForeign(seg.matchedForeignTotal, currencyLabel)}</span>
+                      <span class="num">{formatCNY(seg.matchedCnyTotal)}</span>
+                    </p>
+                    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-muted-foreground empty:hidden">
                       {#if (parseDecimalToCents(seg.matchedFeeCnyTotal ?? "0") ?? 0) > 0}
-                        · 扣手续费 <span class="num text-warning-muted">{formatCNY(seg.matchedFeeCnyTotal ?? "0")}</span>
+                        <span>扣手续费 <span class="num text-warning-muted">{formatCNY(seg.matchedFeeCnyTotal ?? "0")}</span></span>
                       {/if}
                       {#if seg.cashbackRate}
-                        · 返现 <span class="num text-foreground">{formatCashbackRatePct(seg.cashbackRate)}</span>
+                        <span>返现 <span class="num text-foreground">{formatCashbackRatePct(seg.cashbackRate)}</span></span>
                       {/if}
                     </p>
                   </div>
@@ -437,14 +442,14 @@
         {/if}
 
         {#if activePreview.items.length > 0}
-          <div class="max-h-36 overflow-auto border border-border bg-card">
-            <table class="w-full text-left text-xs">
-              <thead class="border-b border-border bg-surface-subtle/60 font-body text-muted-foreground [&_th]:font-medium">
+          <div class="sync-items max-h-52 overflow-y-auto overscroll-contain border border-border bg-card sm:max-h-40">
+            <table class="w-full text-left text-xs" aria-label="匹配的记账流水">
+              <thead class="sticky top-0 border-b border-border bg-card font-body text-muted-foreground [&_th]:font-medium">
                 <tr>
                   <th class="px-2 py-1">日期</th>
-                  <th class="px-2 py-1">来源 / 备注</th>
-                  <th class="px-2 py-1 text-right">{showItemCurrency ? "外币" : currencyLabel}</th>
-                  <th class="px-2 py-1 text-right">已实现 CNY</th>
+                  <th class="w-full px-2 py-1">来源 / 备注</th>
+                  <th class="px-2 py-1 text-right whitespace-nowrap">{showItemCurrency ? "外币" : currencyLabel}</th>
+                  <th class="px-2 py-1 text-right whitespace-nowrap">已实现 CNY</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-border">
@@ -457,13 +462,18 @@
                       {/if}
                       <span class="text-foreground">{it.note || `${it.categoryEmoji}${it.categoryName}`}</span>
                     </td>
-                    <td class="num px-2 py-1 text-right whitespace-nowrap">
-                      {it.foreignAmount ?? "—"}{showItemCurrency && it.foreignCurrency ? ` ${it.foreignCurrency}` : ""}
+                    <td class="foreign num px-2 py-1 text-right whitespace-nowrap">
+                      {it.foreignAmount ? formatForeign(it.foreignAmount) : "—"}
+                      {#if showItemCurrency && it.foreignCurrency}
+                        {it.foreignCurrency}
+                      {:else}
+                        <span class="unit">{currencyLabel}</span>
+                      {/if}
                     </td>
                     <td class="num px-2 py-1 text-right whitespace-nowrap">
-                      <div>{it.netCny ?? it.amountCny}</div>
+                      <span class="unit">¥</span>{formatCNY(it.netCny ?? it.amountCny, { symbol: false })}
                       {#if (parseDecimalToCents(it.feeCny ?? "0") ?? 0) > 0}
-                        <div class="text-[10px] text-muted-foreground">含费 {it.amountCny} · 费 {it.feeCny}</div>
+                        <div class="text-muted-foreground">含费 {it.amountCny}，费 {it.feeCny}</div>
                       {/if}
                     </td>
                   </tr>
@@ -476,3 +486,36 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  .sync-items { container-type: inline-size; }
+  .unit { display: none; }
+
+  @container (width < 30rem) {
+    table, tbody { display: block; }
+    thead {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) fit-content(61%);
+      gap: var(--space-2xs) var(--space-xs);
+      padding: var(--space-xs);
+    }
+    td {
+      padding: 0;
+      white-space: normal;
+    }
+    td:nth-child(2) { grid-area: 1 / 1; }
+    td:first-child { text-align: right; }
+    .foreign {
+      text-align: left;
+      color: var(--info-muted);
+    }
+    .unit { display: inline; }
+  }
+</style>

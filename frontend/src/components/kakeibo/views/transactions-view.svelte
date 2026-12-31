@@ -21,7 +21,8 @@
     formatForeign,
     formatShortDateTime,
     isNegativeDecimal,
-    ledgerToday
+    ledgerToday,
+    maxCNYLength
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import {
@@ -462,7 +463,7 @@
     <div role="status" aria-label="正在加载交易流水" class="almanac-sheet divide-y divide-border">
       {#each [1, 2, 3, 4, 5, 6] as row (row)}
         <div class="flex items-center justify-between gap-4 px-5 py-3.5">
-          <div class="flex items-center gap-4">
+          <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
             <div class="almanac-skeleton h-4 w-24"></div>
             <div class="almanac-skeleton h-4 w-36"></div>
           </div>
@@ -503,15 +504,18 @@
                 <h2 class="font-display text-base font-semibold text-foreground">{group.label}</h2>
                 <span class="num font-mono text-xs text-muted-foreground">{totalPages > 1 ? "本页 " : ""}{group.items.length} 笔</span>
               </div>
-              <div class="month-totals flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:gap-x-4 sm:text-sm">
+              <div
+                class="month-totals flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:gap-x-4 sm:text-sm"
+                data-long={maxCNYLength(group.incomeCny, group.expenseCny, group.balanceCny) > 11}
+              >
                 <span class="font-body text-muted-foreground">
-                  收 <span class="num font-mono font-medium text-success-muted">{formatCNY(group.incomeCny)}</span>
+                  收入 <span class="num font-mono font-medium text-success-muted">{formatCNY(group.incomeCny)}</span>
                 </span>
                 <span class="font-body text-muted-foreground">
-                  支 <span class="num font-mono font-medium text-foreground">{formatCNY(group.expenseCny)}</span>
+                  支出 <span class="num font-mono font-medium text-foreground">{formatCNY(group.expenseCny)}</span>
                 </span>
                 <span class="font-body text-muted-foreground">
-                  余
+                  结余
                   <span
                     class={cn(
                       "num font-mono font-medium",
@@ -533,15 +537,15 @@
                         <span class="font-normal text-muted-foreground"> · {fs.count} 笔</span>
                       {/if}
                     </span>
-                    <div class="flex flex-wrap items-center gap-4">
+                    <div class="flex flex-wrap items-center gap-4 max-sm:grid max-sm:w-full max-sm:gap-1 max-sm:[&>span]:flex max-sm:[&>span]:justify-between">
                       <span class="font-body text-muted-foreground">
-                        收 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.income, fs.currency)}</span>
+                        收入 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.income, fs.currency)}</span>
                       </span>
                       <span class="font-body text-muted-foreground">
-                        支 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.expense, fs.currency)}</span>
+                        支出 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.expense, fs.currency)}</span>
                       </span>
                       <span class="font-body text-muted-foreground">
-                        余 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.net, fs.currency)}</span>
+                        结余 <span class="num font-mono font-medium text-info-muted">{formatForeign(fs.net, fs.currency)}</span>
                       </span>
                     </div>
                   </div>
@@ -607,5 +611,14 @@
       overflow-wrap: anywhere;
     }
     .month-totals .num { display: block; }
+    .month-totals > span:nth-child(2) { text-align: center; }
+    .month-totals > span:last-child { text-align: right; }
+  }
+  @media (width < 32rem) {
+    .month-totals[data-long="true"] {
+      grid-template-columns: 1fr;
+      row-gap: var(--space-2xs);
+    }
+    .month-totals[data-long="true"] > span { display: flex; justify-content: space-between; }
   }
 </style>

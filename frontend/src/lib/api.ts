@@ -83,6 +83,16 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
+// These messages appear in both inline error panels and action toasts.
+async function fetchFromAPI(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(buildApiURL(path), init);
+  } catch (error) {
+    if (!(error instanceof TypeError) || init?.signal?.aborted) throw error;
+    throw new Error("未收到服务响应，请检查网络连接和服务状态。", { cause: error });
+  }
+}
+
 async function apiResponse(path: string, init: RequestInit, failure: string): Promise<Response> {
   const token = getAdminToken();
   const headers = new Headers(init.headers);
@@ -93,7 +103,7 @@ async function apiResponse(path: string, init: RequestInit, failure: string): Pr
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(buildApiURL(path), { ...init, headers });
+  const response = await fetchFromAPI(path, { ...init, headers });
   if (!response.ok) {
     if (response.status === 401) {
       unauthorizedHandler?.();
@@ -151,7 +161,7 @@ type AuthProbeResult =
 
 export async function probeAPIAuth(): Promise<AuthProbeResult> {
   try {
-    const response = await fetch(buildApiURL("/api/v1/auth/verify"));
+    const response = await fetchFromAPI("/api/v1/auth/verify");
     if (response.status === 401) {
       return { mode: "protected" };
     }
@@ -169,17 +179,12 @@ export async function probeAPIAuth(): Promise<AuthProbeResult> {
 }
 
 export async function validateAdminToken(token: string): Promise<AuthVerifyResponse | null> {
-  try {
-    const response = await fetch(buildApiURL("/api/v1/auth/verify"), {
-      headers: { Authorization: `Bearer ${token.trim()}` }
-    });
-    if (!response.ok) {
-      return null;
-    }
-    return (await response.json()) as AuthVerifyResponse;
-  } catch {
-    return null;
-  }
+  const response = await fetchFromAPI("/api/v1/auth/verify", {
+    headers: { Authorization: `Bearer ${token.trim()}` }
+  });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error(`后端响应异常（HTTP ${response.status}）`);
+  return response.json();
 }
 
 export async function fetchBootstrapData(): Promise<BootstrapData> {

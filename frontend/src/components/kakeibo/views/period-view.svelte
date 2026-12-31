@@ -123,9 +123,9 @@
         {@render breakdown(data)}
       </div>
     {:else}
-      <div class="almanac-sheet space-y-2 px-4 py-6 sm:px-6">
+      <div class="almanac-sheet space-y-2 px-4 py-8 text-center sm:px-6 sm:py-12">
         <h2 class="text-base">{period}暂无流水</h2>
-        <p class="text-sm text-muted-foreground">切换{monthly ? "月份" : "年份"}查看其他账单，或用「记一笔」记录收支。</p>
+        <p class="text-sm text-balance text-muted-foreground">切换{monthly ? "月份" : "年份"}查看其他账单，或用「记一笔」记录收支。</p>
       </div>
       {#if !monthly}
         <details class="group space-y-4 sm:space-y-5">

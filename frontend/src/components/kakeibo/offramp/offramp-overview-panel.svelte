@@ -30,6 +30,12 @@
   } = $props();
 
   const ov = $derived(workspace.overview);
+  const amountChars = $derived(Math.max(
+    formatRate(ov.poolAvgCostCnyPerUsdt, 6).length,
+    formatQty(ov.holdingUsdt, 3).length,
+    formatCNY(ov.holdingCostCny).length,
+    formatSignedCNY(ov.realizedCostDiffCny).length
+  ));
   const hasTotalPaymentFee = $derived((parseDecimalToCents(ov.totalPaymentFeeCny ?? "0") ?? 0) > 0);
 
   const priorityBatches = $derived(
@@ -107,13 +113,15 @@
   }
 </script>
 
-<div class="space-y-4 sm:space-y-6">
+<div class="space-y-4 [overflow-wrap:anywhere] sm:space-y-6">
   <!-- Top 4 Core KPIs + Conservation & FX Allowance Strip -->
   <div class="almanac-sheet">
-    <div class="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
+    <div class="metrics grid grid-cols-2 gap-px bg-border lg:grid-cols-4"
+      style:--amount-chars={amountChars}
+      data-long={amountChars > 15}>
       <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
-        <p class="font-body text-xs text-muted-foreground">原池持仓均价 (CNY/USDT)</p>
-        <p class="num font-mono text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere] min-[380px]:text-lg sm:text-xl xl:text-2xl">
+        <p class="font-body text-xs text-muted-foreground">原池均价 (CNY/USDT)</p>
+        <p class="amount num font-medium tracking-tight text-foreground">
           {formatRate(ov.poolAvgCostCnyPerUsdt, 6)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
@@ -122,29 +130,29 @@
       </div>
 
       <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
-        <p class="font-body text-xs text-muted-foreground">当前 USDT / USDC 持仓</p>
-        <p class="num font-mono text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere] min-[380px]:text-lg sm:text-xl xl:text-2xl">
+        <p class="font-body text-xs text-muted-foreground">持仓 (USDT/USDC)</p>
+        <p class="amount num font-medium tracking-tight text-foreground">
           {formatQty(ov.holdingUsdt, 3)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
-          含未消费直刷额度 · 最新期次 <span class="num text-foreground">{formatCostPeriodLabel(ov.latestPeriodCode)}</span>
+          含未消费直刷额度<span class="block">最新期次 <span class="num text-foreground">{formatCostPeriodLabel(ov.latestPeriodCode)}</span></span>
         </p>
       </div>
 
       <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
         <p class="font-body text-xs text-muted-foreground">原池持仓总成本</p>
-        <p class="num font-mono text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere] min-[380px]:text-lg sm:text-xl xl:text-2xl">
+        <p class="amount num font-medium tracking-tight text-foreground">
           {formatCNY(ov.holdingCostCny)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
-          不含 HKD 池与在途 · 累计投入 <span class="num text-foreground">{formatCNY(ov.totalInvestedCny)}</span>
+          不含 HKD 池与在途<span class="block">累计投入 <span class="num text-foreground">{formatCNY(ov.totalInvestedCny)}</span></span>
         </p>
       </div>
 
       <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
-        <p class="font-body text-xs text-muted-foreground">已实现成本差（负数=汇损）</p>
-        <div class="flex flex-wrap items-baseline gap-2">
-          <p class={cn("num font-mono text-base font-medium tracking-tight [overflow-wrap:anywhere] min-[380px]:text-lg sm:text-xl xl:text-2xl", pnlTextClass(ov.realizedCostDiffCny))}>
+        <p class="font-body text-xs text-muted-foreground">已实现成本差</p>
+        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <p class={cn("amount num font-medium tracking-tight", pnlTextClass(ov.realizedCostDiffCny))}>
             {formatSignedCNY(ov.realizedCostDiffCny)}
           </p>
           {#if ov.realizedCostDiffPct}
@@ -154,24 +162,26 @@
           {/if}
         </div>
         <p class="font-body text-xs text-muted-foreground">
-          已实现 <span class="num text-foreground">{formatCNY(ov.realizedCny)}</span> / 结转成本
-          <span class="num text-foreground">{formatCNY(ov.totalRealizedCostCny)}</span>
+          已实现 <span class="num text-foreground">{formatCNY(ov.realizedCny)}</span>
+          <span class="block">结转成本 <span class="num text-foreground">{formatCNY(ov.totalRealizedCostCny)}</span></span>
         </p>
-        {#if hasTotalPaymentFee}
-          <p class="font-body text-xs text-muted-foreground">
-            不含手续费
-            <span class={cn("num whitespace-nowrap font-mono font-medium", pnlTextClass(ov.exFeeRealizedCostDiffCny))}>
-              {formatSignedCNY(ov.exFeeRealizedCostDiffCny)}
-            </span>{#if ov.exFeeRealizedCostDiffPct}
-              <span class={cn("num whitespace-nowrap font-mono", pnlTextClass(ov.exFeeRealizedCostDiffPct))}>
-                ({formatSignedPct(ov.exFeeRealizedCostDiffPct)})
-              </span>
-            {/if}
-            · 费 <span class="num whitespace-nowrap font-mono text-warning-muted">{formatCNY(ov.totalPaymentFeeCny)}</span>
-          </p>
-        {/if}
       </div>
     </div>
+
+    {#if hasTotalPaymentFee}
+      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border px-3 py-2.5 text-xs text-muted-foreground sm:px-5">
+        <span class="flex flex-wrap items-baseline gap-x-1">
+          不含手续费成本差
+          <span class={cn("num font-medium", pnlTextClass(ov.exFeeRealizedCostDiffCny))}>
+            {formatSignedCNY(ov.exFeeRealizedCostDiffCny)}
+          </span>
+          {#if ov.exFeeRealizedCostDiffPct}
+            <span class={cn("num", pnlTextClass(ov.exFeeRealizedCostDiffPct))}>{formatSignedPct(ov.exFeeRealizedCostDiffPct)}</span>
+          {/if}
+        </span>
+        <span>支付手续费 <span class="num font-medium text-warning-muted">{formatCNY(ov.totalPaymentFeeCny)}</span></span>
+      </div>
+    {/if}
 
     <!-- FX Loss Allowance + Conservation Check Bar -->
     <div class="grid grid-cols-1 gap-4 border-t border-border bg-surface-subtle/40 px-4 py-3.5 sm:px-6 lg:grid-cols-2 lg:gap-6">
@@ -213,7 +223,9 @@
         <div class="flex flex-wrap items-center gap-3 text-muted-foreground">
           <span>闭环出金汇率 <span class="num text-foreground">{formatRate(ov.closedOfframpRate, 4)}</span></span>
           <span>累计返现 <span class="num text-foreground">{formatQty(ov.totalCashbackHkd, 2)} HKD</span> / <span class="num text-foreground">{formatQty(ov.totalCashbackUsdc, 2)} USDC</span></span>
-          <span>支付手续费 <span class={cn("num", hasTotalPaymentFee ? "font-medium text-warning-muted" : "text-foreground")}>{formatCNY(ov.totalPaymentFeeCny)}</span></span>
+          {#if !hasTotalPaymentFee}
+            <span>支付手续费 <span class="num text-foreground">{formatCNY(ov.totalPaymentFeeCny)}</span></span>
+          {/if}
         </div>
       </div>
     </div>
@@ -265,7 +277,7 @@
   <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
     <!-- Left: Pools Distribution -->
     <div class="almanac-sheet flex flex-col overflow-hidden">
-      <div class="almanac-rule-firm flex items-baseline justify-between px-4 py-3 sm:px-6">
+      <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-1 px-4 py-3 sm:px-6">
         <h2 class="font-display text-base font-semibold">各资金池与成本分布</h2>
         <span class="font-body text-xs text-muted-foreground">已入账口径</span>
       </div>
@@ -328,9 +340,9 @@
 
     <!-- Right: Realized P&L by Usage (bar breakdown list) -->
     <div class="almanac-sheet flex flex-col overflow-hidden">
-      <div class="almanac-rule-firm flex items-baseline justify-between px-4 py-3 sm:px-6">
+      <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-1 px-4 py-3 sm:px-6">
         <h2 class="font-display text-base font-semibold">已实现盈亏按用途拆解</h2>
-        <span class="font-body text-xs text-muted-foreground">统一负数亏损</span>
+        <span class="font-body text-xs text-muted-foreground">负数表示汇损</span>
       </div>
 
       <div class="flex-1 divide-y divide-border">
@@ -360,14 +372,14 @@
             </div>
 
             <div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <div class="h-1.5 min-w-0 flex-1 overflow-hidden bg-paper-3" aria-hidden="true">
+              <div class="h-1.5 min-w-0 overflow-hidden bg-paper-3 sm:flex-1" aria-hidden="true">
                 <div
                   class="almanac-bar-fill h-full"
                   style:--bar-index={idx}
                   style={`width: ${share * 100}%; min-width: ${share > 0 ? "2px" : "0"}; background-color: ${routeBarColor(idx)}`}
                 ></div>
               </div>
-              <span class="num shrink-0 font-mono text-[11px] text-muted-foreground">
+              <span class="num min-w-0 font-mono text-xs text-muted-foreground">
                 已实现 <span class="text-foreground">{formatCNY(row.realizedCny)}</span> / 成本 {formatCNY(row.realizedCostCny)}
               </span>
             </div>
@@ -517,7 +529,7 @@
               <button
                 type="button"
                 onclick={() => onEditBatch(b)}
-                class="focus-ring inline-flex items-baseline gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                class="focus-ring inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
               >
                 <span class="num font-mono">{b.withdrawalDate}</span>
                 <span class="font-body">{b.routeSource}</span>
@@ -529,31 +541,53 @@
               {/if}
             </div>
 
-            <div class="grid w-full shrink-0 grid-cols-3 items-start gap-x-3 gap-y-1 text-left md:w-auto md:grid-cols-[7.5rem_10.5rem_7rem] md:gap-x-5 md:text-right">
+            <dl class="batch-totals grid shrink-0 gap-x-4 gap-y-1 text-xs md:text-right">
               <div>
-                <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">起始 USDT</p>
-                <p class="num font-mono text-sm whitespace-nowrap text-foreground">{formatQty(b.startUsdt, 2)}</p>
+                <dt>起始 USDT</dt>
+                <dd class="num">{formatQty(b.startUsdt, 2)}</dd>
               </div>
               <div>
-                <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">当前余额</p>
-                <p class="num font-mono text-sm whitespace-nowrap text-foreground">
+                <dt>当前余额</dt>
+                <dd class="num">
                   {#if b.currentBalance}
                     {formatQty(b.currentBalance, 2)} <span class="text-xs text-muted-foreground">{b.currentCurrency}</span>
                   {:else}
-                    <span class="text-muted-foreground">—</span>
+                    —
                   {/if}
-                </p>
+                </dd>
               </div>
               <div>
-                <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">成本差</p>
-                <p class={cn("num font-mono text-sm font-medium whitespace-nowrap", pnlTextClass(b.costDiffCny))}>
-                  {formatSignedCNY(b.costDiffCny)}
-                </p>
+                <dt>成本差</dt>
+                <dd class={cn("num font-medium", pnlTextClass(b.costDiffCny))}>{formatSignedCNY(b.costDiffCny)}</dd>
               </div>
-            </div>
+            </dl>
           </div>
         {/each}
       </div>
     </div>
   {/if}
 </div>
+
+<style>
+  .metrics > div { container-type: inline-size; }
+  .amount { font-size: clamp(var(--text-xs), min(13cqi, 156cqi / var(--amount-chars)), var(--text-xl)); }
+  @media (width < 23rem) {
+    .metrics[data-long="true"] { grid-template-columns: 1fr; }
+  }
+  .batch-totals dt { color: var(--color-muted); }
+  .batch-totals dd { font-size: var(--text-sm); }
+  @media (width < 32rem) {
+    .batch-totals > div {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-xs);
+    }
+  }
+  @media (width >= 32rem) {
+    .batch-totals { grid-template-columns: 1fr 1.35fr 1fr; }
+  }
+  @media (width >= 48rem) {
+    .batch-totals { width: min(65%, 30rem); }
+  }
+</style>

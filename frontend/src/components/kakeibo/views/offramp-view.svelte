@@ -77,30 +77,14 @@
   let workspace = $state<OfframpWorkspace | null>(initialWs);
   let usagesSubView = $state<"usdt" | "hkd">("usdt");
   let requestSeq = 0;
-  let tablistEl = $state<HTMLDivElement | null>(null);
-  let tabFadeLeft = $state(false);
-  let tabFadeRight = $state(false);
+  let tablistEl: HTMLDivElement;
 
-  function updateTabFades() {
-    if (!tablistEl) return;
-    tabFadeLeft = tablistEl.scrollLeft > 2;
-    tabFadeRight = tablistEl.scrollLeft + tablistEl.clientWidth < tablistEl.scrollWidth - 2;
+  // Links at the end of the overview should open the new panel at its start.
+  function jumpToTab(tab: OfframpTab) {
+    activeTab = tab;
+    document.getElementById(`offramp-tab-${tab}`)?.focus({ preventScroll: true });
+    tablistEl.scrollIntoView({ block: "nearest" });
   }
-
-  $effect(() => {
-    const id = `offramp-tab-${activeTab}`;
-    if (typeof window === "undefined") return;
-    document.getElementById(id)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-    updateTabFades();
-  });
-
-  $effect(() => {
-    if (!tablistEl || typeof ResizeObserver === "undefined") return;
-    updateTabFades();
-    const ro = new ResizeObserver(updateTabFades);
-    ro.observe(tablistEl);
-    return () => ro.disconnect();
-  });
 
   // Dialog states
   let costDialogOpen = $state(false);
@@ -230,30 +214,6 @@
     reconDialogOpen = true;
   }
 
-  function handlePrimaryCTA() {
-    switch (activeTab) {
-      case "cost":
-        openAddCost(false);
-        break;
-      case "batches":
-        openAddBatch();
-        break;
-      case "usages":
-        if (usagesSubView === "usdt") {
-          openAddUSDT();
-        } else {
-          openAddHKD();
-        }
-        break;
-      case "reconciliations":
-        openAddRecon();
-        break;
-      default:
-        monthlySyncDialogOpen = true;
-        break;
-    }
-  }
-
   const alertCountByTab = $derived.by(() => {
     const counts: Record<OfframpTab, number> = {
       overview: 0,
@@ -294,18 +254,24 @@
     document.getElementById(`offramp-tab-${nextTab.id}`)?.focus();
   }
 
-  const primaryCTALabel = $derived.by(() => {
+  const showSync = $derived(activeTab === "overview" || activeTab === "usages");
+  const emptyOverview = $derived(workspace && !workspace.costPeriods.length && !workspace.batches.length &&
+    !workspace.hkdUsages.length && !workspace.usdtUsages.length && !workspace.reconciliations.length &&
+    !workspace.overview.alerts.length);
+
+  const addAction = $derived.by(() => {
     switch (activeTab) {
       case "cost":
-        return "新增成本期次";
+        return { label: "新增成本期次", open: () => openAddCost() };
+      case "overview":
       case "batches":
-        return "新增出金批次";
+        return { label: "新增出金批次", open: openAddBatch };
       case "usages":
-        return usagesSubView === "usdt" ? "新增 USDT 去向" : "新增 HKD 去向";
+        return usagesSubView === "usdt"
+          ? { label: "新增 USDT 去向", open: openAddUSDT }
+          : { label: "新增 HKD 去向", open: openAddHKD };
       case "reconciliations":
-        return "新增核对快照";
-      default:
-        return "同步当月去向";
+        return { label: "新增核对快照", open: openAddRecon };
     }
   });
 </script>
@@ -315,14 +281,13 @@
 
   <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
     <!-- Segmented Sub-Tabs matching Ledger views -->
-    <div class="relative w-full min-w-0 sm:w-auto">
+    <div class="w-full min-w-0 md:w-auto">
       <div
         bind:this={tablistEl}
-        onscroll={updateTabFades}
         {@attach slidingIndicator()}
         role="tablist"
         aria-label="出金模块分页"
-        class="relative flex max-w-full overflow-x-auto rounded-pill border border-input bg-sheet [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        class="relative grid grid-cols-5 overflow-hidden rounded-pill border border-input bg-sheet md:flex"
       >
         <span
           aria-hidden="true"
@@ -339,71 +304,43 @@
             onclick={() => (activeTab = tab.id)}
             onkeydown={(e) => handleTabKeydown(e, idx)}
             class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 font-display text-sm font-semibold sm:px-4 lg:min-h-10 pointer-coarse:min-h-11",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 font-display text-xs font-semibold min-[360px]:text-sm sm:min-h-11 sm:flex-row sm:gap-1.5 md:min-h-9 md:px-3 lg:min-h-10 lg:px-4 pointer-coarse:md:min-h-11",
               idx > 0 && "border-l border-border",
               activeTab === tab.id
                 ? "text-background"
                 : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
-            <tab.icon class="size-4 shrink-0" aria-hidden="true" />
+            <span class="inline-flex items-center gap-1 md:contents">
+              <tab.icon class="size-4 shrink-0" aria-hidden="true" />
+              {#if alertCountByTab[tab.id] > 0}
+                <span
+                  class={cn(
+                    "num rounded-pill px-1 py-0.5 text-[11px] leading-none md:order-last",
+                    activeTab === tab.id ? "bg-background/20 text-background" : "bg-warning-soft text-warning-muted"
+                  )}
+                >
+                  {alertCountByTab[tab.id]}
+                </span>
+              {/if}
+            </span>
             <span>{tab.label}</span>
-            {#if alertCountByTab[tab.id] > 0}
-              <span
-                class={cn(
-                  "num rounded-pill px-1.5 py-0.5 font-mono text-[11px] leading-none",
-                  activeTab === tab.id
-                    ? "bg-background/20 text-background"
-                    : "bg-warning-soft text-warning-muted"
-                )}
-              >
-                {alertCountByTab[tab.id]}
-              </span>
-            {/if}
           </button>
         {/each}
       </div>
-      {#if tabFadeLeft}
-        <span
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-y-[1px] left-[1px] w-6 bg-gradient-to-r from-sheet to-transparent md:hidden"
-        ></span>
-      {/if}
-      {#if tabFadeRight}
-        <span
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-y-[1px] right-[1px] w-6 bg-gradient-to-l from-sheet to-transparent md:hidden"
-        ></span>
-      {/if}
     </div>
 
-    <div class={cn(
-      activeTab === "overview" || activeTab === "usages"
-        ? "grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:items-center"
-        : "w-full sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-2"
-    )}>
-      {#if activeTab === "overview"}
-        <Button type="button" variant="outline" size="sm" onclick={openAddBatch} class="w-full sm:w-auto">
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>新增出金批次</span>
-        </Button>
-        <Button type="button" size="sm" onclick={() => (monthlySyncDialogOpen = true)} class="w-full sm:w-auto">
+    <div class={["grid w-full gap-2 md:ml-auto md:flex md:w-auto md:items-center", { "grid-cols-2": showSync }]}>
+      <Button type="button" variant={showSync ? "outline" : "default"} size="sm" onclick={addAction.open}
+        class="max-[360px]:gap-1 max-[360px]:px-1 lg:h-10">
+        <Plus class="size-3.5" aria-hidden="true" />
+        <span>{addAction.label}</span>
+      </Button>
+      {#if showSync}
+        <Button type="button" size="sm" onclick={() => (monthlySyncDialogOpen = true)}
+          class="max-[360px]:gap-1 max-[360px]:px-1 lg:h-10">
           <RefreshCw class="size-3.5" aria-hidden="true" />
           <span>同步当月去向</span>
-        </Button>
-      {:else if activeTab === "usages"}
-        <Button type="button" variant="outline" size="sm" onclick={handlePrimaryCTA} class="w-full sm:w-auto">
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>{primaryCTALabel}</span>
-        </Button>
-        <Button type="button" size="sm" onclick={() => (monthlySyncDialogOpen = true)} class="w-full sm:w-auto">
-          <RefreshCw class="size-3.5" aria-hidden="true" />
-          <span>同步当月去向</span>
-        </Button>
-      {:else}
-        <Button type="button" size="sm" onclick={handlePrimaryCTA} class="w-full sm:w-auto">
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>{primaryCTALabel}</span>
         </Button>
       {/if}
     </div>
@@ -434,16 +371,26 @@
   {:else if workspace}
     {#key activeTab}
       <div class="almanac-enter">
-        {#if activeTab === "overview"}
+        {#if activeTab === "overview" && emptyOverview}
+          <section class="almanac-sheet flex flex-col items-center gap-3 px-5 py-12 text-center sm:py-16">
+            <Coins class="size-7 text-muted-foreground" aria-hidden="true" />
+            <h2 class="text-base">还没有出金记录</h2>
+            <p class="max-w-sm text-sm leading-relaxed text-balance text-muted-foreground">
+              先录入买入成本，再记录出金批次和资金去向。这里会汇总持仓和已实现的成本差。
+            </p>
+            <Button type="button" variant="outline" size="sm" class="mt-1" onclick={() => openAddCost(false)}>
+              <Plus class="size-3.5" aria-hidden="true" />新增成本期次
+            </Button>
+          </section>
+        {:else if activeTab === "overview"}
           <OfframpOverviewPanel
             {workspace}
-            onJumpTab={(tab) => (activeTab = tab)}
+            onJumpTab={jumpToTab}
             onEditBatch={openEditBatch}
           />
         {:else if activeTab === "cost"}
           <OfframpCostPanel
             periods={workspace.costPeriods}
-            onAdd={() => openAddCost(false)}
             onAddZeroMonth={() => openAddCost(true)}
             onEdit={openEditCost}
             onDelete={(p) => {
@@ -461,7 +408,6 @@
         {:else if activeTab === "batches"}
           <OfframpBatchesPanel
             batches={workspace.batches}
-            onAdd={openAddBatch}
             onEdit={openEditBatch}
             onDelete={(b) => {
               const label = formatBatchLabel(b);
@@ -483,7 +429,6 @@
             hkdUsages={workspace.hkdUsages}
             usdtUsages={workspace.usdtUsages}
             allocations={workspace.allocations}
-            onAddHKD={openAddHKD}
             onEditHKD={openEditHKD}
             onDeleteHKD={(u) => {
               const label = formatHKDUsageLabel(u);
@@ -496,7 +441,6 @@
                 }
               );
             }}
-            onAddUSDT={openAddUSDT}
             onEditUSDT={openEditUSDT}
             onDeleteUSDT={(u) => {
               const label = formatUSDTUsageLabel(u);
@@ -513,7 +457,6 @@
         {:else}
           <OfframpReconciliationsPanel
             reconciliations={workspace.reconciliations}
-            onAdd={openAddRecon}
             onEdit={openEditRecon}
             onDelete={(rec) =>
               requestConfirm(

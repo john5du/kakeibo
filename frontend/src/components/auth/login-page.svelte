@@ -20,7 +20,7 @@
     onSubmitToken,
     initialError = ""
   }: {
-    onSubmitToken: (token: string) => Promise<void>;
+    onSubmitToken: (token: string) => Promise<boolean>;
     initialError?: string;
   } = $props();
 
@@ -30,6 +30,7 @@
   let showToken = $state(false);
   let submitting = $state(false);
   let error = $state(untrack(() => initialError));
+  let invalidToken = $state(untrack(() => Boolean(initialError)));
 
   $effect(() => {
     document.title = formatBaseDocumentTitle(isDev);
@@ -41,13 +42,18 @@
     event.preventDefault();
     const value = token.trim();
     if (!value) {
+      invalidToken = true;
       error = "请输入管理密钥（ADMIN_TOKEN）";
       return;
     }
     submitting = true;
     error = "";
+    invalidToken = false;
     try {
-      await onSubmitToken(value);
+      if (!(await onSubmitToken(value))) {
+        invalidToken = true;
+        error = "管理密钥无效，请核对后端 ADMIN_TOKEN 配置";
+      }
     } catch (submitError) {
       error = submitError instanceof Error ? submitError.message : "密钥校验失败，请检查后重试";
     } finally {
@@ -90,21 +96,21 @@
     </div>
   </header>
 
-  <div class="flex flex-1 items-center justify-center page-gutter py-6 sm:py-10">
-    <div class="grid w-full max-w-md grid-cols-1 items-start gap-6 md:max-w-4xl md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-center md:gap-14">
+  <div class="flex flex-1 items-center justify-center page-gutter py-4 sm:py-10">
+    <div class="grid w-full max-w-md grid-cols-1 items-start gap-4 md:max-w-4xl md:gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-center lg:gap-14">
       <!-- Almanac Folio Title Column -->
-      <div class="space-y-4">
-        <div class="border-t-2 border-rule-strong pt-4">
-          <h1 class="min-w-0 break-words font-display text-3xl font-semibold text-foreground md:text-4xl">
+      <div class="contents md:block md:space-y-4">
+        <div class="border-rule-strong md:border-t-2 md:pt-4">
+          <h1 class="min-w-0 break-words font-display text-2xl font-semibold text-foreground md:text-4xl">
             家计簿
           </h1>
-          <p class="mt-2 font-body text-base text-muted-foreground">
+          <p class="mt-1 font-body text-sm leading-relaxed text-muted-foreground md:mt-2 md:text-base">
             记录日常收支，按月和年度回顾账目。旅行消费可单独记账，结账后计入主账。
           </p>
         </div>
 
-        <dl class="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3 text-sm">
-          <div>
+        <dl class="order-last flex flex-wrap justify-between gap-x-3 gap-y-2 text-xs md:grid md:grid-cols-2 md:gap-x-6 md:border-t md:border-border md:pt-3 md:text-sm">
+          <div class="flex items-baseline gap-2 md:block">
             <dt class="font-body font-medium text-muted-foreground">部署方式</dt>
             <dd class="mt-0.5 font-body text-foreground">
               {#if isDev}
@@ -114,7 +120,7 @@
               {/if}
             </dd>
           </div>
-          <div>
+          <div class="flex items-baseline gap-2 md:block">
             <dt class="font-body font-medium text-muted-foreground">当前版本</dt>
             <dd class="num mt-0.5 font-mono text-foreground">{`v${APP_VERSION}`}</dd>
           </div>
@@ -122,15 +128,15 @@
       </div>
 
       <!-- Almanac Printed Sheet Sign-in Form -->
-      <form class="almanac-sheet w-full p-5 sm:p-7" onsubmit={handleSubmit}>
+      <form class="almanac-sheet w-full p-4 sm:p-7" onsubmit={handleSubmit}>
         <div class="almanac-rule-firm pb-3">
           <h2 class="font-display text-base font-semibold text-foreground">登录账本</h2>
           <p class="mt-1 font-body text-sm text-muted-foreground">
-            使用服务端配置的管理密钥（ADMIN_TOKEN）。
+            请输入服务端配置的 ADMIN_TOKEN。
           </p>
         </div>
 
-        <div class="mt-5 space-y-2">
+        <div class="mt-4 space-y-2 sm:mt-5">
           <label for="admin-token" class="block font-body text-sm font-medium text-foreground">
             管理密钥
           </label>
@@ -147,14 +153,13 @@
               bind:value={token}
               disabled={submitting}
               aria-label="管理密钥"
-              aria-invalid={Boolean(error)}
+              aria-invalid={invalidToken}
               aria-describedby={error ? "login-error" : undefined}
               placeholder="输入管理密钥"
               class="h-10 bg-sheet pl-9 pr-12 font-mono text-sm placeholder:font-body"
               oninput={() => {
-                if (error) {
-                  error = "";
-                }
+                error = "";
+                invalidToken = false;
               }}
             />
             <button
@@ -187,7 +192,7 @@
           </div>
         </div>
 
-        <Button type="submit" disabled={submitting} class="mt-5 h-10 w-full">
+        <Button type="submit" disabled={submitting} class="mt-4 h-10 w-full sm:mt-5">
           {#if submitting}
             <Spinner class="h-4 w-4" />
             <span>验证中…</span>

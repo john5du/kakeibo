@@ -10,7 +10,7 @@
   import { Button } from "@/components/ui/button";
   import ConfirmDialog from "@/components/ui/confirm-dialog.svelte";
   import { deleteTrip, fetchTrips } from "@/lib/api";
-  import { decimalToNumber, formatCNY, formatDateOnly, formatForeign } from "@/lib/format";
+  import { decimalToNumber, formatCNY, formatDateOnly, formatForeign, maxCNYLength } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import { getCachedTrips, setCachedTrips } from "@/lib/view-cache";
   import type { Account, Category, TripSummary } from "@/lib/types";
@@ -165,8 +165,8 @@
     {#if loading && trips.length === 0}
       <div role="status" aria-label="正在加载旅行账本" class="almanac-sheet divide-y divide-border">
         {#each [1, 2, 3] as row (row)}
-          <div class="flex items-center justify-between gap-6 p-5 sm:px-6">
-            <div class="space-y-2">
+          <div class="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6">
+            <div class="min-w-0 space-y-2">
               <div class="almanac-skeleton h-5 w-44"></div>
               <div class="almanac-skeleton h-4 w-60"></div>
             </div>
@@ -195,7 +195,7 @@
       <div class="almanac-sheet almanac-enter overflow-hidden" style:--stagger={1}>
         <div class="almanac-rule-firm hidden grid-cols-[minmax(0,1fr)_auto] items-center gap-6 bg-surface-subtle/50 px-6 py-2.5 font-body text-sm font-medium text-muted-foreground lg:grid">
           <span>行程与周期</span>
-          <div class="grid grid-cols-[9.25rem_9.25rem_9.25rem_8.75rem] items-center gap-4 text-right">
+          <div class="grid grid-cols-[9.5rem_9.5rem_9.5rem_8.75rem] items-center gap-4 text-right">
             <span>总花费</span>
             <span>同行分摊</span>
             <span>净花费</span>
@@ -265,8 +265,11 @@
                 </div>
 
                 <!-- Right Figures & Independent Action Cluster -->
-                <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between lg:grid lg:grid-cols-[9.25rem_9.25rem_9.25rem_8.75rem] lg:items-center lg:gap-4">
-                  <div class="grid min-w-0 gap-2 [overflow-wrap:anywhere] min-[360px]:grid-cols-3 md:gap-3 lg:contents">
+                <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between lg:grid lg:grid-cols-[9.5rem_9.5rem_9.5rem_8.75rem] lg:items-center lg:gap-4">
+                  <div
+                    class="trip-amounts grid min-w-0 gap-2 [overflow-wrap:anywhere] min-[360px]:grid-cols-3 md:gap-3 lg:contents"
+                    data-long={maxCNYLength(trip.totalCny, trip.splitReimbursementCny, trip.settlementAmountCny ?? trip.netCny) > 11}
+                  >
                     <div class="flex min-w-0 items-center justify-between gap-2 min-[360px]:block lg:text-right">
                       <div class="shrink-0 text-xs text-muted-foreground lg:hidden">总花费</div>
                       <div class="num mt-0.5 font-mono text-sm font-medium text-foreground lg:mt-0">
@@ -374,3 +377,13 @@
     onConfirm={confirmDeleteTrip}
   />
 {/if}
+
+<style>
+  @media (width < 32rem) {
+    .trip-amounts[data-long="true"] { grid-template-columns: 1fr; }
+    .trip-amounts[data-long="true"] > div { display: flex; }
+  }
+  @media (32rem <= width < 64rem) {
+    .trip-amounts[data-long="true"] .num { font-size: var(--text-xs); }
+  }
+</style>

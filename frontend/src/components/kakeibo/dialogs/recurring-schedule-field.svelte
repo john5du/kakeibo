@@ -48,7 +48,10 @@
     if (!openPicker) return;
 
     await tick();
-    panelEl?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    panelEl?.scrollIntoView({
+      block: next === "time" && window.matchMedia("(height < 30rem)").matches ? "center" : "nearest",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    });
   }
 
   function selectDay(day: number) {
@@ -169,13 +172,13 @@
         <button
           type="button"
           onclick={() => (openPicker = null)}
-          class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill px-2.5 font-display text-xs font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground pointer-coarse:min-h-10"
+          class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill px-2.5 font-display text-xs font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground pointer-coarse:min-h-11"
         >
           收起
         </button>
       </div>
 
-      <div class="grid grid-cols-7 gap-1" role="group" aria-label="每月记账日">
+      <div class="grid grid-cols-7 gap-0.5" role="group" aria-label="每月记账日">
         {#each DAYS as day (day)}
           {const selected = $derived(safeDay === day)}
           <button
@@ -183,7 +186,7 @@
             aria-pressed={selected}
             onclick={() => selectDay(day)}
             class={cn(
-              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-sm sm:min-h-8 pointer-coarse:min-h-10",
+              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-sm sm:min-h-8 pointer-coarse:min-h-11",
               selected
                 ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
                 : "border-border/80 bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle"
@@ -201,20 +204,20 @@
     <div
       id="tx-schedule-panel"
       bind:this={panelEl}
-      class="space-y-2.5 border-t border-border bg-surface-subtle/30 p-2.5 sm:p-3"
+      class="time-picker flex flex-col gap-2.5 border-t border-border bg-surface-subtle/30 p-2.5 sm:p-3"
     >
       <div class="flex items-center justify-between gap-2">
         <span class="font-body text-xs text-muted-foreground">常用时间（24 小时制）</span>
         <button
           type="button"
           onclick={() => (openPicker = null)}
-          class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill border border-border bg-card px-2.5 font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-subtle pointer-coarse:min-h-10"
+          class="surface-transition focus-ring min-h-7 min-w-0 rounded-pill border border-border bg-card px-2.5 font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-subtle pointer-coarse:min-h-11"
         >
           完成
         </button>
       </div>
 
-      <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-6" role="group" aria-label="常用记账时间">
+      <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-6 [--preset-count:3]" role="group" aria-label="常用记账时间">
         {#each TIME_PRESETS as preset (preset)}
           {const selected = $derived(formattedTime === preset)}
           <button
@@ -222,7 +225,7 @@
             aria-pressed={selected}
             onclick={() => selectPresetTime(preset)}
             class={cn(
-              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-xs sm:min-h-8 pointer-coarse:min-h-10",
+              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-xs sm:min-h-8 pointer-coarse:min-h-11",
               selected
                 ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
                 : "border-border/80 bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle"

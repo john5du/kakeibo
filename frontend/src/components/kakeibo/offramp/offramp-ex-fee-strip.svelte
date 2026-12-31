@@ -8,20 +8,18 @@
     grossSpendCny,
     exFeeRate = null,
     exFeeCostDiffCny = null,
-    exFeeCostDiffPct = null,
-    spacerClass
+    exFeeCostDiffPct = null
   }: {
     feeCny: string;
     grossSpendCny: string;
     exFeeRate?: string | null;
     exFeeCostDiffCny?: string | null;
     exFeeCostDiffPct?: string | null;
-    spacerClass: string;
   } = $props();
 </script>
 
-<div class="border-t border-dashed border-border/80 bg-surface-subtle/35 px-4 py-2 sm:px-6">
-  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs md:hidden">
+<div class="border-t border-dashed border-border/80 bg-surface-subtle/35 px-4 py-2 [overflow-wrap:anywhere] sm:px-6">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs lg:hidden">
     <span class="font-body text-muted-foreground">
       不含手续费 <span class="num font-mono text-warning-muted">(费 {formatCNY(feeCny)})</span>
     </span>
@@ -38,41 +36,41 @@
     </div>
   </div>
 
-  <div class="hidden items-center justify-between gap-4 md:flex lg:justify-end">
+  <div class="hidden items-center justify-end gap-4 lg:flex">
     <div class="grid grid-cols-[11.5rem_8.5rem_6.5rem_6.5rem] items-start gap-x-4 text-right xl:gap-x-5">
       <div>
-        <p class="font-body text-xs whitespace-nowrap text-muted-foreground">不含手续费</p>
-        <p class="num font-mono text-[11px] whitespace-nowrap text-warning-muted">
+        <p class="font-body text-xs text-muted-foreground">不含手续费</p>
+        <p class="num font-mono text-[11px] text-warning-muted">
           支付手续费 {formatCNY(feeCny)}
         </p>
       </div>
       <div>
-        <p class="num font-mono text-xs whitespace-nowrap text-foreground">
+        <p class="num font-mono text-xs text-foreground">
           {formatCNY(grossSpendCny)}
         </p>
-        <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">含费实付总额</p>
+        <p class="font-body text-[11px] text-muted-foreground">含费实付总额</p>
       </div>
       <div>
-        <p class="num font-mono text-xs whitespace-nowrap text-foreground">
+        <p class="num font-mono text-xs text-foreground">
           {formatRate(exFeeRate, 4)}
         </p>
-        <p class="font-body text-[11px] whitespace-nowrap text-muted-foreground">不含费汇率</p>
+        <p class="font-body text-[11px] text-muted-foreground">不含费汇率</p>
       </div>
       <div>
         {#if exFeeCostDiffCny}
-          <p class={cn("num font-mono text-xs font-medium whitespace-nowrap", pnlTextClass(exFeeCostDiffCny))}>
+          <p class={cn("num font-mono text-xs font-medium", pnlTextClass(exFeeCostDiffCny))}>
             {formatSignedCNY(exFeeCostDiffCny)}
           </p>
           {#if exFeeCostDiffPct}
-            <p class={cn("num font-mono text-[11px] whitespace-nowrap", pnlTextClass(exFeeCostDiffPct))}>
+            <p class={cn("num font-mono text-[11px]", pnlTextClass(exFeeCostDiffPct))}>
               {formatSignedPct(exFeeCostDiffPct)}
             </p>
           {/if}
         {:else}
-          <p class="num font-mono text-xs whitespace-nowrap text-muted-foreground">—</p>
+          <p class="num font-mono text-xs text-muted-foreground">—</p>
         {/if}
       </div>
     </div>
-    <div class={cn("shrink-0", spacerClass)} aria-hidden="true"></div>
+    <div class="w-[4.75rem] shrink-0 pointer-coarse:w-[5.75rem]" aria-hidden="true"></div>
   </div>
 </div>
