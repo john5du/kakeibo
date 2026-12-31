@@ -122,17 +122,32 @@ async function apiResponse(path: string, init: RequestInit, failure: string): Pr
   return response;
 }
 
-export function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
-}
-
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await apiResponse(path, init, "请求失败");
   return response.json();
 }
 
+function sendJSON<T>(path: string, method: "POST" | "PUT", payload: unknown): Promise<T> {
+  return apiRequest(path, { method, body: JSON.stringify(payload) });
+}
+
+function deleteResource(path: string): Promise<{ deleted: boolean }> {
+  return apiRequest(path, { method: "DELETE" });
+}
+
+function resourceWrites<Payload, Result>(path: string) {
+  return {
+    save(payload: Payload, id?: number): Promise<Result> {
+      return id ? sendJSON(`${path}/${id}`, "PUT", payload) : sendJSON(path, "POST", payload);
+    },
+    remove(id: number) {
+      return deleteResource(`${path}/${id}`);
+    }
+  };
+}
+
 async function fetchItems<T>(path: string, signal?: AbortSignal): Promise<T[]> {
-  const result = await apiRequest<{ items: T[] }>(path, signal ? { signal } : {});
+  const result = await apiRequest<{ items: T[] }>(path, { signal });
   return result.items ?? [];
 }
 
@@ -203,11 +218,11 @@ export async function fetchBootstrapData(signal?: AbortSignal): Promise<Bootstra
 // --- Analytics ---
 
 export function fetchYearlyAnalytics(year?: number, signal?: AbortSignal): Promise<YearlyAnalytics> {
-  return apiRequest(`/api/v1/analytics/yearly${buildQuery({ year })}`, signal ? { signal } : {});
+  return apiRequest(`/api/v1/analytics/yearly${buildQuery({ year })}`, { signal });
 }
 
 export function fetchMonthlyAnalytics(year: number, month: number, signal?: AbortSignal): Promise<MonthlyAnalytics> {
-  return apiRequest(`/api/v1/analytics/monthly${buildQuery({ year, month })}`, signal ? { signal } : {});
+  return apiRequest(`/api/v1/analytics/monthly${buildQuery({ year, month })}`, { signal });
 }
 
 // --- Transactions ---
@@ -216,27 +231,19 @@ export function fetchTransactions(
   params: TransactionFilterParams = {},
   signal?: AbortSignal
 ): Promise<TransactionListResult> {
-  return apiRequest(`/api/v1/transactions${buildQuery({ ...params })}`, signal ? { signal } : {});
+  return apiRequest(`/api/v1/transactions${buildQuery({ ...params })}`, { signal });
 }
 
 export function createTransaction(payload: TransactionPayload): Promise<CreateTransactionResponse> {
-  return apiRequest("/api/v1/transactions", {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON("/api/v1/transactions", "POST", payload);
 }
 
 export function updateTransaction(id: number, payload: TransactionPayload): Promise<Transaction> {
-  return apiRequest(`/api/v1/transactions/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON(`/api/v1/transactions/${id}`, "PUT", payload);
 }
 
 export function deleteTransaction(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/transactions/${id}`, {
-    method: "DELETE"
-  });
+  return deleteResource(`/api/v1/transactions/${id}`);
 }
 
 export function fetchNoteSuggestions(params: {
@@ -254,16 +261,8 @@ export function fetchRecurringRules(signal?: AbortSignal): Promise<RecurringRule
   return fetchItems("/api/v1/recurring-rules", signal);
 }
 
-export function saveRecurringRule(payload: RecurringRulePayload, id?: number): Promise<RecurringRule> {
-  return apiRequest(id ? `/api/v1/recurring-rules/${id}` : "/api/v1/recurring-rules", {
-    method: id ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
-}
-
-export function deleteRecurringRule(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/recurring-rules/${id}`, { method: "DELETE" });
-}
+export const { save: saveRecurringRule, remove: deleteRecurringRule } =
+  resourceWrites<RecurringRulePayload, RecurringRule>("/api/v1/recurring-rules");
 
 // --- Trips ---
 
@@ -276,34 +275,23 @@ export function fetchTripDetail(
   order: "asc" | "desc" = "desc",
   signal?: AbortSignal
 ): Promise<TripDetail> {
-  return apiRequest(`/api/v1/trips/${tripId}${buildQuery({ order })}`, signal ? { signal } : {});
+  return apiRequest(`/api/v1/trips/${tripId}${buildQuery({ order })}`, { signal });
 }
 
 export function createTrip(payload: { name: string; note?: string }): Promise<TripSummary> {
-  return apiRequest("/api/v1/trips", {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON("/api/v1/trips", "POST", payload);
 }
 
 export function updateTrip(tripId: number, payload: { name?: string; note?: string }): Promise<TripSummary> {
-  return apiRequest(`/api/v1/trips/${tripId}`, {
-    method: "PUT",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON(`/api/v1/trips/${tripId}`, "PUT", payload);
 }
 
 export function deleteTrip(tripId: number, force = false): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/trips/${tripId}${buildQuery({ force: force ? "true" : undefined })}`, {
-    method: "DELETE"
-  });
+  return deleteResource(`/api/v1/trips/${tripId}${buildQuery({ force: force ? "true" : undefined })}`);
 }
 
 export function createTripExpense(tripId: number, payload: TripExpensePayload): Promise<TripExpense> {
-  return apiRequest(`/api/v1/trips/${tripId}/expenses`, {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON(`/api/v1/trips/${tripId}/expenses`, "POST", payload);
 }
 
 export function updateTripExpense(
@@ -311,23 +299,15 @@ export function updateTripExpense(
   expenseId: number,
   payload: TripExpensePayload
 ): Promise<TripExpense> {
-  return apiRequest(`/api/v1/trips/${tripId}/expenses/${expenseId}`, {
-    method: "PUT",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON(`/api/v1/trips/${tripId}/expenses/${expenseId}`, "PUT", payload);
 }
 
 export function deleteTripExpense(tripId: number, expenseId: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/trips/${tripId}/expenses/${expenseId}`, {
-    method: "DELETE"
-  });
+  return deleteResource(`/api/v1/trips/${tripId}/expenses/${expenseId}`);
 }
 
 export function settleTrip(tripId: number, payload: SettleTripPayload): Promise<TripDetail> {
-  return apiRequest(`/api/v1/trips/${tripId}/settle`, {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON(`/api/v1/trips/${tripId}/settle`, "POST", payload);
 }
 
 export function unsettleTrip(tripId: number): Promise<TripDetail> {
@@ -339,64 +319,39 @@ export function unsettleTrip(tripId: number): Promise<TripDetail> {
 // --- Settings, Categories, Accounts, API Tokens ---
 
 export function updateSettings(payload: UpdateSettingsPayload): Promise<LedgerSettings> {
-  return apiRequest("/api/v1/settings", {
-    method: "PUT",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON("/api/v1/settings", "PUT", payload);
 }
 
 export function createCategory(payload: CreateCategoryPayload): Promise<Category> {
-  return apiRequest("/api/v1/categories", {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON("/api/v1/categories", "POST", payload);
 }
 
 export function updateCategory(id: number, payload: UpdateCategoryPayload): Promise<Category> {
-  return apiRequest(`/api/v1/categories/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON(`/api/v1/categories/${id}`, "PUT", payload);
 }
 
 export function deleteCategory(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/categories/${id}`, {
-    method: "DELETE"
-  });
+  return deleteResource(`/api/v1/categories/${id}`);
 }
 
 export function reorderCategories(direction: Direction, ids: number[]): Promise<{ ok: boolean }> {
-  return apiRequest("/api/v1/categories/reorder", {
-    method: "PUT",
-    body: JSON.stringify({ direction, ids })
-  });
+  return sendJSON("/api/v1/categories/reorder", "PUT", { direction, ids });
 }
 
 export function createAccount(payload: CreateAccountPayload): Promise<Account> {
-  return apiRequest("/api/v1/accounts", {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON("/api/v1/accounts", "POST", payload);
 }
 
 export function updateAccount(id: number, payload: UpdateAccountPayload): Promise<Account> {
-  return apiRequest(`/api/v1/accounts/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(payload)
-  });
+  return sendJSON(`/api/v1/accounts/${id}`, "PUT", payload);
 }
 
 export function deleteAccount(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/accounts/${id}`, {
-    method: "DELETE"
-  });
+  return deleteResource(`/api/v1/accounts/${id}`);
 }
 
 export function reorderAccounts(ids: number[]): Promise<{ ok: boolean }> {
-  return apiRequest("/api/v1/accounts/reorder", {
-    method: "PUT",
-    body: JSON.stringify({ ids })
-  });
+  return sendJSON("/api/v1/accounts/reorder", "PUT", { ids });
 }
 
 export function fetchAPITokens(signal?: AbortSignal): Promise<APIToken[]> {
@@ -404,10 +359,7 @@ export function fetchAPITokens(signal?: AbortSignal): Promise<APIToken[]> {
 }
 
 export function createAPIToken(name: string): Promise<CreatedAPIToken> {
-  return apiRequest("/api/v1/tokens", {
-    method: "POST",
-    body: JSON.stringify({ name })
-  });
+  return sendJSON("/api/v1/tokens", "POST", { name });
 }
 
 export function revokeAPIToken(id: number): Promise<APIToken> {
@@ -417,9 +369,7 @@ export function revokeAPIToken(id: number): Promise<APIToken> {
 }
 
 export function deleteAPIToken(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/tokens/${id}`, {
-    method: "DELETE"
-  });
+  return deleteResource(`/api/v1/tokens/${id}`);
 }
 
 // --- Operation Logs ---
@@ -446,7 +396,7 @@ export function downloadFullBackupJSON(): Promise<string> {
 // --- Offramp / Cost Pool & FX Allocation ---
 
 export function fetchOfframpWorkspace(signal?: AbortSignal): Promise<OfframpWorkspace> {
-  return apiRequest("/api/v1/offramp/workspace", signal ? { signal } : {});
+  return apiRequest("/api/v1/offramp/workspace", { signal });
 }
 
 export function fetchOfframpLedgerSync(
@@ -460,125 +410,46 @@ export function fetchOfframpLedgerSync(
   },
   signal?: AbortSignal
 ): Promise<OfframpLedgerSyncPreview> {
-  return apiRequest(
-    `/api/v1/offramp/ledger-sync${buildQuery({
-      channelCode: params.channelCode,
-      accountId: params.accountId,
-      period: params.period,
-      startDate: params.startDate,
-      endDate: params.endDate,
-      includeTrips: params.includeTrips === undefined ? undefined : params.includeTrips ? "true" : "false"
-    })}`,
-    signal ? { signal } : {}
-  );
+  return apiRequest(`/api/v1/offramp/ledger-sync${buildQuery(params)}`, { signal });
 }
 
 export function updateOfframpSettings(monthlyFxLossAllowanceCny: string): Promise<OfframpSettings> {
-  return apiRequest("/api/v1/offramp/settings", {
-    method: "PUT",
-    body: JSON.stringify({ monthlyFxLossAllowanceCny })
-  });
+  return sendJSON("/api/v1/offramp/settings", "PUT", { monthlyFxLossAllowanceCny });
 }
 
-export function saveOfframpChannel(payload: SaveOfframpChannelPayload, id?: number): Promise<OfframpChannel> {
-  return apiRequest(id ? `/api/v1/offramp/channels/${id}` : "/api/v1/offramp/channels", {
-    method: id ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
+export const { save: saveOfframpChannel, remove: deleteOfframpChannel } =
+  resourceWrites<SaveOfframpChannelPayload, OfframpChannel>("/api/v1/offramp/channels");
+
+export const { save: saveOfframpCashbackRule, remove: deleteOfframpCashbackRule } =
+  resourceWrites<SaveOfframpCashbackRulePayload, OfframpCashbackRule>("/api/v1/offramp/cashback-rules");
+
+export const { save: saveOfframpCostPeriod, remove: deleteOfframpCostPeriod } =
+  resourceWrites<SaveOfframpCostPeriodPayload, OfframpCostPeriod>("/api/v1/offramp/cost-periods");
+
+export const { save: saveOfframpBatch, remove: deleteOfframpBatch } =
+  resourceWrites<SaveOfframpBatchPayload, OfframpBatch>("/api/v1/offramp/batches");
+
+function usageWrites<Payload, Result>(path: string) {
+  return {
+    ...resourceWrites<Payload, Result>(path),
+    async batchCreate(items: Payload[]): Promise<Result[]> {
+      const result = await sendJSON<{ items: Result[] }>(`${path}/batch`, "POST", { items });
+      return result.items ?? [];
+    }
+  };
 }
 
-export function deleteOfframpChannel(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/offramp/channels/${id}`, { method: "DELETE" });
-}
+export const {
+  save: saveOfframpHKDUsage,
+  remove: deleteOfframpHKDUsage,
+  batchCreate: batchCreateOfframpHKDUsages
+} = usageWrites<SaveOfframpHKDUsagePayload, OfframpHKDUsage>("/api/v1/offramp/hkd-usages");
 
-export function saveOfframpCashbackRule(
-  payload: SaveOfframpCashbackRulePayload,
-  id?: number
-): Promise<OfframpCashbackRule> {
-  return apiRequest(id ? `/api/v1/offramp/cashback-rules/${id}` : "/api/v1/offramp/cashback-rules", {
-    method: id ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
-}
+export const {
+  save: saveOfframpUSDTUsage,
+  remove: deleteOfframpUSDTUsage,
+  batchCreate: batchCreateOfframpUSDTUsages
+} = usageWrites<SaveOfframpUSDTUsagePayload, OfframpUSDTUsage>("/api/v1/offramp/usdt-usages");
 
-export function deleteOfframpCashbackRule(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/offramp/cashback-rules/${id}`, { method: "DELETE" });
-}
-
-export function saveOfframpCostPeriod(payload: SaveOfframpCostPeriodPayload, id?: number): Promise<OfframpCostPeriod> {
-  return apiRequest(id ? `/api/v1/offramp/cost-periods/${id}` : "/api/v1/offramp/cost-periods", {
-    method: id ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
-}
-
-export function deleteOfframpCostPeriod(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/offramp/cost-periods/${id}`, { method: "DELETE" });
-}
-
-export function saveOfframpBatch(payload: SaveOfframpBatchPayload, id?: number): Promise<OfframpBatch> {
-  return apiRequest(id ? `/api/v1/offramp/batches/${id}` : "/api/v1/offramp/batches", {
-    method: id ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
-}
-
-export function deleteOfframpBatch(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/offramp/batches/${id}`, { method: "DELETE" });
-}
-
-export function saveOfframpHKDUsage(payload: SaveOfframpHKDUsagePayload, id?: number): Promise<OfframpHKDUsage> {
-  return apiRequest(id ? `/api/v1/offramp/hkd-usages/${id}` : "/api/v1/offramp/hkd-usages", {
-    method: id ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
-}
-
-export async function batchCreateOfframpHKDUsages(
-  items: SaveOfframpHKDUsagePayload[]
-): Promise<OfframpHKDUsage[]> {
-  const res = await apiRequest<{ items: OfframpHKDUsage[] }>("/api/v1/offramp/hkd-usages/batch", {
-    method: "POST",
-    body: JSON.stringify({ items })
-  });
-  return res.items ?? [];
-}
-
-export function deleteOfframpHKDUsage(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/offramp/hkd-usages/${id}`, { method: "DELETE" });
-}
-
-export function saveOfframpUSDTUsage(payload: SaveOfframpUSDTUsagePayload, id?: number): Promise<OfframpUSDTUsage> {
-  return apiRequest(id ? `/api/v1/offramp/usdt-usages/${id}` : "/api/v1/offramp/usdt-usages", {
-    method: id ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
-}
-
-export async function batchCreateOfframpUSDTUsages(
-  items: SaveOfframpUSDTUsagePayload[]
-): Promise<OfframpUSDTUsage[]> {
-  const res = await apiRequest<{ items: OfframpUSDTUsage[] }>("/api/v1/offramp/usdt-usages/batch", {
-    method: "POST",
-    body: JSON.stringify({ items })
-  });
-  return res.items ?? [];
-}
-
-export function deleteOfframpUSDTUsage(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/offramp/usdt-usages/${id}`, { method: "DELETE" });
-}
-
-export function saveOfframpReconciliation(
-  payload: SaveOfframpReconciliationPayload,
-  id?: number
-): Promise<OfframpCashbackReconciliation> {
-  return apiRequest(id ? `/api/v1/offramp/reconciliations/${id}` : "/api/v1/offramp/reconciliations", {
-    method: id ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
-}
-
-export function deleteOfframpReconciliation(id: number): Promise<{ deleted: boolean }> {
-  return apiRequest(`/api/v1/offramp/reconciliations/${id}`, { method: "DELETE" });
-}
+export const { save: saveOfframpReconciliation, remove: deleteOfframpReconciliation } =
+  resourceWrites<SaveOfframpReconciliationPayload, OfframpCashbackReconciliation>("/api/v1/offramp/reconciliations");

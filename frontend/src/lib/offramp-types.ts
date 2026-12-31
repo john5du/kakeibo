@@ -25,7 +25,7 @@ export type OfframpCheckStatusCode =
   | "void"
   | "error";
 
-export type OfframpAlertSeverity = "warning" | "error";
+type OfframpAlertSeverity = "warning" | "error";
 
 export interface OfframpSettings {
   id: number;
@@ -47,22 +47,13 @@ export interface OfframpChannel {
   createdAt: string;
 }
 
-export interface OfframpCashbackRule {
+export interface OfframpCashbackRule extends SaveOfframpCashbackRulePayload {
   id: number;
-  channelCode: string;
-  effectiveDate: string;
-  rate: string;
-  note: string;
   createdAt: string;
 }
 
-export interface OfframpCostPeriod {
+export interface OfframpCostPeriod extends SaveOfframpCostPeriodPayload {
   id: number;
-  periodCode: string;
-  investedCny: string;
-  purchasedUsdt: string;
-  manualOutCost?: string | null;
-  note: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -109,25 +100,9 @@ export interface ComputedAllocation {
   costDiffPct?: string | null;
 }
 
-export interface OfframpBatch {
+export interface OfframpBatch extends SaveOfframpBatchPayload {
   id: number;
-  batchCode: string;
-  withdrawalDate: string;
-  routeSource: string;
-  routeType: OfframpRouteType;
-  recordStatus: OfframpRecordStatus;
-  platform: string;
-  startUsdt: string;
-  costPeriodCode: string;
   krakenCurrency: string;
-  krakenGrossAmount?: string | null;
-  krakenTradeFee?: string | null;
-  krakenWithdrawFee?: string | null;
-  wiseDepositAmount?: string | null;
-  wiseArrivalAmount?: string | null;
-  wiseFee?: string | null;
-  effectivePoolDate?: string | null;
-  note: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -172,7 +147,7 @@ export interface ComputedBatch extends OfframpBatch {
   allocations: ComputedAllocation[];
 }
 
-export interface OfframpHKDPinnedSplit {
+interface OfframpHKDPinnedSplit {
   id?: number;
   usageId?: number;
   batchCode: string;
@@ -180,26 +155,29 @@ export interface OfframpHKDPinnedSplit {
   sortOrder?: number;
 }
 
-export interface OfframpHKDUsage {
+interface OfframpUsage {
   id: number;
   seqNo: number;
-  entryMode: OfframpHKDEntryMode;
   periodInput: string;
-  usageType: OfframpHKDUsageType;
   channelCode: string;
-  usedHkd?: string | null;
-  spendCny?: string | null;
   feeCny: string;
-  fxReceivedCny?: string | null;
   lockedCashbackRate?: string | null;
-  pinnedBatchCode: string;
-  pinnedSplits: OfframpHKDPinnedSplit[];
   ledgerTxCount?: number | null;
   ledgerSyncedAt?: string | null;
   note: string;
-  auditNote: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface OfframpHKDUsage extends OfframpUsage {
+  entryMode: OfframpHKDEntryMode;
+  usageType: OfframpHKDUsageType;
+  usedHkd?: string | null;
+  spendCny?: string | null;
+  fxReceivedCny?: string | null;
+  pinnedBatchCode: string;
+  pinnedSplits: OfframpHKDPinnedSplit[];
+  auditNote: string;
 }
 
 export interface ComputedHKDUsage extends OfframpHKDUsage {
@@ -229,20 +207,9 @@ export interface ComputedHKDUsage extends OfframpHKDUsage {
   allocations: ComputedAllocation[];
 }
 
-export interface OfframpUSDTUsage {
-  id: number;
-  seqNo: number;
-  periodInput: string;
-  channelCode: string;
+export interface OfframpUSDTUsage extends OfframpUsage {
   spendCny: string;
-  feeCny: string;
   grossUsdc: string;
-  lockedCashbackRate?: string | null;
-  ledgerTxCount?: number | null;
-  ledgerSyncedAt?: string | null;
-  note: string;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface ComputedUSDTUsage extends OfframpUSDTUsage {
@@ -287,7 +254,7 @@ export interface ComputedReconciliation extends OfframpCashbackReconciliation {
   avgRedeemPriceUsdc?: string | null;
 }
 
-export interface OfframpPoolRow {
+interface OfframpPoolRow {
   key: string;
   label: string;
   quantity: string;
@@ -295,7 +262,7 @@ export interface OfframpPoolRow {
   costCny: string;
 }
 
-export interface OfframpRealizedRow {
+interface OfframpRealizedRow {
   key: string;
   label: string;
   currency: string;
@@ -310,7 +277,7 @@ export interface OfframpRealizedRow {
   count: number;
 }
 
-export interface OfframpRouteStat {
+interface OfframpRouteStat {
   routeSource: string;
   count: number;
   totalUsdt: string;
@@ -334,7 +301,7 @@ export interface OfframpAlert {
   detail?: string;
 }
 
-export interface OfframpOverview {
+interface OfframpOverview {
   poolAvgCostCnyPerUsdt?: string | null;
   holdingUsdt: string;
   holdingCostCny: string;
@@ -391,7 +358,7 @@ export interface OfframpWorkspace {
   reconciliations: ComputedReconciliation[];
 }
 
-export interface OfframpLedgerSyncItem {
+interface OfframpLedgerSyncItem {
   source: "transaction" | "trip_expense";
   id: number;
   occurredAt: string;
@@ -407,13 +374,9 @@ export interface OfframpLedgerSyncItem {
   note: string;
 }
 
-export interface OfframpLedgerSyncSegment {
-  periodInput: string;
+interface OfframpLedgerSyncMatches {
   startDate: string;
   endDate: string;
-  monthKey: string;
-  cashbackRate?: string | null;
-  rateEffectiveDate?: string;
   matchedCount: number;
   mainLedgerCount: number;
   tripExpenseCount: number;
@@ -423,23 +386,21 @@ export interface OfframpLedgerSyncSegment {
   items: OfframpLedgerSyncItem[];
 }
 
-export interface OfframpLedgerSyncPreview {
+export interface OfframpLedgerSyncSegment extends OfframpLedgerSyncMatches {
+  periodInput: string;
+  monthKey: string;
+  cashbackRate?: string | null;
+  rateEffectiveDate?: string;
+}
+
+export interface OfframpLedgerSyncPreview extends OfframpLedgerSyncMatches {
   channelCode: string;
   accountId: number;
   accountName: string;
-  startDate: string;
-  endDate: string;
   includeTrips: boolean;
   expectedCurrencies: string[];
-  matchedCount: number;
-  mainLedgerCount: number;
-  tripExpenseCount: number;
-  matchedCnyTotal: string;
-  matchedFeeCnyTotal?: string;
-  matchedForeignTotal: string;
   unmatchedCount: number;
   unmatchedCnyTotal: string;
-  items: OfframpLedgerSyncItem[];
   unmatchedItems: OfframpLedgerSyncItem[];
   segments: OfframpLedgerSyncSegment[];
   hasMultipleSegments: boolean;
@@ -493,36 +454,31 @@ export interface SaveOfframpBatchPayload {
   note: string;
 }
 
-export interface SaveOfframpHKDUsagePayload {
+interface SaveOfframpUsagePayload {
   seqNo?: number;
-  entryMode: OfframpHKDEntryMode;
   periodInput: string;
-  usageType: OfframpHKDUsageType;
   channelCode: string;
-  usedHkd?: string | null;
-  spendCny?: string | null;
   feeCny?: string | null;
-  fxReceivedCny?: string | null;
   lockedCashbackRate?: string | null;
-  pinnedBatchCode: string;
-  pinnedSplits?: { batchCode: string; allocatedHkd: string }[];
   ledgerTxCount?: number | null;
   markLedgerSynced?: boolean;
   note: string;
+}
+
+export interface SaveOfframpHKDUsagePayload extends SaveOfframpUsagePayload {
+  entryMode: OfframpHKDEntryMode;
+  usageType: OfframpHKDUsageType;
+  usedHkd?: string | null;
+  spendCny?: string | null;
+  fxReceivedCny?: string | null;
+  pinnedBatchCode: string;
+  pinnedSplits?: { batchCode: string; allocatedHkd: string }[];
   auditNote?: string;
 }
 
-export interface SaveOfframpUSDTUsagePayload {
-  seqNo?: number;
-  periodInput: string;
-  channelCode: string;
+export interface SaveOfframpUSDTUsagePayload extends SaveOfframpUsagePayload {
   spendCny: string;
-  feeCny?: string | null;
   grossUsdc: string;
-  lockedCashbackRate?: string | null;
-  ledgerTxCount?: number | null;
-  markLedgerSynced?: boolean;
-  note: string;
 }
 
 export interface SaveOfframpReconciliationPayload {

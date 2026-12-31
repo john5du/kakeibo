@@ -1,11 +1,14 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import {
   buildApiURL,
+  deleteOfframpCostPeriod,
   downloadTransactionsCSV,
   fetchBootstrapData,
+  fetchOfframpLedgerSync,
   fetchTransactions,
   probeAPIAuth,
   resolveApiBase,
+  saveOfframpCostPeriod,
   setUnauthorizedHandler,
   validateAdminToken
 } from "@/lib/api";
@@ -119,6 +122,30 @@ it("ignores a late 401 after the view has cancelled its request", async () => {
     expect(triggered).toBe(false);
   } finally {
     setUnauthorizedHandler(null);
+    request.mockRestore();
+  }
+});
+
+it("routes resource writes by id and preserves explicit false in sync previews", async () => {
+  const request = spyOn(globalThis, "fetch");
+  for (let i = 0; i < 4; i++) request.mockResolvedValueOnce(Response.json({}));
+  try {
+    const payload = { periodCode: "2026-05", investedCny: "7.01", purchasedUsdt: "1.0000", note: "" };
+    await saveOfframpCostPeriod(payload);
+    await saveOfframpCostPeriod(payload, 42);
+    await deleteOfframpCostPeriod(42);
+    const { signal } = new AbortController();
+    await fetchOfframpLedgerSync({ channelCode: "card", includeTrips: false }, signal);
+
+    const path = "/api/v1/offramp/cost-periods";
+    expect(request.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+      [path, "POST", JSON.stringify(payload)],
+      [path + "/42", "PUT", JSON.stringify(payload)],
+      [path + "/42", "DELETE", undefined],
+      ["/api/v1/offramp/ledger-sync?channelCode=card&includeTrips=false", undefined, undefined]
+    ]);
+    expect(request.mock.calls[3][1]?.signal).toBe(signal);
+  } finally {
     request.mockRestore();
   }
 });
