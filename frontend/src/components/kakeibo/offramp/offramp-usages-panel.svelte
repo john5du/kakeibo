@@ -107,18 +107,20 @@
       </button>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        class="max-[360px]:gap-1 max-[360px]:px-2"
-        onclick={() => (auditDialogOpen = true)}
-      >
-        <FileSpreadsheet class="size-3.5" aria-hidden="true" />
-        <span>FIFO 分摊审计 <span class="num ml-0.5 opacity-75 max-[360px]:sr-only">({allocations.length})</span></span>
-      </Button>
-    </div>
+    {#if subView === "hkd"}
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          class="max-[360px]:gap-1 max-[360px]:px-2"
+          onclick={() => (auditDialogOpen = true)}
+        >
+          <FileSpreadsheet class="size-3.5" aria-hidden="true" />
+          <span>FIFO 分摊审计 <span class="num ml-0.5 opacity-75 max-[360px]:sr-only">({allocations.length})</span></span>
+        </Button>
+      </div>
+    {/if}
   </div>
 
   {#key subView}
