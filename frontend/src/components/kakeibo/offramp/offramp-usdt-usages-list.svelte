@@ -49,12 +49,7 @@
 
 <div class="almanac-sheet overflow-hidden">
   <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-    <div class="space-y-0.5">
-      <h2 class="font-display text-base font-semibold">USDT 去向</h2>
-      <p class="font-body text-xs text-muted-foreground">
-        直接扣减 USDT 原池库存，按消费月上月末原池均价结转成本。
-      </p>
-    </div>
+    <h2 class="font-display text-base font-semibold">USDT 去向</h2>
 
     {#if usdtFeeCount > 0}
       <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none focus-within:outline-2 focus-within:outline-[var(--ring)] pointer-coarse:min-h-11">
@@ -63,7 +58,7 @@
           bind:checked={showExFeeCompare}
           class="size-3.5 accent-[var(--color-accent)]"
         />
-        <span>不含手续费对照</span>
+        <span>不含费对照</span>
         <span class="num font-mono text-[11px] text-muted-foreground">({usdtFeeCount})</span>
       </label>
     {/if}
@@ -71,7 +66,7 @@
 
   {#if reversedUSDT.length === 0}
     <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <p class="font-body text-sm text-muted-foreground">暂无 USDT 去向记录。</p>
+      <p class="font-body text-sm text-muted-foreground">暂无记录</p>
     </div>
   {:else}
     <div class="divide-y divide-border">

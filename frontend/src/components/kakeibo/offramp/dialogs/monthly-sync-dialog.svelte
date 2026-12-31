@@ -465,7 +465,7 @@
               <p class="surface-status-destructive border-t px-3.5 py-2 font-body text-xs">{entry.error}</p>
             {:else if entry.plan.status === "empty"}
               <p class="border-t border-border/70 px-3.5 py-2.5 font-body text-xs text-muted-foreground">
-                本月无匹配消费，不生成去向记录。
+                本月无匹配消费
               </p>
             {:else}
               <div class="divide-y divide-border/70 border-t border-border/70">
@@ -479,7 +479,7 @@
               <div class="surface-status-warning flex items-start gap-2 border-t px-3.5 py-2 font-body text-xs">
                 <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  另有 <span class="num font-mono font-medium">{entry.plan.unmatchedCount}</span> 笔未填外币或币种不匹配（合计 <span class="num font-mono">{formatCNY(entry.plan.unmatchedCnyTotal)}</span>），未计入汇总。
+                  另有 <span class="num font-mono font-medium">{entry.plan.unmatchedCount}</span> 笔未匹配（<span class="num font-mono">{formatCNY(entry.plan.unmatchedCnyTotal)}</span>），未计入。
                 </span>
               </div>
             {/if}
@@ -493,9 +493,9 @@
 <Dialog bind:open>
   <DialogContent size="md">
     <DialogHeader>
-      <DialogTitle>同步当月去向</DialogTitle>
+      <DialogTitle>同步当月</DialogTitle>
       <DialogDescription>
-        按月核对已绑定账户的消费。确认后更新已有记录，跳过无消费的渠道。
+        按月同步已绑定账户消费，跳过无消费渠道。
       </DialogDescription>
     </DialogHeader>
 
@@ -542,16 +542,16 @@
       </div>
 
       {#if !isValidMonth}
-        <p class="font-body text-xs text-destructive-muted">请输入有效的月份（格式 YYYY-MM，如 2026-12）。</p>
+        <p class="font-body text-xs text-destructive-muted">请输入有效月份（YYYY-MM）。</p>
       {:else if boundChannels.length === 0}
         <div class="border border-dashed border-border px-4 py-8 text-center font-body text-sm text-muted-foreground">
-          暂无已绑定记账账户的消费渠道，请先前往「设置 → 出金设置」为渠道绑定账户。
+          暂无绑定账户的渠道，请先在「设置 → 出金」配置。
         </div>
       {:else if loading && entries.length === 0}
         <div role="status" class="min-h-[16rem] space-y-3 py-1">
           <div class="flex items-center gap-2 font-body text-xs text-muted-foreground">
             <Spinner class="size-3.5" />
-            <span>正在拉取 {boundChannels.length} 个渠道的账本汇总…</span>
+            <span>正在拉取 {boundChannels.length} 个渠道…</span>
           </div>
           {#each [1, 2] as card (card)}
             <div class="space-y-2.5 border border-border bg-surface-subtle/40 p-3.5">
@@ -568,7 +568,7 @@
           <div class="surface-status-warning flex items-start gap-2 border px-3 py-2 font-body text-xs">
             <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>
-              成本池尚未创建 <span class="num font-mono font-medium">{expectedCostCode}</span>，同步后对应 USDT 记录将提示「请补消费月成本期次」，可同步后再前往成本池补录。
+              成本池缺少 <span class="num font-mono font-medium">{expectedCostCode}</span>，同步后请前往成本池补录。
             </span>
           </div>
         {/if}
@@ -581,7 +581,7 @@
 
       {#if unboundChannels.length > 0}
         <p class="font-body text-xs text-muted-foreground">
-          未绑定账户、本次未参与自动同步：{unboundChannels.map((c) => c.code).join("、")}。
+          未绑定账户（跳过）：{unboundChannels.map((c) => c.code).join("、")}。
         </p>
       {/if}
     </DialogBody>

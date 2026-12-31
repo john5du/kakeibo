@@ -54,7 +54,7 @@
       investedCny = presetZeroMonth ? "0.00" : "";
       purchasedUsdt = presetZeroMonth ? "0.00" : "";
       manualOutCost = "";
-      note = presetZeroMonth ? "本月无买入，供直刷结转" : "";
+      note = presetZeroMonth ? "无买入月（直刷结转）" : "";
     }
   });
 
@@ -93,7 +93,7 @@
     <DialogHeader>
       <DialogTitle>{editing ? "编辑成本期次" : presetZeroMonth ? "补 0 买入月" : "新增成本期次"}</DialogTitle>
       <DialogDescription>
-        按月记录人民币买入 USDT 投入。无买入但存在加密卡直刷的月份请填 0 / 0。
+        按月记录买入投入；无买入但有直刷的月份填 0。
       </DialogDescription>
     </DialogHeader>
 
@@ -101,7 +101,7 @@
       <DialogBody class="space-y-4">
         <div class="space-y-1.5">
           <label for="cp-code" class="block font-body text-sm font-medium text-foreground">
-            期次月份（YYYY-MM）
+            月份
           </label>
           <Input
             id="cp-code"
@@ -146,24 +146,24 @@
 
         <div class="space-y-1.5">
           <label for="cp-manual" class="block font-body text-sm font-medium text-foreground">
-            手动转出成本 CNY/USDT（选填）
+            手动转出成本（选填）
           </label>
           <Input
             id="cp-manual"
             type="text"
             inputmode="decimal"
-            placeholder="留空则自动采用移动加权均价"
+            placeholder="留空按加权均价"
             bind:value={manualOutCost}
             class="num"
           />
           <p class="font-body text-xs text-muted-foreground">
-            仅覆盖本期出金批次转出成本，不影响加密卡直刷（直刷始终取上月末均价）。清空库存时请留空。
+            仅覆盖本期出金批次，不影响直刷；清仓时留空。
           </p>
         </div>
 
         <div class="space-y-1.5">
           <label for="cp-note" class="block font-body text-sm font-medium text-foreground">备注</label>
-          <Textarea id="cp-note" rows={2} placeholder="选填说明…" bind:value={note} />
+          <Textarea id="cp-note" rows={2} placeholder="选填" bind:value={note} />
         </div>
       </DialogBody>
 

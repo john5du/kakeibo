@@ -192,7 +192,7 @@
   function confirmDeleteRule(rule: OfframpCashbackRule) {
     requestConfirm(
       `删除「${rule.channelCode}」${rule.effectiveDate} 的返现规则？`,
-      "删除后未锁定返现率的历史记录将按剩余规则重新核算。",
+      "删除后未锁定记录将按剩余规则重算。",
       async () => {
         await deleteOfframpCashbackRule(rule.id);
         emitToast({ level: "success", message: "已删除返现规则" });
@@ -244,16 +244,16 @@
     <!-- Section 1: Global FX Loss Allowance -->
     <section class="space-y-2.5">
       <div class="space-y-0.5">
-        <h2 class="font-display text-base font-semibold text-foreground">汇损额度参数</h2>
+        <h2 class="font-display text-base font-semibold text-foreground">汇损额度</h2>
         <p class="font-body text-xs text-muted-foreground">
-          每个有效买入月（投入与入池均大于 0）累加一次月度汇损额度，用于跟踪整体出金磨损预算。
+          按有效买入月累计，跟踪汇损预算。
         </p>
       </div>
 
       <form onsubmit={saveAllowance} class="almanac-sheet divide-y divide-border">
         <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
           <label for="fx-allowance" class="min-w-0 font-display text-sm font-medium text-foreground">
-            单月汇损额度 (CNY)
+            单月额度 (CNY)
           </label>
           <div class="flex w-full shrink-0 items-center gap-2 sm:w-auto">
             <Input
@@ -278,11 +278,11 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0 space-y-0.5">
           <div class="flex items-baseline gap-2">
-            <h2 class="font-display text-base font-semibold text-foreground">消费渠道与返现规则</h2>
+            <h2 class="font-display text-base font-semibold text-foreground">渠道与返现</h2>
             <span class="num font-mono text-xs text-muted-foreground">{channels.length}</span>
           </div>
           <p class="font-body text-xs text-muted-foreground">
-            绑定 Kakeibo 外币卡账户可一键拉取消费汇总；返现率变动请保留旧记录并按新生效日期追加。
+            绑定账户用于同步消费；调档请按新日期追加规则。
           </p>
         </div>
         <div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -299,7 +299,7 @@
 
       <div class={["almanac-sheet overflow-hidden", { "max-sm:border-0 max-sm:bg-transparent": channels.length > 0 || orphanRules.length > 0 }]}>
         {#if channels.length === 0 && orphanRules.length === 0}
-          <p class="px-6 py-10 text-center font-body text-sm text-muted-foreground">暂无消费渠道配置。</p>
+          <p class="px-6 py-10 text-center font-body text-sm text-muted-foreground">暂无渠道</p>
         {:else}
           <div class="space-y-4 sm:p-5">
             {#if channels.length > 0}
@@ -336,7 +336,7 @@
                           onclick={() =>
                             requestConfirm(
                               `删除渠道「${ch.code}」？`,
-                              "将同时删除该渠道关联的返现率规则历史，请确认无活跃记录依赖该渠道。",
+                              "将同时删除该渠道的返现规则。",
                               async () => {
                                 await deleteOfframpChannel(ch.id);
                                 emitToast({ level: "success", message: `已删除渠道 ${ch.code}` });

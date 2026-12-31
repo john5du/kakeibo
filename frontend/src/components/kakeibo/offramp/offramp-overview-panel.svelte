@@ -101,32 +101,32 @@
       style:--amount-chars={amountChars}
       data-long={amountChars > 15}>
       <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
-        <p class="font-body text-xs text-muted-foreground">原池均价 (CNY/USDT)</p>
+        <p class="font-body text-xs text-muted-foreground">原池均价</p>
         <p class="amount num font-medium tracking-tight text-foreground">
           {formatRate(ov.poolAvgCostCnyPerUsdt, 6)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
-          历史累计买价 <span class="num text-foreground">{formatRate(ov.historicalBuyAvg, 4)}</span>
+          累计买价 <span class="num text-foreground">{formatRate(ov.historicalBuyAvg, 4)}</span>
         </p>
       </div>
 
       <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
-        <p class="font-body text-xs text-muted-foreground">持仓 (USDT/USDC)</p>
+        <p class="font-body text-xs text-muted-foreground">原池持仓</p>
         <p class="amount num font-medium tracking-tight text-foreground">
           {formatQty(ov.holdingUsdt, 3)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
-          含未消费直刷额度<span class="block">最新期次 <span class="num text-foreground">{formatCostPeriodLabel(ov.latestPeriodCode)}</span></span>
+          最新期次 <span class="num text-foreground">{formatCostPeriodLabel(ov.latestPeriodCode)}</span>
         </p>
       </div>
 
       <div class="min-w-0 space-y-1 bg-card p-3 sm:p-5">
-        <p class="font-body text-xs text-muted-foreground">原池持仓总成本</p>
+        <p class="font-body text-xs text-muted-foreground">持仓成本</p>
         <p class="amount num font-medium tracking-tight text-foreground">
           {formatCNY(ov.holdingCostCny)}
         </p>
         <p class="font-body text-xs text-muted-foreground">
-          不含 HKD 池与在途<span class="block">累计投入 <span class="num text-foreground">{formatCNY(ov.totalInvestedCny)}</span></span>
+          累计投入 <span class="num text-foreground">{formatCNY(ov.totalInvestedCny)}</span>
         </p>
       </div>
 
@@ -144,7 +144,7 @@
         </div>
         <p class="font-body text-xs text-muted-foreground">
           已实现 <span class="num text-foreground">{formatCNY(ov.realizedCny)}</span>
-          <span class="block">结转成本 <span class="num text-foreground">{formatCNY(ov.totalRealizedCostCny)}</span></span>
+          <span class="block">成本 <span class="num text-foreground">{formatCNY(ov.totalRealizedCostCny)}</span></span>
         </p>
       </div>
     </div>
@@ -152,7 +152,7 @@
     {#if hasTotalPaymentFee}
       <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border px-3 py-2.5 text-xs text-muted-foreground sm:px-5">
         <span class="flex flex-wrap items-baseline gap-x-1">
-          不含手续费成本差
+          不含费成本差
           <span class={cn("num font-medium", pnlTextClass(ov.exFeeRealizedCostDiffCny))}>
             {formatSignedCNY(ov.exFeeRealizedCostDiffCny)}
           </span>
@@ -160,7 +160,7 @@
             <span class={cn("num", pnlTextClass(ov.exFeeRealizedCostDiffPct))}>{formatSignedPct(ov.exFeeRealizedCostDiffPct)}</span>
           {/if}
         </span>
-        <span>支付手续费 <span class="num font-medium text-warning-muted">{formatCNY(ov.totalPaymentFeeCny)}</span></span>
+        <span>手续费 <span class="num font-medium text-warning-muted">{formatCNY(ov.totalPaymentFeeCny)}</span></span>
       </div>
     {/if}
 
@@ -170,8 +170,8 @@
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
           <span class="font-body text-muted-foreground">
-            汇损额度预算（<span class="num text-foreground">{formatCNY(ov.monthlyAllowanceCny)}</span>/月 ×
-            <span class="num text-foreground">{ov.validBuyMonths}</span> 买入月 =
+            汇损额度（<span class="num text-foreground">{formatCNY(ov.monthlyAllowanceCny)}</span> ×
+            <span class="num text-foreground">{ov.validBuyMonths}</span> 月 =
             <span class="num text-foreground">{formatCNY(ov.totalAllowanceCny)}</span>）
           </span>
           <span class="font-body text-muted-foreground">
@@ -192,20 +192,20 @@
           {#if ov.conservationBalanced}
             <CheckCircle2 class="size-4 shrink-0 text-success-muted" aria-hidden="true" />
             <span class="font-body text-foreground">
-              成本守恒已对齐：差额 <span class="num font-medium text-success-muted">{ov.conservationDiffCny}</span> CNY
+              成本守恒：差额 <span class="num font-medium text-success-muted">{ov.conservationDiffCny}</span>
             </span>
           {:else}
             <ShieldAlert class="size-4 shrink-0 text-destructive-muted" aria-hidden="true" />
             <span class="font-body text-destructive-muted">
-              成本守恒偏差：<span class="num font-medium">{ov.conservationDiffCny}</span> CNY，请核对异常项
+              成本偏差：<span class="num font-medium">{ov.conservationDiffCny}</span> CNY
             </span>
           {/if}
         </div>
         <div class="flex flex-wrap items-center gap-3 text-muted-foreground">
-          <span>闭环出金汇率 <span class="num text-foreground">{formatRate(ov.closedOfframpRate, 4)}</span></span>
-          <span>累计返现 <span class="num text-foreground">{formatQty(ov.totalCashbackHkd, 2)} HKD</span> / <span class="num text-foreground">{formatQty(ov.totalCashbackUsdc, 2)} USDC</span></span>
+          <span>闭环汇率 <span class="num text-foreground">{formatRate(ov.closedOfframpRate, 4)}</span></span>
+          <span>返现 <span class="num text-foreground">{formatQty(ov.totalCashbackHkd, 2)} HKD</span> / <span class="num text-foreground">{formatQty(ov.totalCashbackUsdc, 2)} USDC</span></span>
           {#if !hasTotalPaymentFee}
-            <span>支付手续费 <span class="num text-foreground">{formatCNY(ov.totalPaymentFeeCny)}</span></span>
+            <span>手续费 <span class="num text-foreground">{formatCNY(ov.totalPaymentFeeCny)}</span></span>
           {/if}
         </div>
       </div>
@@ -217,8 +217,7 @@
     <!-- Left: Pools Distribution -->
     <div class="almanac-sheet flex flex-col overflow-hidden">
       <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-1 px-4 py-3 sm:px-6">
-        <h2 class="font-display text-base font-semibold">各资金池与成本分布</h2>
-        <span class="font-body text-xs text-muted-foreground">已入账口径</span>
+        <h2 class="font-display text-base font-semibold">资金池分布</h2>
       </div>
 
       <!-- Cost Conservation Stacked Bar -->
@@ -269,7 +268,7 @@
                 <span class="ml-1 text-xs font-normal text-muted-foreground">{row.currency}</span>
               </p>
               <p class="font-body text-xs text-muted-foreground">
-                对应成本 <span class="num font-mono text-foreground">{formatCNY(row.costCny)}</span>
+                成本 <span class="num font-mono text-foreground">{formatCNY(row.costCny)}</span>
               </p>
             </div>
           </div>
@@ -280,8 +279,8 @@
     <!-- Right: Realized P&L by Usage (bar breakdown list) -->
     <div class="almanac-sheet flex flex-col overflow-hidden">
       <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-1 px-4 py-3 sm:px-6">
-        <h2 class="font-display text-base font-semibold">已实现盈亏按用途拆解</h2>
-        <span class="font-body text-xs text-muted-foreground">负数表示汇损</span>
+        <h2 class="font-display text-base font-semibold">用途盈亏拆解</h2>
+        <span class="font-body text-xs text-muted-foreground">负数为汇损</span>
       </div>
 
       <div class="flex-1 divide-y divide-border">
@@ -325,9 +324,9 @@
 
             {#if (parseDecimalToCents(row.feeCny ?? "0") ?? 0) > 0 && row.exFeeCostDiffCny}
               <div class="flex flex-wrap items-baseline justify-between gap-2 font-body text-[11px] text-muted-foreground">
-                <span>含支付手续费 <span class="num font-mono text-warning-muted">{formatCNY(row.feeCny)}</span></span>
+                <span>手续费 <span class="num font-mono text-warning-muted">{formatCNY(row.feeCny)}</span></span>
                 <span class="num font-mono">
-                  不含手续费
+                  不含费
                   <span class={cn("font-medium", pnlTextClass(row.exFeeCostDiffCny))}>
                     {formatSignedCNY(row.exFeeCostDiffCny)}
                   </span>{#if row.exFeeCostDiffPct}
@@ -363,10 +362,10 @@
           {#if (parseDecimalToCents(breakdownTotal.feeCny ?? "0") ?? 0) > 0 && breakdownTotal.exFeeCostDiffCny}
             <div class="mt-2 flex flex-wrap items-baseline justify-between gap-2 border-t border-dashed border-border/80 pt-2 text-xs text-muted-foreground">
               <span class="font-body">
-                累计支付手续费 <span class="num font-mono font-medium text-warning-muted">{formatCNY(breakdownTotal.feeCny)}</span>
+                累计手续费 <span class="num font-mono font-medium text-warning-muted">{formatCNY(breakdownTotal.feeCny)}</span>
               </span>
               <span class="num font-mono">
-                不含手续费成本差
+                不含费成本差
                 <span class={cn("font-medium", pnlTextClass(breakdownTotal.exFeeCostDiffCny))}>
                   {formatSignedCNY(breakdownTotal.exFeeCostDiffCny)}
                 </span>{#if breakdownTotal.exFeeCostDiffPct}
@@ -383,17 +382,17 @@
   <!-- Route Performance Cards -->
   <div class="almanac-sheet overflow-hidden">
     <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 sm:px-6">
-      <h2 class="font-display text-base font-semibold">出金路线表现对比</h2>
+      <h2 class="font-display text-base font-semibold">路线表现</h2>
       <span class="font-body text-xs text-muted-foreground">
-        有效出金批次 <span class="num text-foreground">{ov.activeBatchCount}</span> 笔 ·
-        未闭环 <span class="num text-foreground">{ov.openBatchCount}</span> 笔 ·
-        跨批消费 <span class="num text-foreground">{ov.spendCrossBatchUsages}</span> 笔
+        有效 <span class="num text-foreground">{ov.activeBatchCount}</span> 批 ·
+        未闭环 <span class="num text-foreground">{ov.openBatchCount}</span> ·
+        跨批 <span class="num text-foreground">{ov.spendCrossBatchUsages}</span>
       </span>
     </div>
 
     {#if visibleRouteStats.length === 0}
       <p class="px-4 py-8 text-center font-body text-sm text-muted-foreground sm:px-6">
-        暂无有效出金路线记录
+        暂无路线记录
       </p>
     {:else}
       <div class={cn("grid -mb-px -mr-px bg-card", routeGridClass)}>
@@ -427,7 +426,7 @@
 
           <div class="space-y-1 border-t border-border pt-2.5 text-xs">
             <div class="flex items-baseline justify-between gap-2">
-              <span class="font-body text-muted-foreground">总 / 已闭环 USDT</span>
+              <span class="font-body text-muted-foreground">总 / 闭环 USDT</span>
               <span class="num font-mono text-foreground">
                 {formatQty(st.totalUsdt, 2)}
                 <span class="text-muted-foreground"> / {formatQty(st.closedUsdt, 2)}</span>
@@ -459,11 +458,11 @@
     <div class="almanac-sheet overflow-hidden">
       <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
         <div class="flex items-baseline gap-2">
-          <h2 class="font-display text-base font-semibold">未闭环与待处理批次</h2>
+          <h2 class="font-display text-base font-semibold">待处理批次</h2>
           <span class="num font-mono text-xs text-muted-foreground">{priorityBatches.length} 笔</span>
         </div>
         <Button type="button" variant="outline" size="sm" onclick={() => onJumpTab("batches")}>
-          管理全部批次
+          全部批次
         </Button>
       </div>
 

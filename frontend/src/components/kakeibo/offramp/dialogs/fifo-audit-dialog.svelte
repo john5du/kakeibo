@@ -52,9 +52,9 @@
 <Dialog bind:open>
   <DialogContent size="md" class="sm:w-[min(64rem,94vw)] sm:max-w-[64rem]">
     <DialogHeader>
-      <DialogTitle>HKD 池分摊审计明细</DialogTitle>
+      <DialogTitle>HKD 分摊审计</DialogTitle>
       <DialogDescription>
-        共 <span class="num font-mono text-foreground">{allocations.length}</span> 条记录。由引擎每次实时计算生成，展示每笔 HKD 去向如何匹配到具体出金批次。
+        共 <span class="num font-mono text-foreground">{allocations.length}</span> 条，展示 HKD 去向与出金批次的匹配明细。
       </DialogDescription>
     </DialogHeader>
     <DialogBody class="space-y-3">
@@ -90,7 +90,7 @@
       </div>
 
       {#if filteredAuditAllocs.length === 0}
-        <p class="py-10 text-center font-body text-sm text-muted-foreground">暂无匹配的 HKD 分摊记录。</p>
+        <p class="py-10 text-center font-body text-sm text-muted-foreground">暂无分摊记录</p>
       {:else}
         <div class="divide-y divide-border border border-border bg-card [overflow-wrap:anywhere] lg:hidden">
           {#each filteredAuditAllocs as a (`m-${a.usageCode}-${a.batchCode}-${a.legIndex}`)}

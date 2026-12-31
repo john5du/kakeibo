@@ -99,9 +99,9 @@
 <Dialog bind:open>
   <DialogContent size="sm">
     <DialogHeader>
-      <DialogTitle>{editing ? "编辑返现兑换核对" : "新增返现兑换核对快照"}</DialogTitle>
+      <DialogTitle>{editing ? "编辑核对快照" : "新增核对快照"}</DialogTitle>
       <DialogDescription>
-        按渠道独立核对代币返现兑换实得与未兑换折合差额，不反写原池库存。
+        记录渠道累计返现兑换快照，不反写原池库存。
       </DialogDescription>
     </DialogHeader>
     <form onsubmit={submitRecon} oninput={() => (recError = null)} class="flex min-h-0 flex-1 flex-col">
@@ -129,22 +129,22 @@
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="rec-red" class="block font-body text-sm font-medium text-foreground">累计兑换实得 USDC</label>
+            <label for="rec-red" class="block font-body text-sm font-medium text-foreground">已兑实得 USDC</label>
             <Input id="rec-red" type="text" inputmode="decimal" placeholder="0.00" bind:value={recRedeemedUsdc} class="num" required />
           </div>
           <div class="space-y-1.5">
-            <label for="rec-unred" class="block font-body text-sm font-medium text-foreground">未兑换折合 (USD)</label>
+            <label for="rec-unred" class="block font-body text-sm font-medium text-foreground">未兑折合 (USD)</label>
             <Input id="rec-unred" type="text" inputmode="decimal" placeholder="0.00" bind:value={recUnredeemedUsd} class="num" required />
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="rec-tok" class="block font-body text-sm font-medium text-foreground">累计已兑换代币数（选填）</label>
+            <label for="rec-tok" class="block font-body text-sm font-medium text-foreground">已兑代币数（选填）</label>
             <Input id="rec-tok" type="text" inputmode="decimal" placeholder="0.0000" bind:value={recTokenQty} class="num" />
           </div>
           <div class="space-y-1.5">
             <label for="rec-note" class="block font-body text-sm font-medium text-foreground">备注</label>
-            <Input id="rec-note" type="text" placeholder="选填…" bind:value={recNote} />
+            <Input id="rec-note" type="text" placeholder="选填" bind:value={recNote} />
           </div>
         </div>
       </DialogBody>

@@ -117,7 +117,7 @@
           onclick={() => (auditDialogOpen = true)}
         >
           <FileSpreadsheet class="size-3.5" aria-hidden="true" />
-          <span>FIFO 分摊审计 <span class="num ml-0.5 opacity-75 max-[360px]:sr-only">({allocations.length})</span></span>
+          <span>FIFO 审计 <span class="num ml-0.5 opacity-75 max-[360px]:sr-only">({allocations.length})</span></span>
         </Button>
       </div>
     {/if}

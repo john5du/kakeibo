@@ -175,7 +175,7 @@
     <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 sm:px-6">
       <div class="flex flex-wrap items-baseline gap-2">
         <h2 class="font-display text-base font-semibold">资金成本流向</h2>
-        <span class="font-body text-xs text-muted-foreground">投入成本 CNY 守恒拓扑</span>
+        <span class="font-body text-xs text-muted-foreground">CNY 成本守恒</span>
       </div>
 
       <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 font-body text-xs text-muted-foreground">
@@ -289,7 +289,7 @@
               {formatCNY(formatCentsToDecimal(activeLink.costCents))}
             </span>
             <span class="num ml-1 font-mono text-muted-foreground">
-              (占总 {activeLink.shareOfTotalPct.toFixed(1)}% · 占上游 {activeLink.shareOfSourcePct.toFixed(1)}%)
+              (总 {activeLink.shareOfTotalPct.toFixed(1)}% · 上游 {activeLink.shareOfSourcePct.toFixed(1)}%)
             </span>
           </span>
 
@@ -342,14 +342,14 @@
             </span>
           </span>
           <span class="font-body text-muted-foreground">
-            已结转成本
+            已结转
             <span class="num ml-1 font-mono text-foreground">
               {formatCNY(formatCentsToDecimal(graph.realizedCostCents))}
             </span>
             <span class="num ml-0.5 font-mono">({realizedSharePct.toFixed(1)}%)</span>
           </span>
           <span class="font-body text-muted-foreground">
-            未闭环沉淀
+            未闭环
             <span class="num ml-1 font-mono text-foreground">
               {formatCNY(formatCentsToDecimal(graph.holdingCostCents))}
             </span>
@@ -370,7 +370,7 @@
           {/if}
         </div>
         <span class="hidden font-body text-[11px] text-muted-foreground sm:inline">
-          悬停或点击节点 / 流带追踪路径
+          悬停或点击追踪路径
         </span>
       {/if}
     </div>

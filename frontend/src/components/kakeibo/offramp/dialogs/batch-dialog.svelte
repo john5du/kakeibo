@@ -178,7 +178,7 @@
     <DialogHeader>
       <DialogTitle>{editing ? `编辑出金批次 · ${formatBatchLabel(editing)}` : "新增出金批次"}</DialogTitle>
       <DialogDescription>
-        记录从 USDT 统一原池转出的批次。在途期间计入在途出金池，到账 HKD 后请切换为「只到 HKD」或「已完成」。
+        记录原池转出批次；到账后更新状态与金额。
       </DialogDescription>
     </DialogHeader>
 
@@ -245,7 +245,7 @@
             />
           </div>
           <div class="space-y-1.5">
-            <span class="block font-body text-sm font-medium text-foreground">关联成本期次</span>
+            <span class="block font-body text-sm font-medium text-foreground">成本期次</span>
             {#if reversedPeriods.length > 0}
               <Select bind:value={costPeriodCode}>
                 <SelectTrigger aria-label="选择关联成本期次"><span class="num">{costPeriodCode ? formatCostPeriodLabel(costPeriodCode) : "选择期次"}</span></SelectTrigger>
@@ -268,7 +268,7 @@
 
         <div class="almanac-well space-y-3 p-3.5">
           <p class="font-display text-xs font-semibold tracking-wide text-muted-foreground">
-            过程费用与到账（在途时可留空，到账后补全）
+            费用与到账（在途可留空）
           </p>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div class="space-y-1">
@@ -329,13 +329,13 @@
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div class="space-y-1.5">
             <label for="b-pooldate" class="block font-body text-sm font-medium text-foreground">
-              实际入池日（选填）
+              入池日（选填）
             </label>
             <Input id="b-pooldate" type="date" bind:value={effectivePoolDate} class="num" />
           </div>
           <div class="space-y-1.5">
             <label for="b-kcur" class="block font-body text-sm font-medium text-foreground">
-              Kraken 币种（选填）
+              Kraken 币种
             </label>
             <Input
               id="b-kcur"
@@ -353,7 +353,7 @@
 
         <div class="space-y-1.5">
           <label for="b-note" class="block font-body text-sm font-medium text-foreground">备注</label>
-          <Textarea id="b-note" rows={2} placeholder="选填说明…" bind:value={note} />
+          <Textarea id="b-note" rows={2} placeholder="选填" bind:value={note} />
         </div>
       </DialogBody>
 

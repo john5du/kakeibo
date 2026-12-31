@@ -56,12 +56,7 @@
 
 <div class="almanac-sheet overflow-hidden">
   <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-    <div class="space-y-0.5">
-      <h2 class="font-display text-base font-semibold">出金批次台账</h2>
-      <p class="font-body text-xs text-muted-foreground">
-        点击批次日期查看 Kraken / Wise 费用和 FIFO 分摊明细。
-      </p>
-    </div>
+    <h2 class="font-display text-base font-semibold">出金批次</h2>
 
     {#if batches.length > 0}
       <div
@@ -98,7 +93,7 @@
 
   {#if filtered.length === 0}
     <div class="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
-      <p class="font-display text-base font-semibold text-foreground">{batches.length ? "暂无匹配的出金批次" : "暂无出金批次"}</p>
+      <p class="font-display text-base font-semibold text-foreground">{batches.length ? "暂无匹配批次" : "暂无批次"}</p>
     </div>
   {:else}
     <div class="divide-y divide-border">
@@ -208,7 +203,7 @@
                   <p class="num font-mono text-foreground">{formatQty(b.krakenTradeFee, 2)} / {formatQty(b.krakenWithdrawFee, 2)}</p>
                 </div>
                 <div>
-                  <span class="font-body text-muted-foreground">Wise 入金 / 出金费 ({b.derivedKrakenCurrency || "—"} / {b.wiseOutCurrency || "—"})</span>
+                  <span class="font-body text-muted-foreground">Wise 入金 / 费用 ({b.derivedKrakenCurrency || "—"} / {b.wiseOutCurrency || "—"})</span>
                   <p class="num font-mono text-foreground">{formatQty(b.wiseDepositAmount, 2)} / {formatQty(b.wiseFee, 2)}</p>
                 </div>
                 <div>
@@ -216,11 +211,11 @@
                   <p class="num font-mono text-foreground">{formatRate(b.hkdStageRate, 4)}</p>
                 </div>
                 <div>
-                  <span class="font-body text-muted-foreground">入池单价 (CNY/HKD)</span>
+                  <span class="font-body text-muted-foreground">入池单价</span>
                   <p class="num font-mono text-foreground">{formatRate(b.poolUnitCost, 6)}</p>
                 </div>
                 <div>
-                  <span class="font-body text-muted-foreground">原批预留 / FIFO 可分摊</span>
+                  <span class="font-body text-muted-foreground">预留 / FIFO 可分摊</span>
                   <p class="num font-mono text-foreground">{formatQty(b.pinnedReservedHkd, 2)} / {formatQty(b.fifoAvailableHkd, 2)}</p>
                 </div>
               </div>

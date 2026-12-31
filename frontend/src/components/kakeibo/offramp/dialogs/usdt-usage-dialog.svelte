@@ -242,7 +242,7 @@
     <DialogHeader>
       <DialogTitle>{editing ? `编辑 USDT 去向 · ${formatUSDTUsageLabel(editing)}` : "新增 USDT 去向"}</DialogTitle>
       <DialogDescription>
-        记录 USDT 消费去向，按消费月上月末原池均价结转成本；支持从主账本 + 旅行明细一键同步，跨月或跨返现生效日将自动分段。
+        记录 USDT 直刷消费，按上月末原池均价结转。
       </DialogDescription>
     </DialogHeader>
 
@@ -288,7 +288,7 @@
               id="us-rate"
               type="text"
               inputmode="decimal"
-              placeholder="留空按返现规则自动计算"
+              placeholder="留空按规则计算"
               bind:value={lockedCashbackRate}
               class="num"
             />
@@ -299,7 +299,7 @@
           <div class="flex items-start gap-2 border border-info-border bg-info-soft px-3 py-2 font-body text-xs text-info-muted">
             <RefreshCw class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <p class="leading-relaxed">
-              已有 <span class="num font-mono font-medium">{matchedExisting.periodInput}</span>「{matchedExisting.channelCode}」同月同档记录（<span class="num font-mono">{formatCNY(matchedExisting.spendCny)}</span> / <span class="num font-mono">{matchedExisting.grossUsdc} {selectedCurrency}</span>），保存时将自动覆盖刷新。
+              已有 <span class="num font-mono font-medium">{matchedExisting.periodInput}</span>「{matchedExisting.channelCode}」同月同档记录（<span class="num font-mono">{formatCNY(matchedExisting.spendCny)}</span> / <span class="num font-mono">{matchedExisting.grossUsdc} {selectedCurrency}</span>），保存将覆盖。
             </p>
           </div>
         {/if}
@@ -311,8 +311,8 @@
           {accounts}
           currencyLabel={selectedCurrency}
           allowDateRange={true}
-          description="聚合主账本 + 旅行明细中的 USD/USDC/USDT 消费，按月界与返现生效日自动分段，填入后可手工微调。"
-          unmatchedLabel="未填外币原额或币种非 USD/USDC/USDT，未计入上述汇总。"
+          description="拉取主账本与旅行 USD/U 消费，填入后可微调。"
+          unmatchedLabel="未填外币或币种不匹配，未计入。"
           showItemCurrency={true}
           autoSync={!editing}
           hasBoundAccount={Boolean(selectedChannel?.accountId)}
@@ -325,7 +325,7 @@
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <label for="us-usdc" class="block font-body text-sm font-medium text-foreground">毛额 {selectedCurrency}（返现前，最多 3 位小数）</label>
+            <label for="us-usdc" class="block font-body text-sm font-medium text-foreground">毛额 {selectedCurrency}（返现前）</label>
             <Input id="us-usdc" type="text" inputmode="decimal" placeholder="0.000" bind:value={grossUsdc} class="num" required />
           </div>
           <div class="space-y-1.5">
@@ -341,16 +341,16 @@
           </div>
           <div class="pb-1.5 font-body text-xs text-muted-foreground">
             {#if grossSpendPreview}
-              含费实付总额 <span class="num font-mono font-medium text-foreground">{formatCNY(grossSpendPreview)}</span>，用于对照展示不含手续费的汇率与成本差。
+              含费实付 <span class="num font-mono font-medium text-foreground">{formatCNY(grossSpendPreview)}</span>，用于对照不含费汇率与成本差。
             {:else}
-              默认 0；填写后可在资金去向对照查看不含手续费的汇率与成本差。
+              用于对照不含费汇率与成本差。
             {/if}
           </div>
         </div>
 
         <div class="space-y-1.5">
           <label for="us-note" class="block font-body text-sm font-medium text-foreground">备注</label>
-          <Textarea id="us-note" rows={2} placeholder="选填说明…" bind:value={note} />
+          <Textarea id="us-note" rows={2} placeholder="选填" bind:value={note} />
         </div>
       </DialogBody>
 

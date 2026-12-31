@@ -42,7 +42,7 @@
   <DialogContent size="md" class="sm:w-[min(52rem,94vw)] sm:max-w-[52rem]">
     {#if usage}
       <DialogHeader>
-        <DialogTitle>{formatHKDUsageLabel(usage)} · 关联出金批次</DialogTitle>
+        <DialogTitle>{formatHKDUsageLabel(usage)} · 分摊批次</DialogTitle>
         <DialogDescription>
           结算日 <span class="num font-mono text-foreground">{usage.settlementDate || "—"}</span> · {HKD_USAGE_TYPE_LABELS[usage.usageType]}{#if usage.channelCode} · <span class="font-mono text-foreground">{usage.channelCode}</span>{/if} · 共分摊 <span class="num font-mono text-foreground">{usage.allocations.length}</span> 批
         </DialogDescription>
@@ -94,7 +94,7 @@
         {#if hasPaymentFee(usage.feeCny) && usage.grossSpendCny}
           <div class="flex flex-wrap items-baseline justify-between gap-2 border border-dashed border-border bg-surface-subtle/35 px-3.5 py-2 text-xs">
             <span class="font-body text-muted-foreground">
-              不含手续费对照（支付手续费 <span class="num font-mono text-warning-muted">{formatCNY(usage.feeCny)}</span>）
+              不含费对照（费 <span class="num font-mono text-warning-muted">{formatCNY(usage.feeCny)}</span>）
             </span>
             <div class="num flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono">
               <span class="text-muted-foreground">实付 <span class="text-foreground">{formatCNY(usage.grossSpendCny)}</span></span>
@@ -109,7 +109,7 @@
         {/if}
 
         {#if usage.allocations.length === 0}
-          <p class="py-8 text-center font-body text-sm text-muted-foreground">暂无关联出金批次。</p>
+          <p class="py-8 text-center font-body text-sm text-muted-foreground">暂无关联批次</p>
         {:else}
           <div class="divide-y divide-border border border-border bg-card [overflow-wrap:anywhere] lg:hidden">
             {#each usage.allocations as a (`m-${a.batchCode}-${a.legIndex}`)}

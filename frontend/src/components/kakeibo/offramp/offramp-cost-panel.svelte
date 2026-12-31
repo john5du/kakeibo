@@ -37,17 +37,12 @@
 
   <div class="almanac-sheet overflow-hidden">
     <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-      <div class="space-y-0.5">
-        <h2 class="font-display text-base font-semibold">USDT 原池成本表</h2>
-        <p class="font-body text-xs text-muted-foreground">
-          按月移动加权平均核算。点击月份查看累计买入、批次与直刷结转成本。
-        </p>
-      </div>
+      <h2 class="font-display text-base font-semibold">原池成本</h2>
       <div class="flex flex-wrap items-center gap-2">
         {#if periods.length > 1}
           <Button type="button" variant="outline" size="sm" onclick={() => (reverseOrder = !reverseOrder)}>
             <ArrowUpDown class="size-3.5" aria-hidden="true" />
-            <span>{reverseOrder ? "按时间正序" : "按最新倒序"}</span>
+            <span>{reverseOrder ? "时间正序" : "最新倒序"}</span>
           </Button>
         {/if}
         <Button type="button" variant="outline" size="sm" onclick={onAddZeroMonth}>
@@ -61,7 +56,7 @@
       <div class="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
         <p class="font-display text-base font-semibold text-foreground">暂无成本期次</p>
         <p class="max-w-md font-body text-sm text-muted-foreground">
-          先录入每月的 CNY 投入与入池 USDT，系统将自动滚动计算移动加权持仓均价。
+          录入每月买入后自动计算移动加权均价。
         </p>
       </div>
     {:else}
@@ -167,11 +162,11 @@
               <div class="almanac-well px-4 py-3">
                 <div class="grid grid-cols-2 gap-3 text-xs [overflow-wrap:anywhere] sm:grid-cols-3">
                   <div>
-                    <span class="font-body text-muted-foreground">累计投入 CNY</span>
+                    <span class="font-body text-muted-foreground">累计投入</span>
                     <p class="num font-mono text-foreground">{formatCNY(p.cumInvestedCny)}</p>
                   </div>
                   <div>
-                    <span class="font-body text-muted-foreground">累计买入 USDT</span>
+                    <span class="font-body text-muted-foreground">累计买入</span>
                     <p class="num font-mono text-foreground">{formatQty(p.cumPurchasedUsdt, 2)}</p>
                   </div>
                   <div>
@@ -179,15 +174,15 @@
                     <p class="num font-mono text-foreground">{formatRate(p.cumBuyAvg, 4)}</p>
                   </div>
                   <div>
-                    <span class="font-body text-muted-foreground">批次转出成本 CNY</span>
+                    <span class="font-body text-muted-foreground">批次成本</span>
                     <p class="num font-mono text-foreground">{p.batchOutCostCny ? formatCNY(p.batchOutCostCny) : "—"}</p>
                   </div>
                   <div>
-                    <span class="font-body text-muted-foreground">直刷结转成本 CNY</span>
+                    <span class="font-body text-muted-foreground">直刷成本</span>
                     <p class="num font-mono text-foreground">{decimalToNumber(p.directOutCostCny) > 0 ? formatCNY(p.directOutCostCny) : "—"}</p>
                   </div>
                   <div>
-                    <span class="font-body text-muted-foreground">直刷检查状态</span>
+                    <span class="font-body text-muted-foreground">直刷状态</span>
                     <p class="font-body text-foreground">{p.directCheckStatus || "—"}</p>
                   </div>
                 </div>

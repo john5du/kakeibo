@@ -262,16 +262,16 @@
   const addAction = $derived.by(() => {
     switch (activeTab) {
       case "cost":
-        return { label: "新增成本期次", open: () => openAddCost() };
+        return { label: "新增期次", open: () => openAddCost() };
       case "overview":
       case "batches":
-        return { label: "新增出金批次", open: openAddBatch };
+        return { label: "新增批次", open: openAddBatch };
       case "usages":
         return usagesSubView === "usdt"
           ? { label: "新增 USDT 去向", open: openAddUSDT }
           : { label: "新增 HKD 去向", open: openAddHKD };
       case "reconciliations":
-        return { label: "新增核对快照", open: openAddRecon };
+        return { label: "新增快照", open: openAddRecon };
     }
   });
 </script>
@@ -340,7 +340,7 @@
         <Button type="button" size="sm" onclick={() => (monthlySyncDialogOpen = true)}
           class="max-[360px]:gap-1 max-[360px]:px-1 lg:h-10">
           <RefreshCw class="size-3.5" aria-hidden="true" />
-          <span>同步当月去向</span>
+          <span>同步当月</span>
         </Button>
       {/if}
     </div>
@@ -376,10 +376,10 @@
             <Coins class="size-7 text-muted-foreground" aria-hidden="true" />
             <h2 class="text-base">还没有出金记录</h2>
             <p class="max-w-sm text-sm leading-relaxed text-balance text-muted-foreground">
-              先录入买入成本，再记录出金批次和资金去向。这里会汇总持仓和已实现的成本差。
+              录入成本、批次与去向后，这里将汇总持仓与成本差。
             </p>
             <Button type="button" variant="outline" size="sm" class="mt-1" onclick={() => openAddCost(false)}>
-              <Plus class="size-3.5" aria-hidden="true" />新增成本期次
+              <Plus class="size-3.5" aria-hidden="true" />新增期次
             </Button>
           </section>
         {:else if activeTab === "overview"}
@@ -397,7 +397,7 @@
               const label = formatCostPeriodLabel(p.periodCode);
               requestConfirm(
                 `删除成本期次「${label}」？`,
-                "删除后将自动重算后续各期持仓均价；若已有出金批次引用此期次，对应批次将提示「请核成本期次」。",
+                "删除后将重算后续均价，引用该期次的批次需重新核对。",
                 async () => {
                   await deleteOfframpCostPeriod(p.id);
                   emitToast({ level: "success", message: `已删除期次 ${label}` });
@@ -413,7 +413,7 @@
               const label = formatBatchLabel(b);
               requestConfirm(
                 `删除出金批次「${label}」？`,
-                "删除后将重新计算成本池结转与 HKD FIFO 资金分摊。",
+                "删除后将重算成本池与 HKD 分摊。",
                 async () => {
                   await deleteOfframpBatch(b.id);
                   emitToast({ level: "success", message: `已删除批次 ${label}` });
@@ -434,7 +434,7 @@
               const label = formatHKDUsageLabel(u);
               requestConfirm(
                 `删除 HKD 去向「${label}」？`,
-                "删除后将自动重新计算 HKD 池 FIFO 分摊。",
+                "删除后将重算 HKD 分摊。",
                 async () => {
                   await deleteOfframpHKDUsage(u.id);
                   emitToast({ level: "success", message: `已删除 HKD 去向 ${label}` });
@@ -446,7 +446,7 @@
               const label = formatUSDTUsageLabel(u);
               requestConfirm(
                 `删除 USDT 去向「${label}」？`,
-                "删除后将自动重新结转成本池库存与均价。",
+                "删除后将重算原池库存与均价。",
                 async () => {
                   await deleteOfframpUSDTUsage(u.id);
                   emitToast({ level: "success", message: `已删除 USDT 去向 ${label}` });
@@ -461,7 +461,7 @@
             onDelete={(rec) =>
               requestConfirm(
                 `删除 ${rec.reconcileDate} 的返现核对快照？`,
-                "此操作仅影响独立核对台账，不改变原池库存。",
+                "仅删除核对记录，不影响原池库存。",
                 async () => {
                   await deleteOfframpReconciliation(rec.id);
                   emitToast({ level: "success", message: "已删除返现核对快照" });

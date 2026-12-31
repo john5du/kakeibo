@@ -190,12 +190,12 @@
     syncStaleNotice = false;
     const useRange = allowDateRange && syncUseRange;
     if (!useRange && !periodInput.trim()) {
-      syncError = "请先填写月份（YYYY-MM）或日期（YYYY-MM-DD）再同步流水。";
+      syncError = "请先填写月份或日期。";
       syncOpen = true;
       return;
     }
     if (useRange && (!syncStartDate.trim() || !syncEndDate.trim())) {
-      syncError = "请完整填写开始日期和结束日期再同步流水。";
+      syncError = "请填写完整日期区间。";
       syncOpen = true;
       return;
     }
@@ -246,7 +246,7 @@
 <div class="almanac-well space-y-3 p-3.5 [overflow-wrap:anywhere]">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div>
-      <p class="font-display text-sm font-semibold text-foreground">从记账流水同步汇总</p>
+      <p class="font-display text-sm font-semibold text-foreground">同步记账流水</p>
       <p class="font-body text-xs text-muted-foreground">{description}</p>
     </div>
     <Button type="button" variant="outline" size="sm" onclick={runLedgerSync} disabled={syncLoading}>
@@ -286,13 +286,13 @@
     {#if allowDateRange}
       <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-foreground pointer-coarse:min-h-11">
         <input type="checkbox" bind:checked={syncUseRange} class="size-4 accent-[var(--color-accent)]" />
-        <span>按日期区间同步</span>
+        <span>按日期区间</span>
       </label>
     {/if}
 
     <label class="inline-flex cursor-pointer items-center gap-1.5 font-body text-foreground pointer-coarse:min-h-11">
       <input type="checkbox" bind:checked={syncIncludeTrips} class="size-4 accent-[var(--color-accent)]" />
-      <span>包含旅行明细消费</span>
+      <span>含旅行明细</span>
     </label>
   </div>
 
@@ -305,7 +305,7 @@
 
   {#if syncStaleNotice && !activePreview && !syncError}
     <div class="border border-border bg-card px-3 py-2 font-body text-xs text-muted-foreground">
-      同步条件已变更，旧预览已失效，请点击「拉取流水」重新获取。
+      条件已变，请重新拉取。
     </div>
   {/if}
 
@@ -318,7 +318,7 @@
         class="flex min-h-[4.5rem] items-center gap-2 border-t border-border pt-2.5 font-body text-xs text-muted-foreground"
       >
         <Spinner class="size-3.5" />
-        <span>正在从记账流水同步汇总…</span>
+        <span>正在拉取流水…</span>
       </div>
     {:else if activePreview}
       <div class="space-y-2.5 border-t border-border pt-2.5">
@@ -361,15 +361,15 @@
                 <div>
                   <p class="font-medium">
                     {#if activePreview.crossesMonth && activePreview.crossesRateChange}
-                      所选区间跨越自然月与返现率生效日，已拆分为 {activePreview.segments.length} 段
+                      跨月且跨返现生效日，已拆分为 {activePreview.segments.length} 段
                     {:else if activePreview.crossesRateChange}
-                      所选区间跨越返现率生效日，已拆分为 {activePreview.segments.length} 段
+                      跨返现生效日，已拆分为 {activePreview.segments.length} 段
                     {:else}
-                      所选区间跨越多个自然月，已拆分为 {activePreview.segments.length} 段
+                      跨自然月，已拆分为 {activePreview.segments.length} 段
                     {/if}
                   </p>
                   <p class="mt-0.5 opacity-90">
-                    请逐段点击「填入此段」，{canBatchSave ? "或直接一键分条保存全部段落。" : "或手动核对锁定返现率。"}
+                    逐段填入，{canBatchSave ? "或一键分条保存。" : "或手动锁定返现率。"}
                   </p>
                 </div>
               </div>
@@ -428,7 +428,7 @@
           </div>
         {:else if singleSegment && (activePreview.crossesRateChange || activePreview.crossesMonth)}
           <div class="border border-border bg-card px-2.5 py-1.5 font-body text-xs text-muted-foreground">
-            仅 <span class="num text-foreground">{singleSegment.startDate} ~ {singleSegment.endDate}</span> 存在匹配消费，填入日期将自动设为 <span class="num font-medium text-foreground">{singleSegment.periodInput}</span>。
+            仅 <span class="num text-foreground">{singleSegment.startDate} ~ {singleSegment.endDate}</span> 有匹配消费，日期将设为 <span class="num font-medium text-foreground">{singleSegment.periodInput}</span>。
           </div>
         {/if}
 

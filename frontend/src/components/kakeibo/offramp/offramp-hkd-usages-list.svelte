@@ -72,12 +72,7 @@
 
 <div class="almanac-sheet overflow-hidden">
   <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-    <div class="space-y-0.5">
-      <h2 class="font-display text-base font-semibold">HKD 去向</h2>
-      <p class="font-body text-xs text-muted-foreground">
-        刷卡消费返现截断抵扣净用量后按入池顺序 FIFO 分摊。
-      </p>
-    </div>
+    <h2 class="font-display text-base font-semibold">HKD 去向</h2>
 
     {#if hkdUsages.length > 0}
       <div class="flex flex-wrap items-center gap-2">
@@ -88,7 +83,7 @@
               bind:checked={showExFeeCompare}
               class="size-3.5 accent-[var(--color-accent)]"
             />
-            <span>不含手续费对照</span>
+            <span>不含费对照</span>
             <span class="num font-mono text-[11px] text-muted-foreground">({hkdFeeCount})</span>
           </label>
         {/if}
@@ -128,7 +123,7 @@
 
   {#if filteredHKD.length === 0}
     <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <p class="font-body text-sm text-muted-foreground">{hkdUsages.length ? "暂无匹配的 HKD 去向记录。" : "暂无 HKD 去向记录。"}</p>
+      <p class="font-body text-sm text-muted-foreground">{hkdUsages.length ? "暂无匹配记录" : "暂无记录"}</p>
     </div>
   {:else}
     <div class="divide-y divide-border">

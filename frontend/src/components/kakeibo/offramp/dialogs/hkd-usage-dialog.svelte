@@ -328,7 +328,7 @@
     <DialogHeader>
       <DialogTitle>{editing ? `编辑 HKD 去向 · ${formatHKDUsageLabel(editing)}` : "新增 HKD 去向"}</DialogTitle>
       <DialogDescription>
-        记录 HKD 池刷卡消费、换成 CNY 或计划换汇；消费支持从主账本 + 旅行明细一键同步，默认按入池顺序 FIFO 分摊。
+        记录 HKD 消费或换汇，默认按 FIFO 分摊。
       </DialogDescription>
     </DialogHeader>
 
@@ -405,7 +405,7 @@
                 id="hk-lockrate"
                 type="text"
                 inputmode="decimal"
-                placeholder="留空按返现规则自动计算"
+                placeholder="留空按规则计算"
                 bind:value={lockedCashbackRate}
                 class="num"
               />
@@ -416,7 +416,7 @@
             <div class="flex items-start gap-2 border border-info-border bg-info-soft px-3 py-2 font-body text-xs text-info-muted">
               <RefreshCw class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <p class="leading-relaxed">
-                已有 <span class="num font-mono font-medium">{matchedExisting.periodInput}</span>「{matchedExisting.channelCode}」同月同档记录（<span class="num font-mono">{formatCNY(matchedExisting.spendCny ?? "0.00")}</span> / <span class="num font-mono">{matchedExisting.usedHkd ?? "0.00"} HKD</span>），保存时将自动覆盖刷新。
+                已有 <span class="num font-mono font-medium">{matchedExisting.periodInput}</span>「{matchedExisting.channelCode}」同月同档记录（<span class="num font-mono">{formatCNY(matchedExisting.spendCny ?? "0.00")}</span> / <span class="num font-mono">{matchedExisting.usedHkd ?? "0.00"} HKD</span>），保存将覆盖。
               </p>
             </div>
           {/if}
@@ -427,8 +427,8 @@
             {periodInput}
             {accounts}
             currencyLabel="HKD"
-            description="聚合主账本 + 旅行明细中的 HKD 消费，按月界与返现生效日自动分段，填入后可手工微调。"
-            unmatchedLabel="未填外币原额或币种非 HKD，未计入上述汇总。"
+            description="拉取主账本与旅行 HKD 消费，填入后可微调。"
+            unmatchedLabel="未填外币或非 HKD，未计入。"
             autoSync={!editing}
             hasBoundAccount={Boolean(selectedChannel?.accountId)}
             canBatchSave={!editing && entryMode === "auto" && usageType === "card_spend"}
@@ -469,7 +469,7 @@
           {:else}
             <div class="space-y-1.5">
               <label for="hk-fxcny" class="block font-body text-sm font-medium text-foreground">
-                {usageType === "planned_fx" ? "换汇到账 CNY（计划阶段留空）" : "换汇到账 CNY"}
+                {usageType === "planned_fx" ? "到账 CNY（计划留空）" : "换汇到账 CNY"}
               </label>
               <Input
                 id="hk-fxcny"
@@ -498,9 +498,9 @@
             </div>
             <div class="pb-1.5 font-body text-xs text-muted-foreground">
               {#if grossSpendPreview}
-                含费实付总额 <span class="num font-mono font-medium text-foreground">{formatCNY(grossSpendPreview)}</span>，用于对照展示不含手续费的汇率与成本差。
+                含费实付 <span class="num font-mono font-medium text-foreground">{formatCNY(grossSpendPreview)}</span>，用于对照不含费汇率与成本差。
               {:else}
-                默认 0；填写后可在资金去向对照查看不含手续费的汇率与成本差。
+                用于对照不含费汇率与成本差。
               {/if}
             </div>
           </div>
@@ -547,7 +547,7 @@
               <div class="space-y-2">
                 <div class="flex items-center justify-between">
                   <span class="font-body text-xs text-muted-foreground">
-                    跨多个原批次拆分（如仅归属单批则无需添加）
+                    多批次拆分（单批留空）
                   </span>
                   <Button
                     type="button"
@@ -557,7 +557,7 @@
                     onclick={addPinnedSplit}
                   >
                     <Plus class="size-3.5" aria-hidden="true" />
-                    <span>添加拆分配额</span>
+                    <span>添加拆分</span>
                   </Button>
                 </div>
                 {#each pinnedSplits as sp, idx (idx)}
@@ -598,7 +598,7 @@
 
         <div class="space-y-1.5">
           <label for="hk-note" class="block font-body text-sm font-medium text-foreground">备注</label>
-          <Textarea id="hk-note" rows={2} placeholder="选填说明…" bind:value={note} />
+          <Textarea id="hk-note" rows={2} placeholder="选填" bind:value={note} />
         </div>
 
         {#if entryMode === "pending_audit" || auditNote}

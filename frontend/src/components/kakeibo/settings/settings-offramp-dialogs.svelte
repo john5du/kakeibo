@@ -207,9 +207,9 @@
 <Dialog bind:open={channelDialogOpen}>
   <DialogContent size="sm">
     <DialogHeader>
-      <DialogTitle>{editingChannel ? `配置渠道 ${editingChannel.code}` : "新增出金消费渠道"}</DialogTitle>
+      <DialogTitle>{editingChannel ? `配置渠道 ${editingChannel.code}` : "新增渠道"}</DialogTitle>
       <DialogDescription>
-        绑定 Kakeibo 外币账户后，在新增资金去向时可一键同步主账本 + 旅行明细消费汇总。
+        绑定外币账户以支持一键同步消费。
       </DialogDescription>
     </DialogHeader>
     <form onsubmit={submitChannel} oninput={() => (chError = null)} class="flex min-h-0 flex-1 flex-col">
@@ -259,13 +259,13 @@
               class="num"
             />
             <p class="font-body text-[11px] text-muted-foreground">
-              {chScope === "hkd" ? "HKD 池仅支持匹配 HKD" : "仅支持等值币种：USD, USDC, USDT"}
+              {chScope === "hkd" ? "仅匹配 HKD" : "仅支持 USD / USDC / USDT"}
             </p>
           </div>
         </div>
 
         <div class="space-y-1.5">
-          <span class="block font-body text-sm font-medium text-foreground">绑定 Kakeibo 记账账户</span>
+          <span class="block font-body text-sm font-medium text-foreground">绑定记账账户</span>
           <Select bind:value={chAccountId}>
             <SelectTrigger aria-label="选择绑定记账账户">
               <span>
@@ -285,7 +285,7 @@
             </SelectContent>
           </Select>
           <p class="font-body text-[11px] text-muted-foreground">
-            每个记账账户仅可绑定一个出金渠道，避免同步当月去向时重复计入。
+            每个账户仅可绑定一个渠道。
           </p>
         </div>
       </DialogBody>
@@ -306,7 +306,7 @@
     <DialogHeader>
       <DialogTitle>{editingRule ? "编辑返现规则" : "新增返现规则"}</DialogTitle>
       <DialogDescription>
-        调整返现率时请保留历史记录并按新日期追加，系统将自动按生效日期分段核算。
+        调档请按新生效日追加，系统自动分段核算。
       </DialogDescription>
     </DialogHeader>
     <form onsubmit={submitRule} oninput={() => (rError = null)} class="flex min-h-0 flex-1 flex-col">
@@ -334,7 +334,7 @@
         </div>
         <div class="space-y-1.5">
           <label for="rule-note" class="block font-body text-sm font-medium text-foreground">备注</label>
-          <Input id="rule-note" type="text" placeholder="选填说明…" bind:value={rNote} />
+          <Input id="rule-note" type="text" placeholder="选填" bind:value={rNote} />
         </div>
       </DialogBody>
       <DialogFooter error={rError}>

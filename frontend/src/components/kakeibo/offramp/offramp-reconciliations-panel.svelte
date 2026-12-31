@@ -50,13 +50,13 @@
   <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
     <div class="space-y-0.5">
       <div class="flex items-baseline gap-2">
-        <h2 class="font-display text-base font-semibold">返现代币兑换核对</h2>
+        <h2 class="font-display text-base font-semibold">返现核对</h2>
         {#if reconciliations.length > 0}
           <span class="num font-mono text-xs text-muted-foreground">{reconciliations.length} 条</span>
         {/if}
       </div>
       <p class="font-body text-xs text-muted-foreground">
-        每次核对新增一条累计快照，按渠道独立跟踪代币兑换磨损与平均兑换价格，不反写原池库存。
+        累计快照，不反写原池库存。
       </p>
     </div>
 
@@ -103,7 +103,7 @@
 
   {#if !latestRecon}
     <div class="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
-      <p class="font-display text-base font-semibold text-foreground">暂无返现兑换核对记录</p>
+      <p class="font-display text-base font-semibold text-foreground">暂无核对记录</p>
     </div>
   {:else}
     <!-- Latest Snapshot Summary -->
@@ -129,21 +129,21 @@
 
       <div class="grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4">
         <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
-          <p class="font-body text-[11px] text-muted-foreground">App 累计返现 (USD)</p>
+          <p class="font-body text-[11px] text-muted-foreground">App 累计返现</p>
           <p class="num font-mono text-base font-medium text-foreground sm:text-lg">{formatQty(latestRecon.appTotalCashbackUsd, 2)}</p>
         </div>
         <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
-          <p class="font-body text-[11px] text-muted-foreground">累计实得 USDC / 未兑换</p>
+          <p class="font-body text-[11px] text-muted-foreground">已兑 USDC / 未兑</p>
           <p class="num font-mono text-base font-medium text-foreground sm:text-lg">{formatQty(latestRecon.redeemedUsdc, 2)}</p>
           <p class="num font-mono text-xs text-muted-foreground">未兑 {formatQty(latestRecon.unredeemedUsd, 2)} USD</p>
         </div>
         <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
-          <p class="font-body text-[11px] text-muted-foreground">差额 (USD) / 较基准</p>
+          <p class="font-body text-[11px] text-muted-foreground">差额 / 较基准</p>
           <p class="num font-mono text-base font-medium text-foreground sm:text-lg">{formatQty(latestRecon.diffUsd, 2)}</p>
           <p class="num font-mono text-xs text-muted-foreground">较基准 {formatQty(latestRecon.diffFromBaselineUsd, 2)}</p>
         </div>
         <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
-          <p class="font-body text-[11px] text-muted-foreground">已兑换代币 / 均价</p>
+          <p class="font-body text-[11px] text-muted-foreground">已兑代币 / 均价</p>
           <p class="num font-mono text-base font-medium text-foreground sm:text-lg">
             {latestRecon.redeemedTokenQty ? formatQty(latestRecon.redeemedTokenQty, 2) : "—"}
           </p>
@@ -158,7 +158,7 @@
     {#if olderRecons.length > 0}
       <div class="border-t border-border">
         <div class="bg-surface-subtle/35 px-4 py-2 font-display text-xs font-medium text-muted-foreground sm:px-6">
-          历史核对快照（<span class="num">{olderRecons.length}</span> 条）
+          历史快照（<span class="num">{olderRecons.length}</span>）
         </div>
         <div class="divide-y divide-border border-t border-border">
           {#each olderRecons as rec (rec.id)}
