@@ -20,7 +20,7 @@
   import { Button } from "@/components/ui/button";
   import { fetchBootstrapData, fetchMonthlyAnalytics, fetchTrips, fetchYearlyAnalytics } from "@/lib/api";
   import { ledgerToday, setLedgerTimezone } from "@/lib/format";
-  import { APP_VERSION } from "@/lib/app-version";
+  import { APP_VERSION, GITHUB_REPO_URL } from "@/lib/app-version";
   import ThemeToggle from "@/components/theme-toggle.svelte";
   import {
     invalidateLedgerViewCache,
@@ -536,7 +536,15 @@
   <footer class="hidden border-t border-border bg-paper-2 md:block">
     <div class="mx-auto flex max-w-[1320px] items-center justify-between page-gutter py-3 text-sm text-muted-foreground">
       <span class="mr-4 truncate font-body">{bootstrap?.settings.bookName ?? "家计簿"}，个人单账本</span>
-      <span class="num font-mono text-xs">{`v${meta.version ?? APP_VERSION}`}</span>
+      <a
+        href={GITHUB_REPO_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`GitHub 仓库（v${meta.version ?? APP_VERSION}）`}
+        class="num surface-transition focus-ring font-mono text-xs underline-offset-4 hover:text-foreground hover:underline"
+      >
+        {`v${meta.version ?? APP_VERSION}`}
+      </a>
     </div>
   </footer>
 
