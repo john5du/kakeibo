@@ -238,7 +238,7 @@
     const effectiveDirection: Direction = isTripMode ? "expense" : direction;
     const entry = entryPayload(draft, effectiveDirection);
     if (!entry.categoryId) {
-      formError = isTripMode ? "请选择支出分类。" : "请选择分类。";
+      formError = "请选择分类。";
       return;
     }
     if (!entry.accountId) {
@@ -314,10 +314,8 @@
           设置每月自动写入主账本的时间与收支内容
         {:else if editing}
           修改主账本流水记录
-        {:else if isTripMode}
-          旅行消费将在结账后计入主账。
         {:else}
-          记入主账本
+          主账本可记收入和支出。旅行只记支出，结账时将净额计入主账本。
         {/if}
       </DialogDescription>
     </DialogHeader>
@@ -390,6 +388,8 @@
               <div class="min-w-0">
                 <div class="font-body text-sm font-medium text-foreground">记入旅行</div>
                 <p
+                  id="tx-trip-hint"
+                  aria-live="polite"
                   class={cn(
                     "font-body text-xs [overflow-wrap:anywhere]",
                     isTrip && !activeTrip && !tripsLoading
@@ -397,16 +397,12 @@
                       : "text-muted-foreground"
                   )}
                 >
-                  {#if isTrip}
-                    {#if activeTrip}
-                      本笔支出将记入「{activeTrip.name}」
-                    {:else if tripsLoading}
-                      正在检查进行中的旅行…
-                    {:else}
-                      暂无进行中的旅行，请先新建旅行或关闭此选项。
-                    {/if}
-                  {:else if activeTrip}
-                    开启后记入「{activeTrip.name}」
+                  {#if activeTrip}
+                    {isTrip ? "将全额记入" : "开启后记入"}「{activeTrip.name}」
+                  {:else if tripsLoading}
+                    正在检查进行中的旅行…
+                  {:else if isTrip}
+                    暂无进行中的旅行，请先新建旅行或关闭此选项。
                   {:else}
                     暂无进行中的旅行
                   {/if}
@@ -418,6 +414,7 @@
               checked={isTrip}
               onCheckedChange={handleTripToggle}
               aria-label="记入旅行"
+              aria-describedby="tx-trip-hint"
             />
           </div>
         {/if}
@@ -426,7 +423,7 @@
         <div class={cn("grid gap-3", !recurring && "grid-cols-1 items-start sm:grid-cols-2")}>
           <div class="min-w-0 space-y-1.5">
             <label for="tx-amount" class="block font-body text-sm font-medium text-foreground">
-              {isTripMode ? "消费全额（CNY）" : "金额（CNY）"}
+              金额（CNY）
             </label>
             <div class="relative">
               <span
@@ -452,7 +449,7 @@
           {#if !recurring}
             <DateTimeField
               id="tx-time"
-              label={`${isTripMode ? "消费时间" : "交易时间"}${ledgerTimezoneLabel()}`}
+              label={`交易时间${ledgerTimezoneLabel()}`}
               bind:value={occurredAt}
               dialogOpen={open}
             />
@@ -472,11 +469,7 @@
         {/if}
 
         <!-- Category Picker Grid -->
-        <CategoryPicker
-          label={isTripMode ? "支出分类" : "分类"}
-          categories={availableCategories}
-          bind:categoryId={draft.categoryId}
-        />
+        <CategoryPicker categories={availableCategories} bind:categoryId={draft.categoryId} />
 
         <PaymentFields
           bind:draft
@@ -485,7 +478,6 @@
           direction={isTripMode ? "expense" : direction}
           invalid={amountError?.field === "foreign"}
           feeInvalid={amountError?.field === "fee"}
-          isTrip={isTripMode}
           recurring={Boolean(recurring)}
           enableSuggestions
           {suggestions}
@@ -503,7 +495,7 @@
           {#if submitting}
             <Spinner class="size-4" />
           {/if}
-          <span>{editTarget ? "保存修改" : recurring ? "添加自动记账" : isTripMode ? "记入旅行" : "确认记账"}</span>
+          <span>{editTarget ? "保存修改" : recurring ? "添加自动记账" : "确认记账"}</span>
         </Button>
       </DialogFooter>
     </form>

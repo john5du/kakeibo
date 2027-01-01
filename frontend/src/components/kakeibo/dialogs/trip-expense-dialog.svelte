@@ -96,11 +96,11 @@
     }
     const entry = entryPayload(draft, "expense");
     if (!entry.categoryId) {
-      formError = "请选择支出分类。";
+      formError = "请选择分类。";
       return;
     }
     if (!entry.accountId) {
-      formError = "请选择支付账户。";
+      formError = "请选择账户。";
       return;
     }
 
@@ -118,7 +118,7 @@
         emitToast({ level: "success", message: "旅行明细已更新" });
       } else {
         await createTripExpense(tripId, payload);
-        emitToast({ level: "success", message: "已记入旅行明细" });
+        emitToast({ level: "success", message: `已记入旅行「${tripName}」` });
       }
       open = false;
       onSaved();
@@ -133,9 +133,9 @@
 <Dialog bind:open>
   <DialogContent size="md" busy={submitting}>
     <DialogHeader>
-      <DialogTitle>{editing ? "编辑旅行明细" : "记一笔旅行消费"}</DialogTitle>
+      <DialogTitle>{editing ? "编辑旅行明细" : "记一笔"}</DialogTitle>
       <DialogDescription>
-        <span class="block truncate" title={tripName}>{tripName}</span>
+        <span class="block truncate" title={tripName}>{editing ? tripName : `全额记入旅行「${tripName}」`}</span>
       </DialogDescription>
     </DialogHeader>
 
@@ -144,7 +144,7 @@
         <div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
           <div class="min-w-0 space-y-1.5">
             <label for="trip-exp-amount" class="block font-body text-sm font-medium text-foreground">
-              消费全额（CNY）
+              金额（CNY）
             </label>
             <div class="relative">
               <span
@@ -169,13 +169,13 @@
 
           <DateTimeField
             id="trip-exp-time"
-            label={`消费时间${ledgerTimezoneLabel()}`}
+            label={`交易时间${ledgerTimezoneLabel()}`}
             bind:value={occurredAt}
             dialogOpen={open}
           />
         </div>
 
-        <CategoryPicker label="支出分类" categories={expenseCategories} bind:categoryId={draft.categoryId} />
+        <CategoryPicker categories={expenseCategories} bind:categoryId={draft.categoryId} />
 
         <PaymentFields
           bind:draft
@@ -184,7 +184,6 @@
           direction="expense"
           invalid={amountError?.field === "foreign"}
           feeInvalid={amountError?.field === "fee"}
-          isTrip
           noteId="trip-exp-note"
           feeId="trip-exp-fee"
           foreignId="trip-exp-foreign"

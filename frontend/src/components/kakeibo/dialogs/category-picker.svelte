@@ -2,15 +2,14 @@
   import type { Category } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
-  let { categories, categoryId = $bindable(), label }: {
+  let { categories, categoryId = $bindable() }: {
     categories: Category[];
     categoryId: string;
-    label: string;
   } = $props();
 </script>
 
 <fieldset class="min-w-0 space-y-1.5">
-  <legend class="font-body text-sm font-medium">{label}</legend>
+  <legend class="font-body text-sm font-medium">分类</legend>
   <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
     {#each categories as category (category.id)}
       {const selected = $derived(categoryId === String(category.id))}

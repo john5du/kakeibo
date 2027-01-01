@@ -25,7 +25,6 @@
     availableAccounts,
     currencyChoices,
     direction = "expense",
-    isTrip,
     recurring = false,
     enableSuggestions = false,
     suggestions = [],
@@ -42,7 +41,6 @@
     availableAccounts: Account[];
     currencyChoices: string[];
     direction?: Direction;
-    isTrip: boolean;
     recurring?: boolean;
     enableSuggestions?: boolean;
     suggestions?: NoteSuggestion[];
@@ -162,7 +160,7 @@
 {#if availableAccounts.length > 0 && availableAccounts.length <= 6}
   <fieldset class="min-w-0 space-y-1.5">
     <legend class="font-body text-sm font-medium text-foreground">
-      {isTrip ? "支付账户" : "账户"}
+      账户
     </legend>
     <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3 max-sm:[&>button:last-child:nth-child(odd)]:col-span-2">
       {#each availableAccounts as acc (acc.id)}
@@ -204,7 +202,7 @@
 {:else}
   <div class="space-y-1.5">
     <span class="block font-body text-sm font-medium text-foreground">
-      {isTrip ? "支付账户" : "账户"}
+      账户
     </span>
     <Select
       value={draft.accountId}
@@ -215,7 +213,7 @@
         label: `${a.name} (${a.defaultCurrency})`
       }))}
     >
-      <SelectTrigger aria-label={isTrip ? "选择支付账户" : "选择账户"}>
+      <SelectTrigger aria-label="选择账户">
         <span class="flex min-w-0 items-center gap-1.5 max-md:flex-wrap">
           {#if selectedAccount}
             <span class="md:truncate">{selectedAccount.name}</span>
@@ -373,7 +371,7 @@
   <Input
     id={noteId}
     type="text"
-    placeholder={recurring ? "例如：房租、工资、会员订阅" : isTrip ? "例如：酒店住宿、JR Pass、特色晚餐…" : "例如：午餐、停车费、话费…"}
+    placeholder={recurring ? "例如：房租、工资、会员订阅" : "例如：午餐、停车费、话费…"}
     bind:value={draft.note}
   />
   {#if enableSuggestions}
@@ -451,7 +449,7 @@
           aria-describedby={invalid ? errorId : undefined}
           type="text"
           inputmode="decimal"
-          placeholder={isTrip ? "例如：19.38" : "例如：6.88"}
+          placeholder="例如：6.88"
           bind:value={draft.foreignAmount}
           size="sm"
           class="num font-mono"
