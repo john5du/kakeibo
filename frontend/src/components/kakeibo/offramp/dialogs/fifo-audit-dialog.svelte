@@ -1,12 +1,10 @@
 <script lang="ts">
   import AllocationList from "@/components/kakeibo/offramp/allocation-list.svelte";
-  import { Button } from "@/components/ui/button";
   import {
     Dialog,
     DialogBody,
     DialogContent,
     DialogDescription,
-    DialogFooter,
     DialogHeader,
     DialogTitle
   } from "@/components/ui/dialog";
@@ -40,7 +38,7 @@
         共 <span class="num font-mono text-foreground">{allocations.length}</span> 条，展示 HKD 去向与出金批次的匹配明细。
       </DialogDescription>
     </DialogHeader>
-    <DialogBody class="space-y-3">
+    <DialogBody class="space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div
           {@attach slidingIndicator()}
@@ -78,8 +76,5 @@
         <AllocationList allocations={filteredAuditAllocs} {resolveBatchDisplay} showUsage />
       {/if}
     </DialogBody>
-    <DialogFooter>
-      <Button type="button" variant="outline" onclick={() => (open = false)}>关闭</Button>
-    </DialogFooter>
   </DialogContent>
 </Dialog>

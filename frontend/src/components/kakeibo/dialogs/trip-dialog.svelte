@@ -68,7 +68,7 @@
 </script>
 
 <Dialog bind:open>
-  <DialogContent size="sm">
+  <DialogContent size="sm" busy={submitting}>
     <DialogHeader>
       <DialogTitle>{editing ? "编辑旅行" : "新建旅行"}</DialogTitle>
       <DialogDescription>
@@ -105,9 +105,6 @@
       </DialogBody>
 
       <DialogFooter error={formError}>
-        <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={submitting}>
           {#if submitting}
             <Spinner class="size-4" />

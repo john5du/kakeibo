@@ -30,11 +30,17 @@ The locked design system for Kakeibo. Every Hallmark run reads this first and al
 - `Hanken Grotesk` sets headings, nav links, tabs, and buttons; `Newsreader` sets body copy, labels, badges, captions, and table heads at `--text-sm` (`14px`); `IBM Plex Mono` with `tabular-nums` sets numerals, currencies, dates/times, and code only.
 
 ## Controls
-- Primary: filled chart magenta (`--color-accent` / `--color-accent-ink`), `6px` radius, `36px` (`40px` at `lg+`), strictly one filled primary per screen (masthead quick-add on main-ledger views; view-primary CTA on Trips, Trip Detail, and Settings; dialogs count as their own screen).
+- Primary: filled chart magenta (`--color-accent` / `--color-accent-ink`), `6px` radius, `36px` (`40px` at `lg+`), one filled primary per desktop screen. Mobile keeps a circular quick-add button at the top right across views.
 - Secondary: `1px` ink hairline outline (`outline`) or `--color-paper-2` tinted button (`secondary`), aligned heights beside adjacent inputs; coarse-pointer hit target minimum `44px` (`2.75rem`), mobile tab targets `48px`.
 - Cards, charts, standalone wells, dialogs and menus use an `8px` outer radius (`--radius-card`). Bottom sheets round only the top corners. Table cells, calendar days and internal dividers stay square.
-- Cards, chart frames and standalone wells use the same `1px` border (`--color-rule`) on all four sides. Keep the `2px` rules on navigation bars and major table dividers.
+- Cards, chart frames and standalone wells use the same `1px` border (`--color-rule`) on all four sides. Keep the `2px` rules on desktop navigation and major table dividers.
 - Buttons, inputs, select triggers, segmented controls and toasts use a `6px` radius (`--radius-pill`). Keep the `1px`/`2px` ink rules, zero drop shadows and instant inset `:focus-visible` outline (`2px solid var(--color-focus)`).
+
+## Mobile navigation and dialogs
+- Below `48rem`, use the page background for the sticky masthead with no bottom rule. Center the app icon and period or page title between circular `44px` controls.
+- The left menu opens a settings drawer covering 75% of the viewport up to `22rem`. Shift the masthead, workspace and floating navigation together. Keep theme and sign-out actions below the scrollable list of settings.
+- Float the three main tabs in a translucent capsule above the bottom safe area. Use a tinted sliding pill for the current page. Keep in-page segmented controls at the standard `6px` radius.
+- Use one circular close control in the upper right of each dialog. Reserve the footer for a single action, full width on phones. Read-only sheets omit the footer.
 
 ## Motion
 - Character: still; state changes only (`--dur-micro: 120ms`, `--dur-short: 220ms`, `prefers-reduced-motion: reduce` respected). No decorative page reveals, no bounce, no chart area gradients.

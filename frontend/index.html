@@ -26,7 +26,8 @@
         const updateThemeColor = (isDark) => {
           const meta = document.getElementById("kakeibo-theme-color");
           if (meta) {
-            meta.setAttribute("content", isDark ? "#11181e" : "#e5eaef");
+            const mobile = window.matchMedia && window.matchMedia("(width < 48rem)").matches;
+            meta.content = mobile ? (isDark ? "#070d12" : "#c4ccd2") : (isDark ? "#11181e" : "#e5eaef");
           }
         };
         try {

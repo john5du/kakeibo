@@ -265,7 +265,7 @@
 
 <!-- Account Create/Edit Dialog -->
 <Dialog bind:open={accDialogOpen}>
-  <DialogContent size="sm">
+  <DialogContent size="sm" busy={accSaving}>
     <DialogHeader>
       <DialogTitle>{editingAcc ? "编辑账户" : "新增账户"}</DialogTitle>
       <DialogDescription>外币账户自动显示原币输入，可按需配置手续费。</DialogDescription>
@@ -368,9 +368,6 @@
         </div>
       </DialogBody>
       <DialogFooter error={accFormError}>
-        <Button type="button" variant="outline" disabled={accSaving} onclick={() => (accDialogOpen = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={accSaving}>
           {#if accSaving}
             <Spinner class="size-4" />

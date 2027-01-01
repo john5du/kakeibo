@@ -256,7 +256,7 @@
 </script>
 
 <Dialog bind:open>
-  <DialogContent size="md">
+  <DialogContent size="md" busy={submitting || batchSaving}>
     <DialogHeader>
       <DialogTitle>{editing ? `编辑 HKD 去向 · ${formatHKDUsageLabel(editing)}` : "新增 HKD 去向"}</DialogTitle>
       <DialogDescription>
@@ -468,9 +468,6 @@
       </DialogBody>
 
       <DialogFooter error={formError}>
-        <Button type="button" variant="outline" disabled={submitting || batchSaving} onclick={() => (open = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={submitting || batchSaving}>
           {#if submitting}<Spinner class="size-4" />{/if}
           <span>{editing ? "保存修改" : matchedExisting ? "刷新已有记录" : "保存记录"}</span>

@@ -10,6 +10,7 @@
   --space-lg: 24px;
   --space-2xl: 64px;
   --space-3xl: 96px;
+  --settings-drawer-width: min(75vw, 22rem);
 
   /* App-screen fixed type scale (1.2 ratio) */
   --text-xs: 0.75rem;

@@ -205,7 +205,7 @@
 
 <!-- 1. Channel Binding / Create Dialog -->
 <Dialog bind:open={channelDialogOpen}>
-  <DialogContent size="sm">
+  <DialogContent size="sm" busy={chBusy}>
     <DialogHeader>
       <DialogTitle>{editingChannel ? `配置渠道 ${editingChannel.code}` : "新增渠道"}</DialogTitle>
       <DialogDescription>
@@ -290,7 +290,6 @@
         </div>
       </DialogBody>
       <DialogFooter error={chError}>
-        <Button type="button" variant="outline" disabled={chBusy} onclick={() => (channelDialogOpen = false)}>取消</Button>
         <Button type="submit" disabled={chBusy}>
           {#if chBusy}<Spinner class="size-4" />{/if}
           <span>保存配置</span>
@@ -302,7 +301,7 @@
 
 <!-- 2. Cashback Rate Rule Dialog -->
 <Dialog bind:open={ruleDialogOpen}>
-  <DialogContent size="sm">
+  <DialogContent size="sm" busy={rBusy}>
     <DialogHeader>
       <DialogTitle>{editingRule ? "编辑返现规则" : "新增返现规则"}</DialogTitle>
       <DialogDescription>
@@ -338,7 +337,6 @@
         </div>
       </DialogBody>
       <DialogFooter error={rError}>
-        <Button type="button" variant="outline" disabled={rBusy} onclick={() => (ruleDialogOpen = false)}>取消</Button>
         <Button type="submit" disabled={rBusy}>
           {#if rBusy}<Spinner class="size-4" />{/if}
           <span>保存规则</span>

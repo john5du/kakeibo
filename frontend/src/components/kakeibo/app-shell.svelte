@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
+    ArrowLeft,
     ArrowLeftRight,
     BookOpen,
     CalendarDays,
@@ -15,6 +16,8 @@
   import DevBanner from "@/components/dev-banner.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import MobileHeaderMenu from "@/components/kakeibo/mobile-header-menu.svelte";
+  import MobilePeriodPicker from "@/components/kakeibo/mobile-period-picker.svelte";
+  import { SETTINGS_TABS } from "@/components/kakeibo/settings/settings-tabs";
   import PeriodView from "@/components/kakeibo/views/period-view.svelte";
   import PwaStatusBar from "@/components/pwa/pwa-status-bar.svelte";
   import { Button } from "@/components/ui/button";
@@ -34,6 +37,7 @@
   import { emitToast } from "@/lib/toast";
   import {
     defaultTransactionFilterState,
+    readTransactionFiltersFromSearch,
     serializeTransactionFiltersToSearch,
     transactionDrilldownFilters
   } from "@/lib/transactions-filter";
@@ -49,7 +53,6 @@
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
-  const VALID_SETTINGS_TABS: SettingsTab[] = ["general", "categories", "accounts", "recurring", "offramp", "shortcuts", "logs", "export"];
   const VALID_OFFRAMP_TABS: OfframpTab[] = ["overview", "cost", "batches", "usages", "reconciliations"];
 
   const NAV_ITEMS = [
@@ -113,9 +116,7 @@
     const offrampTab: OfframpTab = normalizedOfframpTab && VALID_OFFRAMP_TABS.includes(normalizedOfframpTab as OfframpTab)
       ? (normalizedOfframpTab as OfframpTab)
       : "overview";
-    const settingsTab: SettingsTab = rawTab && VALID_SETTINGS_TABS.includes(rawTab as SettingsTab)
-      ? (rawTab as SettingsTab)
-      : "general";
+    const settingsTab = SETTINGS_TABS.find((tab) => tab.id === rawTab)?.id ?? "general";
     const quickAdd = params.get("action") === "quick-add";
     return { section, ledgerView, year, month, tripId, offrampTab, settingsTab, quickAdd };
   }
@@ -137,6 +138,10 @@
   let selectedTripId = $state<number | null>(initialUrl.ledgerView === "trips" ? initialUrl.tripId : null);
   let offrampTab = $state<OfframpTab>(initialUrl.offrampTab);
   let settingsTab = $state<SettingsTab>(initialUrl.settingsTab);
+  let drawerOpen = $state(false);
+  let transactionFilters = $state.raw(readTransactionFiltersFromSearch(
+    typeof window === "undefined" ? "" : window.location.search
+  ));
   let refreshSignal = $state<number>(0);
 
   // Global quick-add modal (can be launched directly via PWA shortcut /?action=quick-add)
@@ -164,6 +169,7 @@
   const mastheadQuickAddVariant = $derived(
     currentView === "trips" || activeSection === "offramp" || activeSection === "settings" ? "outline" : "default"
   );
+  const tripDetail = $derived(currentView === "trips" && selectedTripId !== null);
   const pageTitle = $derived.by(() => {
     switch (currentView) {
       case "monthly":
@@ -177,7 +183,7 @@
       case "offramp":
         return "出金";
       case "settings":
-        return "设置";
+        return SETTINGS_TABS.find((tab) => tab.id === settingsTab)?.label ?? "设置";
     }
   });
 
@@ -191,8 +197,7 @@
   });
 
   function currentSearch() {
-    // Transactions view owns its own extended filter query parameters once active
-    if (activeSection === "transactions") return window.location.search;
+    if (activeSection === "transactions") return serializeTransactionFiltersToSearch(transactionFilters);
     const params = new URLSearchParams();
     params.set("view", currentView);
     if (currentView === "yearly" || currentView === "monthly") {
@@ -219,6 +224,7 @@
   onMount(() => {
     void loadBootstrap();
     const onPopState = () => {
+      drawerOpen = false;
       const next = readUrlState();
       activeSection = next.section;
       if (next.section === "ledger") {
@@ -231,6 +237,7 @@
         }
         selectedTripId = ledgerView === "trips" ? next.tripId : null;
       }
+      if (next.section === "transactions") transactionFilters = readTransactionFiltersFromSearch(window.location.search);
       if (next.section === "offramp") offrampTab = next.offrampTab;
       if (next.section === "settings") settingsTab = next.settingsTab;
     };
@@ -293,17 +300,14 @@
   function navigateSection(section: NavSection, filter: TransactionDrilldown | null = null) {
     // Put drilldowns in history before mounting the destination. Reload,
     // back and forward then use the exact same path as a direct bookmark.
-    let transactionSearch: string | undefined;
     if (section === "transactions") {
       if (!filter && (currentView === "yearly" || currentView === "monthly")) {
         filter = { year: selectedYear, month: currentView === "monthly" ? selectedMonth : undefined };
       }
-      transactionSearch = serializeTransactionFiltersToSearch(
-        filter ? transactionDrilldownFilters(filter) : defaultTransactionFilterState()
-      );
+      transactionFilters = filter ? transactionDrilldownFilters(filter) : defaultTransactionFilterState();
     }
     activeSection = section;
-    const search = transactionSearch ?? currentSearch();
+    const search = currentSearch();
     if (window.location.search !== search) window.history.pushState(null, "", search);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -352,7 +356,7 @@
         aria-current={ledgerView === item.id ? "page" : undefined}
         onclick={() => selectLedgerView(item.id)}
         class={cn(
-          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center gap-2 px-2 font-display text-sm font-semibold md:px-5 lg:min-h-10 pointer-coarse:min-h-11",
+          "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 items-center justify-center gap-2 px-2 font-display text-sm font-semibold md:min-h-9 md:px-5 lg:min-h-10 pointer-coarse:min-h-11",
           index > 0 && "border-l border-border",
           ledgerView === item.id ? "text-background" : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
         )}
@@ -364,20 +368,78 @@
   </nav>
 {/snippet}
 
-<div class="flex min-h-dvh flex-col bg-background text-foreground">
+<div class="app-shell flex min-h-dvh flex-col bg-background text-foreground" data-drawer-open={drawerOpen}>
   <a class="skip-link" href="#main-workspace">跳至正文</a>
 
-  <!-- Almanac sticky masthead: crisp sheet bar with firm 2px bottom ink rule -->
   <header
     class={cn(
-      "sticky top-0 z-[300] border-b-2 border-rule-strong bg-sheet",
+      "sticky top-0 z-[300] bg-background md:border-b-2 md:border-rule-strong md:bg-sheet",
       isDev ? "border-t-[3px] border-t-warning" : "pt-[env(safe-area-inset-top)]"
     )}
   >
     {#if isDev}
       <DevBanner />
     {/if}
-    <div class="mx-auto flex h-14 max-w-[1320px] items-center gap-2 page-gutter sm:gap-4">
+    <div class="grid h-14 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-1 page-gutter md:hidden">
+      {#if tripDetail}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          aria-label="返回旅行列表"
+          class="size-11 rounded-full border-border bg-sheet"
+          onclick={() => selectLedgerView("trips")}
+        >
+          <ArrowLeft class="size-[22px]" aria-hidden="true" />
+        </Button>
+      {:else}
+        <MobileHeaderMenu
+          bookName={bootstrap?.settings.bookName ?? "我的账本"}
+          bind:open={drawerOpen}
+          activeTab={activeSection === "settings" ? settingsTab : undefined}
+          {authRequired}
+          onHome={() => selectLedgerView("monthly")}
+          onOpenSettings={(tab) => {
+            settingsTab = tab;
+            navigateSection("settings");
+          }}
+          {onSignOut}
+        />
+      {/if}
+
+      {#if currentView === "monthly" || currentView === "yearly" || currentView === "transactions"}
+        <MobilePeriodPicker
+          view={currentView}
+          bind:year={selectedYear}
+          bind:month={selectedMonth}
+          bind:filters={transactionFilters}
+          {availableYears}
+        />
+      {:else}
+        <button
+          type="button"
+          class="focus-ring-inset inline-flex h-11 items-center justify-center gap-2 justify-self-center rounded-pill font-display text-[17px] font-semibold"
+          aria-label={`${tripDetail ? "旅行明细" : pageTitle}，返回月度账本`}
+          onclick={() => selectLedgerView("monthly")}
+        >
+          <img src="/icon.svg" alt="" width={23} height={23} />
+          {tripDetail ? "旅行明细" : pageTitle}
+        </button>
+      {/if}
+
+      <Button
+        type="button"
+        size="icon-sm"
+        aria-label="记一笔"
+        class="size-11 rounded-full"
+        onclick={openQuickAdd}
+        disabled={!bootstrap || quickAddLoading}
+      >
+        <Plus class="size-[25px]" aria-hidden="true" />
+      </Button>
+    </div>
+
+    <div class="mx-auto hidden h-14 max-w-[1320px] items-center gap-4 page-gutter md:flex">
       <div class="flex min-w-0 items-center gap-2">
         <button
           type="button"
@@ -468,13 +530,6 @@
             </Button>
           {/if}
         </div>
-
-        <MobileHeaderMenu
-          settingsActive={activeSection === "settings"}
-          {authRequired}
-          onOpenSettings={() => navigateSection("settings")}
-          {onSignOut}
-        />
       </div>
     </div>
   </header>
@@ -483,7 +538,7 @@
   <div
     id="main-workspace"
     tabindex="-1"
-    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none sm:pt-6 md:pb-10"
+    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:pt-6 md:pb-10"
   >
     <PwaStatusBar />
     {#if loading}
@@ -533,6 +588,7 @@
           <div role="status" aria-label="正在加载交易流水" class="almanac-skeleton h-40"></div>
         {:then { default: TransactionsView }}
           <TransactionsView
+            bind:filters={transactionFilters}
             categories={bootstrap.categories}
             accounts={bootstrap.accounts}
             {availableYears}
@@ -621,18 +677,21 @@
     </div>
   </footer>
 
-  <!-- Mobile bottom tab bar: square Almanac bar with 2px top ink rule -->
+  <div
+    aria-hidden="true"
+    class="pointer-events-none fixed inset-x-0 bottom-0 z-[299] h-[calc(6rem+max(0.75rem,env(safe-area-inset-bottom)))] bg-linear-to-t from-background via-background/55 to-transparent md:hidden"
+  ></div>
   <nav
     aria-label="移动端主导航"
-    class="fixed right-0 bottom-0 left-0 z-[300] border-t-2 border-rule-strong bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
+    class="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-[300] rounded-full border border-input bg-sheet/90 p-1 backdrop-blur-lg backdrop-saturate-125 md:hidden"
   >
     <div
       {@attach slidingIndicator()}
-      class="relative grid grid-cols-3 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
+      class="relative grid grid-cols-3"
     >
       <span
         aria-hidden="true"
-        class="almanac-indicator pointer-events-none absolute top-[-2px] left-0 h-[2px] bg-primary-signal"
+        class="almanac-indicator-pill pointer-events-none absolute rounded-full bg-selection"
       ></span>
       {#each MOBILE_NAV_ITEMS as item (item.id)}
         <button
@@ -641,13 +700,13 @@
           onclick={() => handleMobileNavClick(item.id)}
           aria-current={activeSection === item.id ? "page" : undefined}
           class={cn(
-            "surface-transition focus-ring-inset relative -mt-[2px] flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap border-t-2 border-transparent py-1.5 font-display text-xs font-medium",
+            "surface-transition focus-ring-inset relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-full font-display text-xs leading-tight font-medium",
             activeSection === item.id
-              ? "text-primary-signal"
+              ? "font-semibold text-primary-signal"
               : "text-muted-foreground"
           )}
         >
-          <item.icon class="size-5 shrink-0" aria-hidden="true" />
+          <item.icon class="size-[22px] shrink-0" aria-hidden="true" />
           <span>{item.label}</span>
         </button>
       {/each}
@@ -658,8 +717,23 @@
 {#if bootstrap && QuickAddDialog}
   <QuickAddDialog
     bind:open={quickAddOpen}
+    defaultDirection={activeSection === "transactions" && transactionFilters.filterDirection === "income" ? "income" : "expense"}
     categories={bootstrap.categories}
     accounts={bootstrap.accounts}
     onSaved={handleDataChanged}
   />
 {/if}
+
+<style>
+  /* Move the page in layers. Transforming their common parent would unpin the bottom bar. */
+  @media (width < 48rem) {
+    .app-shell > :is(header, div, nav) {
+      transition: translate var(--dur-short) var(--ease-out);
+    }
+
+    .app-shell[data-drawer-open="true"] > :is(header, div, nav) {
+      translate: var(--settings-drawer-width) 0;
+      transition-duration: var(--dur-enter);
+    }
+  }
+</style>

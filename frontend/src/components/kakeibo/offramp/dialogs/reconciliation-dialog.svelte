@@ -96,7 +96,7 @@
 </script>
 
 <Dialog bind:open>
-  <DialogContent size="sm">
+  <DialogContent size="sm" busy={recBusy}>
     <DialogHeader>
       <DialogTitle>{editing ? "编辑核对快照" : "新增核对快照"}</DialogTitle>
       <DialogDescription>
@@ -148,7 +148,6 @@
         </div>
       </DialogBody>
       <DialogFooter error={recError}>
-        <Button type="button" variant="outline" disabled={recBusy} onclick={() => (open = false)}>取消</Button>
         <Button type="submit" disabled={recBusy}>
           {#if recBusy}<Spinner class="size-4" />{/if}
           <span>保存快照</span>

@@ -375,7 +375,7 @@
   }
 
   .page-gutter {
-    --page-padding: var(--space-sm);
+    --page-padding: clamp(0.75rem, 4vw, 1rem);
     padding-left: max(var(--page-padding), env(safe-area-inset-left));
     padding-right: max(var(--page-padding), env(safe-area-inset-right));
   }

@@ -131,7 +131,7 @@
 </script>
 
 <Dialog bind:open>
-  <DialogContent size="md">
+  <DialogContent size="md" busy={submitting}>
     <DialogHeader>
       <DialogTitle>{editing ? "编辑旅行明细" : "记一笔旅行消费"}</DialogTitle>
       <DialogDescription>
@@ -193,9 +193,6 @@
       </DialogBody>
 
       <DialogFooter errorId="trip-exp-error" error={amountError?.message ?? formError}>
-        <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={submitting || !expenseCategories.length || !availableAccounts.length}>
           {#if submitting}
             <Spinner class="size-4" />

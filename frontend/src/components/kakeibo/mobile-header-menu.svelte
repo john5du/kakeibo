@@ -1,20 +1,29 @@
 <script lang="ts">
-  import { DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
-  import { Check, Ellipsis, LogOut, Monitor, Moon, Settings, Sun } from "@lucide/svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import { Dialog } from "bits-ui";
+  import { LogOut, Menu, Monitor, Moon, Sun, X } from "@lucide/svelte";
 
+  import { SETTINGS_TABS } from "@/components/kakeibo/settings/settings-tabs";
   import { buttonVariants } from "@/components/ui/button";
   import { THEME_LABELS, useTheme, type ThemePreference } from "@/lib/theme";
+  import type { SettingsTab } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
   let {
-    settingsActive = false,
+    open = $bindable(false),
+    bookName,
+    onHome,
+    activeTab,
     authRequired,
     onOpenSettings,
     onSignOut
   }: {
-    settingsActive?: boolean;
+    open?: boolean;
+    bookName: string;
+    onHome: () => void;
+    activeTab?: SettingsTab;
     authRequired: boolean;
-    onOpenSettings: () => void;
+    onOpenSettings: (tab: SettingsTab) => void;
     onSignOut: () => void;
   } = $props();
 
@@ -24,101 +33,226 @@
     light: Sun,
     dark: Moon
   } as const satisfies Record<ThemePreference, typeof Sun>;
-
   const ThemeIcon = $derived(themeIcons[theme.theme]);
-  const themeLabel = $derived(THEME_LABELS[theme.theme]);
-
-  let open = $state(false);
+  const mobile = new MediaQuery("(width < 48rem)");
   let triggerEl = $state<HTMLElement | null>(null);
-
-  function handleCloseAutoFocus(event: Event) {
-    // Prevent bits-ui's default trigger.focus() from scrolling the page to clear
-    // html { scroll-padding-top } when the trigger sits inside the sticky header.
-    event.preventDefault();
-    if (triggerEl?.isConnected) {
-      triggerEl.focus({ preventScroll: true });
-    }
-  }
+  let panel = $state<HTMLElement | null>(null);
+  let swipeStart: Touch | undefined;
 
   $effect(() => {
-    if (!open || typeof window === "undefined" || !window.matchMedia) return;
-    const desktopQuery = window.matchMedia("(min-width: 768px)");
-    const closeOnDesktop = (event: MediaQueryListEvent | MediaQueryList) => {
-      if (event.matches) {
-        open = false;
-      }
-    };
-    closeOnDesktop(desktopQuery);
-    desktopQuery.addEventListener("change", closeOnDesktop);
-    return () => desktopQuery.removeEventListener("change", closeOnDesktop);
+    if (!mobile.current) open = false;
   });
+
+  // Leave vertical scrolling, multi-touch and gestures in other dialogs alone.
+  function startSwipe(event: TouchEvent) {
+    swipeStart = undefined;
+    if (!mobile.current || event.touches.length !== 1 || !(event.target instanceof Element)) return;
+    const touch = event.touches[0];
+    if (!open && (touch.clientX > 24 || !event.target.closest(".app-shell"))) return;
+    swipeStart = touch;
+  }
+
+  function endSwipe(event: TouchEvent) {
+    const start = swipeStart;
+    swipeStart = undefined;
+    if (!start || event.touches.length || !mobile.current) return;
+    const dx = event.changedTouches[0].clientX - start.clientX;
+    const dy = event.changedTouches[0].clientY - start.clientY;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    open = dx > 0;
+  }
 </script>
 
-<DropdownMenuPrimitive.Root bind:open>
-  <DropdownMenuPrimitive.Trigger
+<svelte:window ontouchstart={startSwipe} ontouchend={endSwipe} ontouchcancel={() => (swipeStart = undefined)} />
+
+<Dialog.Root bind:open>
+  <Dialog.Trigger
     bind:ref={triggerEl}
     type="button"
     aria-label="更多操作"
-    title="更多操作"
+    title="打开设置菜单"
     class={cn(
-      buttonVariants({ variant: "ghost", size: "icon-sm" }),
-      "relative md:hidden data-[state=open]:bg-surface-subtle data-[state=open]:text-foreground",
-      settingsActive
-        ? "bg-selection text-primary-signal hover:text-primary-signal"
-        : "text-muted-foreground hover:text-foreground"
+      buttonVariants({ variant: "outline", size: "icon-sm" }),
+      "size-11 rounded-full border-border bg-sheet md:hidden",
+      activeTab && "bg-selection text-primary-signal"
     )}
   >
-    <Ellipsis class="size-5" aria-hidden="true" />
-  </DropdownMenuPrimitive.Trigger>
+    <Menu class="size-[22px]" aria-hidden="true" />
+  </Dialog.Trigger>
 
-  <DropdownMenuPrimitive.Portal>
-    <DropdownMenuPrimitive.Content
-      align="end"
-      sideOffset={6}
-      collisionPadding={12}
-      onCloseAutoFocus={handleCloseAutoFocus}
-      class="z-[460] min-w-[12rem] overflow-hidden rounded-card border-2 border-rule-strong bg-popover p-1 text-popover-foreground data-[state=open]:animate-fade-in-fast data-[state=closed]:animate-fade-out-fast md:hidden"
+  <Dialog.Portal>
+    <Dialog.Overlay class="settings-drawer-scrim fixed inset-y-0 z-[400] w-screen bg-black/45 md:hidden" />
+    <Dialog.Content
+      bind:ref={panel}
+      aria-describedby={undefined}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        panel?.focus({ preventScroll: true });
+        panel?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        triggerEl?.focus({ preventScroll: true });
+      }}
+      class="settings-drawer fixed inset-y-0 left-0 z-[401] flex flex-col bg-background text-foreground outline-none md:hidden"
     >
-      <DropdownMenuPrimitive.Item
-        textValue="设置"
-        onSelect={onOpenSettings}
-        class={cn(
-          "relative flex min-h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-none px-3 py-2 font-display text-sm font-medium outline-none pointer-coarse:min-h-11 focus:bg-surface-hover focus:text-foreground data-[highlighted]:bg-surface-hover data-[highlighted]:text-foreground",
-          settingsActive && "bg-selection text-selection-foreground"
-        )}
-      >
-        <Settings
-          class={cn("size-4 shrink-0", settingsActive ? "text-primary-signal" : "text-muted-foreground")}
-          aria-hidden="true"
-        />
-        <span>设置</span>
-        {#if settingsActive}
-          <Check class="ml-auto size-4 shrink-0 text-primary-signal" aria-hidden="true" />
-        {/if}
-      </DropdownMenuPrimitive.Item>
-
-      <DropdownMenuPrimitive.Item
-        textValue={`切换主题：当前${themeLabel}`}
-        closeOnSelect={false}
-        onSelect={theme.cycleTheme}
-        class="relative flex min-h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-none px-3 py-2 font-display text-sm font-medium outline-none pointer-coarse:min-h-11 focus:bg-surface-hover focus:text-foreground data-[highlighted]:bg-surface-hover data-[highlighted]:text-foreground"
-      >
-        <ThemeIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>切换主题</span>
-        <span class="ml-auto font-body text-xs text-muted-foreground">{themeLabel}</span>
-      </DropdownMenuPrimitive.Item>
-
-      {#if authRequired}
-        <DropdownMenuPrimitive.Separator class="my-1 h-px bg-border" />
-        <DropdownMenuPrimitive.Item
-          textValue="退出登录"
-          onSelect={onSignOut}
-          class="relative flex min-h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-none px-3 py-2 font-display text-sm font-medium text-destructive-muted outline-none pointer-coarse:min-h-11 focus:bg-destructive-soft focus:text-destructive-muted data-[highlighted]:bg-destructive-soft data-[highlighted]:text-destructive-muted"
+      <Dialog.Title class="sr-only">设置导航</Dialog.Title>
+      <div class="drawer-header flex shrink-0 items-start justify-between gap-2 pl-2">
+        <button
+          type="button"
+          aria-label={`${bookName}，返回月度账本`}
+          class="drawer-home focus-ring-inset flex min-w-0 flex-col items-start gap-3 rounded-pill text-left"
+          onclick={() => {
+            open = false;
+            onHome();
+          }}
         >
-          <LogOut class="size-4 shrink-0" aria-hidden="true" />
-          <span>退出登录</span>
-        </DropdownMenuPrimitive.Item>
-      {/if}
-    </DropdownMenuPrimitive.Content>
-  </DropdownMenuPrimitive.Portal>
-</DropdownMenuPrimitive.Root>
+          <img src="/icon.svg" width={40} height={40} alt="" class="mt-0.5 rounded-pill outline outline-border" />
+          <span class="line-clamp-2 font-display text-xl font-semibold [overflow-wrap:anywhere]">{bookName}</span>
+        </button>
+        <Dialog.Close
+          aria-label="关闭"
+          class="focus-ring-inset flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+        >
+          <X class="size-[22px]" aria-hidden="true" />
+        </Dialog.Close>
+      </div>
+
+      <nav aria-label="设置分组" class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3">
+        {#each SETTINGS_TABS as tab (tab.id)}
+          <button
+            type="button"
+            aria-current={activeTab === tab.id ? "page" : undefined}
+            class={cn(
+              "drawer-item focus-ring-inset surface-transition text-[17px] font-semibold",
+              activeTab === tab.id ? "bg-selection text-primary-signal" : "hover:bg-surface-hover"
+            )}
+            onclick={() => {
+              open = false;
+              onOpenSettings(tab.id);
+            }}
+          >
+            <tab.icon class="size-6 shrink-0" aria-hidden="true" />
+            {tab.label}
+          </button>
+        {/each}
+      </nav>
+
+      <div class="drawer-footer shrink-0">
+        <button
+          type="button"
+          onclick={theme.cycleTheme}
+          class="drawer-item focus-ring-inset surface-transition font-medium hover:bg-surface-hover"
+        >
+          <ThemeIcon class="size-[21px] shrink-0" aria-hidden="true" />
+          <span>切换主题</span>
+          <span class="ml-auto font-body text-[13px] text-muted-foreground">{THEME_LABELS[theme.theme]}</span>
+        </button>
+        {#if authRequired}
+          <button
+            type="button"
+            onclick={() => {
+              open = false;
+              onSignOut();
+            }}
+            class="drawer-item focus-ring-inset surface-transition font-medium hover:bg-destructive-soft hover:text-destructive-muted"
+          >
+            <LogOut class="size-[21px] shrink-0" aria-hidden="true" />
+            退出登录
+          </button>
+        {/if}
+      </div>
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog.Root>
+
+<style>
+  :global(.settings-drawer) {
+    --inset: clamp(1rem, 5vw, 1.5rem);
+    width: var(--settings-drawer-width);
+    padding: calc(env(safe-area-inset-top) + clamp(1rem, 4dvh, 2.75rem)) var(--inset)
+      max(0.75rem, env(safe-area-inset-bottom)) max(var(--inset), env(safe-area-inset-left));
+  }
+
+  .drawer-header {
+    margin-bottom: clamp(1rem, 3.5dvh, 2.25rem);
+  }
+
+  @media (height < 40rem) {
+    :global(.settings-drawer) {
+      padding-top: calc(env(safe-area-inset-top) + 0.75rem);
+    }
+
+    .drawer-header {
+      margin-bottom: 0.75rem;
+    }
+
+    .drawer-home {
+      min-height: 2.75rem;
+      flex-direction: row;
+      align-items: center;
+    }
+
+    .drawer-home img {
+      width: 2rem;
+      height: 2rem;
+      margin: 0;
+    }
+
+    .drawer-home span {
+      font-size: 1.125rem;
+    }
+  }
+
+  .drawer-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: clamp(2.75rem, 6.4dvh, 3.5rem);
+    gap: clamp(0.875rem, 5vw, 1.5rem);
+    padding: 0.5rem;
+    border-radius: var(--radius-card);
+    font-family: var(--font-display);
+  }
+
+  .drawer-footer {
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .drawer-footer .drawer-item {
+    min-height: clamp(2.75rem, 5.8dvh, 3.125rem);
+    font-size: var(--text-md);
+  }
+
+  :global(.settings-drawer-scrim) {
+    left: var(--settings-drawer-width);
+    border-radius: clamp(1.75rem, 10vw, 3rem) 0 0 clamp(1.75rem, 10vw, 3rem);
+    border-left: 1px solid var(--border);
+    box-shadow: -3rem 0 var(--background);
+  }
+
+  :global(.dark .settings-drawer-scrim) {
+    background-color: color-mix(in oklab, var(--color-sheet) 55%, transparent);
+  }
+
+  :global(.settings-drawer[data-state="open"]),
+  :global(.settings-drawer-scrim[data-state="open"]) {
+    animation: drawer-in var(--dur-enter) var(--ease-out) both;
+  }
+
+  :global(.settings-drawer[data-state="closed"]),
+  :global(.settings-drawer-scrim[data-state="closed"]) {
+    animation: drawer-out var(--dur-short) var(--ease-out) both;
+  }
+
+  @keyframes drawer-in {
+    from { transform: translateX(calc(-1 * var(--settings-drawer-width))); }
+    to { transform: translateX(0); }
+  }
+
+  @keyframes drawer-out {
+    from { transform: translateX(0); }
+    to { transform: translateX(calc(-1 * var(--settings-drawer-width))); }
+  }
+</style>

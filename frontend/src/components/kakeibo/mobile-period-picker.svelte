@@ -1,0 +1,144 @@
+<script lang="ts">
+  import { ChevronDown, ChevronLeft, ChevronRight, RotateCcw } from "@lucide/svelte";
+  import { Button } from "@/components/ui/button";
+  import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+  import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+  import { maxSelectableLedgerMonth, selectableLedgerYears } from "@/lib/analytics";
+  import { ledgerToday } from "@/lib/format";
+  import { selectTransactionPeriod, transactionFilterYears, type TransactionFilterState } from "@/lib/transactions-filter";
+
+  let {
+    view,
+    year = $bindable(),
+    month = $bindable(),
+    filters = $bindable(),
+    availableYears
+  }: {
+    view: "monthly" | "yearly" | "transactions";
+    year: number;
+    month: number;
+    filters: TransactionFilterState;
+    availableYears: number[];
+  } = $props();
+
+  const today = ledgerToday();
+  const months = Array.from({ length: 12 }, (_, i) => i + 1);
+  const transactions = $derived(view === "transactions");
+  const selectedYear = $derived(transactions ? Number(filters.filterYear) || today.year : year);
+  const selectedMonth = $derived(transactions ? Number(filters.filterMonth) || 0 : month);
+  const byPeriod = $derived(!transactions || (filters.timeMode === "ym" && filters.filterYear !== "all"));
+  const title = $derived.by(() => {
+    if (!byPeriod) return filters.timeMode === "range" ? "自定义日期" : "全部时间";
+    if (view === "yearly") return `${year} 年`;
+    return `${selectedYear} 年 ${selectedMonth ? selectedMonth + " 月" : "全年"}`;
+  });
+
+  let open = $state(false);
+  let browsingYear = $state(today.year);
+  const years = $derived(transactions
+    ? transactionFilterYears(availableYears, filters.filterYear)
+    : selectableLedgerYears(availableYears, view === "monthly" ? browsingYear : undefined, today)
+  );
+  const maxMonth = $derived(transactions ? 12 : maxSelectableLedgerMonth(browsingYear, today));
+  const highlightedMonth = $derived(byPeriod && selectedYear === browsingYear ? selectedMonth : -1);
+  const index = $derived(years.indexOf(browsingYear));
+  const previousYear = $derived(transactions ? years[index + 1] : browsingYear - 1);
+  const nextYear = $derived(transactions ? years[index - 1] : browsingYear + 1);
+
+  function choose(y: number, m?: number) {
+    if (transactions) {
+      filters = selectTransactionPeriod(filters, y, m);
+    } else {
+      year = y;
+      if (m) month = m;
+    }
+    open = false;
+  }
+</script>
+
+<button
+  type="button"
+  class="focus-ring-inset inline-flex h-11 min-w-0 items-center justify-center gap-2 justify-self-center rounded-pill font-display text-base font-medium min-[360px]:text-[17px]"
+  aria-label={`${title}，选择日期`}
+  aria-haspopup="dialog"
+  aria-expanded={open}
+  onclick={() => {
+    browsingYear = selectedYear;
+    open = true;
+  }}
+>
+  <img src="/icon.svg" alt="" width={23} height={23} />
+  <span class="num truncate">{title}</span>
+  <ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+</button>
+
+<Dialog bind:open>
+  <DialogContent aria-describedby={undefined}>
+    <DialogHeader>
+      <DialogTitle>{view === "yearly" ? "选择年份" : "选择月份"}</DialogTitle>
+    </DialogHeader>
+    <DialogBody class="space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {#if view === "yearly"}
+        <div class="grid grid-cols-3 gap-2">
+          {#each years as y (y)}
+            <Button
+              type="button"
+              variant={year === y ? "default" : "secondary"}
+              aria-pressed={year === y}
+              class="num px-1"
+              onclick={() => choose(y)}
+            >{y} 年</Button>
+          {/each}
+        </div>
+      {:else}
+        <div class="flex items-center gap-2">
+          <Button
+            type="button" size="icon-sm" variant="secondary" aria-label="上一年"
+            disabled={!previousYear || previousYear < 1970}
+            onclick={() => (browsingYear = previousYear)}
+          >
+            <ChevronLeft class="size-4" aria-hidden="true" />
+          </Button>
+          <Select value={String(browsingYear)} onValueChange={(v) => { if (v) browsingYear = Number(v); }}>
+            <SelectTrigger aria-label="选择年份" class="justify-center">
+              <span class="num">{browsingYear} 年</span>
+            </SelectTrigger>
+            <SelectContent>
+              {#each years as y (y)}
+                <SelectItem value={String(y)} label={`${y} 年`}>{y} 年</SelectItem>
+              {/each}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button" size="icon-sm" variant="secondary" aria-label="下一年"
+            disabled={!nextYear || (!transactions && nextYear > today.year)}
+            onclick={() => (browsingYear = nextYear)}
+          >
+            <ChevronRight class="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+        {#if transactions}
+          <Button
+            type="button" class="w-full" variant={highlightedMonth === 0 ? "default" : "outline"}
+            aria-pressed={highlightedMonth === 0} onclick={() => choose(browsingYear)}
+          >{browsingYear} 年全年</Button>
+        {/if}
+        <div class="grid grid-cols-4 gap-2">
+          {#each months as m (m)}
+            <Button
+              type="button"
+              class="num px-1"
+              variant={highlightedMonth === m ? "default" : "secondary"}
+              disabled={m > maxMonth}
+              aria-pressed={highlightedMonth === m}
+              onclick={() => choose(browsingYear, m)}
+            >{m} 月</Button>
+          {/each}
+        </div>
+        <Button type="button" variant="ghost" class="w-full" onclick={() => choose(today.year, today.month)}>
+          <RotateCcw class="size-4" aria-hidden="true" />返回本月
+        </Button>
+      {/if}
+    </DialogBody>
+  </DialogContent>
+</Dialog>

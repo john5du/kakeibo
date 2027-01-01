@@ -53,7 +53,7 @@
   }
 </script>
 
-<div class="flex w-full items-center gap-1 min-[360px]:gap-1.5 md:w-auto md:shrink-0">
+<div class="hidden shrink-0 items-center gap-1.5 md:flex">
   <Button
     type="button"
     variant="secondary"

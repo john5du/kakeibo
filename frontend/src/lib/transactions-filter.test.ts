@@ -4,10 +4,13 @@ import {
   buildTransactionFilterParams,
   defaultTransactionFilterState,
   groupTransactionsByMonth,
+  invalidTransactionRange,
   PAGE_SIZE,
   parseSourceFilter,
   readTransactionFiltersFromSearch,
+  selectTransactionPeriod,
   serializeTransactionFiltersToSearch,
+  transactionFilterYears,
   transactionDrilldownFilters,
   type TransactionFilterState
 } from "./transactions-filter";
@@ -40,6 +43,31 @@ describe("transactions-filter", () => {
     expect(buildTransactionFilterParams(defaults)).toEqual({
       page: 1, pageSize: PAGE_SIZE, year: 2026, month: 1
     });
+  });
+
+  it("keeps search and non-date filters when switching from a range to a month or full year", () => {
+    const initial = readTransactionFiltersFromSearch(
+      "?mode=range&start=2025-09-20&end=2025-09-30&dir=expense&cat=2&acc=3&cur=HKD&q=tea&page=3", today
+    );
+    const monthly = selectTransactionPeriod(initial, 2024, 4);
+    expect(monthly).toEqual({
+      ...initial, timeMode: "ym", filterYear: "2024", filterMonth: "4", startDate: "", endDate: "", page: 1
+    });
+    const annual = selectTransactionPeriod(monthly, 2025);
+    expect(annual.filterMonth).toBe("all");
+    expect(readTransactionFiltersFromSearch(serializeTransactionFiltersToSearch(annual), today)).toEqual(annual);
+  });
+
+  it("keeps bookmarked years available in the picker alongside recorded and current years", () => {
+    expect(transactionFilterYears([2025, 2024, 2025], "2022", today)).toEqual([2026, 2025, 2024, 2022]);
+    expect(transactionFilterYears([], "all", today)).toEqual([2026]);
+  });
+
+  it("rejects reversed date ranges and allows open-ended or inactive ranges", () => {
+    const range = readTransactionFiltersFromSearch("?mode=range&start=2026-01-02&end=2026-01-01", today);
+    expect(invalidTransactionRange(range)).toBe(true);
+    expect(invalidTransactionRange({ ...range, endDate: "" })).toBe(false);
+    expect(invalidTransactionRange({ ...range, timeMode: "all" })).toBe(false);
   });
 
   it("preserves explicit full-year filters, including the current year", () => {

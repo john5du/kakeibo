@@ -1,12 +1,10 @@
 <script lang="ts">
   import AllocationList from "@/components/kakeibo/offramp/allocation-list.svelte";
-  import { Button } from "@/components/ui/button";
   import {
     Dialog,
     DialogBody,
     DialogContent,
     DialogDescription,
-    DialogFooter,
     DialogHeader,
     DialogTitle
   } from "@/components/ui/dialog";
@@ -43,7 +41,7 @@
           结算日 <span class="num font-mono text-foreground">{usage.settlementDate || "—"}</span> · {HKD_USAGE_TYPE_LABELS[usage.usageType]}{#if usage.channelCode} · <span class="font-mono text-foreground">{usage.channelCode}</span>{/if} · 共分摊 <span class="num font-mono text-foreground">{usage.allocations.length}</span> 批
         </DialogDescription>
       </DialogHeader>
-      <DialogBody class="space-y-3">
+      <DialogBody class="space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div class="almanac-well grid grid-cols-2 gap-x-4 gap-y-2.5 p-3.5 text-xs sm:grid-cols-4">
           <div class="space-y-0.5">
             <span class="font-body text-muted-foreground">净用 HKD</span>
@@ -119,9 +117,6 @@
           <AllocationList allocations={usage.allocations} {resolveBatchDisplay} />
         {/if}
       </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" onclick={() => (open = false)}>关闭</Button>
-      </DialogFooter>
     {/if}
   </DialogContent>
 </Dialog>

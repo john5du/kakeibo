@@ -88,7 +88,7 @@
 </script>
 
 <Dialog bind:open>
-  <DialogContent size="sm">
+  <DialogContent size="sm" busy={submitting}>
     <DialogHeader>
       <DialogTitle>{editing ? "编辑成本期次" : presetZeroMonth ? "补 0 买入月" : "新增成本期次"}</DialogTitle>
       <DialogDescription>
@@ -167,9 +167,6 @@
       </DialogBody>
 
       <DialogFooter error={formError}>
-        <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={submitting}>
           {#if submitting}<Spinner class="size-4" />{/if}
           <span>{editing ? "保存修改" : "保存期次"}</span>

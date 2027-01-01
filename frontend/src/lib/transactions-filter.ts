@@ -56,6 +56,31 @@ export function defaultTransactionFilterState(today = ledgerToday()): Transactio
   };
 }
 
+export function invalidTransactionRange({ timeMode, startDate, endDate }: TransactionFilterState) {
+  return timeMode === "range" && Boolean(startDate && endDate && startDate > endDate);
+}
+
+export function transactionFilterYears(availableYears: number[], selected: string, today = ledgerToday()): number[] {
+  const years = new Set([today.year, ...availableYears]);
+  const year = Number(selected);
+  if (Number.isInteger(year) && year >= 1970) years.add(year);
+  return [...years].sort((a, b) => b - a);
+}
+
+export function selectTransactionPeriod(
+  filters: TransactionFilterState, year: number, month?: number
+): TransactionFilterState {
+  return {
+    ...filters,
+    timeMode: "ym",
+    filterYear: String(year),
+    filterMonth: month ? String(month) : "all",
+    startDate: "",
+    endDate: "",
+    page: 1
+  };
+}
+
 export function transactionDrilldownFilters(
   filter: TransactionDrilldown,
   today = ledgerToday()

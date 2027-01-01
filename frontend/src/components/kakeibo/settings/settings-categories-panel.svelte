@@ -227,7 +227,7 @@
 
 <!-- Category Create/Edit Dialog -->
 <Dialog bind:open={catDialogOpen}>
-  <DialogContent size="sm">
+  <DialogContent size="sm" busy={catSaving}>
     <DialogHeader>
       <DialogTitle>{editingCat ? "编辑分类" : `新增${catDirection === "expense" ? "支出" : "收入"}分类`}</DialogTitle>
       <DialogDescription>用于记账选择与图表配色。</DialogDescription>
@@ -281,9 +281,6 @@
         </div>
       </DialogBody>
       <DialogFooter error={catFormError}>
-        <Button type="button" variant="outline" disabled={catSaving} onclick={() => (catDialogOpen = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={catSaving || invalidColor}>
           {#if catSaving}
             <Spinner class="size-4" />

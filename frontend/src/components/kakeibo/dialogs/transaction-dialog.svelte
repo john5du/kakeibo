@@ -300,7 +300,7 @@
 </script>
 
 <Dialog bind:open>
-  <DialogContent size="md">
+  <DialogContent size="md" busy={submitting}>
     <DialogHeader>
       <DialogTitle>
         {#if recurring}
@@ -499,9 +499,6 @@
       </DialogBody>
 
       <DialogFooter errorId="tx-error" error={amountError?.message ?? formError}>
-        <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={submitting || !availableCategories.length || !availableAccounts.length || (isTripMode && !activeTrip)}>
           {#if submitting}
             <Spinner class="size-4" />

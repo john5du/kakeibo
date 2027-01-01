@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getAbortSignal, onMount, untrack } from "svelte";
+  import { getAbortSignal, untrack } from "svelte";
   import { Plus } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
@@ -15,14 +15,14 @@
     fetchTransactions
   } from "@/lib/api";
   import { foreignCurrencies } from "@/lib/entry";
-  import { formatCNY, formatShortDateTime, ledgerToday } from "@/lib/format";
+  import { formatCNY, formatShortDateTime } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
   import {
     buildTransactionFilterParams,
     defaultTransactionFilterState,
     groupTransactionsByMonth,
-    readTransactionFiltersFromSearch,
-    serializeTransactionFiltersToSearch,
+    invalidTransactionRange,
+    transactionFilterYears,
     type TransactionFilterState
   } from "@/lib/transactions-filter";
   import { getCachedTransactions, setCachedTransactions } from "@/lib/view-cache";
@@ -35,6 +35,7 @@
   } from "@/lib/types";
 
   let {
+    filters = $bindable(),
     categories,
     accounts,
     availableYears = [],
@@ -42,6 +43,7 @@
     onDataChanged,
     onOpenTrip
   }: {
+    filters: TransactionFilterState;
     categories: Category[];
     accounts: Account[];
     availableYears?: number[];
@@ -50,13 +52,9 @@
     onOpenTrip: (tripId: number) => void;
   } = $props();
 
-  const initialFilters =
-    typeof window === "undefined"
-      ? defaultTransactionFilterState()
-      : readTransactionFiltersFromSearch(window.location.search);
+  const initialFilters = untrack(() => filters);
   const initialResult = getCachedTransactions(buildTransactionFilterParams(initialFilters));
-  let filters = $state.raw(initialFilters);
-  let searchInput = $state(initialFilters.q);
+  let searchInput = $derived(filters.q);
   let retry = $state(0);
 
   let loading = $state(!initialResult);
@@ -77,31 +75,9 @@
   let deleteConfirmOpen = $state(false);
   let deletingBusy = $state(false);
 
-  $effect(() => {
-    const search = serializeTransactionFiltersToSearch(filters);
-    if (window.location.search !== search) {
-      window.history.replaceState(null, "", search);
-    }
-  });
-
-  function applyFilters(next: TransactionFilterState) {
-    filters = next;
-    searchInput = next.q;
-  }
-
   function changeFilters(patch: Partial<TransactionFilterState>) {
-    filters = { ...filters, ...patch, page: 1 };
+    filters = { ...filters, q: searchInput.trim(), ...patch, page: 1 };
   }
-
-  onMount(() => {
-    const onPopState = () => {
-      const p = new URLSearchParams(window.location.search);
-      if (p.get("view") !== "transactions") return;
-      applyFilters(readTransactionFiltersFromSearch(window.location.search));
-    };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  });
 
   // Debounce keyword search input
   $effect(() => {
@@ -111,15 +87,7 @@
     return () => window.clearTimeout(timer);
   });
 
-  const yearOptions = $derived.by(() => {
-    const currentYear = ledgerToday().year;
-    const set = new Set<number>([currentYear, ...availableYears]);
-    const selectedNum = Number(filters.filterYear);
-    if (Number.isFinite(selectedNum) && selectedNum >= 1970) {
-      set.add(selectedNum);
-    }
-    return [...set].sort((a, b) => b - a);
-  });
+  const yearOptions = $derived(transactionFilterYears(availableYears, filters.filterYear));
 
   const currencyFilterOptions = $derived(
     foreignCurrencies(accounts, ...seenForeignCurrencies,
@@ -150,9 +118,7 @@
 
   const currentFilterParams = $derived(buildTransactionFilterParams(filters));
 
-  const invalidRange = $derived(
-    filters.timeMode === "range" && Boolean(filters.startDate && filters.endDate && filters.startDate > filters.endDate)
-  );
+  const invalidRange = $derived(invalidTransactionRange(filters));
 
   const hasCustomTime = $derived.by(() => {
     const defaults = defaultTransactionFilterState();
@@ -225,7 +191,8 @@
   });
 
   function resetFilters() {
-    applyFilters(defaultTransactionFilterState());
+    filters = defaultTransactionFilterState();
+    searchInput = "";
   }
 
   function openCreateDialog() {
@@ -280,12 +247,13 @@
     }
   }
 
-  async function handleExportCSV() {
+  async function handleExportCSV(selection: TransactionFilterState) {
     // Export the text already visible in the field, including during debounce.
     if (searchInput.trim() !== filters.q) changeFilters({ q: searchInput.trim() });
     exporting = true;
     try {
-      const filename = await downloadTransactionsCSV(currentFilterParams);
+      const params = buildTransactionFilterParams({ ...selection, q: searchInput.trim() });
+      const filename = await downloadTransactionsCSV(params);
       emitToast({ level: "success", message: `已导出 ${filename}` });
     } catch (err) {
       emitToast({

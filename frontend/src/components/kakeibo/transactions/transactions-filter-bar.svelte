@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import { Download, RotateCcw, Search, SlidersHorizontal, X } from "@lucide/svelte";
 
+  import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
   import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -15,6 +17,7 @@
   import { slidingIndicator } from "@/lib/sliding-indicator";
   import {
     defaultTransactionFilterState,
+    invalidTransactionRange,
     parseSourceFilter,
     SOURCE_LABELS,
     type TransactionFilterState
@@ -27,6 +30,12 @@
   } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
+  const mobile = new MediaQuery("(width < 48rem)");
+  const DIRECTIONS = [
+    { id: "all", label: "全部" },
+    { id: "expense", label: "支出" },
+    { id: "income", label: "收入" }
+  ] as const;
   const MONTHS = Array.from({ length: 12 }, (_, idx) => idx + 1);
 
   let {
@@ -61,11 +70,31 @@
     activeForeignSummaries: CurrencySummary[];
     loading: boolean;
     exporting: boolean;
-    onExportCSV: () => void;
+    onExportCSV: (selection: TransactionFilterState) => void;
     onReset: () => void;
   } = $props();
 
   let filtersOpen = $state(false);
+  // Only stage edited fields so a debounced keyword can still settle while the sheet is open.
+  let draft = $state.raw<Partial<TransactionFilterState> | null>(null);
+  const fields = $derived(draft ? { ...filters, ...draft } : filters);
+  const fieldsInvalid = $derived(draft ? invalidTransactionRange(fields) : invalidRange);
+
+  $effect(() => {
+    if (!mobile.current) draft = null;
+  });
+
+  function editFilters(patch: Partial<TransactionFilterState>) {
+    if (draft) draft = { ...draft, ...patch };
+    else onChange(patch);
+  }
+
+  function applyDraft() {
+    if (!draft || fieldsInvalid) return;
+    onChange(draft);
+    draft = null;
+  }
+
   const {
     timeMode, filterYear, filterMonth, startDate, endDate, filterDirection,
     filterCategoryId, filterAccountId, filterCurrency, filterSource
@@ -90,25 +119,18 @@
     });
   });
 
-  const selectedCategoryLabel = $derived.by(() => {
-    if (filterCategoryId === "all") return "全部分类";
-    const found = categories.find((c) => String(c.id) === filterCategoryId);
+  function categoryLabel(id: string) {
+    const found = categories.find((c) => String(c.id) === id);
     return found ? `${found.emoji}${found.name}` : "全部分类";
-  });
+  }
 
-  const selectedAccountLabel = $derived.by(() => {
-    if (filterAccountId === "all") return "全部账户";
-    const found = accounts.find((a) => String(a.id) === filterAccountId);
-    return found ? found.name : "全部账户";
-  });
+  function accountLabel(id: string) {
+    return accounts.find((a) => String(a.id) === id)?.name ?? "全部账户";
+  }
 
-  const selectedCurrencyLabel = $derived(
-    filterCurrency === "all"
-      ? "全部币种"
-      : filterCurrency === "foreign"
-        ? "仅外币"
-        : filterCurrency
-  );
+  function currencyLabel(currency: string) {
+    return currency === "all" ? "全部币种" : currency === "foreign" ? "仅外币" : currency;
+  }
 
   const activeFilterChips = $derived.by(() => {
     const chips: { key: string; label: string; clear: () => void }[] = [];
@@ -141,21 +163,21 @@
     if (filterCategoryId !== "all") {
       chips.push({
         key: "category",
-        label: selectedCategoryLabel,
+        label: categoryLabel(filterCategoryId),
         clear: () => onChange({ filterCategoryId: "all" })
       });
     }
     if (filterAccountId !== "all") {
       chips.push({
         key: "account",
-        label: selectedAccountLabel,
+        label: accountLabel(filterAccountId),
         clear: () => onChange({ filterAccountId: "all" })
       });
     }
     if (filterCurrency !== "all") {
       chips.push({
         key: "currency",
-        label: selectedCurrencyLabel,
+        label: currencyLabel(filterCurrency),
         clear: () => onChange({ filterCurrency: "all" })
       });
     }
@@ -169,21 +191,25 @@
     return chips;
   });
 
+  const mobileChips = $derived(activeFilterChips.filter((chip) =>
+    chip.key !== "direction" && (chip.key !== "time" || timeMode === "range")
+  ));
+
   const filterDescription = $derived([
     timeMode === "range"
       ? `${startDate || "不限起始"} 至 ${endDate || "不限结束"}`
       : timeMode === "all" || filterYear === "all" ? "全部时间"
         : `${filterYear} 年${filterMonth === "all" ? " 全年" : ` ${filterMonth} 月`}`,
     filterDirection === "all" ? "" : filterDirection === "income" ? "收入" : "支出",
-    filterCategoryId === "all" ? "" : selectedCategoryLabel,
-    filterAccountId === "all" ? "" : selectedAccountLabel,
-    filterCurrency === "all" ? "" : selectedCurrencyLabel,
+    filterCategoryId === "all" ? "" : categoryLabel(filterCategoryId),
+    filterAccountId === "all" ? "" : accountLabel(filterAccountId),
+    filterCurrency === "all" ? "" : currencyLabel(filterCurrency),
     filterSource === "all" ? "" : SOURCE_LABELS[filterSource]
   ].filter(Boolean).join(" / "));
 </script>
 
 {#snippet exportButton()}
-  <Button type="button" variant="outline" size="sm" disabled={exporting || invalidRange} onclick={onExportCSV}>
+  <Button type="button" variant="outline" size="sm" disabled={exporting || fieldsInvalid} onclick={() => onExportCSV(fields)}>
     {#if exporting}
       <Spinner class="size-3.5" />
     {:else}
@@ -193,7 +219,55 @@
   </Button>
 {/snippet}
 
-<!-- Stepped-down Almanac Workbench Well (Filter + Live Summary Strip) -->
+{#snippet rangeError()}
+  <div id="range-error" role="alert" class="surface-status-destructive flex w-full flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-sm sm:px-5">
+    <span>结束日期不能早于开始日期。</span>
+    <Button
+      type="button" size="sm" variant="outline" class="ml-auto"
+      onclick={() => editFilters({ startDate: fields.endDate, endDate: fields.startDate })}
+    >
+      交换日期
+    </Button>
+  </div>
+{/snippet}
+
+{#if mobile.current}
+  <div
+    role="group" aria-label="收支类型"
+    {@attach slidingIndicator()}
+    class="relative mb-3.5 grid grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet"
+  >
+    <span aria-hidden="true" class="almanac-indicator pointer-events-none absolute top-0 left-0 h-full bg-foreground"></span>
+    {#each DIRECTIONS as direction, index (direction.id)}
+      <button
+        type="button"
+        aria-pressed={filterDirection === direction.id}
+        onclick={() => changeDirection(direction.id)}
+        class={cn(
+          "surface-transition focus-ring-inset relative min-h-11 font-display text-sm font-semibold",
+          index > 0 && "border-l border-border",
+          filterDirection === direction.id ? "text-background" : "text-muted-foreground"
+        )}
+      >
+        {direction.label}
+      </button>
+    {/each}
+  </div>
+  {#if mobileChips.length}
+    <div class="mb-2 flex flex-wrap items-center gap-1.5">
+      {#each mobileChips as chip (chip.key)}
+        <button
+          type="button" onclick={chip.clear} aria-label={`移除筛选：${chip.label}`}
+          class="focus-ring inline-flex min-h-11 max-w-full items-center gap-1 rounded-pill bg-selection px-2 text-sm text-primary-signal"
+        >
+          <span class="[overflow-wrap:anywhere]">{chip.label}</span>
+          <X class="size-3.5 shrink-0" aria-hidden="true" />
+        </button>
+      {/each}
+    </div>
+  {/if}
+{/if}
+
 <div class="almanac-well">
   <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 sm:p-4 lg:grid-cols-12 lg:gap-3 lg:px-5">
     <div class="relative min-w-0 lg:col-span-2">
@@ -204,31 +278,38 @@
       <Input
         type="search"
         size="sm"
+        enterkeyhint="search"
         placeholder="搜索备注"
         aria-label="搜索备注关键词"
         bind:value={searchInput}
-        class="pl-9"
+        class="pl-9 max-md:min-h-11"
       />
     </div>
 
     <Button
       type="button"
       size="sm"
-      variant={filtersOpen ? "secondary" : "outline"}
-      aria-expanded={filtersOpen}
-      aria-controls="transaction-filters"
-      onclick={() => (filtersOpen = !filtersOpen)}
-      class="gap-1.5 px-3 lg:hidden"
+      variant={filtersOpen && !mobile.current ? "secondary" : "outline"}
+      aria-expanded={mobile.current ? draft !== null : filtersOpen}
+      aria-controls={mobile.current ? undefined : "transaction-filters"}
+      aria-haspopup={mobile.current ? "dialog" : undefined}
+      onclick={() => {
+        if (mobile.current) draft = {};
+        else filtersOpen = !filtersOpen;
+      }}
+      class={cn("gap-1.5 px-3 max-md:min-h-11 max-md:bg-sheet lg:hidden",
+        mobile.current && mobileChips.length && "border-primary text-primary-signal"
+      )}
     >
       <SlidersHorizontal class="size-4" aria-hidden="true" />
-      <span>{filtersOpen ? "收起" : "筛选"}</span>
-      {#if activeFilterChips.length > 0 && !filtersOpen}
+      <span>{!mobile.current && filtersOpen ? "收起" : "筛选"}</span>
+      {#if !mobile.current && activeFilterChips.length > 0 && !filtersOpen}
         <span class="num rounded-pill bg-primary px-1.5 py-0.5 font-mono text-[11px] leading-none text-primary-foreground">
           {activeFilterChips.length}
         </span>
       {/if}
     </Button>
-    {#if !filtersOpen}
+    {#if !mobile.current && !filtersOpen}
       <div class="col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 text-sm lg:hidden">
         {#if activeFilterChips.length > 0}
           {#each activeFilterChips as chip (chip.key)}
@@ -256,44 +337,67 @@
       </div>
     {/if}
 
+    {#if mobile.current}
+      <Dialog bind:open={() => draft !== null, (open) => (draft = open ? {} : null)}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>筛选流水</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {@render filterFields()}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" class="w-full" disabled={fieldsInvalid} onclick={applyDraft}>查看流水</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    {:else}
+      {@render filterFields()}
+    {/if}
+  </div>
+
+  {#snippet filterFields()}
     <div id="transaction-filters" class={cn(
-      "col-span-2 grid-cols-2 gap-2 md:grid-cols-5 lg:contents",
-      filtersOpen ? "grid" : "hidden"
+      "col-span-2 grid-cols-2 gap-x-2 gap-y-3 md:grid-cols-5 md:gap-y-2 lg:contents",
+      mobile.current || filtersOpen ? "grid" : "hidden"
     )}>
-      <div class="min-w-0 lg:col-span-2">
-        <Select
-          value={filterDirection}
-          onValueChange={changeDirection}
-          items={[
-            { value: "all", label: "全部收支" },
-            { value: "expense", label: "仅支出" },
-            { value: "income", label: "仅收入" }
-          ]}
-        >
-          <SelectTrigger size="sm" aria-label="筛选收支类型">
-            <span>
-              {filterDirection === "expense"
-                ? "仅支出"
-                : filterDirection === "income"
-                  ? "仅收入"
-                  : "全部收支"}
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all" label="全部收支">全部收支</SelectItem>
-            <SelectItem value="expense" label="仅支出">仅支出</SelectItem>
-            <SelectItem value="income" label="仅收入">仅收入</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      {#if !mobile.current}
+        <div class="min-w-0 lg:col-span-2">
+          <Select
+            value={filterDirection}
+            onValueChange={changeDirection}
+            items={[
+              { value: "all", label: "全部收支" },
+              { value: "expense", label: "仅支出" },
+              { value: "income", label: "仅收入" }
+            ]}
+          >
+            <SelectTrigger size="sm" aria-label="筛选收支类型">
+              <span>
+                {filterDirection === "expense"
+                  ? "仅支出"
+                  : filterDirection === "income"
+                    ? "仅收入"
+                    : "全部收支"}
+              </span>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" label="全部收支">全部收支</SelectItem>
+              <SelectItem value="expense" label="仅支出">仅支出</SelectItem>
+              <SelectItem value="income" label="仅收入">仅收入</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      {/if}
 
       <div class="min-w-0 lg:col-span-2">
+        <span class="mb-1.5 block text-sm text-muted-foreground md:hidden">分类</span>
         <Select
-          value={filterCategoryId}
-          onValueChange={(v) => onChange({ filterCategoryId: v })}
+          value={fields.filterCategoryId}
+          onValueChange={(v) => editFilters({ filterCategoryId: v })}
         >
           <SelectTrigger size="sm" aria-label="筛选分类">
-            <span>{selectedCategoryLabel}</span>
+            <span>{categoryLabel(fields.filterCategoryId)}</span>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all" label="全部分类">全部分类</SelectItem>
@@ -310,12 +414,13 @@
       </div>
 
       <div class="min-w-0 lg:col-span-2">
+        <span class="mb-1.5 block text-sm text-muted-foreground md:hidden">账户</span>
         <Select
-          value={filterAccountId}
-          onValueChange={(v) => onChange({ filterAccountId: v })}
+          value={fields.filterAccountId}
+          onValueChange={(v) => editFilters({ filterAccountId: v })}
         >
           <SelectTrigger size="sm" aria-label="筛选账户">
-            <span>{selectedAccountLabel}</span>
+            <span>{accountLabel(fields.filterAccountId)}</span>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all" label="全部账户">全部账户</SelectItem>
@@ -329,12 +434,13 @@
       </div>
 
       <div class="min-w-0 lg:col-span-2">
+        <span class="mb-1.5 block text-sm text-muted-foreground md:hidden">币种</span>
         <Select
-          value={filterCurrency}
-          onValueChange={(v) => onChange({ filterCurrency: v })}
+          value={fields.filterCurrency}
+          onValueChange={(v) => editFilters({ filterCurrency: v })}
         >
           <SelectTrigger size="sm" aria-label="筛选币种">
-            <span>{selectedCurrencyLabel}</span>
+            <span>{currencyLabel(fields.filterCurrency)}</span>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all" label="全部币种">全部币种</SelectItem>
@@ -348,13 +454,14 @@
         </Select>
       </div>
 
-      <div class="min-w-0 max-md:col-span-2 lg:col-span-2">
+      <div class="min-w-0 lg:col-span-2">
+        <span class="mb-1.5 block text-sm text-muted-foreground md:hidden">来源</span>
         <Select
-          value={filterSource}
-          onValueChange={(value) => onChange({ filterSource: parseSourceFilter(value) })}
+          value={fields.filterSource}
+          onValueChange={(value) => editFilters({ filterSource: parseSourceFilter(value) })}
         >
           <SelectTrigger size="sm" aria-label="筛选流水来源">
-            <span>{SOURCE_LABELS[filterSource]}</span>
+            <span>{SOURCE_LABELS[fields.filterSource]}</span>
           </SelectTrigger>
           <SelectContent>
             {#each Object.entries(SOURCE_LABELS) as [value, label] (value)}
@@ -375,11 +482,11 @@
           ></span>
           <button
             type="button"
-            aria-pressed={timeMode === "ym"}
-            onclick={() => onChange({ timeMode: "ym" })}
+            aria-pressed={fields.timeMode === "ym"}
+            onclick={() => editFilters({ timeMode: "ym" })}
             class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
-              timeMode === "ym"
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 md:min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
+              fields.timeMode === "ym"
                 ? "text-background"
                 : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
@@ -388,11 +495,11 @@
           </button>
           <button
             type="button"
-            aria-pressed={timeMode === "range"}
-            onclick={() => onChange({ timeMode: "range" })}
+            aria-pressed={fields.timeMode === "range"}
+            onclick={() => editFilters({ timeMode: "range" })}
             class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
-              timeMode === "range"
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 md:min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
+              fields.timeMode === "range"
                 ? "text-background"
                 : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
@@ -401,11 +508,11 @@
           </button>
           <button
             type="button"
-            aria-pressed={timeMode === "all"}
-            onclick={() => onChange({ timeMode: "all" })}
+            aria-pressed={fields.timeMode === "all"}
+            onclick={() => editFilters({ timeMode: "all" })}
             class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
-              timeMode === "all"
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 md:min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
+              fields.timeMode === "all"
                 ? "text-background"
                 : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
@@ -414,14 +521,14 @@
           </button>
         </div>
 
-        {#if timeMode === "ym"}
+        {#if fields.timeMode === "ym"}
           <div class="w-28 max-sm:flex-1">
             <Select
-              value={filterYear}
-              onValueChange={(v) => onChange({ filterYear: v, filterMonth: v === "all" ? "all" : filterMonth })}
+              value={fields.filterYear}
+              onValueChange={(v) => editFilters({ filterYear: v, filterMonth: v === "all" ? "all" : fields.filterMonth })}
             >
               <SelectTrigger size="sm" aria-label="筛选年份">
-                <span class="num font-mono">{filterYear === "all" ? "全部年份" : `${filterYear} 年`}</span>
+                <span class="num font-mono">{fields.filterYear === "all" ? "全部年份" : `${fields.filterYear} 年`}</span>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all" label="全部年份">全部年份</SelectItem>
@@ -434,14 +541,14 @@
             </Select>
           </div>
 
-          {#if filterYear !== "all"}
+          {#if fields.filterYear !== "all"}
             <div class="w-24 max-sm:flex-1">
               <Select
-                value={filterMonth}
-                onValueChange={(v) => onChange({ filterMonth: v })}
+                value={fields.filterMonth}
+                onValueChange={(v) => editFilters({ filterMonth: v })}
               >
                 <SelectTrigger size="sm" aria-label="筛选月份">
-                  <span class="num font-mono">{filterMonth === "all" ? "全年" : `${filterMonth} 月`}</span>
+                  <span class="num font-mono">{fields.filterMonth === "all" ? "全年" : `${fields.filterMonth} 月`}</span>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all" label="全年">全年</SelectItem>
@@ -454,7 +561,7 @@
               </Select>
             </div>
           {/if}
-        {:else if timeMode === "range"}
+        {:else if fields.timeMode === "range"}
           <div class="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
             <label class="flex min-w-0 items-center gap-2">
               <span class="shrink-0 text-sm sm:sr-only">开始</span>
@@ -462,10 +569,10 @@
                 type="date"
                 size="sm"
                 aria-label="开始日期"
-                aria-invalid={invalidRange}
-                aria-describedby={invalidRange ? "range-error" : undefined}
-                value={startDate}
-                oninput={(e) => onChange({ startDate: e.currentTarget.value })}
+                aria-invalid={fieldsInvalid}
+                aria-describedby={fieldsInvalid ? "range-error" : undefined}
+                value={fields.startDate}
+                oninput={(e) => editFilters({ startDate: e.currentTarget.value })}
                 class="font-mono max-sm:px-2 sm:w-40"
               />
             </label>
@@ -476,19 +583,28 @@
                 type="date"
                 size="sm"
                 aria-label="结束日期"
-                aria-invalid={invalidRange}
-                aria-describedby={invalidRange ? "range-error" : undefined}
-                value={endDate}
-                oninput={(e) => onChange({ endDate: e.currentTarget.value })}
+                aria-invalid={fieldsInvalid}
+                aria-describedby={fieldsInvalid ? "range-error" : undefined}
+                value={fields.endDate}
+                oninput={(e) => editFilters({ endDate: e.currentTarget.value })}
                 class="font-mono max-sm:px-2 sm:w-40"
               />
             </label>
           </div>
         {/if}
 
-        <div class="ml-auto flex shrink-0 items-center gap-2">
-          {#if hasActiveFilters}
-            <Button type="button" variant="ghost" size="sm" onclick={onReset} class="text-muted-foreground">
+        {#if mobile.current && fieldsInvalid}
+          {@render rangeError()}
+        {/if}
+        <div class="ml-auto flex shrink-0 items-center gap-2 max-md:mt-1 max-md:w-full max-md:justify-between">
+          {#if hasActiveFilters || draft}
+            <Button
+              type="button" variant="ghost" size="sm" class="text-muted-foreground"
+              onclick={() => {
+                onReset();
+                draft = null;
+              }}
+            >
               <RotateCcw class="size-3.5" aria-hidden="true" />
               <span>重置筛选</span>
             </Button>
@@ -497,19 +613,13 @@
         </div>
       </div>
     </div>
-  </div>
+  {/snippet}
 
   <!-- Live Hairline-Ruled Summary Strip integrated inside the well -->
   {#if invalidRange}
-    <div id="range-error" role="alert" class="surface-status-destructive flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-sm sm:px-5">
-      <span>结束日期不能早于开始日期。</span>
-      <Button
-        type="button" size="sm" variant="outline" class="ml-auto"
-        onclick={() => onChange({ startDate: endDate, endDate: startDate })}
-      >
-        交换日期
-      </Button>
-    </div>
+    {#if !draft}
+      {@render rangeError()}
+    {/if}
   {:else if result}
     <div
       class="summary-grid grid grid-cols-2 border-t border-border bg-sheet/60 md:grid-cols-4"
@@ -609,7 +719,7 @@
 <style>
   @media (width < 64rem) {
     #transaction-filters > div:not(.col-span-full) :global([role="combobox"]) {
-      height: 100%;
+      height: auto;
       min-height: 2.75rem;
       padding-inline: var(--space-xs);
       column-gap: var(--space-2xs);

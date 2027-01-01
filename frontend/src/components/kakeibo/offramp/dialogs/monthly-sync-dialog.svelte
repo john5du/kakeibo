@@ -408,7 +408,7 @@
 {/snippet}
 
 <Dialog bind:open>
-  <DialogContent size="md">
+  <DialogContent size="md" busy={submitting}>
     <DialogHeader>
       <DialogTitle>同步当月</DialogTitle>
       <DialogDescription>
@@ -504,9 +504,6 @@
     </DialogBody>
 
     <DialogFooter error={submitError}>
-      <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
-        取消
-      </Button>
       <Button
         type="button"
         disabled={loading || submitting || selectedItems.length === 0}

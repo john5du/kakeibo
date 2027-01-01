@@ -207,13 +207,13 @@
         <button
           type="button"
           onclick={onBack}
-          class="focus-ring-inset inline-flex min-h-9 items-center pointer-coarse:min-h-11 gap-1.5 font-display text-sm font-medium text-muted-foreground hover:text-foreground"
+          class="focus-ring-inset hidden md:inline-flex min-h-9 items-center pointer-coarse:min-h-11 gap-1.5 font-display text-sm font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft class="size-3.5 shrink-0" aria-hidden="true" />
           返回旅行列表
         </button>
         {#if detail}
-          <Button type="button" variant="ghost" size="sm" class="px-2" onclick={() => (editTripOpen = true)}>
+          <Button type="button" variant="ghost" size="sm" class="ml-auto px-2" onclick={() => (editTripOpen = true)}>
             <Pencil class="size-3.5" aria-hidden="true" />编辑旅行
           </Button>
         {/if}

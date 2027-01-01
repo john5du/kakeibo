@@ -173,7 +173,7 @@
 </script>
 
 <Dialog bind:open>
-  <DialogContent size="md">
+  <DialogContent size="md" busy={submitting}>
     <DialogHeader>
       <DialogTitle>{editing ? `编辑出金批次 · ${formatBatchLabel(editing)}` : "新增出金批次"}</DialogTitle>
       <DialogDescription>
@@ -357,9 +357,6 @@
       </DialogBody>
 
       <DialogFooter error={formError}>
-        <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={submitting}>
           {#if submitting}<Spinner class="size-4" />{/if}
           <span>{editing ? "保存修改" : "保存批次"}</span>

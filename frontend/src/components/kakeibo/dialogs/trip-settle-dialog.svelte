@@ -152,7 +152,7 @@
 </script>
 
 <Dialog bind:open>
-  <DialogContent size="md">
+  <DialogContent size="md" busy={submitting}>
     <DialogHeader>
       <DialogTitle>{isResettling ? "重新结账" : "结账入主账"}</DialogTitle>
       <DialogDescription>
@@ -354,9 +354,6 @@
       </DialogBody>
 
       <DialogFooter error={formError}>
-        <Button type="button" variant="outline" disabled={submitting} onclick={() => (open = false)}>
-          取消
-        </Button>
         <Button type="submit" disabled={submitting || splitInvalid || !selectedCategory}>
           {#if submitting}
             <Spinner class="size-4" />

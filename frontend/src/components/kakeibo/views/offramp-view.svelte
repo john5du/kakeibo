@@ -50,11 +50,11 @@
   import { cn } from "@/lib/utils";
 
   const TABS = [
-    { id: "overview", label: "总览", icon: LayoutDashboard },
-    { id: "cost", label: "成本池", icon: Coins },
-    { id: "batches", label: "出金批次", icon: Layers },
-    { id: "usages", label: "资金去向", icon: ArrowLeftRight },
-    { id: "reconciliations", label: "返现核对", icon: ClipboardCheck }
+    { id: "overview", label: "总览", shortLabel: "总览", icon: LayoutDashboard },
+    { id: "cost", label: "成本池", shortLabel: "成本池", icon: Coins },
+    { id: "batches", label: "出金批次", shortLabel: "批次", icon: Layers },
+    { id: "usages", label: "资金去向", shortLabel: "去向", icon: ArrowLeftRight },
+    { id: "reconciliations", label: "返现核对", shortLabel: "核对", icon: ClipboardCheck }
   ] as const;
 
   let {
@@ -242,19 +242,19 @@
             onclick={() => (activeTab = tab.id)}
             onkeydown={(e) => handleTabKeydown(e, idx)}
             class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 font-display text-xs font-semibold min-[360px]:text-sm sm:min-h-11 sm:flex-row sm:gap-1.5 md:min-h-9 md:px-3 lg:min-h-10 lg:px-4 pointer-coarse:md:min-h-11",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 min-w-0 items-center justify-center font-display text-xs font-semibold min-[360px]:text-sm md:gap-1.5 md:min-h-9 md:px-3 lg:min-h-10 lg:px-4 pointer-coarse:md:min-h-11",
               idx > 0 && "border-l border-border",
               activeTab === tab.id
                 ? "text-background"
                 : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
-            <span class="inline-flex items-center gap-1 md:contents">
-              <tab.icon class="size-4 shrink-0" aria-hidden="true" />
+            <span class="contents">
+              <tab.icon class="hidden size-4 shrink-0 md:block" aria-hidden="true" />
               {#if alertCountByTab[tab.id] > 0}
                 <span
                   class={cn(
-                    "num rounded-pill px-1 py-0.5 text-[11px] leading-none md:order-last",
+                    "num rounded-pill px-1 py-0.5 text-[11px] leading-none max-md:absolute max-md:top-0.5 max-md:right-1 max-md:px-0.5 max-md:py-0 max-md:text-[10px] md:order-last",
                     activeTab === tab.id ? "bg-background/20 text-background" : "bg-warning-soft text-warning-muted"
                   )}
                 >
@@ -262,7 +262,8 @@
                 </span>
               {/if}
             </span>
-            <span>{tab.label}</span>
+            <span class="md:hidden">{tab.shortLabel}</span>
+            <span class="hidden md:inline">{tab.label}</span>
           </button>
         {/each}
       </div>

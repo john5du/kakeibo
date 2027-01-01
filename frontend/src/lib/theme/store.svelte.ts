@@ -18,6 +18,13 @@ function resolveTheme(theme: ThemePreference): ResolvedTheme {
   return theme === "system" ? getSystemTheme() : theme;
 }
 
+// The mobile masthead shares the paper background. Desktop uses the sheet color.
+const MOBILE_THEME_COLORS: Record<ResolvedTheme, string> = {
+  light: "#c4ccd2",
+  dark: "#070d12"
+};
+const mobileQuery = typeof window !== "undefined" ? window.matchMedia?.("(width < 48rem)") : undefined;
+
 const THEME_COLORS: Record<ResolvedTheme, string> = {
   light: "#e5eaef",
   dark: "#11181e"
@@ -29,7 +36,7 @@ function applyResolvedTheme(resolved: ResolvedTheme) {
   document.documentElement.dataset.mode = resolved;
   const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (themeColorMeta) {
-    themeColorMeta.content = THEME_COLORS[resolved];
+    themeColorMeta.content = (mobileQuery?.matches ? MOBILE_THEME_COLORS : THEME_COLORS)[resolved];
   }
 }
 
@@ -81,6 +88,7 @@ class ThemeStore {
     const stored = readStoredTheme();
     this.theme = stored;
     applyResolvedTheme(resolveTheme(stored));
+    mobileQuery?.addEventListener("change", () => applyResolvedTheme(resolveTheme(this.theme)));
 
     if (typeof window !== "undefined" && window.matchMedia) {
       window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
