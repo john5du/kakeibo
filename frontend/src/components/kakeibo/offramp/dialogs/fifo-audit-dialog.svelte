@@ -8,9 +8,8 @@
     DialogHeader,
     DialogTitle
   } from "@/components/ui/dialog";
-  import { slidingIndicator } from "@/lib/sliding-indicator";
+  import SegmentedFilter from "@/components/ui/segmented-filter.svelte";
   import type { ComputedAllocation } from "@/lib/types";
-  import { cn } from "@/lib/utils";
 
   let {
     open = $bindable(false),
@@ -40,38 +39,20 @@
     </DialogHeader>
     <DialogBody class="space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div
-          {@attach slidingIndicator()}
-          class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs"
-        >
-          <span
-            aria-hidden="true"
-            class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill bg-card ring-1 ring-border"
-          ></span>
-          {#each [
-            { id: "all", label: `全部 (${reversedAllocs.length})` },
+        <SegmentedFilter
+          label="分摊方式"
+          value={auditModeFilter}
+          onSelect={(id) => (auditModeFilter = id)}
+          options={[
+            { id: "all", label: "全部", count: reversedAllocs.length },
             { id: "auto", label: "自动 FIFO" },
             { id: "pinned", label: "原批次" }
-          ] as f (f.id)}
-            <button
-              type="button"
-              aria-pressed={auditModeFilter === f.id}
-              onclick={() => (auditModeFilter = f.id as typeof auditModeFilter)}
-              class={cn(
-                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-11",
-                auditModeFilter === f.id
-                  ? "font-semibold text-foreground"
-                  : "font-medium text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {f.label}
-            </button>
-          {/each}
-        </div>
+          ]}
+        />
       </div>
 
       {#if filteredAuditAllocs.length === 0}
-        <p class="py-10 text-center font-body text-sm text-muted-foreground">暂无分摊记录</p>
+        <p class="empty-state py-10 text-center font-body text-sm text-muted-foreground">暂无分摊记录</p>
       {:else}
         <AllocationList allocations={filteredAuditAllocs} {resolveBatchDisplay} showUsage />
       {/if}

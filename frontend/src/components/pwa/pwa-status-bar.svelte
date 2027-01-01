@@ -11,12 +11,12 @@
   <div
     role="status"
     aria-live="polite"
-    class="mb-4 flex flex-wrap items-center justify-between gap-3 border border-warning-border border-l-2 border-l-warning bg-warning-soft px-4 py-2.5 text-sm text-foreground"
+    class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-warning-border border-l-2 border-l-warning bg-warning-soft px-4 py-2.5 text-sm text-foreground"
   >
-    <div class="flex min-w-0 items-center gap-2.5">
+    <div class="flex min-w-0 flex-1 items-center gap-2.5">
       <WifiOff class="size-4 shrink-0 text-warning-muted" aria-hidden="true" />
-      <p class="font-body leading-snug">
-        当前处于离线状态，账目读取与保存需恢复网络连接。
+      <p class="font-body leading-snug max-md:text-balance">
+        当前已离线。<span class="inline-block">联网后可读写账目。</span>
       </p>
     </div>
     <Button
@@ -24,7 +24,7 @@
       variant="outline"
       size="sm"
       onclick={() => window.location.reload()}
-      class="h-8 shrink-0 bg-sheet px-3 text-xs"
+      class="shrink-0 bg-sheet px-3 md:h-8 md:text-xs"
     >
       重试连接
     </Button>
@@ -35,12 +35,12 @@
   <div
     role="status"
     aria-live="polite"
-    class="mb-4 flex flex-wrap items-center justify-between gap-3 border border-info-border border-l-2 border-l-info bg-info-soft px-4 py-2.5 text-sm text-foreground"
+    class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-info-border border-l-2 border-l-info bg-info-soft px-4 py-2.5 text-sm text-foreground"
   >
-    <div class="flex min-w-0 items-center gap-2.5">
+    <div class="flex min-w-0 flex-1 items-center gap-2.5">
       <RefreshCw class="size-4 shrink-0 text-info-muted" aria-hidden="true" />
-      <p class="font-body leading-snug">
-        已下载新版本应用资源，刷新后立即生效。
+      <p class="font-body leading-snug max-md:text-balance">
+        新版本已就绪，<span class="inline-block">刷新后生效。</span>
       </p>
     </div>
     <div class="flex shrink-0 items-center gap-1.5">
@@ -50,7 +50,7 @@
         size="sm"
         disabled={pwa.applyingUpdate}
         onclick={pwa.applyUpdate}
-        class="h-8 bg-sheet px-3 text-xs"
+        class="bg-sheet px-3 md:h-8 md:text-xs"
       >
         {pwa.applyingUpdate ? "正在更新…" : "立即更新"}
       </Button>

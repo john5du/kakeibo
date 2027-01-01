@@ -9,6 +9,8 @@ import {
   parseSourceFilter,
   readTransactionFiltersFromSearch,
   selectTransactionPeriod,
+  selectTransactionRange,
+  transactionRangeLabel,
   serializeTransactionFiltersToSearch,
   transactionFilterYears,
   transactionDrilldownFilters,
@@ -56,6 +58,30 @@ describe("transactions-filter", () => {
     const annual = selectTransactionPeriod(monthly, 2025);
     expect(annual.filterMonth).toBe("all");
     expect(readTransactionFiltersFromSearch(serializeTransactionFiltersToSearch(annual), today)).toEqual(annual);
+  });
+
+  it("describes a single day once and distinguishes open-ended ranges", () => {
+    expect(transactionRangeLabel("2025-11-30", "2025-11-30")).toBe("2025-11-30");
+    expect(transactionRangeLabel("2025-11-30", "2025-12-01")).toBe("2025-11-30 至 2025-12-01");
+    expect(transactionRangeLabel("", "2025-12-01")).toBe("截至 2025-12-01");
+    expect(transactionRangeLabel("2025-11-30", "")).toBe("2025-11-30 起");
+    expect(transactionRangeLabel("", "")).toBe("全部时间");
+  });
+
+  it("keeps other filters when picking a date range or all dates and resets pagination", () => {
+    const initial = readTransactionFiltersFromSearch("?year=2025&month=8&dir=expense&acc=2&q=tea&page=3", today);
+    const range = selectTransactionRange(initial, "2025-08-01", "2025-09-01");
+    expect(range).toEqual({
+      ...initial, page: 1, timeMode: "range", startDate: "2025-08-01", endDate: "2025-09-01"
+    });
+    const all = selectTransactionRange(range, "", "");
+    expect(buildTransactionFilterParams(all)).toEqual({
+      page: 1, pageSize: PAGE_SIZE, direction: "expense", accountId: 2, q: "tea"
+    });
+    for (const filters of [range, all]) {
+      const restored = readTransactionFiltersFromSearch(serializeTransactionFiltersToSearch(filters), today);
+      expect(buildTransactionFilterParams(restored)).toEqual(buildTransactionFilterParams(filters));
+    }
   });
 
   it("keeps bookmarked years available in the picker alongside recorded and current years", () => {

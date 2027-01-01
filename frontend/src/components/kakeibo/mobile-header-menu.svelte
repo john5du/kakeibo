@@ -1,9 +1,10 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
   import { Dialog } from "bits-ui";
-  import { LogOut, Menu, Monitor, Moon, Sun, X } from "@lucide/svelte";
+  import { LogOut, Menu, Monitor, Moon, Sun } from "@lucide/svelte";
 
   import { SETTINGS_TABS } from "@/components/kakeibo/settings/settings-tabs";
+  import DialogClose from "@/components/ui/dialog-close.svelte";
   import { buttonVariants } from "@/components/ui/button";
   import { THEME_LABELS, useTheme, type ThemePreference } from "@/lib/theme";
   import type { SettingsTab } from "@/lib/types";
@@ -110,12 +111,7 @@
           <img src="/icon.svg" width={40} height={40} alt="" class="mt-0.5 rounded-pill outline outline-border" />
           <span class="line-clamp-2 font-display text-xl font-semibold [overflow-wrap:anywhere]">{bookName}</span>
         </button>
-        <Dialog.Close
-          aria-label="关闭"
-          class="focus-ring-inset flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-        >
-          <X class="size-[22px]" aria-hidden="true" />
-        </Dialog.Close>
+        <DialogClose inline />
       </div>
 
       <nav aria-label="设置分组" class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3">

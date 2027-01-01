@@ -65,7 +65,7 @@
 <div class="flex min-h-dvh flex-col overflow-y-auto bg-background text-foreground">
   <header
     class={cn(
-      "border-b-2 border-rule-strong bg-sheet",
+      "bg-background md:border-b-2 md:border-rule-strong md:bg-sheet",
       isDev ? "border-t-[3px] border-t-warning" : "pt-[env(safe-area-inset-top)]"
     )}
   >
@@ -73,7 +73,7 @@
       <DevBanner />
     {/if}
     <div class="mx-auto flex h-14 w-full max-w-[1320px] items-center justify-between page-gutter">
-      <div class="flex items-center gap-2.5">
+      <div class="hidden items-center gap-2.5 md:flex short-screen:flex">
         <img
           src="/icon.svg"
           alt=""
@@ -92,20 +92,21 @@
         {/if}
       </div>
 
-      <ThemeToggle showLabel />
+      <div class="ml-auto"><ThemeToggle showLabel /></div>
     </div>
   </header>
 
-  <div class="flex flex-1 items-center justify-center page-gutter py-4 sm:py-10">
-    <div class="grid w-full max-w-md grid-cols-1 items-start gap-4 md:max-w-4xl md:gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-center lg:gap-14">
+  <div class="flex flex-1 items-center justify-center page-gutter pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:py-10 short-screen:py-2">
+    <div class="grid w-full max-w-md grid-cols-1 items-start gap-4 short-screen:gap-2 md:max-w-4xl md:gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:items-center lg:gap-14">
       <!-- Almanac Folio Title Column -->
       <div class="contents md:block md:space-y-4">
-        <div class="border-rule-strong md:border-t-2 md:pt-4">
+        <div class="border-rule-strong max-md:text-center max-md:short-screen:sr-only md:border-t-2 md:pt-4">
+          <img src="/icon.svg" alt="" width={60} height={60} class="mx-auto mb-3 md:hidden" />
           <h1 class="min-w-0 break-words font-display text-2xl font-semibold text-foreground md:text-4xl">
             家计簿
           </h1>
-          <p class="mt-1 font-body text-sm leading-relaxed text-muted-foreground md:mt-2 md:text-base">
-            记录日常收支，按月和年度回顾账目。旅行消费可单独记账，结账后计入主账。
+          <p class="mt-2 font-body text-sm leading-relaxed text-muted-foreground md:text-base">
+            记录日常收支，按月和年度回顾账目。<br class="md:hidden" />旅行消费可单独记账，结账后计入主账。
           </p>
         </div>
 
@@ -128,11 +129,11 @@
       </div>
 
       <!-- Almanac Printed Sheet Sign-in Form -->
-      <form class="almanac-sheet w-full p-4 sm:p-7" onsubmit={handleSubmit}>
+      <form class="almanac-sheet w-full p-4 sm:p-7 short-screen:p-4" onsubmit={handleSubmit}>
         <div class="almanac-rule-firm pb-3">
           <h2 class="font-display text-base font-semibold text-foreground">登录账本</h2>
           <p class="mt-1 font-body text-sm text-muted-foreground">
-            请输入服务端配置的 ADMIN_TOKEN。
+            请输入服务端配置的 <span class="num">ADMIN_TOKEN</span>。
           </p>
         </div>
 
@@ -183,7 +184,7 @@
               <div
                 id="login-error"
                 role="alert"
-                class="surface-status-destructive animate-fade-in-fast mt-1 flex items-start gap-2 border px-3 py-2 font-body text-sm leading-relaxed"
+                class="surface-status-destructive animate-fade-in-fast mt-1 flex items-start gap-2 rounded-card border px-3 py-2 font-body text-sm leading-relaxed"
               >
                 <CircleAlert class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>

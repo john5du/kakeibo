@@ -225,7 +225,7 @@
         {@attach slidingIndicator()}
         role="tablist"
         aria-label="出金模块分页"
-        class="relative grid grid-cols-5 overflow-hidden rounded-pill border border-input bg-sheet md:flex"
+        class="view-tabs relative grid grid-cols-5 overflow-hidden rounded-pill border border-input bg-sheet md:flex"
       >
         <span
           aria-hidden="true"
@@ -242,7 +242,7 @@
             onclick={() => (activeTab = tab.id)}
             onkeydown={(e) => handleTabKeydown(e, idx)}
             class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 min-w-0 items-center justify-center font-display text-xs font-semibold min-[360px]:text-sm md:gap-1.5 md:min-h-9 md:px-3 lg:min-h-10 lg:px-4 pointer-coarse:md:min-h-11",
+              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 min-w-0 items-center justify-center font-display text-sm font-semibold md:gap-1.5 md:min-h-9 md:px-3 lg:min-h-10 lg:px-4 pointer-coarse:md:min-h-11",
               idx > 0 && "border-l border-border",
               activeTab === tab.id
                 ? "text-background"
@@ -312,7 +312,7 @@
     {#key activeTab}
       <div class="almanac-enter">
         {#if activeTab === "overview" && emptyOverview}
-          <section class="almanac-sheet flex flex-col items-center gap-3 px-5 py-12 text-center sm:py-16">
+          <section class="almanac-sheet empty-state flex flex-col items-center gap-3 px-5 py-12 text-center sm:py-16">
             <Coins class="size-7 text-muted-foreground" aria-hidden="true" />
             <h2 class="text-base">还没有出金记录</h2>
             <p class="max-w-sm text-sm leading-relaxed text-balance text-muted-foreground">

@@ -24,9 +24,9 @@
   aria-label={`切换主题：当前${label}`}
   title={`当前主题：${label}`}
   class={showLabel
-    ? "h-9 gap-1.5 px-2.5 text-sm text-muted-foreground hover:text-foreground"
+    ? "mobile-nav h-9 gap-1.5 px-2.5 text-sm text-muted-foreground hover:text-foreground max-md:size-11 max-md:rounded-full max-md:p-0"
     : "text-muted-foreground hover:text-foreground"}
 >
-  <Icon class="size-4" aria-hidden="true" />
-  {#if showLabel}<span class="hidden sm:inline">{label}</span>{/if}
+  <Icon class="size-4 max-md:size-5" aria-hidden="true" />
+  {#if showLabel}<span class="hidden md:inline">{label}</span>{/if}
 </Button>

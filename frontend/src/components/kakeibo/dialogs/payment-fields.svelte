@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { Globe, Percent, Sparkles } from "@lucide/svelte";
 
   import { Badge } from "@/components/ui/badge";
@@ -18,7 +18,7 @@
     splitTransactionFee
   } from "@/lib/format";
   import type { Account, Direction, NoteSuggestion } from "@/lib/types";
-  import { cn } from "@/lib/utils";
+  import { cn, prefersReducedMotion } from "@/lib/utils";
 
   let {
     draft = $bindable(),
@@ -125,6 +125,19 @@
     }
   }
 
+  async function revealField(id: string) {
+    await tick();
+    document.getElementById(id)?.scrollIntoView({
+      block: "nearest", behavior: prefersReducedMotion() ? "instant" : "smooth"
+    });
+  }
+
+  function toggleForeign() {
+    draft.showForeign = !draft.showForeign;
+    if (draft.showForeign) void revealField(foreignId);
+    else draft.foreignAmount = "";
+  }
+
   function handleFeeToggle(checked: boolean) {
     draft.feeAuto = false;
     draft.feeEnabled = checked;
@@ -132,6 +145,7 @@
       if (!draft.feeCny.trim() && ruleFee && ruleFee.feeCents > 0) {
         draft.feeCny = formatCentsToDecimal(ruleFee.feeCents);
       }
+      void revealField(feeId);
     } else {
       draft.feeCny = "";
     }
@@ -150,7 +164,7 @@
     <legend class="font-body text-sm font-medium text-foreground">
       {isTrip ? "支付账户" : "账户"}
     </legend>
-    <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+    <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3 max-sm:[&>button:last-child:nth-child(odd)]:col-span-2">
       {#each availableAccounts as acc (acc.id)}
         {const selected = $derived(draft.accountId === String(acc.id))}
         {const accFeeBadge = $derived(formatAccountFeeBadge(acc))}
@@ -174,9 +188,9 @@
             </span>
           </span>
           {#if accFeeBadge || !acc.isActive}
-            <span class="mt-0.5 flex w-full items-center gap-1.5 text-[11px] leading-tight">
+            <span class="mt-0.5 flex w-full flex-wrap items-center gap-x-1.5 text-xs leading-tight">
               {#if accFeeBadge}
-                <span class="num truncate font-mono text-warning-muted">{accFeeBadge}</span>
+                <span class="num [overflow-wrap:anywhere] text-warning-muted">{accFeeBadge}</span>
               {/if}
               {#if !acc.isActive}
                 <span class="shrink-0 text-muted-foreground">停用</span>
@@ -202,9 +216,9 @@
       }))}
     >
       <SelectTrigger aria-label={isTrip ? "选择支付账户" : "选择账户"}>
-        <span class="flex min-w-0 items-center gap-1.5 truncate">
+        <span class="flex min-w-0 items-center gap-1.5 max-md:flex-wrap">
           {#if selectedAccount}
-            <span class="truncate">{selectedAccount.name}</span>
+            <span class="md:truncate">{selectedAccount.name}</span>
             <span class="shrink-0 font-mono text-xs text-muted-foreground">
               {selectedAccount.defaultCurrency}
             </span>
@@ -221,7 +235,7 @@
       <SelectContent>
         {#each availableAccounts as acc (acc.id)}
           <SelectItem value={String(acc.id)} label={acc.name}>
-            <span class="flex w-full items-center justify-between gap-2">
+            <span class="flex w-full min-w-0 items-center justify-between gap-2 max-md:flex-wrap">
               <span class="min-w-0 [overflow-wrap:anywhere]">
                 {acc.name}
                 {#if !acc.isActive}
@@ -247,7 +261,7 @@
 
 {#if isExpense}
   {#if selectedAccount?.feeEnabled || draft.feeEnabled}
-    <div class="space-y-2.5 rounded-pill border border-border bg-surface-subtle/50 px-3 py-2.5">
+    <div class="space-y-2.5 rounded-card border border-border bg-surface-subtle/50 px-3 py-2.5">
       <div class="flex items-center justify-between gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
           <Percent class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -418,10 +432,7 @@
     <button
       type="button"
       aria-expanded={draft.showForeign}
-      onclick={() => {
-        draft.showForeign = !draft.showForeign;
-        if (!draft.showForeign) draft.foreignAmount = "";
-      }}
+      onclick={toggleForeign}
       class="focus-ring whitespace-nowrap px-2 py-0.5 font-display text-sm text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground hover:decoration-primary-signal pointer-coarse:-my-1.5"
     >
       {draft.showForeign ? "收起" : "展开填写"}

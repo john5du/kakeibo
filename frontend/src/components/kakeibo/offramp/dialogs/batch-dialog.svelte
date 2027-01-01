@@ -175,9 +175,9 @@
 <Dialog bind:open>
   <DialogContent size="md" busy={submitting}>
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑出金批次 · ${formatBatchLabel(editing)}` : "新增出金批次"}</DialogTitle>
+      <DialogTitle>{editing ? "编辑出金批次" : "新增出金批次"}</DialogTitle>
       <DialogDescription>
-        记录原池转出批次；到账后更新状态与金额。
+        {editing ? formatBatchLabel(editing) : "记录原池转出批次，到账后更新状态与金额。"}
       </DialogDescription>
     </DialogHeader>
 

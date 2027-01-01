@@ -187,9 +187,13 @@
 <Dialog bind:open>
   <DialogContent size="md" busy={submitting || batchSaving}>
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑 USDT 去向 · ${formatUSDTUsageLabel(editing)}` : "新增 USDT 去向"}</DialogTitle>
+      <DialogTitle>{editing ? "编辑" : "新增"} USDT 去向</DialogTitle>
       <DialogDescription>
-        记录 USDT 直刷消费，按上月末原池均价结转。
+        {#if editing}
+          {formatUSDTUsageLabel(editing)}
+        {:else}
+          记录 USDT 直刷消费，按上月末原池均价结转。
+        {/if}
       </DialogDescription>
     </DialogHeader>
 

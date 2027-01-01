@@ -259,7 +259,7 @@
         }}
       />
     {:else}
-      <p class="px-4 py-6 text-center text-sm text-muted-foreground">暂无支付账户</p>
+      <p class="empty-state px-4 py-6 text-center text-sm text-muted-foreground">暂无支付账户</p>
     {/each}
   </div>
 </section>
@@ -269,7 +269,7 @@
   <DialogContent size="sm" busy={accSaving}>
     <DialogHeader>
       <DialogTitle>{editingAcc ? "编辑账户" : "新增账户"}</DialogTitle>
-      <DialogDescription>外币账户自动显示原币输入，可按需配置手续费。</DialogDescription>
+      <DialogDescription>外币账户可录入原币，手续费可选。</DialogDescription>
     </DialogHeader>
     <form onsubmit={handleSaveAccount} oninput={() => (accFormError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
@@ -359,7 +359,7 @@
             </div>
 
             {#if accFeePreview}
-              <p class="border border-border bg-surface-subtle/60 px-2.5 py-1.5 font-body text-xs text-muted-foreground">
+              <p class="rounded-card border border-border bg-surface-subtle/60 px-2.5 py-1.5 font-body text-xs text-muted-foreground">
                 示例：实付 <span class="num font-mono text-foreground">{accFeePreview.total}</span> →
                 实价 <span class="num font-mono text-foreground">{accFeePreview.actual}</span> +
                 费 <span class="num font-mono text-foreground">{accFeePreview.fee}</span>

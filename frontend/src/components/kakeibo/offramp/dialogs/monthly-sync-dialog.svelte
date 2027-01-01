@@ -308,7 +308,7 @@
     <div class="min-w-0 flex-1 space-y-1 text-xs">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span class="num font-mono font-semibold text-foreground">{item.segment.periodInput}</span>
-        <Badge variant={badge.variant} class="text-[10px]">{badge.label}</Badge>
+        <Badge variant={badge.variant} class="text-xs">{badge.label}</Badge>
         <span class="text-muted-foreground">
           账本 <span class="num font-mono text-foreground">{item.segment.matchedCount}</span> 笔
           {#if item.segment.tripExpenseCount > 0}
@@ -321,7 +321,7 @@
           </span>
         {/if}
         {#if item.existingIsRateLocked}
-          <Badge variant="secondary" class="text-[10px]">保留锁定返现率</Badge>
+          <Badge variant="secondary" class="text-xs">保留锁定返现率</Badge>
         {/if}
       </div>
 
@@ -360,7 +360,7 @@
   {#if groupEntries.length > 0}
     <div class="space-y-2">
       <h3 class="font-display text-xs font-semibold tracking-wide text-muted-foreground">{title}</h3>
-      <div class="divide-y divide-border border border-border bg-card">
+      <div class="divide-y divide-border overflow-clip rounded-card border border-border bg-card [overflow-wrap:anywhere]">
         {#each groupEntries as entry (entry.channel.id)}
           {const badge = $derived(channelBadge(entry))}
           <div>
@@ -370,12 +370,12 @@
                 {#if entry.channel.name && entry.channel.name !== entry.channel.code}
                   <span class="font-body text-xs text-muted-foreground">{entry.channel.name}</span>
                 {/if}
-                <Badge variant="outline" class="num font-mono text-[10px]">{entry.channel.currency}</Badge>
+                <Badge variant="outline" class="num font-mono text-xs">{entry.channel.currency}</Badge>
                 {#if entry.channel.accountName}
                   <span class="font-body text-xs text-muted-foreground">← {entry.channel.accountName}</span>
                 {/if}
               </div>
-              <Badge variant={badge.variant} class="text-[11px]">{badge.label}</Badge>
+              <Badge variant={badge.variant} class="text-xs">{badge.label}</Badge>
             </div>
 
             {#if entry.kind === "error"}
@@ -418,7 +418,7 @@
 
     <DialogBody class="space-y-4 [overflow-wrap:anywhere]">
       <!-- Month & options toolbar -->
-      <div class="flex flex-wrap items-center justify-between gap-2.5 border border-border bg-surface-subtle/40 px-3 py-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5 rounded-card border border-border bg-surface-subtle/40 px-3 py-2.5">
         <div class="flex w-full items-center gap-1.5 sm:w-auto">
           <Button type="button" variant="outline" size="icon-sm" onclick={() => shiftMonth(-1)} aria-label="上个月">
             <ChevronLeft class="size-4" aria-hidden="true" />
@@ -461,7 +461,7 @@
       {#if !isValidMonth}
         <p class="font-body text-xs text-destructive-muted">请输入有效月份（YYYY-MM）。</p>
       {:else if boundChannels.length === 0}
-        <div class="border border-dashed border-border px-4 py-8 text-center font-body text-sm text-muted-foreground">
+        <div class="empty-state rounded-card border border-dashed border-border px-4 py-8 text-center font-body text-sm text-muted-foreground">
           暂无绑定账户的渠道，请先在「设置 → 出金」配置。
         </div>
       {:else if loading && entries.length === 0}
@@ -471,7 +471,7 @@
             <span>正在拉取 {boundChannels.length} 个渠道…</span>
           </div>
           {#each [1, 2] as card (card)}
-            <div class="space-y-2.5 border border-border bg-surface-subtle/40 p-3.5">
+            <div class="space-y-2.5 rounded-card border border-border bg-surface-subtle/40 p-3.5">
               <div class="flex items-center justify-between gap-2">
                 <div class="almanac-skeleton h-4 w-28"></div>
                 <div class="almanac-skeleton h-5 w-16 rounded-pill"></div>
@@ -482,7 +482,7 @@
         </div>
       {:else}
         {#if missingCostPeriod}
-          <div class="surface-status-warning flex items-start gap-2 border px-3 py-2 font-body text-xs">
+          <div class="surface-status-warning flex items-start gap-2 rounded-card border px-3 py-2 font-body text-xs">
             <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>
               成本池缺少 <span class="num font-mono font-medium">{expectedCostCode}</span>，同步后请前往成本池补录。

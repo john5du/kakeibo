@@ -259,7 +259,7 @@
             </button>
           </div>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <code class="block min-w-0 flex-1 break-all select-all border border-warning-border bg-sheet px-3 py-1.5 font-mono text-xs text-foreground">
+            <code class="block min-w-0 flex-1 break-all select-all rounded-pill border border-warning-border bg-sheet px-3 py-1.5 font-mono text-xs text-foreground">
               {justCreatedToken.token}
             </code>
             <Button
@@ -288,16 +288,16 @@
       {:else if tokenList.error}
         <ErrorPanel embedded error={tokenList.error} title="加载 Token 列表失败" reset={tokenList.reload} />
       {:else if tokens.length === 0}
-        <p class="py-6 text-center font-body text-sm text-muted-foreground">
+        <p class="empty-state py-6 text-center font-body text-sm text-muted-foreground">
           暂无 Token
         </p>
       {:else}
         <div class="divide-y divide-border">
           {#each tokens as tok (tok.id)}
             <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span class="font-display text-sm font-medium text-foreground [overflow-wrap:anywhere]">{tok.name}</span>
-                <code class="bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                <code class="rounded-pill bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                   {tok.tokenPrefix}…
                 </code>
                 {#if tok.isActive}
@@ -314,7 +314,7 @@
                 </span>
               </div>
 
-              <div class="flex shrink-0 items-center gap-1.5 self-start sm:self-center">
+              <div class="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
                 {#if tok.isActive}
                   <Button
                     type="button"
@@ -352,7 +352,7 @@
 
   <!-- Optional Collapsible Developer API Reference -->
   <details class="almanac-well group">
-    <summary class="focus-ring flex cursor-pointer list-none items-center justify-between px-4 py-3 font-display text-sm font-medium text-muted-foreground hover:text-foreground sm:px-5 [&::-webkit-details-marker]:hidden">
+    <summary class="focus-ring flex min-h-11 cursor-pointer list-none items-center justify-between px-4 py-3 font-display text-sm font-medium text-muted-foreground hover:text-foreground sm:px-5 [&::-webkit-details-marker]:hidden">
       <span>开发者接口 / curl</span>
       <ChevronDown class="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
     </summary>
@@ -378,7 +378,7 @@
           {/if}
         </Button>
       </div>
-      <pre class="whitespace-pre-wrap [overflow-wrap:anywhere] border border-border bg-sheet p-3 font-mono text-xs leading-relaxed text-foreground">{ingestCurlCommand}</pre>
+      <pre class="rounded-card whitespace-pre-wrap [overflow-wrap:anywhere] border border-border bg-sheet p-3 font-mono text-xs leading-relaxed text-foreground">{ingestCurlCommand}</pre>
     </div>
   </details>
 </div>

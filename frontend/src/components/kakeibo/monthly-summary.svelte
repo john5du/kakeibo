@@ -22,7 +22,7 @@
 {/snippet}
 
 <section class="almanac-sheet">
-  <div class="almanac-rule-firm flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
+  <div class="almanac-rule-firm sheet-heading flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
     <h2 class="text-base">月度账单汇总</h2>
     <span class="flex items-center gap-1.5 text-sm text-muted-foreground">
       <CalendarDays class="size-4" aria-hidden="true" />选择月份查看明细

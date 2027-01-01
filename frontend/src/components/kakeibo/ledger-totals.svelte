@@ -19,7 +19,7 @@
 </script>
 
 <div
-  class="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+  class="ledger-grid"
   style:--amount-chars={maxCNYLength(data.incomeCny, data.expenseCny, data.balanceCny)}
 >
   {#each figures as figure (figure.direction)}

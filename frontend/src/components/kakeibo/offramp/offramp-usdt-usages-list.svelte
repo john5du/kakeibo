@@ -43,7 +43,7 @@
 </script>
 
 <div class="almanac-sheet overflow-hidden">
-  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+  <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
     <h2 class="font-display text-base font-semibold">USDT 去向</h2>
 
     {#if usdtFeeCount > 0}
@@ -54,14 +54,14 @@
           class="size-3.5 accent-[var(--color-accent)]"
         />
         <span>不含费对照</span>
-        <span class="num font-mono text-[11px] text-muted-foreground">({usdtFeeCount})</span>
+        <span class="num font-mono text-xs text-muted-foreground">({usdtFeeCount})</span>
       </label>
     {/if}
   </div>
 
   {#if reversedUSDT.length === 0}
-    <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <p class="font-body text-sm text-muted-foreground">暂无记录</p>
+    <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+      <p class="font-display text-base font-semibold">暂无记录</p>
     </div>
   {:else}
     <div class="divide-y divide-border">
@@ -74,11 +74,11 @@
             {#snippet identity()}
               <div class="flex flex-wrap items-center gap-2">
                 <span class="num font-mono text-sm font-semibold text-foreground">{u.periodInput}</span>
-                <Badge variant="outline" class="font-mono text-[11px]">{u.channelCode}</Badge>
+                <Badge variant="outline" class="font-mono text-xs">{u.channelCode}</Badge>
                 {#if u.isCashbackRateLocked}
-                  <Badge variant="secondary" class="text-[11px]">锁定</Badge>
+                  <Badge variant="secondary" class="text-xs">锁定</Badge>
                 {/if}
-                <Badge variant={checkBadgeVariant(u.checkStatusCode)} class="text-[11px]">
+                <Badge variant={checkBadgeVariant(u.checkStatusCode)} class="text-xs">
                   {u.checkStatus}
                 </Badge>
               </div>

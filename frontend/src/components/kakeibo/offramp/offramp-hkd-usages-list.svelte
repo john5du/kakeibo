@@ -18,7 +18,7 @@
   } from "@/components/kakeibo/offramp/formatters";
   import OfframpExFeeStrip from "@/components/kakeibo/offramp/offramp-ex-fee-strip.svelte";
   import { decimalToNumber, formatCNY, maxCNYLength, hasPaymentFee } from "@/lib/format";
-  import { slidingIndicator } from "@/lib/sliding-indicator";
+  import SegmentedFilter from "@/components/ui/segmented-filter.svelte";
   import type { ComputedHKDUsage } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -67,11 +67,11 @@
 </script>
 
 <div class="almanac-sheet overflow-hidden">
-  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+  <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
     <h2 class="font-display text-base font-semibold">HKD 去向</h2>
 
     {#if hkdUsages.length > 0}
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-2 max-md:contents">
         {#if hkdFeeCount > 0}
           <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-display text-xs font-medium text-foreground select-none focus-within:outline-2 focus-within:outline-[var(--ring)] pointer-coarse:min-h-11">
             <input
@@ -80,46 +80,28 @@
               class="size-3.5 accent-[var(--color-accent)]"
             />
             <span>不含费对照</span>
-            <span class="num font-mono text-[11px] text-muted-foreground">({hkdFeeCount})</span>
+            <span class="num font-mono text-xs text-muted-foreground">({hkdFeeCount})</span>
           </label>
         {/if}
 
-        <div
-          {@attach slidingIndicator()}
-          class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs"
-        >
-          <span
-            aria-hidden="true"
-            class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill bg-card ring-1 ring-border"
-          ></span>
-          {#each [
+        <SegmentedFilter
+          label="HKD 去向类型"
+          value={hkdFilter}
+          onSelect={(id) => (hkdFilter = id)}
+          options={[
             { id: "all", label: "全部" },
             { id: "card_spend", label: "刷卡消费" },
-            { id: "fx_to_cny", label: "换汇 / 计划" },
-            { id: "attention", label: `待核 (${attentionCount})` }
-          ] as f (f.id)}
-            <button
-              type="button"
-              aria-pressed={hkdFilter === f.id}
-              onclick={() => (hkdFilter = f.id as typeof hkdFilter)}
-              class={cn(
-                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-1.5 py-1 font-display min-[375px]:px-2.5 pointer-coarse:min-h-11",
-                hkdFilter === f.id
-                  ? "font-semibold text-foreground"
-                  : "font-medium text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {f.label}
-            </button>
-          {/each}
-        </div>
+            { id: "fx_to_cny", label: "换汇/计划" },
+            { id: "attention", label: "待核", count: attentionCount }
+          ]}
+        />
       </div>
     {/if}
   </div>
 
   {#if filteredHKD.length === 0}
-    <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <p class="font-body text-sm text-muted-foreground">{hkdUsages.length ? "暂无匹配记录" : "暂无记录"}</p>
+    <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+      <p class="font-display text-base font-semibold">{hkdUsages.length ? "暂无匹配记录" : "暂无记录"}</p>
     </div>
   {:else}
     <div class="divide-y divide-border">
@@ -138,15 +120,15 @@
                   {HKD_USAGE_TYPE_LABELS[u.usageType]}
                 </span>
                 {#if u.channelCode}
-                  <Badge variant="outline" class="font-mono text-[11px]">{u.channelCode}</Badge>
+                  <Badge variant="outline" class="font-mono text-xs">{u.channelCode}</Badge>
                 {/if}
-                <Badge variant={entryModeBadgeVariant(u.entryMode)} class="text-[11px]">
+                <Badge variant={entryModeBadgeVariant(u.entryMode)} class="text-xs">
                   {HKD_ENTRY_MODE_LABELS[u.entryMode]}
                 </Badge>
                 {#if u.splitCount > 1}
-                  <Badge variant="outline" class="text-[11px]">跨 {u.splitCount} 批</Badge>
+                  <Badge variant="outline" class="text-xs">跨 {u.splitCount} 批</Badge>
                 {/if}
-                <Badge variant={checkBadgeVariant(u.checkStatusCode)} class="text-[11px]">
+                <Badge variant={checkBadgeVariant(u.checkStatusCode)} class="text-xs">
                   {u.checkStatus || "OK"}
                 </Badge>
               </div>

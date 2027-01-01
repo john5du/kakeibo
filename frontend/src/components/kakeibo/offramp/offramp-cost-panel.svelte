@@ -37,9 +37,9 @@
   {/if}
 
   <div class="almanac-sheet overflow-hidden">
-    <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
       <h2 class="font-display text-base font-semibold">原池成本</h2>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 max-[390px]:w-full max-[390px]:[&>button]:flex-1">
         {#if periods.length > 1}
           <Button type="button" variant="outline" size="sm" onclick={() => (reverseOrder = !reverseOrder)}>
             <ArrowUpDown class="size-3.5" aria-hidden="true" />
@@ -54,7 +54,7 @@
     </div>
 
     {#if periods.length === 0}
-      <div class="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
+      <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
         <p class="font-display text-base font-semibold text-foreground">暂无成本期次</p>
         <p class="max-w-md font-body text-sm text-muted-foreground">
           录入每月买入后自动计算移动加权均价。
@@ -85,9 +85,9 @@
                       <span class="num">{formatCostPeriodLabel(p.periodCode)}</span>
                     </button>
                     {#if p.manualOutCost}
-                      <Badge variant="warning" class="text-[10px]">手动 {formatRate(p.manualOutCost, 4)}</Badge>
+                      <Badge variant="warning" class="text-xs">手动 {formatRate(p.manualOutCost, 4)}</Badge>
                     {/if}
-                    <Badge variant={checkBadgeVariant(p.checkStatusCode)} class="text-[11px]">{p.checkStatus}</Badge>
+                    <Badge variant={checkBadgeVariant(p.checkStatusCode)} class="text-xs">{p.checkStatus}</Badge>
                   </div>
                   {#if p.note}
                     <p class="font-body text-xs text-muted-foreground [overflow-wrap:anywhere]">{p.note}</p>
@@ -105,31 +105,31 @@
                   : "grid-cols-2 max-sm:[&>div:nth-child(even)]:text-right sm:grid-cols-4 sm:text-right"
               )}>
                 <div class="min-w-0">
-                  <p class="font-body text-[11px] text-muted-foreground">投入 / 入池</p>
+                  <p class="font-body text-xs text-muted-foreground">投入 / 入池</p>
                   <p class="num font-mono text-sm {decimalToNumber(p.investedCny) > 0 ? 'text-foreground' : 'text-muted-foreground'}">
                     {formatCNY(p.investedCny)}
                   </p>
-                  <p class="num font-mono text-[11px] text-muted-foreground">
+                  <p class="num font-mono text-xs text-muted-foreground">
                     {formatQty(p.purchasedUsdt, 2)} USDT
                     {#if decimalToNumber(p.purchasedUsdt) > 0 && p.monthBuyAvg}
-                      · {formatRate(p.monthBuyAvg, 4)}
+                      <span class="inline-block">买价 {formatRate(p.monthBuyAvg, 4)}</span>
                     {/if}
                   </p>
                 </div>
 
                 <div class="min-w-0">
-                  <p class="font-body text-[11px] text-muted-foreground">本期转出</p>
+                  <p class="font-body text-xs text-muted-foreground">本期转出</p>
                   {#if !hasBatchOut && !hasDirectOut}
                     <p class="num font-mono text-sm text-muted-foreground">—</p>
                   {:else}
                     {#if hasBatchOut}
                       <p class="num font-mono text-sm text-foreground">
                         批次 {formatQty(p.batchOutUsdt, 2)}
-                        <span class="text-[11px] text-muted-foreground">({p.batchOutCount})</span>
+                        <span class="text-xs text-muted-foreground">({p.batchOutCount})</span>
                       </p>
                     {/if}
                     {#if hasDirectOut}
-                      <p class="num font-mono {hasBatchOut ? 'text-[11px] text-muted-foreground' : 'text-sm text-foreground'}">
+                      <p class="num font-mono {hasBatchOut ? 'text-xs text-muted-foreground' : 'text-sm text-foreground'}">
                         直刷 {formatQty(p.directOutUsdt, 3)}
                       </p>
                     {/if}
@@ -137,17 +137,17 @@
                 </div>
 
                 <div class="min-w-0">
-                  <p class="font-body text-[11px] text-muted-foreground">期末结余</p>
+                  <p class="font-body text-xs text-muted-foreground">期末结余</p>
                   <p class="num font-mono text-sm font-medium text-foreground">{formatQty(p.endingUsdt, 3)} USDT</p>
-                  <p class="num font-mono text-[11px] text-muted-foreground">
+                  <p class="num font-mono text-xs text-muted-foreground">
                     {p.endingCostCny ? formatCNY(p.endingCostCny) : "—"}
                   </p>
                 </div>
 
                 <div class="min-w-0">
-                  <p class="font-body text-[11px] text-muted-foreground">期末 / 本期均价</p>
+                  <p class="font-body text-xs text-muted-foreground">期末 / 本期均价</p>
                   <p class="num font-mono text-sm text-foreground">{formatRate(p.endingAvgCost, 6)}</p>
-                  <p class="num font-mono text-[11px] text-muted-foreground">
+                  <p class="num font-mono text-xs text-muted-foreground">
                     本期 {formatRate(p.periodAutoAvg, 4)}
                   </p>
                 </div>

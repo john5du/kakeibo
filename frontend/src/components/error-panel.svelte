@@ -23,7 +23,7 @@
       <span>{title ?? "应用出现异常"}</span>
     </h2>
     {#if message}
-      <p class="text-sm leading-relaxed text-muted-foreground">{message}</p>
+      <p class="text-sm leading-relaxed text-muted-foreground max-md:text-balance">{message}</p>
     {/if}
   </div>
   <Button type="button" size="sm" variant="outline" onclick={reset}>重试</Button>

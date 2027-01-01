@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChartViewport from "./chart-viewport.svelte";
   import CategoryReadout from "./category-readout.svelte";
   import { scaleBand, scaleLinear } from "d3-scale";
   import { line as d3Line } from "d3-shape";
@@ -127,8 +128,9 @@
     {/if}
 
     <!-- Responsive SVG Pareto Canvas -->
-    <div class="flex flex-1 flex-col overflow-x-auto px-2 py-2.5 sm:px-4 sm:py-3 lg:py-4">
-      <div class="h-44 w-full sm:h-52 lg:min-h-[260px] lg:flex-1" bind:clientWidth={viewportWidth} bind:clientHeight={height}>
+    <ChartViewport bind:width={viewportWidth} contentWidth={svgWidth}
+      label={title} hint={`左右滑动查看更多${itemLabel}`}>
+      <div class="h-44 w-full sm:h-52 lg:min-h-[260px] lg:flex-1" bind:clientHeight={height}>
         <svg
           width={svgWidth}
           {height}
@@ -322,10 +324,7 @@
           {/each}
         </svg>
       </div>
-    </div>
-    {#if svgWidth > viewportWidth}
-      <p class="border-t border-border py-1.5 text-center text-xs text-muted-foreground">左右滑动查看更多{itemLabel}</p>
-    {/if}
+    </ChartViewport>
   </div>
 {/if}
 

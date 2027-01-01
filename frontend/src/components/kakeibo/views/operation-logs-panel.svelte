@@ -210,7 +210,9 @@
   <!-- Header -->
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex items-baseline gap-2">
-      <h2 class="font-display text-base font-semibold text-foreground">操作日志</h2>
+      <h2 class="font-display text-base font-semibold text-foreground">
+        <span class="md:hidden">{hasActiveFilters ? "匹配记录" : "全部记录"}</span><span class="hidden md:inline">操作日志</span>
+      </h2>
       {#if result}
         <span class="num font-mono text-xs text-muted-foreground" aria-live="polite">{result.total} 条</span>
       {/if}
@@ -303,7 +305,7 @@
   {:else if logs.error}
     <ErrorPanel embedded error={logs.error} title="加载操作日志失败" reset={logs.reload} />
   {:else if !result || result.items.length === 0}
-    <div class="px-4 py-12 text-center font-body text-sm text-muted-foreground">
+    <div class="empty-state px-4 py-12 text-center font-body text-sm text-muted-foreground">
       {hasActiveFilters ? "无匹配日志" : "暂无操作日志"}
     </div>
   {:else}
@@ -366,7 +368,7 @@
                   aria-expanded={Boolean(expanded[item.id])}
                   onclick={() => toggleDetail(item.id)}
                 >
-                  <span>详情</span>
+                  <span>{expanded[item.id] ? "收起" : "详情"}</span>
                   {#if expanded[item.id]}
                     <ChevronUp class="size-3.5" aria-hidden="true" />
                   {:else}
@@ -378,7 +380,7 @@
           </div>
 
           {#if expanded[item.id] && item.detail}
-            <pre class="whitespace-pre-wrap [overflow-wrap:anywhere] border border-border bg-surface-subtle/60 p-3 font-mono text-xs leading-relaxed text-foreground">{JSON.stringify(item.detail, null, 2)}</pre>
+            <pre class="rounded-card whitespace-pre-wrap [overflow-wrap:anywhere] border border-border bg-surface-subtle/60 p-3 font-mono text-xs leading-relaxed text-foreground">{JSON.stringify(item.detail, null, 2)}</pre>
           {/if}
         </div>
       {/each}

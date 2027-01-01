@@ -14,7 +14,7 @@
   const metrics = $derived([
     { label: "全部行程花费", amount: totals.total, note: `共 ${trips.length} 次旅行`, color: "text-primary-signal" },
     { label: "同行分摊返还", amount: totals.split, note: "已结账行程", color: "text-success-muted" },
-    { label: "已入主账", amount: totals.posted, note: "按实际入账金额统计", color: "text-foreground" }
+    { label: "已入主账", amount: totals.posted, note: "按实际入账金额", color: "text-foreground" }
   ]);
   const ranked = $derived(trips
     .filter((trip) => !posted || trip.status === "settled")
@@ -24,7 +24,7 @@
 </script>
 
 <div class="almanac-sheet">
-  <dl class="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+  <dl class="ledger-grid"
     style:--amount-chars={maxCNYLength(totals.total, totals.split, totals.posted)}>
     {#each metrics as metric (metric.label)}
       <div class="ledger-metric text-sm text-muted-foreground [overflow-wrap:anywhere]">
@@ -53,7 +53,7 @@
     </div>
   </div>
   {#if !ranked.length}
-    <p class="p-6 text-center text-sm text-muted-foreground">暂无已结账行程</p>
+    <p class="empty-state p-6 text-center text-sm text-muted-foreground">暂无已结账行程</p>
   {:else}
     <div class="py-2">
       {#each ranked.slice(0, expanded ? undefined : 5) as { trip, amount } (trip.id)}

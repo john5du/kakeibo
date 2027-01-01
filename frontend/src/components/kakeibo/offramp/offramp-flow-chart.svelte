@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ArrowRight, X } from "@lucide/svelte";
+  import ChartViewport from "../charts/chart-viewport.svelte";
   import { Badge } from "@/components/ui/badge";
   import {
     formatQty,
@@ -28,7 +29,8 @@
     onJumpTab?: (tab: OfframpTab) => void;
   } = $props();
 
-  let containerWidth = $state(900);
+  let viewportWidth = $state(900);
+  const containerWidth = $derived(Math.max(680, viewportWidth));
   let hovered = $state<FlowSelection | null>(null);
   let pinned = $state<FlowSelection | null>(null);
 
@@ -46,7 +48,7 @@
   const activeSelection = $derived(hovered ?? validPinned);
   const highlight = $derived(computeFlowHighlight(graph, activeSelection));
   const layout = $derived(
-    graph.canRender ? layoutOfframpFlow(graph, { width: Math.max(680, containerWidth) }) : null
+    graph.canRender ? layoutOfframpFlow(graph, { width: containerWidth }) : null
   );
   const flowKey = $derived(
     `${graph.totalCostCents}:${graph.nodes.map((n) => `${n.id}=${n.costCents}`).join(",")}`
@@ -191,7 +193,7 @@
 {#if graph.canRender && layout}
   <div class="almanac-sheet overflow-hidden">
     <!-- Sheet Header -->
-    <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 sm:px-6">
+    <div class="almanac-rule-firm sheet-heading flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 sm:px-6">
       <div class="flex flex-wrap items-baseline gap-2">
         <h2 class="font-display text-base font-semibold">资金成本流向</h2>
         <span class="font-body text-xs text-muted-foreground">CNY 成本守恒</span>
@@ -388,15 +390,16 @@
             </span>
           {/if}
         </div>
-        <span class="hidden font-body text-[11px] text-muted-foreground sm:inline">
+        <span class="hidden font-body text-xs text-muted-foreground md:inline">
           悬停或点击追踪路径
         </span>
       {/if}
     </div>
 
     <!-- Scrollable Responsive SVG Canvas -->
-    <div class="overflow-x-auto px-2 py-3 sm:px-4">
-      <div class="min-w-[680px] w-full" bind:clientWidth={containerWidth}>
+    <ChartViewport bind:width={viewportWidth} contentWidth={containerWidth}
+      label="资金成本流向" hint="左右滑动查看流向，点按锁定路径">
+      <div style:width={`${containerWidth}px`}>
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           width="100%"
@@ -703,11 +706,7 @@
           {/key}
         </svg>
       </div>
-    </div>
-
-    <div class="border-t border-border bg-surface-subtle/25 px-4 py-1.5 text-center font-body text-[11px] text-muted-foreground sm:hidden">
-      左右滑动查看完整流向 · 点击节点锁定路径
-    </div>
+    </ChartViewport>
   </div>
 {/if}
 

@@ -344,7 +344,7 @@
   <nav
     aria-label="账本视图"
     {@attach slidingIndicator({ persistKey: "ledger-tabs" })}
-    class="relative grid w-full grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet md:w-auto"
+    class="view-tabs relative grid w-full grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet md:w-auto"
   >
     <span
       aria-hidden="true"
@@ -418,7 +418,7 @@
       {:else}
         <button
           type="button"
-          class="focus-ring-inset inline-flex h-11 items-center justify-center gap-2 justify-self-center rounded-pill font-display text-[17px] font-semibold"
+          class="focus-ring-inset inline-flex h-11 min-w-0 items-center justify-center gap-2 justify-self-center rounded-pill font-display text-base font-semibold min-[360px]:text-[17px]"
           aria-label={`${tripDetail ? "旅行明细" : pageTitle}，返回月度账本`}
           onclick={() => selectLedgerView("monthly")}
         >
@@ -538,7 +538,7 @@
   <div
     id="main-workspace"
     tabindex="-1"
-    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(5.25rem+var(--mobile-nav-bottom))] outline-none sm:pt-6 md:pb-10"
+    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-3 pb-[calc(5.25rem+var(--mobile-nav-bottom))] outline-none md:pt-6 md:pb-10"
   >
     <PwaStatusBar />
     {#if loading}

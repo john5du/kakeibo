@@ -249,7 +249,7 @@
 
 {#if matchedExisting}
   {const amount = $derived("entryMode" in matchedExisting ? matchedExisting.usedHkd ?? "0.00" : matchedExisting.grossUsdc)}
-  <div class="flex items-start gap-2 border border-info-border bg-info-soft px-3 py-2 font-body text-xs text-info-muted">
+  <div class="flex items-start gap-2 rounded-card border border-info-border bg-info-soft px-3 py-2 font-body text-xs text-info-muted">
     <RefreshCw class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
     <p class="leading-relaxed">
       已有 <span class="num font-mono font-medium">{matchedExisting.periodInput}</span>「{matchedExisting.channelCode}」同月同档记录（<span class="num font-mono">{formatCNY(matchedExisting.spendCny ?? "0.00")}</span> / <span class="num font-mono">{amount} {currencyLabel}</span>），保存将覆盖。
@@ -261,9 +261,9 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div>
       <p class="font-display text-sm font-semibold text-foreground">同步记账流水</p>
-      <p class="font-body text-xs text-muted-foreground">{description}</p>
+      <p class="font-body text-xs text-pretty text-muted-foreground">{description}</p>
     </div>
-    <Button type="button" variant="outline" size="sm" onclick={runLedgerSync} disabled={syncLoading}>
+    <Button type="button" variant="outline" size="sm" class="max-sm:w-full" onclick={runLedgerSync} disabled={syncLoading}>
       {#if syncLoading}
         <Spinner class="size-3.5" />
       {:else}
@@ -312,20 +312,26 @@
 
   {#if allowDateRange && syncUseRange}
     <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10.5rem),1fr))] gap-2">
-      <Input type="date" size="sm" aria-label="同步开始日期" bind:value={syncStartDate} class="num text-xs" />
-      <Input type="date" size="sm" aria-label="同步结束日期" bind:value={syncEndDate} class="num text-xs" />
+      <label class="grid min-w-0 gap-1 text-xs text-muted-foreground">
+        开始日期
+        <Input type="date" size="sm" aria-label="同步开始日期" bind:value={syncStartDate} class="num text-xs" />
+      </label>
+      <label class="grid min-w-0 gap-1 text-xs text-muted-foreground">
+        结束日期
+        <Input type="date" size="sm" aria-label="同步结束日期" bind:value={syncEndDate} class="num text-xs" />
+      </label>
     </div>
   {/if}
 
   {#if syncStaleNotice && !activePreview && !syncError}
-    <div class="border border-border bg-card px-3 py-2 font-body text-xs text-muted-foreground">
+    <div class="rounded-card border border-border bg-card px-3 py-2 font-body text-xs text-muted-foreground">
       条件已变，请重新拉取。
     </div>
   {/if}
 
   {#if syncOpen}
     {#if syncError}
-      <div class="surface-status-destructive border px-3 py-2 font-body text-xs">{syncError}</div>
+      <div class="surface-status-destructive rounded-card border px-3 py-2 font-body text-xs">{syncError}</div>
     {:else if syncLoading && !activePreview}
       <div
         role="status"
@@ -368,7 +374,7 @@
         </div>
 
         {#if activePreview.hasMultipleSegments}
-          <div class="surface-status-warning space-y-2.5 border px-3 py-2.5 text-xs">
+          <div class="surface-status-warning space-y-2.5 rounded-card border px-3 py-2.5 text-xs">
             <div class="flex flex-col items-start justify-between gap-2 sm:flex-row">
               <div class="flex items-start gap-2">
                 <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -405,7 +411,7 @@
               {/if}
             </div>
 
-            <div class="divide-y divide-border border border-border bg-card text-foreground">
+            <div class="divide-y divide-border overflow-clip rounded-card border border-border bg-card text-foreground">
               {#each activePreview.segments as seg (`${seg.startDate}-${seg.endDate}`)}
                 <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
                   <div class="min-w-0 space-y-1">
@@ -441,13 +447,13 @@
             </div>
           </div>
         {:else if singleSegment && (activePreview.crossesRateChange || activePreview.crossesMonth)}
-          <div class="border border-border bg-card px-2.5 py-1.5 font-body text-xs text-muted-foreground">
+          <div class="rounded-card border border-border bg-card px-2.5 py-1.5 font-body text-xs text-muted-foreground">
             仅 <span class="num text-foreground">{singleSegment.startDate} ~ {singleSegment.endDate}</span> 有匹配消费，日期将设为 <span class="num font-medium text-foreground">{singleSegment.periodInput}</span>。
           </div>
         {/if}
 
         {#if activePreview.unmatchedCount > 0}
-          <div class="surface-status-warning flex items-start gap-2 border px-2.5 py-2 text-xs">
+          <div class="surface-status-warning flex items-start gap-2 rounded-card border px-2.5 py-2 text-xs">
             <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>
               另有 <span class="num font-medium">{activePreview.unmatchedCount}</span> 笔（共 <span class="num">{formatCNY(activePreview.unmatchedCnyTotal)}</span>）{unmatchedLabel}
@@ -456,7 +462,7 @@
         {/if}
 
         {#if activePreview.items.length > 0}
-          <div class="sync-items max-h-52 overflow-y-auto overscroll-contain border border-border bg-card sm:max-h-40">
+          <div class="sync-items max-h-52 overflow-y-auto overscroll-contain rounded-card border border-border bg-card sm:max-h-40">
             <table class="w-full text-left text-xs" aria-label="匹配的记账流水">
               <thead class="sticky top-0 border-b border-border bg-card font-body text-muted-foreground [&_th]:font-medium">
                 <tr>

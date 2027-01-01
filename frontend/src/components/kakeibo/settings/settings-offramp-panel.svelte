@@ -24,9 +24,11 @@
   } from "@/lib/types";
 
   let {
+    mobile,
     accounts = [],
     refreshSignal = 0
   }: {
+    mobile: boolean;
     accounts: Account[];
     refreshSignal?: number;
   } = $props();
@@ -202,7 +204,7 @@
               bind:value={allowanceInput}
               class="num flex-1 font-mono sm:w-36 sm:flex-none"
             />
-            <Button type="submit" variant="outline" size="sm" disabled={!allowanceDirty || savingAllowance}>
+            <Button type="submit" variant={mobile ? "default" : "outline"} size="sm" disabled={!allowanceDirty || savingAllowance}>
               {#if savingAllowance}<Spinner class="size-3.5" />{/if}
               <span>保存</span>
             </Button>
@@ -220,10 +222,10 @@
             <span class="num font-mono text-xs text-muted-foreground">{channels.length}</span>
           </div>
           <p class="font-body text-xs text-muted-foreground">
-            绑定账户用于同步消费；调档请按新日期追加规则。
+            绑定账户可同步消费，费率变更时请新增规则。
           </p>
         </div>
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <div class="grid w-full grid-cols-2 items-center gap-2 max-[360px]:[&>button]:px-2 md:flex md:w-auto">
           <Button type="button" variant="outline" size="sm" disabled={channels.length === 0} onclick={() => openAddRule()}>
             <Plus class="size-3.5" aria-hidden="true" />
             <span>新增返现规则</span>
@@ -235,11 +237,11 @@
         </div>
       </div>
 
-      <div class={["almanac-sheet overflow-hidden", { "max-sm:contents": channels.length > 0 || orphanRules.length > 0 }]}>
+      <div class={["almanac-sheet overflow-hidden", { "max-md:contents": channels.length > 0 || orphanRules.length > 0 }]}>
         {#if channels.length === 0 && orphanRules.length === 0}
-          <p class="px-6 py-10 text-center font-body text-sm text-muted-foreground">暂无渠道</p>
+          <p class="empty-state px-6 py-10 text-center font-body text-sm text-muted-foreground">暂无渠道</p>
         {:else}
-          <div class="space-y-4 sm:p-5">
+          <div class="space-y-4 md:p-5">
             {#if channels.length > 0}
               <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {#each channels as ch (ch.id)}
@@ -250,12 +252,14 @@
                     <!-- Card Header -->
                     <div class="flex items-center justify-between gap-2 border-b border-border bg-surface-subtle/40 px-4 py-1.5 sm:py-3">
                       <div class="min-w-0 space-y-1">
-                        <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span class="font-mono text-sm font-semibold text-foreground">{ch.code}</span>
-                          <Badge variant={ch.usageScope === "hkd" ? "info" : "default"} class="text-[11px]">
+                          <Badge variant={ch.usageScope === "hkd" ? "info" : "default"}>
                             {ch.usageScope === "hkd" ? "HKD 池" : "USDT 直刷"}
                           </Badge>
-                          <Badge variant="outline" class="num font-mono text-[11px]">{ch.currency}</Badge>
+                          {#if ch.currency !== (ch.usageScope === "hkd" ? "HKD" : "USDT")}
+                            <Badge variant="outline" class="num">{ch.currency}</Badge>
+                          {/if}
                         </div>
                         {#if ch.name !== ch.code}
                           <p class="font-body text-xs text-muted-foreground">{ch.name}</p>
@@ -318,21 +322,21 @@
                             <p class="num font-mono text-xl font-medium tracking-tight text-foreground">
                               {formatCashbackRatePct(activeRule.rate)}
                             </p>
-                            <p class="num font-mono text-[11px] text-muted-foreground">
+                            <p class="num font-mono text-xs text-muted-foreground">
                               {activeRule.effectiveDate} 起
                               {#if activeRule.effectiveDate > todayStr}（待生效）{/if}
                             </p>
                           {:else}
                             <p class="num font-mono text-xl font-medium tracking-tight text-foreground">0.00%</p>
-                            <p class="font-body text-[11px] text-muted-foreground">默认无返现</p>
+                            <p class="font-body text-xs text-muted-foreground">默认无返现</p>
                           {/if}
                         </div>
                         <button
                           type="button"
                           onclick={() => openAddRule(ch.code)}
-                          class="focus-ring inline-flex items-center self-end font-display text-xs font-medium text-primary-signal hover:underline"
+                          class="focus-ring inline-flex items-center gap-1 self-end font-display text-sm font-medium text-primary-signal hover:underline"
                         >
-                          + 新增规则
+                          <Plus class="size-3.5" aria-hidden="true" />新增规则
                         </button>
                       </div>
                     </div>

@@ -29,7 +29,8 @@
   });
 </script>
 
-<div class="entry surface-transition relative grid items-center gap-x-2 px-4 pt-2.5 pb-1 text-sm hover:bg-surface-subtle/45 md:gap-x-4 md:px-6 md:py-3">
+<div data-long={amount.length > 11 || (entry.categoryName?.length ?? 0) > 10}
+  class="entry surface-transition relative grid items-center gap-x-2 px-4 pt-2.5 pb-1 text-sm hover:bg-surface-subtle/45 md:gap-x-4 md:px-6 md:py-3">
   <time datetime={entry.occurredAt} class="num text-xs text-muted-foreground">
     {formatShortDateTime(entry.occurredAt)}
   </time>
@@ -61,7 +62,7 @@
   </div>
 
   <div class="amount num text-right font-medium">
-    <span class={cn(direction === "income" && "text-success-muted")}>
+    <span class={cn("max-md:text-[0.9375rem]", direction === "income" ? "text-success-muted" : "max-md:text-primary-signal")}>
       {direction === "expense" ? `-${amount}` : amount}
     </span>
     {#if feeSplit?.hasFee || (entry.foreignAmount && entry.foreignCurrency)}
@@ -84,7 +85,7 @@
     {/if}
   </div>
 
-  <div class="actions flex items-center justify-end gap-1.5">
+  <div class="actions flex items-center justify-end md:gap-1.5">
     {#if settlement}
       <button
         type="button"
@@ -134,6 +135,12 @@
       margin-top: var(--space-2xs);
     }
     .actions { margin-right: -8px; }
+  }
+  @media (width < 26rem) {
+    .entry[data-long="true"] {
+      grid-template-areas: "description description" "amount amount" "payment payment" "note note" "time actions";
+    }
+    .entry[data-long="true"] .amount > span { margin-top: var(--space-2xs); }
   }
   @media (width >= 48rem) {
     .entry {

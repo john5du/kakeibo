@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAbortSignal, untrack } from "svelte";
-  import { Plus } from "@lucide/svelte";
+  import { Plus, ReceiptText } from "@lucide/svelte";
 
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
@@ -310,10 +310,11 @@
   {:else if error}
     <ErrorPanel {error} title="加载交易流水失败" reset={() => retry++} />
   {:else if result && groupedItems.length === 0}
-    <div class="almanac-sheet flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-      <p class="font-display text-base font-semibold text-foreground">
+    <div class="almanac-sheet empty-state flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
+      <ReceiptText class="mb-1 size-7 text-muted-foreground md:hidden" aria-hidden="true" />
+      <h2 class="text-base">
         {hasActiveFilters ? "没有符合筛选条件的流水" : "本月还没有流水"}
-      </p>
+      </h2>
       <p class="text-sm text-muted-foreground">
         {hasActiveFilters ? "试试其他关键词，或重置筛选条件。" : "可以切换月份查看历史账单，或记下第一笔收支。"}
       </p>
@@ -330,7 +331,7 @@
       </div>
     </div>
   {:else if result}
-    <div class="almanac-enter space-y-5" style:--stagger={1}>
+    <div class="almanac-enter space-y-4 sm:space-y-5" style:--stagger={1}>
       {#each groupedItems as group (group.key)}
         <div class="almanac-sheet overflow-hidden">
           <!-- Month Group Header -->

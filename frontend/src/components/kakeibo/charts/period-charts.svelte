@@ -124,29 +124,24 @@
   @container (width < 28rem) {
     .chart-values {
       display: grid;
-      width: 100%;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-xs);
+      gap: var(--space-2xs);
+      margin-left: auto;
     }
-    .chart-values > span:last-child { justify-content: end; }
-  }
-  @container (width < 21rem) {
-    .chart-values > span { flex-direction: column; font-size: var(--text-xs); }
-    .chart-values > span:last-child { text-align: right; }
+    .chart-values > span {
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-xs);
+      font-size: var(--text-xs);
+    }
     .chart-values .num { font-size: var(--text-sm); }
   }
   @container (width < 22rem) {
-    .chart-values[data-long="true"] { grid-template-columns: 1fr; gap: var(--space-2xs); }
-    .chart-values[data-long="true"] > span {
-      flex-direction: row;
-      align-items: baseline;
-      justify-content: space-between;
-    }
+    .chart-values[data-long="true"] { width: 100%; }
   }
   @media (width < 40rem) {
     .chart-heading, .chart-caption {
       padding-inline: var(--space-md);
-      min-height: 3rem;
+      min-height: 3.25rem;
       row-gap: 0;
     }
     .chart-caption {

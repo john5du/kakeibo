@@ -163,7 +163,7 @@
     <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
         <div
-          class="settlement grid border-y border-border bg-surface-subtle/60 text-center"
+          class="settlement grid rounded-card border border-border bg-surface-subtle/60 text-center"
           data-wide={formatCNY(detail.trip.totalCny).length > 12}
           aria-live="polite"
         >

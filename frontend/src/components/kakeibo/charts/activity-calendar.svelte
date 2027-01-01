@@ -39,13 +39,13 @@
       {/each}
     </div>
   </div>
-  <div class="flex flex-1 flex-col gap-1 px-2 py-3 min-[380px]:px-4 sm:px-6">
-    <div class="grid grid-cols-7 gap-0.5 min-[380px]:gap-1 text-center text-xs text-muted-foreground">
+  <div class="flex flex-1 flex-col gap-1 px-1 py-3 min-[375px]:px-2 min-[380px]:px-3 min-[420px]:px-4 sm:px-6">
+    <div class="grid grid-cols-7 gap-0.5 min-[420px]:gap-1 text-center text-xs text-muted-foreground">
       {#each ["一", "二", "三", "四", "五", "六", "日"] as weekday (weekday)}
         <span>{weekday}</span>
       {/each}
     </div>
-    <div class="grid flex-1 auto-rows-fr grid-cols-7 gap-0.5 min-[380px]:gap-1">
+    <div class="grid flex-1 auto-rows-fr grid-cols-7 gap-0.5 min-[420px]:gap-1">
       {#each data.days as day (day.day)}
         <button
           type="button"

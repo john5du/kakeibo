@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChartViewport from "./chart-viewport.svelte";
   import { decimalToNumber, formatCNY } from "@/lib/format";
 
   let { days, activeDate, onSelect }: {
@@ -18,11 +19,12 @@
 </script>
 
 <section class="almanac-sheet min-w-0">
-  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+  <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
     <h2 class="text-base">每日花费</h2>
     <span class="text-sm text-muted-foreground">{days.length} 个消费日，点选筛选明细</span>
   </div>
-  <div class="relative mx-2 snap-x snap-mandatory overflow-x-auto py-3 sm:mx-4" bind:clientWidth={viewportWidth}>
+  <ChartViewport bind:width={viewportWidth} contentWidth={viewportWidth * days.length / visibleDays}
+    label="每日花费" hint="左右滑动查看更多日期" snap>
     <span aria-hidden="true" class="num invisible absolute h-0 text-xs"
       style:width="calc({labelLength}ch + 1rem)" bind:clientWidth={dayWidth}></span>
     <div class="grid grid-flow-col" style:grid-auto-columns="calc(100% / {visibleDays})">
@@ -40,12 +42,7 @@
         </button>
       {/each}
     </div>
-  </div>
-  {#if days.length > visibleDays}
-    <div class="border-t border-border bg-surface-subtle/25 px-4 py-1.5 text-center font-body text-xs text-muted-foreground">
-      左右滑动查看更多日期
-    </div>
-  {/if}
+  </ChartViewport>
 </section>
 
 <style>

@@ -14,7 +14,7 @@
 </script>
 
 <div class="@container border-b border-border bg-surface-subtle/30 text-xs text-muted-foreground">
-  <div class="readout flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 sm:px-6">
+  <div data-long={item.name.length > 8 || formatCNY(item.amountCny).length > 11} class="readout flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 sm:px-6">
     {#if rank}
       <span class="num">#{rank}</span>
     {:else}
@@ -60,5 +60,7 @@
     .detail { grid-area: 1 / 2; }
     .category { grid-area: 2 / 1 / 3 / 3; }
     .figures { grid-area: 2 / 3; justify-content: end; }
+    .readout[data-long="true"] .category { grid-column: 1 / -1; }
+    .readout[data-long="true"] .figures { grid-area: 3 / 1 / 4 / -1; }
   }
 </style>

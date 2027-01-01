@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getAbortSignal, type Snippet } from "svelte";
-  import { ChevronDown } from "@lucide/svelte";
+  import { BookOpen, ChevronDown } from "@lucide/svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import CategoryBreakdown from "@/components/kakeibo/charts/category-breakdown.svelte";
   import PeriodCharts from "@/components/kakeibo/charts/period-charts.svelte";
@@ -136,9 +136,10 @@
         {@render breakdown(data)}
       </div>
     {:else}
-      <div class="almanac-sheet space-y-2 px-4 py-8 text-center sm:px-6 sm:py-12">
+      <div class="almanac-sheet empty-state px-4 py-8 text-center sm:px-6 sm:py-12 md:space-y-2">
+        <BookOpen class="mb-1 size-7 text-muted-foreground md:hidden" aria-hidden="true" />
         <h2 class="text-base">{period}暂无流水</h2>
-        <p class="text-sm text-balance text-muted-foreground">切换{monthly ? "月份" : "年份"}查看其他账单，或用「记一笔」记录收支。</p>
+        <p class="text-sm text-balance text-muted-foreground">切换{monthly ? "月份" : "年份"}查看其他账单，<span class="inline-block">或点<span class="md:hidden">右上角「＋」</span><span class="hidden md:inline">「记一笔」</span>记录收支。</span></p>
       </div>
       {#if !monthly}
         <details class="group space-y-4 sm:space-y-5">

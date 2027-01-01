@@ -50,6 +50,7 @@
     return diff || a.sortOrder - b.sortOrder || a.id - b.id;
   }));
   const peak = $derived(items.reduce((max, item) => Math.max(max, decimalToNumber(item.amountCny)), 0));
+  const longRows = $derived(formatCNY(peak).length > 11 || items.some((item) => item.name.length > 8));
   const showChart = $derived(items.length > 0 && peak > 0);
 
   function setDimension(next: ExpenseBreakdownDimension) {
@@ -76,7 +77,7 @@
 </script>
 
 {#snippet breakdownTable()}
-  <table class="w-full border-collapse text-left text-sm" aria-label={`${title}汇总`}>
+  <table data-long={longRows} class="w-full border-collapse text-left text-sm" aria-label={`${title}汇总`}>
     <thead>
       <tr class="border-b border-rule-2 bg-surface-subtle/50 text-muted-foreground">
         <th scope="col">{itemLabel}</th>
@@ -311,6 +312,24 @@
     .count { display: none; }
     .mobile-count { display: block; }
     td:last-child { font-size: 0.8125rem; }
+    /* Reserve a full line for long account names, then align the figures below. */
+    table[data-long="true"], table[data-long="true"] :is(thead, tbody) { display: block; }
+    table[data-long="true"] tr {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      align-items: center;
+    }
+    table[data-long="true"] td { height: auto; }
+    table[data-long="true"] td:first-child {
+      grid-column: 1 / -1;
+      padding-right: var(--inset);
+      padding-bottom: 0;
+    }
+    table[data-long="true"] td:nth-child(3) { grid-column: 2; }
+    table[data-long="true"] .row-link {
+      width: 100%;
+      flex-wrap: nowrap;
+    }
   }
   @container (width < 21rem) {
     .row-link { column-gap: var(--space-2xs); }

@@ -112,7 +112,7 @@
 </script>
 
 <section class="space-y-4 sm:space-y-5">
-  <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+  <div class={["flex flex-wrap items-center justify-between gap-2 sm:gap-3", selectedTripId !== null && "max-md:hidden"]}>
     {@render ledgerTabs()}
     {#if selectedTripId === null}
       <h1 class="sr-only">旅行账本</h1>
@@ -164,9 +164,9 @@
     {:else if error}
       <ErrorPanel {error} title="加载旅行列表失败" reset={() => retry++} />
     {:else if trips.length === 0}
-      <div class="almanac-sheet flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-        <Compass class="size-7 text-muted-foreground" aria-hidden="true" />
-        <p class="font-display text-base font-semibold text-foreground">暂无旅行账本</p>
+      <div class="almanac-sheet empty-state flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <Compass class="size-7 text-muted-foreground max-md:mb-1" aria-hidden="true" />
+        <h2 class="text-base">暂无旅行账本</h2>
         <p class="max-w-md font-body text-sm leading-relaxed text-muted-foreground">
           旅行消费单独记录。结束后扣除同行分摊，将自己的花费一次计入主账。
         </p>
@@ -205,7 +205,7 @@
                     <button
                       type="button"
                       onclick={() => selectTrip(trip.id)}
-                      class="focus-ring min-w-0 [overflow-wrap:anywhere] text-left font-display text-base font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                      class="focus-ring min-w-0 [overflow-wrap:anywhere] text-left font-display text-base font-semibold text-foreground hover:underline hover:decoration-primary-signal max-md:-my-2"
                     >
                       {trip.name}
                     </button>
@@ -286,7 +286,7 @@
                     </div>
                   </div>
 
-                  <div class="flex items-center justify-end gap-1 border-t border-border pt-2 md:border-t-0 md:pt-0">
+                  <div class="flex items-center justify-end gap-1 border-t border-border pt-1 max-md:-mb-2 md:border-t-0 md:pt-0">
                     <Button
                       type="button"
                       variant="ghost"

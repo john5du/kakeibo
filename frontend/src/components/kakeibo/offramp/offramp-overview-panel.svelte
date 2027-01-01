@@ -91,12 +91,12 @@
   }
 </script>
 
-<div class="space-y-4 [overflow-wrap:anywhere] sm:space-y-6">
+<div class="grid grid-cols-1 gap-4 [overflow-wrap:anywhere] sm:gap-6">
   <!-- 4-Layer Cost Conservation Flow Topology -->
   <OfframpFlowChart {workspace} {onJumpTab} />
 
   <!-- Top 4 Core KPIs + Conservation & FX Allowance Strip -->
-  <div class="almanac-sheet">
+  <div class="almanac-sheet max-md:order-first">
     <div class="metrics grid grid-cols-2 gap-px bg-border lg:grid-cols-4"
       style:--amount-chars={amountChars}
       data-long={amountChars > 15}>
@@ -216,7 +216,7 @@
   <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
     <!-- Left: Pools Distribution -->
     <div class="almanac-sheet flex flex-col overflow-hidden">
-      <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-1 px-4 py-3 sm:px-6">
+      <div class="almanac-rule-firm sheet-heading flex flex-wrap items-baseline justify-between gap-1 px-4 py-3 sm:px-6">
         <h2 class="font-display text-base font-semibold">资金池分布</h2>
       </div>
 
@@ -257,7 +257,7 @@
             <div class="flex items-start justify-between gap-2">
               <span class="min-w-0 font-body text-xs text-muted-foreground">{row.label}</span>
               {#if row.key === "direct_spend"}
-                <span class="shrink-0 whitespace-nowrap rounded-pill bg-surface-subtle px-1.5 py-0.5 font-display text-[10px] text-muted-foreground">
+                <span class="shrink-0 whitespace-nowrap rounded-pill bg-surface-subtle px-1.5 py-0.5 font-display text-xs text-muted-foreground">
                   已结转
                 </span>
               {/if}
@@ -278,7 +278,7 @@
 
     <!-- Right: Realized P&L by Usage (bar breakdown list) -->
     <div class="almanac-sheet flex flex-col overflow-hidden">
-      <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-1 px-4 py-3 sm:px-6">
+      <div class="almanac-rule-firm sheet-heading flex flex-wrap items-baseline justify-between gap-1 px-4 py-3 sm:px-6">
         <h2 class="font-display text-base font-semibold">用途盈亏拆解</h2>
         <span class="font-body text-xs text-muted-foreground">负数为汇损</span>
       </div>
@@ -323,7 +323,7 @@
             </div>
 
             {#if hasPaymentFee(row.feeCny) && row.exFeeCostDiffCny}
-              <div class="flex flex-wrap items-baseline justify-between gap-2 font-body text-[11px] text-muted-foreground">
+              <div class="flex flex-wrap items-baseline justify-between gap-2 font-body text-xs text-muted-foreground">
                 <span>手续费 <span class="num font-mono text-warning-muted">{formatCNY(row.feeCny)}</span></span>
                 <span class="num font-mono">
                   不含费
@@ -385,7 +385,7 @@
 
   <!-- Route Performance Cards -->
   <div class="almanac-sheet overflow-hidden">
-    <div class="almanac-rule-firm flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 sm:px-6">
+    <div class="almanac-rule-firm sheet-heading flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 sm:px-6">
       <h2 class="font-display text-base font-semibold">路线表现</h2>
       <span class="font-body text-xs text-muted-foreground">
         有效 <span class="num text-foreground">{ov.activeBatchCount}</span> 批 ·
@@ -405,23 +405,23 @@
           <div class="flex flex-col justify-between gap-3.5 border-b border-r border-border bg-card p-4 hover:bg-surface-subtle/35 sm:p-5">
           <div class="flex items-center justify-between gap-2">
             <span class="font-display text-sm font-semibold text-foreground">{st.routeSource}</span>
-            <Badge variant="secondary" class="num font-mono text-[11px]">{st.count} 笔</Badge>
+            <Badge variant="secondary" class="num font-mono text-xs">{st.count} 笔</Badge>
           </div>
 
           <div class="flex items-baseline justify-between gap-3">
             <div>
-              <p class="font-body text-[11px] text-muted-foreground">闭环汇率</p>
+              <p class="font-body text-xs text-muted-foreground">闭环汇率</p>
               <p class="num font-mono text-xl font-medium tracking-tight text-foreground">
                 {formatRate(st.closedRate, 4)}
               </p>
             </div>
             <div class="text-right">
-              <p class="font-body text-[11px] text-muted-foreground">成本差 CNY</p>
+              <p class="font-body text-xs text-muted-foreground">成本差 CNY</p>
               <p class={cn("num font-mono text-sm font-medium", pnlTextClass(st.costDiffCny))}>
                 {formatSignedCNY(st.costDiffCny)}
               </p>
               {#if st.costDiffPct}
-                <p class={cn("num font-mono text-[11px]", pnlTextClass(st.costDiffPct))}>
+                <p class={cn("num font-mono text-xs", pnlTextClass(st.costDiffPct))}>
                   {formatSignedPct(st.costDiffPct)}
                 </p>
               {/if}
@@ -443,7 +443,7 @@
           </div>
 
           <div class="space-y-1">
-            <div class="flex items-baseline justify-between text-[11px] text-muted-foreground">
+            <div class="flex items-baseline justify-between text-xs text-muted-foreground">
               <span class="font-body">闭环进度</span>
               <span class="num font-mono text-foreground">{st.closedCount} / {st.count}</span>
             </div>
@@ -460,7 +460,7 @@
   <!-- Priority Open Batches (compact todo rows, shown only when non-empty) -->
   {#if priorityBatches.length > 0}
     <div class="almanac-sheet overflow-hidden">
-      <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+      <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
         <div class="flex items-baseline gap-2">
           <h2 class="font-display text-base font-semibold">待处理批次</h2>
           <span class="num font-mono text-xs text-muted-foreground">{priorityBatches.length} 笔</span>

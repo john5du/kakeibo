@@ -130,7 +130,7 @@
         type="button"
         aria-expanded={openPicker === "date"}
         aria-controls={`${id}-panel`}
-        aria-label={`${label}日期：${dateText}`}
+        aria-label={`${label.replace("时间", "日期")}：${dateText}`}
         onclick={() => togglePicker("date")}
         class={cn(
           "surface-transition focus-ring-inset relative flex min-h-[2.125rem] min-w-0 items-center justify-between gap-1 px-2 text-left sm:px-2.5 lg:min-h-[2.375rem] pointer-coarse:min-h-11",
@@ -160,7 +160,7 @@
         type="button"
         aria-expanded={openPicker === "time"}
         aria-controls={`${id}-panel`}
-        aria-label={`${label}时间：${timeText}`}
+        aria-label={`${label}：${timeText}`}
         onclick={() => togglePicker("time")}
         class={cn(
           "surface-transition focus-ring-inset relative flex min-h-[2.125rem] min-w-0 items-center justify-between gap-1 px-2 text-left sm:px-2.5 lg:min-h-[2.375rem] pointer-coarse:min-h-11",

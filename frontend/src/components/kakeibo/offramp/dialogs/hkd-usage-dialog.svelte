@@ -258,9 +258,13 @@
 <Dialog bind:open>
   <DialogContent size="md" busy={submitting || batchSaving}>
     <DialogHeader>
-      <DialogTitle>{editing ? `编辑 HKD 去向 · ${formatHKDUsageLabel(editing)}` : "新增 HKD 去向"}</DialogTitle>
+      <DialogTitle>{editing ? "编辑" : "新增"} HKD 去向</DialogTitle>
       <DialogDescription>
-        记录 HKD 消费或换汇，默认按 FIFO 分摊。
+        {#if editing}
+          {formatHKDUsageLabel(editing)}
+        {:else}
+          记录 HKD 消费或换汇，默认按 FIFO 分摊。
+        {/if}
       </DialogDescription>
     </DialogHeader>
 
@@ -365,7 +369,7 @@
         {/if}
 
         {#if entryMode === "pinned" || entryMode === "pending_audit"}
-          <div class="space-y-3 border border-border bg-surface-subtle/40 p-3.5">
+          <div class="space-y-3 rounded-card border border-border bg-surface-subtle/40 p-3.5">
             <div class="space-y-1.5">
               <span class="block font-body text-sm font-medium text-foreground">
                 {entryMode === "pinned" ? "指定原出金批次" : "关联参考批次（选填）"}
@@ -419,8 +423,8 @@
                   </Button>
                 </div>
                 {#each pinnedSplits as sp, idx (idx)}
-                  <div class="flex items-center gap-2">
-                    <div class="min-w-0 flex-1">
+                  <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border pt-2 sm:flex">
+                    <div class="col-span-2 min-w-0 flex-1">
                       <Select bind:value={sp.batchCode}>
                         <SelectTrigger aria-label="选择拆分出金批次">
                           <span class="num truncate">
@@ -443,7 +447,7 @@
                         </SelectContent>
                       </Select>
                     </div>
-                    <Input type="text" inputmode="decimal" placeholder="分摊净 HKD" bind:value={sp.allocatedHkd} class="num w-24 sm:w-32" />
+                    <Input type="text" inputmode="decimal" aria-label={`第 ${idx + 1} 笔分摊净 HKD`} placeholder="分摊净 HKD" bind:value={sp.allocatedHkd} class="num sm:w-32" />
                     <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => removePinnedSplit(idx)} aria-label="移除拆分">
                       <Trash2 class="size-3.5" aria-hidden="true" />
                     </Button>

@@ -202,8 +202,8 @@
 
 <section class="space-y-4 sm:space-y-6">
   <div class="almanac-sheet">
-    <div class="almanac-rule-firm px-4 pb-4 sm:px-6 sm:pb-5">
-      <div class="flex items-center justify-between gap-3 py-2">
+    <div class="almanac-rule-firm relative px-4 pb-4 max-md:pt-4 sm:px-6 sm:pb-5">
+      <div class="flex items-center justify-between gap-3 max-md:absolute max-md:top-2 max-md:right-2 md:py-2">
         <button
           type="button"
           onclick={onBack}
@@ -213,8 +213,9 @@
           返回旅行列表
         </button>
         {#if detail}
-          <Button type="button" variant="ghost" size="sm" class="ml-auto px-2" onclick={() => (editTripOpen = true)}>
-            <Pencil class="size-3.5" aria-hidden="true" />编辑旅行
+          <Button type="button" variant="ghost" size="sm" class="ml-auto px-2 max-md:size-11 max-md:text-muted-foreground" onclick={() => (editTripOpen = true)}>
+            <Pencil class="size-4 md:size-3.5" aria-hidden="true" />
+            <span class="max-md:sr-only">编辑旅行</span>
           </Button>
         {/if}
       </div>
@@ -222,8 +223,8 @@
       {#if detail}
         <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div class="min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
-            <div class="flex flex-wrap items-center gap-2.5">
-              <h1 class="text-xl sm:text-2xl">{detail.trip.name}</h1>
+            <div class="flex flex-wrap items-center gap-2.5 max-md:min-h-7 max-md:pr-11">
+              <h1 class={detail.trip.name.length > 16 ? "text-lg sm:text-2xl" : "text-xl sm:text-2xl"}>{detail.trip.name}</h1>
               {#if detail.trip.status === "ongoing"}
                 <Badge variant="warning">进行中</Badge>
               {:else}
@@ -263,7 +264,7 @@
     </div>
 
     {#if loading && !detail}
-      <div role="status" aria-label="正在加载旅行详情" class="grid grid-cols-1 divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <div role="status" aria-label="正在加载旅行详情" class="ledger-grid">
         {#each [1, 2, 3] as col (col)}
           <div class="space-y-2.5 p-5 sm:px-6">
             <div class="almanac-skeleton h-4 w-24"></div>
@@ -312,7 +313,7 @@
       {/if}
 
       <div
-        class="trip-totals grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+        class="trip-totals ledger-grid"
         style:--amount-chars={maxCNYLength(
           detail.trip.totalCny,
           detail.trip.splitReimbursementCny,
@@ -321,7 +322,7 @@
       >
         <div>
           <span>总花费（CNY）</span>
-          <strong class="ledger-total num">{formatCNY(detail.trip.totalCny)}</strong>
+          <strong class="ledger-total num text-primary-signal">{formatCNY(detail.trip.totalCny)}</strong>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             <span class="num">{detail.trip.expenseCount} 笔</span>
             {#each detail.trip.foreignTotals as ft (ft.currency)}
@@ -340,7 +341,7 @@
         </div>
         <div>
           <span>{detail.trip.status === "settled" ? "已入主账" : "预计入主账"}</span>
-          <strong class="ledger-total num">{formatCNY(detail.trip.settlementAmountCny ?? detail.trip.netCny)}</strong>
+          <strong class="ledger-total num text-foreground">{formatCNY(detail.trip.settlementAmountCny ?? detail.trip.netCny)}</strong>
           {#if detail.settlementTransaction}
             <p>
               <span class="num text-xs">{formatFullDateTime(detail.settlementTransaction.occurredAt)}</span>
@@ -359,7 +360,7 @@
       <div class="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-2">
         <!-- Category Distribution -->
         <div class="almanac-sheet">
-          <div class="almanac-rule-firm flex items-baseline justify-between gap-2 px-4 py-3.5 sm:px-6">
+          <div class="almanac-rule-firm sheet-heading flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
             <h2 class="font-display text-base font-semibold text-foreground">分类花费分布</h2>
             <span class="font-body text-sm text-muted-foreground">
               <span class="num font-mono">{detail.categoryBreakdown.length}</span> 类
@@ -402,7 +403,7 @@
 
         <!-- Account Reimbursement / Payment Subtotal -->
         <div class="almanac-sheet">
-          <div class="almanac-rule-firm flex items-baseline justify-between gap-2 px-4 py-3.5 sm:px-6">
+          <div class="almanac-rule-firm sheet-heading flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
             <h2 class="font-display text-base font-semibold text-foreground">各账户垫付小计</h2>
             <span class="font-body text-sm text-muted-foreground">{detail.accountBreakdown.length} 个账户</span>
           </div>
@@ -444,7 +445,7 @@
 
     <!-- Trip Expenses Ledger Sheet -->
     <div class="almanac-sheet overflow-hidden">
-      <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 bg-surface-subtle/50 px-4 py-2.5 sm:px-6">
+      <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-2 bg-surface-subtle/50 px-4 py-2.5 sm:px-6">
         <div class="flex items-baseline gap-2.5">
           <h2 class="font-display text-base font-semibold text-foreground">旅行消费明细</h2>
           <span class="font-body text-sm text-muted-foreground">
@@ -471,7 +472,7 @@
       </div>
 
       {#if detail.expenses.length === 0}
-        <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+        <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <p class="font-display text-base font-semibold text-foreground">还没有旅行消费明细</p>
           <p class="font-body text-sm text-muted-foreground">
             使用「记旅行消费」添加明细。进行中的旅行也可通过快捷指令记账。
@@ -555,9 +556,8 @@
     overflow-wrap: anywhere;
   }
 
-  .trip-totals strong:not(.text-success-muted) { color: var(--color-ink); }
   .trip-totals strong + :is(div, p) { grid-column: 1 / -1; }
-  @media (width >= 40rem) {
+  @media (width >= 40rem), (width >= 34rem) and (height < 30rem) {
     .trip-totals > div {
       grid-template-columns: minmax(0, 1fr);
       align-content: start;

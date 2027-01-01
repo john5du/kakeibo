@@ -34,9 +34,11 @@
   const COLOR_SWATCHES = Object.keys(SWATCH_LABELS);
 
   let {
+    mobile,
     categories,
     onBootstrapChanged
   }: {
+    mobile: boolean;
     categories: Category[];
     onBootstrapChanged: () => Promise<void> | void;
   } = $props();
@@ -192,13 +194,13 @@
         </div>
         <Button
           type="button"
-          variant="outline"
+          variant={mobile ? "default" : "outline"}
           size="sm"
           aria-label={`新增${section.title}`}
           onclick={() => openCreateCategory(section.dir)}
         >
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>新增</span>
+          <span>新增分类</span>
         </Button>
       </div>
 
@@ -218,7 +220,7 @@
             }}
           />
         {:else}
-          <p class="px-4 py-6 text-center text-sm text-muted-foreground">暂无{section.title}</p>
+          <p class="empty-state px-4 py-6 text-center text-sm text-muted-foreground">暂无{section.title}</p>
         {/each}
       </div>
     </section>

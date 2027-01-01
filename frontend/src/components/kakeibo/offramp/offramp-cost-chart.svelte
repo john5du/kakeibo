@@ -136,7 +136,7 @@
 {#if canRender}
   <div class="almanac-sheet overflow-hidden">
     <!-- Header & legend -->
-    <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+    <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
       <h2 class="font-display text-base font-semibold">均价趋势</h2>
       <div class="flex flex-wrap items-center gap-3 font-body text-xs text-muted-foreground">
         <span class="inline-flex items-center gap-1.5">

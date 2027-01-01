@@ -18,7 +18,7 @@
     ROUTE_TYPE_LABELS
   } from "@/components/kakeibo/offramp/formatters";
   import { formatCNY, maxCNYLength } from "@/lib/format";
-  import { slidingIndicator } from "@/lib/sliding-indicator";
+  import SegmentedFilter from "@/components/ui/segmented-filter.svelte";
   import type { ComputedBatch, OfframpHKDUsageType } from "@/lib/types";
   import { cn } from "@/lib/utils";
 
@@ -55,44 +55,26 @@
 </script>
 
 <div class="almanac-sheet overflow-hidden">
-  <div class="almanac-rule-firm flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+  <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
     <h2 class="font-display text-base font-semibold">出金批次</h2>
 
     {#if batches.length > 0}
-      <div
-        {@attach slidingIndicator()}
-        class="relative inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-surface-subtle p-0.5 text-xs"
-      >
-        <span
-          aria-hidden="true"
-          class="almanac-indicator-pill pointer-events-none absolute z-0 rounded-pill bg-card ring-1 ring-border"
-        ></span>
-        {#each [
-          { id: "all", label: `全部 (${batches.length})` },
+      <SegmentedFilter
+        label="批次状态"
+        value={filter}
+        onSelect={(id) => (filter = id)}
+        options={[
+          { id: "all", label: "全部", count: batches.length },
           { id: "open", label: "未闭环" },
           { id: "closed", label: "已闭环" },
           { id: "void", label: "作废" }
-        ] as tab (tab.id)}
-          <button
-            type="button"
-            aria-pressed={filter === tab.id}
-            onclick={() => (filter = tab.id as typeof filter)}
-            class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 shrink-0 items-center rounded-pill px-2.5 py-1 font-display pointer-coarse:min-h-11",
-              filter === tab.id
-                ? "font-semibold text-foreground"
-                : "font-medium text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {tab.label}
-          </button>
-        {/each}
-      </div>
+        ]}
+      />
     {/if}
   </div>
 
   {#if filtered.length === 0}
-    <div class="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
+    <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
       <p class="font-display text-base font-semibold text-foreground">{batches.length ? "暂无匹配批次" : "暂无批次"}</p>
     </div>
   {:else}
@@ -225,28 +207,28 @@
                           {HKD_USAGE_TYPE_LABELS[a.usageType as OfframpHKDUsageType] ?? a.usageType}
                           {#if a.channelCode}<span class="ml-1 font-mono text-muted-foreground">· {a.channelCode}</span>{/if}
                         </span>
-                        <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-[10px]">
+                        <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-xs">
                           {a.mode === "pinned" ? "原批次" : "FIFO"}
                           {#if a.splitCount > 1} ({a.legIndex}/{a.splitCount}){/if}
                         </Badge>
                       </div>
                       <dl class="grid w-full grid-cols-2 gap-x-4 gap-y-2 border-t border-border/70 pt-2 [overflow-wrap:anywhere] sm:grid-cols-3 lg:hidden">
                         <div>
-                          <dt class="font-body text-[11px] text-muted-foreground">分摊 HKD</dt>
+                          <dt class="font-body text-xs text-muted-foreground">分摊 HKD</dt>
                           <dd class="num font-mono text-sm font-medium text-foreground">
                             {formatQty(a.allocatedHkd, 2)} <span class="text-xs font-normal text-muted-foreground">HKD</span>
                           </dd>
                           {#if a.cashbackHkd && Number(a.cashbackHkd) > 0}
-                            <dd class="num font-mono text-[11px] text-muted-foreground">返 {formatQty(a.cashbackHkd, 2)}</dd>
+                            <dd class="num font-mono text-xs text-muted-foreground">返 {formatQty(a.cashbackHkd, 2)}</dd>
                           {/if}
                         </div>
                         <div class="text-right">
-                          <dt class="font-body text-[11px] text-muted-foreground">已实现 / 成本</dt>
+                          <dt class="font-body text-xs text-muted-foreground">已实现 / 成本</dt>
                           <dd class="num font-mono text-sm text-foreground">{formatCNY(a.realizedCny)}</dd>
-                          <dd class="num font-mono text-[11px] text-muted-foreground">成本 {formatCNY(a.allocatedCostCny)}</dd>
+                          <dd class="num font-mono text-xs text-muted-foreground">成本 {formatCNY(a.allocatedCostCny)}</dd>
                         </div>
                         <div class="max-sm:col-span-2 max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:justify-between max-sm:gap-x-2 max-sm:border-t max-sm:border-dashed max-sm:border-border/60 max-sm:pt-1.5 sm:text-right">
-                          <dt class="font-body text-[11px] text-muted-foreground">成本差</dt>
+                          <dt class="font-body text-xs text-muted-foreground">成本差</dt>
                           <dd class={cn("num font-mono text-sm font-medium", pnlTextClass(a.pnlCny))}>
                             {formatSignedCNY(a.pnlCny)}
                           </dd>

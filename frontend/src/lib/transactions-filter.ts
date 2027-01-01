@@ -56,7 +56,27 @@ export function defaultTransactionFilterState(today = ledgerToday()): Transactio
   };
 }
 
-export function invalidTransactionRange({ timeMode, startDate, endDate }: TransactionFilterState) {
+export function transactionRangeLabel(startDate: string, endDate: string): string {
+  if (!startDate && !endDate) return "全部时间";
+  if (startDate === endDate) return startDate;
+  if (!startDate) return `截至 ${endDate}`;
+  if (!endDate) return `${startDate} 起`;
+  return `${startDate} 至 ${endDate}`;
+}
+
+export function selectTransactionRange(
+  filters: TransactionFilterState, startDate: string, endDate: string
+): TransactionFilterState {
+  return {
+    ...filters,
+    timeMode: startDate || endDate ? "range" : "all",
+    startDate,
+    endDate,
+    page: 1
+  };
+}
+
+export function invalidTransactionRange({ timeMode, startDate, endDate }: Pick<TransactionFilterState, "timeMode" | "startDate" | "endDate">) {
   return timeMode === "range" && Boolean(startDate && endDate && startDate > endDate);
 }
 

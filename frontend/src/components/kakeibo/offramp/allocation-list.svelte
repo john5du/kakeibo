@@ -29,13 +29,13 @@
 {/snippet}
 
 {#snippet modeBadge(a: ComputedAllocation)}
-  <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-[10px]">
+  <Badge variant={a.mode === "pinned" ? "outline" : "info"} class="text-xs">
     {a.mode === "pinned" ? "原批次" : "FIFO"}
     {#if a.splitCount > 1} {a.legIndex}/{a.splitCount}{/if}
   </Badge>
 {/snippet}
 
-<div class="divide-y divide-border border border-border bg-card [overflow-wrap:anywhere] lg:hidden">
+<div class="divide-y divide-border overflow-clip rounded-card border border-border bg-card [overflow-wrap:anywhere] lg:hidden">
   {#each allocations as a (`m-${a.usageCode}-${a.batchCode}-${a.legIndex}`)}
     <div class="space-y-2 p-3 text-xs">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -54,17 +54,17 @@
       {/if}
       <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border/70 pt-2">
         <div>
-          <dt class="font-body text-[11px] text-muted-foreground">分摊 HKD / 单价</dt>
+          <dt class="font-body text-xs text-muted-foreground">分摊 HKD / 单价</dt>
           <dd class="num font-mono text-sm font-medium text-foreground">{formatQty(a.allocatedHkd, 2)}</dd>
-          <dd class="num font-mono text-[11px] text-muted-foreground">单价 {formatRate(a.unitCostCny, 4)}</dd>
+          <dd class="num font-mono text-xs text-muted-foreground">单价 {formatRate(a.unitCostCny, 4)}</dd>
         </div>
         <div class="text-right">
-          <dt class="font-body text-[11px] text-muted-foreground">已实现 / 成本 CNY</dt>
+          <dt class="font-body text-xs text-muted-foreground">已实现 / 成本 CNY</dt>
           <dd class="num font-mono text-sm text-foreground">{formatCNY(a.realizedCny)}</dd>
-          <dd class="num font-mono text-[11px] text-muted-foreground">成本 {formatCNY(a.allocatedCostCny)}</dd>
+          <dd class="num font-mono text-xs text-muted-foreground">成本 {formatCNY(a.allocatedCostCny)}</dd>
         </div>
         <div class="col-span-2 flex flex-wrap items-baseline justify-between gap-x-2 border-t border-dashed border-border/60 pt-1.5">
-          <dt class="font-body text-[11px] text-muted-foreground">成本差 / 比例</dt>
+          <dt class="font-body text-xs text-muted-foreground">成本差 / 比例</dt>
           <dd class={cn("num font-mono font-medium", pnlTextClass(a.pnlCny))}>
             {formatSignedCNY(a.pnlCny)} ({formatSignedPct(a.costDiffPct)})
           </dd>

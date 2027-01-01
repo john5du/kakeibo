@@ -147,13 +147,13 @@
               {onBootstrapChanged}
             />
           {:else if activeTab === "categories"}
-            <SettingsCategoriesPanel {categories} {onBootstrapChanged} />
+            <SettingsCategoriesPanel mobile={mobile.current} {categories} {onBootstrapChanged} />
           {:else if activeTab === "accounts"}
             <SettingsAccountsPanel {accounts} {onBootstrapChanged} />
           {:else if activeTab === "recurring"}
             <RecurringRulesPanel {categories} {accounts} />
           {:else if activeTab === "offramp"}
-            <SettingsOfframpPanel {accounts} {refreshSignal} />
+            <SettingsOfframpPanel mobile={mobile.current} {accounts} {refreshSignal} />
           {:else if activeTab === "shortcuts"}
             <SettingsShortcutsPanel />
           {:else if activeTab === "logs"}

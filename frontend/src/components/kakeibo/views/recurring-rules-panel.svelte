@@ -88,14 +88,16 @@
 <section class="recurring-panel space-y-2.5">
   <div class="flex items-center justify-between gap-3">
     <div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-      <h2 class="font-display text-base font-semibold text-foreground">自动记账</h2>
+      <h2 class="font-display text-base font-semibold text-foreground">
+        <span class="md:hidden">每月规则</span><span class="hidden md:inline">自动记账</span>
+      </h2>
       {#if rules?.length}
         <span class="text-xs text-muted-foreground">已启用 <span class="num">{activeCount} / {rules.length}</span></span>
       {/if}
     </div>
     <Button type="button" size="sm" class="shrink-0" disabled={busy} onclick={() => openEditor(null)}>
       <Plus class="size-3.5" aria-hidden="true" />
-      添加规则
+      新增规则
     </Button>
   </div>
 
@@ -108,9 +110,9 @@
       <Spinner class="size-4" />加载中…
     </div>
   {:else if !rules.length}
-    <div class="space-y-2 px-4 py-10 text-center text-sm sm:py-14">
-      <CalendarClock class="mx-auto mb-3 size-7 text-muted-foreground" aria-hidden="true" />
-      <h3 class="text-base">暂无自动记账规则</h3>
+    <div class="empty-state px-4 py-10 text-center md:space-y-2 text-sm sm:py-14">
+      <CalendarClock class="mx-auto md:mb-3 size-7 text-muted-foreground" aria-hidden="true" />
+      <h3 class="font-display text-base font-semibold">暂无自动记账规则</h3>
       <p class="text-muted-foreground">可为工资、房租或订阅设置定时记账。</p>
     </div>
   {:else}
@@ -146,7 +148,7 @@
                     ? "text-muted-foreground"
                     : rule.direction === "income"
                       ? "text-success-muted"
-                      : "text-foreground"
+                      : "max-md:text-primary-signal"
                 )}
               >
                 {rule.direction === "expense" ? "-" : "+"}{formatCNY(rule.amountCny)}
@@ -181,6 +183,9 @@
                   下次 <time class="num whitespace-nowrap" datetime={rule.nextRunAt}>{formatFullDateTime(rule.nextRunAt)}</time>
                 </div>
               {/if}
+              {#if rule.lastRunMonth}
+                <div class="text-xs text-muted-foreground">最近入账 <span class="num">{rule.lastRunMonth}</span></div>
+              {/if}
             </div>
 
             <div class="actions flex shrink-0 items-center justify-end text-muted-foreground">
@@ -206,7 +211,7 @@
   {/if}
 
   <p class="border-t border-border bg-surface-subtle/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5 sm:text-sm">
-    每月按 {ledgerTimezoneLabel()} 记入主账；当月无该日则月末记账，暂停期间不补记。
+    每月按设定时间{ledgerTimezoneLabel()}记入主账。当月没有这一天时，改在月末记账。暂停期间不补记。
   </p>
   </div>
 </section>

@@ -19,6 +19,7 @@
     defaultTransactionFilterState,
     parseSourceFilter,
     SOURCE_LABELS,
+    transactionRangeLabel,
     type TransactionFilterState
   } from "@/lib/transactions-filter";
   import type {
@@ -115,15 +116,12 @@
   );
 
   function resetDialogFilters() {
-    if (hasAppliedDialogFilters) {
-      onChange({
-        filterCategoryId: "all",
-        filterAccountId: "all",
-        filterCurrency: "all",
-        filterSource: "all"
-      });
-    }
-    draft = null;
+    editFilters({
+      filterCategoryId: "all",
+      filterAccountId: "all",
+      filterCurrency: "all",
+      filterSource: "all"
+    });
   }
 
   function changeDirection(direction: string) {
@@ -163,7 +161,7 @@
     if (hasCustomTime) {
       const timeLabel =
         timeMode === "range"
-          ? `${startDate || "不限"} ~ ${endDate || "不限"}`
+          ? transactionRangeLabel(startDate, endDate)
           : timeMode === "all" || filterYear === "all"
             ? "全部时间"
             : `${filterYear} 年${filterMonth === "all" ? "" : ` ${filterMonth} 月`}`;
@@ -218,12 +216,12 @@
   });
 
   const mobileChips = $derived(activeFilterChips.filter((chip) =>
-    chip.key !== "direction" && (chip.key !== "time" || timeMode === "range")
+    chip.key !== "direction" && (chip.key !== "time" || (timeMode === "range" && startDate !== endDate))
   ));
 
   const filterDescription = $derived([
     timeMode === "range"
-      ? `${startDate || "不限起始"} 至 ${endDate || "不限结束"}`
+      ? transactionRangeLabel(startDate, endDate)
       : timeMode === "all" || filterYear === "all" ? "全部时间"
         : `${filterYear} 年${filterMonth === "all" ? " 全年" : ` ${filterMonth} 月`}`,
     filterDirection === "all" ? "" : filterDirection === "income" ? "收入" : "支出",
@@ -238,7 +236,7 @@
   <div
     role="group" aria-label="收支类型"
     {@attach slidingIndicator()}
-    class="relative mb-3.5 grid grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet"
+    class="view-tabs relative mb-3 grid grid-cols-3 overflow-hidden rounded-pill border border-input bg-sheet"
   >
     <span aria-hidden="true" class="almanac-indicator pointer-events-none absolute top-0 left-0 h-full bg-foreground"></span>
     {#each DIRECTIONS as direction, index (direction.id)}
@@ -263,7 +261,7 @@
           type="button" onclick={chip.clear} aria-label={`移除筛选：${chip.label}`}
           class="focus-ring inline-flex min-h-11 max-w-full items-center gap-1 rounded-pill bg-selection px-2 text-sm text-primary-signal"
         >
-          <span class="[overflow-wrap:anywhere]">{chip.label}</span>
+          <span class={["[overflow-wrap:anywhere]", chip.key === "time" && "num"]}>{chip.label}</span>
           <X class="size-3.5 shrink-0" aria-hidden="true" />
         </button>
       {/each}
@@ -271,7 +269,7 @@
   {/if}
 {/if}
 
-<div class="almanac-well">
+<div class={mobile.current ? "almanac-sheet" : "almanac-well"}>
   <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 sm:p-4 lg:grid-cols-12 lg:gap-3 lg:px-5">
     <div class="relative min-w-0 lg:col-span-2">
       <Search
@@ -322,7 +320,7 @@
               aria-label={`移除筛选：${chip.label}`}
               class="surface-transition focus-ring inline-flex min-h-11 max-w-full items-center gap-1 rounded-pill border border-border bg-sheet px-2 py-1 text-left font-display text-xs font-medium text-foreground hover:border-rule-2 hover:bg-surface-hover"
             >
-              <span class="[overflow-wrap:anywhere]">{chip.label}</span>
+              <span class={["[overflow-wrap:anywhere]", chip.key === "time" && "num"]}>{chip.label}</span>
               <X class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>
           {/each}
@@ -645,7 +643,7 @@
       style:--amount-chars={maxCNYLength(result.summary.incomeCny, result.summary.expenseCny, result.summary.netCny)}
     >
       <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
-        <div class="font-body text-sm text-muted-foreground">筛选总收入</div>
+        <div class="font-body text-sm text-muted-foreground">{mobile.current ? "收入" : "筛选总收入"}</div>
         <div class="num mt-0.5 font-mono text-base font-medium text-success-muted">
           {formatCNY(result.summary.incomeCny)}
         </div>
@@ -665,8 +663,8 @@
         {/if}
       </div>
       <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
-        <div class="font-body text-sm text-muted-foreground">筛选总支出</div>
-        <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
+        <div class="font-body text-sm text-muted-foreground">{mobile.current ? "支出" : "筛选总支出"}</div>
+        <div class="num mt-0.5 font-mono text-base font-medium text-primary-signal md:text-foreground">
           {formatCNY(result.summary.expenseCny)}
         </div>
         {#if activeForeignSummaries.length > 0}
@@ -685,7 +683,7 @@
         {/if}
       </div>
       <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
-        <div class="font-body text-sm text-muted-foreground">筛选净额</div>
+        <div class="font-body text-sm text-muted-foreground">{mobile.current ? "净额" : "筛选净额"}</div>
         <div
           class={cn(
             "num mt-0.5 font-mono text-base font-medium",
@@ -705,7 +703,7 @@
         {/if}
       </div>
       <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
-        <div class="font-body text-sm text-muted-foreground">匹配笔数</div>
+        <div class="font-body text-sm text-muted-foreground">{mobile.current ? "笔数" : "匹配笔数"}</div>
         <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
           {result.summary.count} 笔
         </div>
@@ -736,6 +734,12 @@
 </div>
 
 <style>
+  @media (width < 48rem) {
+    #transaction-filters > div {
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+  }
   @media (width < 64rem) {
     #transaction-filters > div:not(.col-span-full) :global([role="combobox"]) {
       height: auto;

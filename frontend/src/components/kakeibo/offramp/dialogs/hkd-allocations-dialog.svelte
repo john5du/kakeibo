@@ -14,7 +14,6 @@
     formatRate,
     formatSignedCNY,
     formatSignedPct,
-    HKD_USAGE_TYPE_LABELS,
     pnlTextClass
   } from "@/components/kakeibo/offramp/formatters";
   import { decimalToNumber, formatCNY, hasPaymentFee } from "@/lib/format";
@@ -36,9 +35,11 @@
   <DialogContent size="md" class="sm:w-[min(52rem,94vw)] sm:max-w-[52rem]">
     {#if usage}
       <DialogHeader>
-        <DialogTitle>{formatHKDUsageLabel(usage)} · 分摊批次</DialogTitle>
+        <DialogTitle>分摊批次<span class="hidden md:inline"> · {formatHKDUsageLabel(usage)}</span></DialogTitle>
         <DialogDescription>
-          结算日 <span class="num font-mono text-foreground">{usage.settlementDate || "—"}</span> · {HKD_USAGE_TYPE_LABELS[usage.usageType]}{#if usage.channelCode} · <span class="font-mono text-foreground">{usage.channelCode}</span>{/if} · 共分摊 <span class="num font-mono text-foreground">{usage.allocations.length}</span> 批
+          <span class="block md:hidden">{formatHKDUsageLabel(usage)}</span>
+          <span class="inline-block">结算日 <span class="num text-foreground">{usage.settlementDate || "—"}</span></span>
+          · <span class="inline-block">共分摊 <span class="num text-foreground">{usage.allocations.length}</span> 批</span>
         </DialogDescription>
       </DialogHeader>
       <DialogBody class="space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -86,7 +87,7 @@
         </div>
 
         {#if hasPaymentFee(usage.feeCny) && usage.grossSpendCny}
-          <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border border-dashed border-border bg-surface-subtle/35 px-3.5 py-2.5 text-xs text-muted-foreground [overflow-wrap:anywhere] sm:grid-cols-4">
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-card border border-border bg-surface-subtle/35 px-3.5 py-2.5 text-xs text-muted-foreground [overflow-wrap:anywhere] sm:grid-cols-4">
             <div>
               <dt>手续费</dt>
               <dd class="num text-sm text-warning-muted">{formatCNY(usage.feeCny)}</dd>
