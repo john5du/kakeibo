@@ -18,7 +18,7 @@
   import Spinner from "@/components/ui/spinner.svelte";
   import Switch from "@/components/ui/switch.svelte";
   import { createAccount, deleteAccount, reorderAccounts, updateAccount } from "@/lib/api";
-  import { CURRENCY_OPTIONS } from "@/lib/entry";
+  import { currencyOptions } from "@/lib/entry";
   import {
     calculateAccountFeeCents,
     feeRateToPercentInput,
@@ -55,6 +55,7 @@
   let accReorderBusy = $state(false);
 
   const sortedAccounts = $derived([...accounts].sort((a, b) => a.sortOrder - b.sortOrder));
+  const accountCurrencyOptions = $derived(currencyOptions(editingAcc?.defaultCurrency, accCurrency));
 
   const accFeePreview = $derived.by(() => {
     if (!accFeeEnabled) return null;
@@ -98,7 +99,7 @@
   function openEditAccount(acc: Account) {
     editingAcc = acc;
     accName = acc.name;
-    accCurrency = acc.defaultCurrency || "CNY";
+    accCurrency = (acc.defaultCurrency || "CNY").trim().toUpperCase() || "CNY";
     accFeeEnabled = Boolean(acc.feeEnabled);
     accFeeRatePct = feeRateToPercentInput(acc.feeRate);
     const thresholdCents = parseDecimalToCents(acc.feeThresholdCny ?? "0") ?? 0;
@@ -283,7 +284,7 @@
               <span class="font-mono">{accCurrency}</span>
             </SelectTrigger>
             <SelectContent>
-              {#each CURRENCY_OPTIONS as cur (cur)}
+              {#each accountCurrencyOptions as cur (cur)}
                 <SelectItem value={cur} label={cur}>
                   <span class="font-mono">{cur}</span>
                 </SelectItem>

@@ -1,13 +1,22 @@
 import { normalizeDecimal, parseDecimalToCents } from "@/lib/format";
 import type { Account, Category, Direction, RecurringRule, Transaction, TripExpense } from "@/lib/types";
 
-const FOREIGN_CURRENCIES = ["USD", "USDT", "USDC", "HKD", "JPY", "EUR", "GBP", "SGD", "TWD", "KRW", "AUD", "CAD"];
+const FOREIGN_CURRENCIES = ["USD", "HKD"];
 export const CURRENCY_OPTIONS = ["CNY", ...FOREIGN_CURRENCIES];
 
-export function foreignCurrencies(accounts: Account[], ...extra: string[]): string[] {
+export function currencyOptions(...extra: (string | null | undefined)[]): string[] {
+  const currencies = new Set(CURRENCY_OPTIONS);
+  for (const code of extra) {
+    const currency = code?.trim().toUpperCase();
+    if (currency) currencies.add(currency);
+  }
+  return [...currencies];
+}
+
+export function foreignCurrencies(accounts: Account[], ...extra: (string | null | undefined)[]): string[] {
   const currencies = new Set(FOREIGN_CURRENCIES);
   for (const code of [...accounts.map((account) => account.defaultCurrency), ...extra]) {
-    const currency = code.toUpperCase();
+    const currency = code?.trim().toUpperCase();
     if (currency && currency !== "CNY") currencies.add(currency);
   }
   return [...currencies];

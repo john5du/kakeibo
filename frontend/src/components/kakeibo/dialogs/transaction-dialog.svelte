@@ -481,7 +481,7 @@
         <PaymentFields
           bind:draft
           {availableAccounts}
-          currencyChoices={foreignCurrencies(accounts, draft.foreignCurrency)}
+          currencyChoices={foreignCurrencies(availableAccounts, editTarget?.foreignCurrency, draft.foreignCurrency)}
           direction={isTripMode ? "expense" : direction}
           invalid={amountError?.field === "foreign"}
           feeInvalid={amountError?.field === "fee"}
