@@ -7,6 +7,6 @@
     $props();
 </script>
 
-<div {...rest} class={cn("min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain scroll-py-3 px-4 py-4 sm:px-6 short-screen:py-2.5", className)}>
+<div data-dialog-body {...rest} class={cn("min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain scroll-py-3 px-4 py-3 max-md:space-y-2.5 sm:px-6 md:py-4 short-screen:py-2.5", className)}>
   {@render children?.()}
 </div>

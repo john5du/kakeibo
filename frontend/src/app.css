@@ -329,6 +329,23 @@
     border-bottom: var(--rule-bar) solid var(--color-rule-2);
   }
 
+  .form-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm);
+  }
+  .form-pair > * { min-width: 0; }
+
+  @media (width < 40rem) {
+    .form-pair { gap: var(--space-xs); }
+    .form-pair input { padding-inline: 0.5rem; }
+    .form-pair [data-select-trigger] { gap: 0.25rem; padding-inline: 0.5rem; }
+  }
+
+  @media (width < 22rem) {
+    .form-pair:has(input[type="date"]) { grid-template-columns: minmax(0, 1fr); }
+  }
+
   /* The phone has one row of page tabs. Keep controls inside a sheet quieter. */
   @media (width < 48rem) {
     .view-tabs > button {

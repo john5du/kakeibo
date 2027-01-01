@@ -3,7 +3,7 @@
   import { Compass } from "@lucide/svelte";
 
   import CategoryPicker from "./category-picker.svelte";
-  import DateTimeField from "./datetime-field.svelte";
+  import EntryAmountTime from "./entry-amount-time.svelte";
   import PaymentFields from "./payment-fields.svelte";
   import RecurringScheduleField from "./recurring-schedule-field.svelte";
   import { Button } from "@/components/ui/button";
@@ -16,7 +16,6 @@
     DialogHeader,
     DialogTitle
   } from "@/components/ui/dialog";
-  import { Input } from "@/components/ui/input";
   import Spinner from "@/components/ui/spinner.svelte";
   import Switch from "@/components/ui/switch.svelte";
   import { slidingIndicator } from "@/lib/sliding-indicator";
@@ -39,7 +38,6 @@
   import {
     entryAmountError,
     fromDateTimeLocalValue,
-    ledgerTimezoneLabel,
     toDateTimeLocalValue
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
@@ -322,139 +320,114 @@
 
     <form id="tx-form" onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-3.5">
-        <!-- Direction Segmented Control -->
-        <div
-          {@attach slidingIndicator()}
-          class="relative grid grid-cols-2 overflow-hidden rounded-pill border border-input bg-sheet"
-        >
-          <span
-            aria-hidden="true"
-            class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
-          ></span>
-          <button
-            type="button"
-            aria-pressed={direction === "expense"}
-            onclick={() => switchDirection("expense")}
-            class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center whitespace-nowrap font-display text-sm font-medium lg:min-h-10 pointer-coarse:min-h-11",
-              direction === "expense"
-                ? "font-semibold text-background"
-                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
-            )}
-          >
-            支出
-          </button>
-          <button
-            type="button"
-            disabled={isTripMode}
-            title={isTripMode ? "旅行记账仅支持支出" : undefined}
-            aria-pressed={direction === "income"}
-            onclick={() => switchDirection("income")}
-            class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center whitespace-nowrap border-l border-border font-display text-sm font-medium disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-10 pointer-coarse:min-h-11",
-              direction === "income"
-                ? "font-semibold text-background"
-                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
-            )}
-          >
-            收入
-          </button>
-        </div>
-
-        {#if !editing && !recurring}
-          <!-- Travel Ledger Option (default OFF) -->
+        <div class={cn(
+          "grid gap-2 sm:gap-3",
+          !editing && !recurring && "max-sm:grid-cols-[minmax(0,3fr)_minmax(11.5rem,5fr)] sm:max-md:grid-cols-2 sm:short-screen:grid-cols-2"
+        )}>
           <div
-            class={cn(
-              "surface-transition flex items-center justify-between gap-2 rounded-pill border px-3 py-1.5",
-              isTrip
-                ? activeTrip
-                  ? "border-primary bg-selection/40"
-                  : "border-destructive-border bg-destructive-soft/70"
-                : "border-border bg-surface-subtle/50"
-            )}
+            {@attach slidingIndicator()}
+            class="relative grid max-h-16 grid-cols-2 overflow-hidden rounded-pill border border-input bg-sheet"
           >
-            <div class="flex min-w-0 items-start gap-2">
-              <Compass
-                class={cn(
-                  "mt-0.5 size-4 shrink-0",
-                  isTrip
-                    ? activeTrip
-                      ? "text-primary-signal"
-                      : "text-destructive-muted"
-                    : "text-muted-foreground"
-                )}
-                aria-hidden="true"
-              />
-              <div class="min-w-0">
-                <div class="font-body text-sm font-medium text-foreground">记入旅行</div>
-                <p
-                  id="tx-trip-hint"
-                  aria-live="polite"
+            <span
+              aria-hidden="true"
+              class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
+            ></span>
+            <button
+              type="button"
+              aria-pressed={direction === "expense"}
+              onclick={() => switchDirection("expense")}
+              class={cn(
+                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 items-center sm:min-h-9 justify-center whitespace-nowrap font-display text-sm font-medium lg:min-h-10 pointer-coarse:min-h-11",
+                direction === "expense"
+                  ? "font-semibold text-background"
+                  : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
+              )}
+            >
+              支出
+            </button>
+            <button
+              type="button"
+              disabled={isTripMode}
+              title={isTripMode ? "旅行记账仅支持支出" : undefined}
+              aria-pressed={direction === "income"}
+              onclick={() => switchDirection("income")}
+              class={cn(
+                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 items-center sm:min-h-9 justify-center whitespace-nowrap border-l border-border font-display text-sm font-medium disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-10 pointer-coarse:min-h-11",
+                direction === "income"
+                  ? "font-semibold text-background"
+                  : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
+              )}
+            >
+              收入
+            </button>
+          </div>
+
+          {#if !editing && !recurring}
+            <div
+              class={cn(
+                "surface-transition flex items-center justify-between gap-1 rounded-pill border px-1.5 sm:gap-2 sm:px-3 md:py-1.5 short-screen:py-0",
+                isTrip && !tripsLoading
+                  ? activeTrip
+                    ? "border-primary bg-selection/40"
+                    : "border-destructive-border bg-destructive-soft/70"
+                  : "border-border bg-surface-subtle/50"
+              )}
+            >
+              <div class="flex min-w-0 items-start gap-2">
+                <Compass
                   class={cn(
-                    "font-body text-xs [overflow-wrap:anywhere]",
-                    isTrip && !activeTrip && !tripsLoading
-                      ? "text-destructive-muted"
+                    "mt-0.5 hidden size-4 shrink-0 sm:block",
+                    isTrip && !tripsLoading
+                      ? activeTrip
+                        ? "text-primary-signal"
+                        : "text-destructive-muted"
                       : "text-muted-foreground"
                   )}
-                >
-                  {#if activeTrip}
-                    {isTrip ? "将全额记入" : "开启后记入"}「{activeTrip.name}」
-                  {:else if tripsLoading}
-                    正在检查进行中的旅行…
-                  {:else if isTrip}
-                    暂无进行中的旅行，请先新建旅行或关闭此选项。
-                  {:else}
-                    暂无进行中的旅行
-                  {/if}
-                </p>
+                  aria-hidden="true"
+                />
+                <div class="min-w-0 max-md:py-1">
+                  <div class="font-body text-sm font-medium text-foreground">记入旅行</div>
+                  <p
+                    id="tx-trip-hint"
+                    aria-live="polite"
+                    class={cn(
+                      "font-body text-xs [overflow-wrap:anywhere]",
+                      isTrip && !activeTrip && !tripsLoading
+                        ? "text-destructive-muted"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {#if activeTrip}
+                      {isTrip ? "将全额记入" : "开启后记入"}<span class="inline-block max-w-full">「{activeTrip.name}」</span>
+                    {:else if tripsLoading}
+                      正在检查进行中的旅行…
+                    {:else if isTrip}
+                      暂无进行中的旅行，请先新建旅行或关闭此选项。
+                    {:else}
+                      暂无进行中的旅行
+                    {/if}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <Switch
-              checked={isTrip}
-              onCheckedChange={handleTripToggle}
-              aria-label="记入旅行"
-              aria-describedby="tx-trip-hint"
-            />
-          </div>
-        {/if}
-
-        <!-- Amount & Schedule / DateTime -->
-        <div class={cn("grid gap-3", !recurring && "grid-cols-1 items-start sm:grid-cols-2")}>
-          <div class="min-w-0 space-y-1.5">
-            <label for="tx-amount" class="block font-body text-sm font-medium text-foreground">
-              金额（CNY）
-            </label>
-            <div class="relative">
-              <span
-                class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-sm text-muted-foreground"
-                aria-hidden="true"
-              >
-                ¥
-              </span>
-              <Input
-                id="tx-amount"
-                aria-invalid={amountError?.field === "cny"}
-                aria-describedby={amountError?.field === "cny" ? "tx-error" : undefined}
-                type="text"
-                inputmode="decimal"
-                placeholder="0.00"
-                bind:value={draft.amountCny}
-                required
-                class="num pl-7 font-mono text-base font-medium"
+              <Switch
+                checked={isTrip}
+                onCheckedChange={handleTripToggle}
+                aria-label="记入旅行"
+                aria-describedby="tx-trip-hint"
               />
             </div>
-          </div>
-
-          {#if !recurring}
-            <DateTimeField
-              id="tx-time"
-              label={`交易时间${ledgerTimezoneLabel()}`}
-              bind:value={occurredAt}
-              dialogOpen={open}
-            />
           {/if}
         </div>
+
+        <EntryAmountTime
+          prefix="tx"
+          bind:amount={draft.amountCny}
+          bind:occurredAt
+          invalid={amountError?.field === "cny"}
+          scheduled={Boolean(recurring)}
+          dialogOpen={open}
+        />
 
         {#if recurring}
           <RecurringScheduleField

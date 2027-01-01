@@ -186,12 +186,12 @@
         </div>
 
         <!-- Equal Split Helper -->
-        <div class="border-b border-border pb-4">
+        <div class="border-b border-border pb-2.5 sm:pb-4">
           <div class="flex items-center gap-1.5 font-body text-sm font-medium text-foreground">
             <Calculator class="size-3.5 text-muted-foreground" aria-hidden="true" />
             <span>按人数均摊</span>
           </div>
-          <div class="mt-2.5 grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3">
+          <div class="mt-1.5 grid grid-cols-2 items-end gap-2 min-[352px]:grid-cols-3 sm:mt-2.5 sm:gap-2.5">
             <div class="space-y-1">
               <label for="split-people" class="block font-body text-sm text-muted-foreground">
                 总人数
@@ -220,12 +220,12 @@
                 class="num font-mono"
               />
             </div>
-            <div class="col-span-2 sm:col-span-1">
+            <div class="col-span-2 min-[352px]:col-span-1">
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                class="w-full"
+                class="w-full max-sm:min-h-11 max-sm:px-1"
                 disabled={trialReimbursementCents === null}
                 onclick={applyTrialSplit}
               >
@@ -234,7 +234,7 @@
             </div>
           </div>
           {#if trialReimbursementCents !== null && trialMyShareCents !== null}
-            <dl class="mt-2 grid gap-x-4 gap-y-1 text-sm text-muted-foreground sm:grid-cols-2">
+            <dl class="mt-2 grid gap-x-4 gap-y-1 text-sm text-muted-foreground min-[352px]:grid-cols-2">
               <div class="flex flex-wrap items-baseline justify-between gap-x-2">
                 <dt>同行应返还</dt>
                 <dd class="num text-foreground">{formatCNY(formatCentsToDecimal(trialReimbursementCents))}</dd>
@@ -252,7 +252,7 @@
         </div>
 
         <!-- Split Reimbursement & Note -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="grid items-start gap-2 min-[352px]:grid-cols-2 sm:gap-3">
           <div class="space-y-1.5">
             <label for="settle-split" class="block font-body text-sm font-medium text-foreground">
               同行分摊返还（CNY）
@@ -289,17 +289,17 @@
             <Input
               id="settle-split-note"
               type="text"
-              placeholder="例如：2 人同行 AA 返还"
+              placeholder="例如：两人均摊"
               bind:value={splitNote}
             />
           </div>
         </div>
 
         <!-- Main Ledger Entry Parameters -->
-        <div class="space-y-3 border-t border-border pt-3.5">
+        <div class="space-y-2 border-t border-border pt-2.5 sm:space-y-3 sm:pt-3.5">
           <div class="font-body text-sm font-medium text-foreground">主账记录</div>
 
-          <div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          <div class="grid items-start gap-2 min-[360px]:grid-cols-[minmax(11.5rem,1.4fr)_minmax(0,1fr)] sm:grid-cols-2 sm:gap-3">
             <DateTimeField
               id="settle-time"
               label={`入账时间${ledgerTimezoneLabel()}`}
@@ -308,13 +308,14 @@
               dialogOpen={open}
             />
 
-            <div class="space-y-1.5">
+            <div class="min-w-0 space-y-1.5">
               <span class="block font-body text-sm text-muted-foreground">入账类别</span>
               <Select value={categoryId} disabled={!expenseCategories.length} onValueChange={(v) => (categoryId = v)}>
-                <SelectTrigger aria-label="选择主账入账分类">
-                  <span>
+                <SelectTrigger aria-label="选择主账入账分类" class="max-sm:min-h-[46px] max-sm:px-2">
+                  <span class="inline-flex items-center gap-1.5">
                     {#if selectedCategory}
-                      {selectedCategory.emoji}{selectedCategory.name}
+                      <span aria-hidden="true">{selectedCategory.emoji}</span>
+                      <span>{selectedCategory.name}</span>
                     {:else}
                       {expenseCategories.length ? "选择支出分类" : "暂无可用支出分类"}
                     {/if}

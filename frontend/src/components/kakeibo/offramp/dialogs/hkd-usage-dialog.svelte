@@ -270,7 +270,7 @@
 
     <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">去向类型</span>
             <Select bind:value={usageType}>
@@ -296,7 +296,7 @@
             </Select>
           </div>
 
-          <div class="space-y-1.5">
+          <div class="col-span-full space-y-1.5 sm:col-span-1">
             <label for="hk-period" class="block font-body text-sm font-medium text-foreground">
               {usageType === "card_spend" ? "消费月份 / 日期" : "换汇日期 / 月份"}
             </label>
@@ -311,7 +311,7 @@
         </div>
 
         {#if usageType === "card_spend"}
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="form-pair">
             <UsageChannelFields
               channels={hkdChannels}
               accountName={selectedChannel?.accountName}
@@ -347,7 +347,7 @@
             bind:feeCny
           />
         {:else}
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="form-pair items-end">
             <div class="space-y-1.5">
               <label for="hk-used" class="block font-body text-sm font-medium text-foreground">使用 HKD</label>
               <Input id="hk-used" type="text" inputmode="decimal" placeholder="0.00" bind:value={usedHkd} class="num" />
@@ -369,7 +369,7 @@
         {/if}
 
         {#if entryMode === "pinned" || entryMode === "pending_audit"}
-          <div class="space-y-3 rounded-card border border-border bg-surface-subtle/40 p-3.5">
+          <div class="space-y-3 rounded-card border border-border bg-surface-subtle/40 p-2.5 sm:p-3.5">
             <div class="space-y-1.5">
               <span class="block font-body text-sm font-medium text-foreground">
                 {entryMode === "pinned" ? "指定原出金批次" : "关联参考批次（选填）"}

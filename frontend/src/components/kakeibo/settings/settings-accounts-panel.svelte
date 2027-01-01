@@ -313,7 +313,7 @@
           </div>
 
           {#if accFeeEnabled}
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="grid grid-cols-2 gap-2 sm:gap-3">
               <div class="min-w-0 space-y-1">
                 <label for="acc-fee-rate" class="block font-body text-sm text-muted-foreground">费率</label>
                 <div class="relative">

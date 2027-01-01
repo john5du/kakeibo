@@ -116,7 +116,7 @@
             </SelectContent>
           </Select>
         </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair items-end">
           <div class="space-y-1.5">
             <label for="rec-date" class="block font-body text-sm font-medium text-foreground">核对日期</label>
             <Input id="rec-date" type="date" bind:value={recDate} class="num" required />
@@ -126,7 +126,7 @@
             <Input id="rec-app" type="text" inputmode="decimal" placeholder="0.00" bind:value={recAppUsd} class="num" required />
           </div>
         </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair items-end">
           <div class="space-y-1.5">
             <label for="rec-red" class="block font-body text-sm font-medium text-foreground">已兑实得 USDC</label>
             <Input id="rec-red" type="text" inputmode="decimal" placeholder="0.00" bind:value={recRedeemedUsdc} class="num" required />
@@ -136,7 +136,7 @@
             <Input id="rec-unred" type="text" inputmode="decimal" placeholder="0.00" bind:value={recUnredeemedUsd} class="num" required />
           </div>
         </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair items-end">
           <div class="space-y-1.5">
             <label for="rec-tok" class="block font-body text-sm font-medium text-foreground">已兑代币数（选填）</label>
             <Input id="rec-tok" type="text" inputmode="decimal" placeholder="0.0000" bind:value={recTokenQty} class="num" />

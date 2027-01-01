@@ -199,8 +199,8 @@
 
     <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div class="space-y-1.5">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+          <div class="col-span-full space-y-1.5 sm:col-span-1">
             <label for="us-period" class="block font-body text-sm font-medium text-foreground">消费月份 / 日期</label>
             <Input
               id="us-period"

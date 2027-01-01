@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronDown } from "@lucide/svelte";
   import { Button } from "@/components/ui/button";
   import {
     Dialog,
@@ -52,6 +53,7 @@
   let routeSource = $state("GBP路");
   let routeType = $state<OfframpRouteType>("to_hkd");
   let recordStatus = $state<OfframpRecordStatus>("in_transit");
+  let feesExpanded = $state(false);
   let platform = $state("Kraken -> Wise");
   let startUsdt = $state("");
   let costPeriodCode = $state("");
@@ -70,11 +72,13 @@
   const reversedPeriods = $derived([...costPeriods].reverse());
   const resolvedKrakenCurrency = $derived(deriveKrakenCurrency(routeSource, krakenCurrency));
   const resolvedWiseOutCurrency = $derived(deriveWiseOutCurrency(routeType));
+  const optionalFees = $derived(!editing && recordStatus === "in_transit");
 
   $effect(() => {
     if (!open) return;
     formError = null;
     submitting = false;
+    feesExpanded = false;
     if (editing) {
       withdrawalDate = editing.withdrawalDate;
       routeSource = editing.routeSource;
@@ -183,7 +187,7 @@
 
     <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair">
           <div class="space-y-1.5">
             <label for="b-date" class="block font-body text-sm font-medium text-foreground">出金日期</label>
             <Input id="b-date" type="date" bind:value={withdrawalDate} class="num" required />
@@ -201,7 +205,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair">
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">路线类型</span>
             <Select bind:value={routeType}>
@@ -218,7 +222,7 @@
 
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">记录状态</span>
-            <Select bind:value={recordStatus}>
+            <Select bind:value={recordStatus} onValueChange={() => (feesExpanded = true)}>
               <SelectTrigger aria-label="选择记录状态"><span>{RECORD_STATUS_LABELS[recordStatus]}</span></SelectTrigger>
               <SelectContent>
                 <SelectItem value="in_transit" label="在途">在途</SelectItem>
@@ -230,7 +234,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair">
           <div class="space-y-1.5">
             <label for="b-usdt" class="block font-body text-sm font-medium text-foreground">起始 USDT</label>
             <Input
@@ -265,11 +269,27 @@
           </div>
         </div>
 
-        <div class="almanac-well space-y-3 p-3.5">
-          <p class="font-display text-xs font-semibold tracking-wide text-muted-foreground">
+        <div class="almanac-well p-2.5 sm:p-3.5">
+          {#if optionalFees}
+            <button
+              type="button"
+              aria-expanded={feesExpanded}
+              aria-controls="batch-fees"
+              onclick={() => (feesExpanded = !feesExpanded)}
+              class="group focus-ring-inset -my-2 flex min-h-11 w-full items-center gap-2 font-display text-sm font-medium sm:hidden"
+            >
+              费用与到账
+              <span class="font-body text-xs text-muted-foreground">在途可留空</span>
+              <ChevronDown class="ml-auto size-4 text-muted-foreground group-aria-expanded:rotate-180" aria-hidden="true" />
+            </button>
+          {/if}
+          <p class={["font-display text-xs font-semibold tracking-wide text-muted-foreground", optionalFees && "max-sm:hidden"]}>
             费用与到账（在途可留空）
           </p>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div
+            id="batch-fees"
+            class={["mt-2 grid grid-cols-2 items-end gap-2 sm:mt-3 sm:grid-cols-3 sm:gap-3", optionalFees && !feesExpanded && "max-sm:hidden"]}
+          >
             <div class="space-y-1">
               <label for="b-kgross" class="block font-body text-xs text-muted-foreground">
                 Kraken 到账额{resolvedKrakenCurrency ? ` (${resolvedKrakenCurrency})` : ""}
@@ -295,8 +315,6 @@
               </label>
               <Input id="b-kwith" type="text" inputmode="decimal" placeholder="0.00" bind:value={krakenWithdrawFee} class="num" />
             </div>
-          </div>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div class="space-y-1">
               <label for="b-wdep" class="block font-body text-xs text-muted-foreground">
                 Wise 入金金额{resolvedKrakenCurrency ? ` (${resolvedKrakenCurrency})` : ""}
@@ -325,7 +343,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div class="grid gap-2 min-[352px]:grid-cols-2 sm:grid-cols-3 sm:gap-3">
           <div class="space-y-1.5">
             <label for="b-pooldate" class="block font-body text-sm font-medium text-foreground">
               入池日（选填）
@@ -344,7 +362,7 @@
               class="num"
             />
           </div>
-          <div class="space-y-1.5">
+          <div class="col-span-full space-y-1.5 sm:col-span-1">
             <label for="b-platform" class="block font-body text-sm font-medium text-foreground">路径说明</label>
             <Input id="b-platform" type="text" placeholder="Kraken -> Wise" bind:value={platform} />
           </div>

@@ -107,7 +107,7 @@
       aria-label={`每月记账日：每月 ${safeDay} 日`}
       onclick={() => togglePicker("day")}
       class={cn(
-        "surface-transition focus-ring-inset relative flex min-h-14 min-w-0 items-center justify-between gap-1.5 px-3 py-2 text-left",
+        "surface-transition focus-ring-inset relative flex min-h-12 min-w-0 items-center justify-between gap-1.5 px-3 py-1 text-left sm:min-h-14 sm:py-2",
         openPicker === "day" ? "bg-selection/45" : "hover:bg-surface-subtle/50"
       )}
     >
@@ -137,7 +137,7 @@
       aria-label={`记账时间：${formattedTime}`}
       onclick={() => togglePicker("time")}
       class={cn(
-        "surface-transition focus-ring-inset relative flex min-h-14 min-w-0 items-center justify-between gap-1.5 px-3 py-2 text-left",
+        "surface-transition focus-ring-inset relative flex min-h-12 min-w-0 items-center justify-between gap-1.5 px-3 py-1 text-left sm:min-h-14 sm:py-2",
         openPicker === "time" ? "bg-selection/45" : "hover:bg-surface-subtle/50"
       )}
     >
@@ -246,7 +246,7 @@
   {/if}
 
   <!-- Concise live schedule hint -->
-  <p class="border-t border-border bg-surface-subtle/40 px-3 py-2 font-body text-xs leading-relaxed text-muted-foreground">
+  <p class="border-t border-border bg-surface-subtle/40 px-3 py-1.5 font-body text-xs leading-relaxed text-muted-foreground sm:py-2">
     {#if !isActive}
       恢复后不会补记暂停期间的账目。
     {:else if ranThisMonth}

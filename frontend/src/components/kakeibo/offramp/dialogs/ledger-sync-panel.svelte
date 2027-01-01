@@ -257,13 +257,13 @@
   </div>
 {/if}
 
-<div class="almanac-well space-y-3 p-3.5 [overflow-wrap:anywhere]">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div>
+<div class="almanac-well space-y-2 p-2.5 sm:space-y-3 sm:p-3.5 [overflow-wrap:anywhere]">
+  <div class="flex items-center justify-between gap-2">
+    <div class="min-w-0">
       <p class="font-display text-sm font-semibold text-foreground">同步记账流水</p>
       <p class="font-body text-xs text-pretty text-muted-foreground">{description}</p>
     </div>
-    <Button type="button" variant="outline" size="sm" class="max-sm:w-full" onclick={runLedgerSync} disabled={syncLoading}>
+    <Button type="button" variant="outline" size="sm" class="shrink-0 max-sm:gap-1 max-sm:px-2" onclick={runLedgerSync} disabled={syncLoading}>
       {#if syncLoading}
         <Spinner class="size-3.5" />
       {:else}
@@ -274,7 +274,7 @@
   </div>
 
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-    <div class="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
+    <div class={["flex min-w-0 items-center gap-2 sm:flex-1", allowDateRange ? "w-full sm:w-auto" : "flex-1"]}>
       <span class="shrink-0 text-muted-foreground">账户</span>
       <div class="min-w-0 flex-1">
         <Select bind:value={syncAccountOverride}>

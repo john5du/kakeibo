@@ -38,6 +38,6 @@
 </div>
 
 <div class="space-y-1.5">
-  <label for={rateId} class="block font-body text-sm font-medium text-foreground">锁定返现率 %（选填）</label>
+  <label for={rateId} class="block font-body text-sm font-medium text-foreground">锁定返现率（%）</label>
   <Input id={rateId} type="text" inputmode="decimal" placeholder="留空按规则计算" bind:value={lockedCashbackRate} class="num" />
 </div>

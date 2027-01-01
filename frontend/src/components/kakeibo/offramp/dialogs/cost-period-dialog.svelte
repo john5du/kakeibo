@@ -112,7 +112,7 @@
           />
         </div>
 
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="form-pair">
           <div class="space-y-1.5">
             <label for="cp-cny" class="block font-body text-sm font-medium text-foreground">
               本月投入 CNY

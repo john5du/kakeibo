@@ -214,7 +214,7 @@
     </DialogHeader>
     <form onsubmit={submitChannel} oninput={() => (chError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair">
           <div class="space-y-1.5">
             <label for="ch-code" class="block font-body text-sm font-medium text-foreground">渠道标识</label>
             <Input id="ch-code" type="text" placeholder="HSBC" bind:value={chCode} required />
@@ -225,7 +225,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair">
           <div class="space-y-1.5">
             <span class="block font-body text-sm font-medium text-foreground">归属池类型</span>
             <Select bind:value={chScope}>
@@ -249,7 +249,7 @@
               </Select>
             </div>
           {/if}
-          <div class={chScope === "usdt" ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"}>
+          <div class={chScope === "usdt" ? "space-y-1.5 col-span-2" : "space-y-1.5"}>
             <label for="ch-cur" class="block font-body text-sm font-medium text-foreground">同步匹配币种</label>
             <Input
               id="ch-cur"
@@ -321,7 +321,7 @@
             </SelectContent>
           </Select>
         </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="form-pair">
           <div class="space-y-1.5">
             <label for="rule-date" class="block font-body text-sm font-medium text-foreground">生效日期</label>
             <Input id="rule-date" type="date" bind:value={rDate} class="num" required />

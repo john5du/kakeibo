@@ -117,14 +117,14 @@
   }
 </script>
 
-<div class="min-w-0 space-y-1.5">
+<div class="date-field min-w-0 space-y-1.5">
   <span class={cn("block font-body text-sm", labelClass)}>
     {label}
   </span>
 
   <div class="overflow-hidden rounded-pill border border-input bg-card">
     <!-- Single-row split trigger aligned with Input height -->
-    <div class="grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] divide-x divide-border">
+    <div class="date-triggers grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] divide-x divide-border">
       <button
         {id}
         type="button"
@@ -138,7 +138,7 @@
         )}
       >
         <span class="flex min-w-0 items-center gap-1.5">
-          <Calendar class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <Calendar class="date-icon size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span class="num truncate font-mono text-[13px] font-medium text-foreground sm:text-sm">
             {dateText}
           </span>
@@ -168,7 +168,7 @@
         )}
       >
         <span class="flex min-w-0 items-center gap-1.5">
-          <Clock class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <Clock class="date-icon size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span class="num truncate font-mono text-[13px] font-medium text-foreground sm:text-sm">
             {timeText}
           </span>
@@ -339,6 +339,13 @@
 {/if}
 
 <style>
+  .date-field { container-type: inline-size; }
+  @container (width < 16rem) {
+    .date-triggers { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+    .date-triggers button { gap: 2px; padding-inline: 4px; min-height: 44px; }
+    .date-triggers :global(.date-icon) { display: none; }
+  }
+
   @media (height < 30rem) and (width >= 32rem) {
     .date-panel { grid-template-columns: 1fr 1fr; }
     .date-panel > :nth-child(2) { border: none; padding: 0; }

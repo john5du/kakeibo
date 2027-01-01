@@ -97,6 +97,25 @@
     max-height: min(94dvh, calc(var(--visible-height, 100dvh) - env(safe-area-inset-top)));
     bottom: max(0px, 100dvh - var(--visible-height, 100dvh) - var(--visible-top, 0px));
   }
+  @media (width < 48rem), (pointer: coarse) {
+    /* A tap outside a menu should dismiss it without submitting the form.
+       Leave the scroll container and other select triggers interactive. */
+    :global(.form-dialog:has([data-select-trigger][aria-expanded="true"]) :is(button:not([data-select-trigger]), input, textarea, label, a)) {
+      pointer-events: none;
+    }
+    :global(.form-dialog:has([data-select-trigger][aria-expanded="true"]))::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 21;
+      pointer-events: none;
+      background: color-mix(in oklab, var(--overlay-strong) 23%, transparent);
+    }
+    :global(.form-dialog [data-select-trigger][aria-expanded="true"]) {
+      position: relative;
+      z-index: 22;
+    }
+  }
   @media (width >= 40rem) {
     :global(.form-dialog) {
       top: calc(var(--visible-top, 0px) + var(--visible-height, 100dvh) / 2);

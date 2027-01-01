@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
 
   import CategoryPicker from "./category-picker.svelte";
-  import DateTimeField from "./datetime-field.svelte";
+  import EntryAmountTime from "./entry-amount-time.svelte";
   import PaymentFields from "./payment-fields.svelte";
   import { Button } from "@/components/ui/button";
   import {
@@ -14,14 +14,12 @@
     DialogHeader,
     DialogTitle
   } from "@/components/ui/dialog";
-  import { Input } from "@/components/ui/input";
   import Spinner from "@/components/ui/spinner.svelte";
   import { createTripExpense, updateTripExpense } from "@/lib/api";
   import { entryDraft, entryOptions, entryPayload, foreignCurrencies } from "@/lib/entry";
   import {
     entryAmountError,
     fromDateTimeLocalValue,
-    ledgerTimezoneLabel,
     toDateTimeLocalValue
   } from "@/lib/format";
   import { emitToast } from "@/lib/toast";
@@ -141,39 +139,13 @@
 
     <form onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-3.5">
-        <div class="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-          <div class="min-w-0 space-y-1.5">
-            <label for="trip-exp-amount" class="block font-body text-sm font-medium text-foreground">
-              金额（CNY）
-            </label>
-            <div class="relative">
-              <span
-                class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-sm text-muted-foreground"
-                aria-hidden="true"
-              >
-                ¥
-              </span>
-              <Input
-                id="trip-exp-amount"
-                aria-invalid={amountError?.field === "cny"}
-                aria-describedby={amountError?.field === "cny" ? "trip-exp-error" : undefined}
-                type="text"
-                inputmode="decimal"
-                placeholder="0.00"
-                bind:value={draft.amountCny}
-                required
-                class="num pl-7 font-mono text-base font-medium"
-              />
-            </div>
-          </div>
-
-          <DateTimeField
-            id="trip-exp-time"
-            label={`交易时间${ledgerTimezoneLabel()}`}
-            bind:value={occurredAt}
-            dialogOpen={open}
-          />
-        </div>
+        <EntryAmountTime
+          prefix="trip-exp"
+          bind:amount={draft.amountCny}
+          bind:occurredAt
+          invalid={amountError?.field === "cny"}
+          dialogOpen={open}
+        />
 
         <CategoryPicker categories={expenseCategories} bind:categoryId={draft.categoryId} />
 

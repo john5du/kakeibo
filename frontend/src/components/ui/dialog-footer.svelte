@@ -15,7 +15,7 @@
 <div
   {...rest}
   class={cn(
-    "shrink-0 grid grid-cols-1 gap-2 border-t border-border md:bg-surface-subtle/60 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:[&>button]:h-auto max-md:[&>button]:min-h-11 max-md:[&>button]:whitespace-normal max-md:[&>button]:px-2 max-md:[&>button]:py-2 sm:px-6 md:flex md:items-center md:justify-end md:py-3.5 short-screen:pt-2 short-screen:pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+    "shrink-0 grid grid-cols-1 gap-2 border-t border-border md:bg-surface-subtle/60 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] max-md:[&>button]:h-auto max-md:[&>button]:min-h-11 max-md:[&>button]:whitespace-normal max-md:[&>button]:px-2 max-md:[&>button]:py-2 sm:px-6 md:flex md:items-center md:justify-end md:py-3.5 short-screen:pt-2 short-screen:pb-[max(0.5rem,env(safe-area-inset-bottom))]",
     className
   )}
 >

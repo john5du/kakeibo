@@ -24,7 +24,7 @@
   const grossSpend = $derived(grossSpendWithFee(spendCny, feeCny));
 </script>
 
-<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+<div class="form-pair items-end">
   <div class="space-y-1.5">
     <label for={amountId} class="block font-body text-sm font-medium text-foreground">毛额 {currency}（返现前）</label>
     <Input
@@ -43,7 +43,7 @@
   </div>
 </div>
 
-<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
+<div class="form-pair items-center sm:items-end">
   <div class="space-y-1.5">
     <label for={feeId} class="block font-body text-sm font-medium text-foreground">支付手续费 CNY（选填）</label>
     <Input id={feeId} type="text" inputmode="decimal" placeholder="0.00" bind:value={feeCny} class="num" />
