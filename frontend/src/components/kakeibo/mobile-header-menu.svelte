@@ -71,10 +71,10 @@
     type="button"
     aria-label="更多操作"
     title="打开设置菜单"
+    data-current={Boolean(activeTab)}
     class={cn(
       buttonVariants({ variant: "outline", size: "icon-sm" }),
-      "size-11 rounded-full border-border bg-sheet md:hidden",
-      activeTab && "bg-selection text-primary-signal"
+      "mobile-nav size-11 rounded-full md:hidden"
     )}
   >
     <Menu class="size-[22px]" aria-hidden="true" />

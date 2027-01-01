@@ -387,7 +387,7 @@
           variant="outline"
           size="icon-sm"
           aria-label="返回旅行列表"
-          class="size-11 rounded-full border-border bg-sheet"
+          class="mobile-nav size-11 rounded-full"
           onclick={() => selectLedgerView("trips")}
         >
           <ArrowLeft class="size-[22px]" aria-hidden="true" />
@@ -683,7 +683,7 @@
   ></div>
   <nav
     aria-label="移动端主导航"
-    class="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-[300] rounded-full border border-input bg-sheet/90 p-1 backdrop-blur-lg backdrop-saturate-125 md:hidden"
+    class="mobile-nav fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-[300] rounded-full border p-1 backdrop-blur-lg backdrop-saturate-125 md:hidden"
   >
     <div
       {@attach slidingIndicator()}
@@ -691,7 +691,7 @@
     >
       <span
         aria-hidden="true"
-        class="almanac-indicator-pill pointer-events-none absolute rounded-full bg-selection"
+        class="almanac-indicator-pill pointer-events-none absolute rounded-full bg-(--mobile-nav-pill)"
       ></span>
       {#each MOBILE_NAV_ITEMS as item (item.id)}
         <button
@@ -699,12 +699,7 @@
           data-nav-tab
           onclick={() => handleMobileNavClick(item.id)}
           aria-current={activeSection === item.id ? "page" : undefined}
-          class={cn(
-            "surface-transition focus-ring-inset relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-full font-display text-xs leading-tight font-medium",
-            activeSection === item.id
-              ? "font-semibold text-primary-signal"
-              : "text-muted-foreground"
-          )}
+          class="surface-transition focus-ring-inset relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-full font-display text-xs leading-tight font-medium aria-[current=page]:font-semibold"
         >
           <item.icon class="size-[22px] shrink-0" aria-hidden="true" />
           <span>{item.label}</span>

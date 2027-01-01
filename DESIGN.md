@@ -39,7 +39,7 @@ The locked design system for Kakeibo. Every Hallmark run reads this first and al
 ## Mobile navigation and dialogs
 - Below `48rem`, use the page background for the sticky masthead with no bottom rule. Center the app icon and period or page title between circular `44px` controls.
 - The left menu opens a settings drawer covering 75% of the viewport up to `22rem`. Shift the masthead, workspace and floating navigation together. Keep theme and sign-out actions below the scrollable list of settings.
-- Float the three main tabs in a translucent capsule above the bottom safe area. Use a tinted sliding pill for the current page. Keep in-page segmented controls at the standard `6px` radius.
+- Float the three main tabs in a translucent capsule above the bottom safe area. Use rose text and icons on a neutral sliding pill, white in light mode and near-black in dark mode. The top-left menu and back buttons share this palette. Keep in-page segmented controls at the standard `6px` radius.
 - Use one circular close control in the upper right of each dialog. Reserve the footer for a single action, full width on phones. Read-only sheets omit the footer.
 
 ## Motion

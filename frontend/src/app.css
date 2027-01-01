@@ -408,6 +408,22 @@
   }
 }
 
+/* The top-left menu/back button and bottom tabs share the same surface. */
+.mobile-nav {
+  background: linear-gradient(160deg, var(--mobile-nav-edge), transparent 47%), var(--mobile-nav-bg);
+  border-color: var(--mobile-nav-border);
+  color: var(--mobile-nav-text);
+}
+
+.mobile-nav button[aria-current="page"] {
+  color: var(--mobile-nav-active);
+}
+
+button.mobile-nav:is([data-current="true"], [aria-expanded="true"], :active) {
+  background: var(--mobile-nav-pill);
+  color: var(--mobile-nav-active);
+}
+
 :is(button, .ui-control):not(:disabled, [role="tab"], [data-nav-tab], .row-link):active {
   transform: translateY(1px);
 }
