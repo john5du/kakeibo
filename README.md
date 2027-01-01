@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./frontend/public/icon.svg" alt="Kakeibo 图标" width="120" height="120" />
+  <img src="./frontend/public/pwa-512x512.png" alt="Kakeibo 图标" width="120" height="120" />
 </p>
 
 # Kakeibo（家计簿）

@@ -1,11 +1,10 @@
 import type { AuthVerifyResponse } from "@/lib/types";
 
-const DEV_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" fill="#D97706"/>
-  <rect x="26" y="20" width="76" height="88" stroke="#1C2530" stroke-width="6"/>
-  <path d="M26 38H102" stroke="#1C2530" stroke-width="6"/>
-  <path d="M40 58H88M40 76H70" stroke="#1C2530" stroke-width="5.5"/>
-  <rect x="76" y="78" width="14" height="14" fill="#FEF3C7"/>
+const DEV_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <rect width="16" height="16" rx="3.5" fill="#D97706"/>
+  <path fill="#1C2530" fill-rule="evenodd" d="M3 2H13V9H12V5H4V13H8V14H3Z M4 3V4H12V3Z"/>
+  <path fill="#1C2530" d="M5 6H11V7H5Z M5 8H9V9H5Z M5 10H8V11H5Z"/>
+  <rect x="9" y="10" width="4" height="4" fill="#FEF3C7"/>
 </svg>`;
 
 export const DEV_FAVICON_DATA_URL = `data:image/svg+xml,${encodeURIComponent(DEV_FAVICON_SVG)}`;

@@ -1,7 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" fill="#1C2530"/>
-  <rect x="26" y="20" width="76" height="88" stroke="#E8EDF2" stroke-width="5"/>
-  <path d="M26 38H102" stroke="#E8EDF2" stroke-width="5"/>
-  <path d="M40 56H88M40 72H74M40 88H66" stroke="#E8EDF2" stroke-width="4.5"/>
-  <rect x="78" y="82" width="12" height="12" fill="#A82462"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="linen" cx="12%" cy="0%" r="112%">
+      <stop stop-color="#465c77"/>
+      <stop offset=".38" stop-color="#172a40"/>
+      <stop offset="1" stop-color="#0b1522"/>
+    </radialGradient>
+    <linearGradient id="foil" x2=".25" y2="1">
+      <stop stop-color="#fff9ec"/>
+      <stop offset="1" stop-color="#f6e8d1"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".35" y2="1">
+      <stop stop-color="#cf214f"/>
+      <stop offset="1" stop-color="#a50c37"/>
+    </linearGradient>
+    <pattern id="grain" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path stroke="#fff" stroke-opacity=".09" d="M0 1H6M1 0V6"/>
+      <path stroke="#000" stroke-opacity=".18" d="M0 4H6M4 0V6"/>
+    </pattern>
+  </defs>
+  <style>
+    @media (max-width: 40px) {
+      #character, #weave { display: none; }
+    }
+  </style>
+  <rect width="512" height="512" rx="120" fill="url(#linen)"/>
+  <path fill="url(#foil)" fill-rule="evenodd"
+    d="M88 60H424V292H400V148H112V416H276V440H88Z M112 84V128H400V84Z"/>
+  <path stroke="#fff3df" stroke-width="22" d="M154 208H358 M154 280H308 M154 352H256"/>
+  <rect x="306" y="322" width="118" height="118" fill="url(#ink)"/>
+  <rect id="weave" width="512" height="512" rx="120" fill="url(#grain)"/>
+  <path id="character" fill="#fffaf6" d="
+    M329 353L337 345L355 361L347 369Z
+    M325 377H347V399L357 392L363 401L336 419V388H325Z
+    M358 373H405V384H358Z M375 343H387V419H375Z"/>
 </svg>
