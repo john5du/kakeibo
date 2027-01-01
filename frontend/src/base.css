@@ -95,7 +95,7 @@ button:enabled, [role="button"]:not([aria-disabled="true"]) {
 }
 @media (width < 48rem) {
   html {
-    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(5.25rem + var(--mobile-nav-bottom));
   }
 }
 .num {

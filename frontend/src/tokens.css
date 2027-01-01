@@ -11,6 +11,8 @@
   --space-2xl: 64px;
   --space-3xl: 96px;
   --settings-drawer-width: min(75vw, 22rem);
+  /* Match native floating capsule tab bars (~21px on a 34px home-indicator inset, 12px without one). */
+  --mobile-nav-bottom: max(0.75rem, calc(env(safe-area-inset-bottom, 0px) * 0.62));
 
   /* App-screen fixed type scale (1.2 ratio) */
   --text-xs: 0.75rem;

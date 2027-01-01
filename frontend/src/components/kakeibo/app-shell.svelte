@@ -538,7 +538,7 @@
   <div
     id="main-workspace"
     tabindex="-1"
-    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:pt-6 md:pb-10"
+    class="mx-auto w-full min-w-0 max-w-[1320px] flex-1 page-gutter pt-4 pb-[calc(5.25rem+var(--mobile-nav-bottom))] outline-none sm:pt-6 md:pb-10"
   >
     <PwaStatusBar />
     {#if loading}
@@ -679,11 +679,11 @@
 
   <div
     aria-hidden="true"
-    class="pointer-events-none fixed inset-x-0 bottom-0 z-[299] h-[calc(6rem+max(0.75rem,env(safe-area-inset-bottom)))] bg-linear-to-t from-background via-background/55 to-transparent md:hidden"
+    class="pointer-events-none fixed inset-x-0 bottom-0 z-[299] h-[calc(6rem+var(--mobile-nav-bottom))] bg-linear-to-t from-background via-background/55 to-transparent md:hidden"
   ></div>
   <nav
     aria-label="移动端主导航"
-    class="mobile-nav fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-[300] rounded-full border p-1 backdrop-blur-lg backdrop-saturate-125 md:hidden"
+    class="mobile-nav fixed right-[max(1rem,env(safe-area-inset-right))] bottom-(--mobile-nav-bottom) left-[max(1rem,env(safe-area-inset-left))] z-[300] rounded-full border p-1 backdrop-blur-lg backdrop-saturate-125 md:hidden"
   >
     <div
       {@attach slidingIndicator()}
