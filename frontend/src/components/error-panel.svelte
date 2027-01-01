@@ -15,7 +15,7 @@
 
 <div class={cn(
   "flex w-full min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-6",
-  !embedded && "almanac-sheet mx-auto max-w-lg border-t-destructive"
+  !embedded && "almanac-sheet mx-auto max-w-lg border-destructive-border"
 )}>
   <div role="alert" class="min-w-[min(100%,10rem)] flex-1 space-y-1.5 [overflow-wrap:anywhere]">
     <h2 class="flex items-center gap-2 text-base">

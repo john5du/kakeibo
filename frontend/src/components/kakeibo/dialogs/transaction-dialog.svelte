@@ -367,7 +367,7 @@
           <!-- Travel Ledger Option (default OFF) -->
           <div
             class={cn(
-              "surface-transition flex items-center justify-between gap-2 border px-3 py-1.5",
+              "surface-transition flex items-center justify-between gap-2 rounded-pill border px-3 py-1.5",
               isTrip
                 ? activeTrip
                   ? "border-primary bg-selection/40"

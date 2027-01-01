@@ -247,7 +247,7 @@
 
 {#if isExpense}
   {#if selectedAccount?.feeEnabled || draft.feeEnabled}
-    <div class="space-y-2.5 border border-border bg-surface-subtle/50 px-3 py-2.5">
+    <div class="space-y-2.5 rounded-pill border border-border bg-surface-subtle/50 px-3 py-2.5">
       <div class="flex items-center justify-between gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
           <Percent class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -13,6 +13,7 @@ const config: Config = {
         mono: ["var(--font-mono)"]
       },
       borderRadius: {
+        card: "var(--radius-card)",
         pill: "var(--radius-pill)"
       },
       colors: {

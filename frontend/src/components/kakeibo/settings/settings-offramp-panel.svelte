@@ -235,7 +235,7 @@
         </div>
       </div>
 
-      <div class={["almanac-sheet overflow-hidden", { "max-sm:border-0 max-sm:bg-transparent": channels.length > 0 || orphanRules.length > 0 }]}>
+      <div class={["almanac-sheet overflow-hidden", { "max-sm:contents": channels.length > 0 || orphanRules.length > 0 }]}>
         {#if channels.length === 0 && orphanRules.length === 0}
           <p class="px-6 py-10 text-center font-body text-sm text-muted-foreground">暂无渠道</p>
         {:else}
@@ -246,7 +246,7 @@
                   {const rules = $derived(rulesByChannel.get(ch.code) ?? [])}
                   {const activeRule = $derived(getActiveRule(ch.code))}
                   {const isExpanded = $derived(Boolean(expandedChannels[ch.code]))}
-                  <div class="flex min-w-0 flex-col border border-border bg-card [overflow-wrap:anywhere] max-sm:border-t-2 max-sm:border-t-rule-strong">
+                  <div class="flex min-w-0 flex-col overflow-clip rounded-card border border-border bg-card [overflow-wrap:anywhere]">
                     <!-- Card Header -->
                     <div class="flex items-center justify-between gap-2 border-b border-border bg-surface-subtle/40 px-4 py-1.5 sm:py-3">
                       <div class="min-w-0 space-y-1">
@@ -377,7 +377,7 @@
 
             <!-- Orphan rules fallback -->
             {#if orphanRules.length > 0}
-              <div class="border border-border bg-card">
+              <div class="overflow-clip rounded-card border border-border bg-card">
                 <div class="border-b border-border bg-surface-subtle/40 px-4 py-2 font-display text-xs font-medium text-muted-foreground">
                   未关联渠道的返现规则（{orphanRules.length} 条）
                 </div>

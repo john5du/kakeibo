@@ -228,23 +228,27 @@
       transform var(--dur-micro) var(--ease-out);
   }
 
-  /* Almanac printed sheet: pale stock laid on slate canvas, 2px firm top ink rule, hairline enclosure, zero shadow */
-  .almanac-sheet {
-    background: var(--color-sheet);
+  /* Keep one hairline around each curve and clip full-width fills to it. */
+  :where(.almanac-sheet, .almanac-well) {
     color: var(--color-ink);
-    border-top: var(--rule-bar) solid var(--color-rule-strong);
-    border-right: var(--rule-hair) solid var(--color-rule);
-    border-bottom: var(--rule-hair) solid var(--color-rule);
-    border-left: var(--rule-hair) solid var(--color-rule);
+    border: var(--rule-hair) solid var(--color-rule);
     border-radius: var(--radius-card);
+    overflow: clip;
   }
 
-  /* Almanac stepped-down workbench well: paper-2 ground with 2px rule-2 header */
+  .almanac-sheet {
+    background: var(--color-sheet);
+  }
+
   .almanac-well {
     background: var(--color-paper-2);
-    color: var(--color-ink);
+  }
+
+  /* Expanded rows share the sheet's side edges and keep their straight divider. */
+  .almanac-sheet .almanac-well {
+    border-inline: 0;
     border-top: var(--rule-bar) solid var(--color-rule-2);
-    border-bottom: var(--rule-hair) solid var(--color-rule);
+    border-radius: 0;
   }
 
   /* At ~0.6em per monospace glyph, reserve room for every digit in the

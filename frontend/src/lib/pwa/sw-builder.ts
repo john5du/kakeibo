@@ -59,26 +59,14 @@ const OFFLINE_FALLBACK_HTML = \`<!doctype html>
         color: #161d24;
         font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
       }
-      @media (prefers-color-scheme: dark) {
-        body {
-          background: #070d12;
-          color: #e8edf2;
-        }
-        main {
-          background: #11181e;
-          border-color: #394552;
-        }
-        button {
-          background: #a82462;
-          color: #f6f8fa;
-        }
-      }
       main {
+        box-sizing: border-box;
         max-width: 24rem;
         width: 100%;
         padding: 24px;
         background: #e5eaef;
-        border: 2px solid #2c3742;
+        border: 1px solid oklch(73% 0.013 240);
+        border-radius: 8px;
       }
       h1 {
         margin: 0 0 8px;
@@ -93,7 +81,7 @@ const OFFLINE_FALLBACK_HTML = \`<!doctype html>
       button {
         appearance: none;
         border: 0;
-        border-radius: 2px;
+        border-radius: 6px;
         padding: 10px 16px;
         font: inherit;
         font-size: 0.875rem;
@@ -101,6 +89,20 @@ const OFFLINE_FALLBACK_HTML = \`<!doctype html>
         background: #921b55;
         color: #f6f8fa;
         cursor: pointer;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #070d12;
+          color: #e8edf2;
+        }
+        main {
+          background: #11181e;
+          border-color: oklch(29.5% 0.014 245);
+        }
+        button {
+          background: #a82462;
+          color: #f6f8fa;
+        }
       }
     </style>
   </head>

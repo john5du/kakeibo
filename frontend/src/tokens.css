@@ -48,9 +48,9 @@
   --tracking-display: -0.02em;
   --display-weight: 600;
 
-  /* Almanac shape: square surfaces, two rule weights, zero shadows */
-  --radius-card: 0px;
-  --radius-pill: 2px;
+  /* Almanac shape: rounded frames, straight grid lines, zero shadows */
+  --radius-card: 8px;
+  --radius-pill: 6px;
   --rule-hair: 1px;
   --rule-bar: 2px;
 

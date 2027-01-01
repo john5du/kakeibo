@@ -186,7 +186,7 @@
             aria-pressed={selected}
             onclick={() => selectDay(day)}
             class={cn(
-              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-sm sm:min-h-8 pointer-coarse:min-h-11",
+              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center border font-mono text-sm sm:min-h-8 pointer-coarse:min-h-11",
               selected
                 ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
                 : "border-border/80 bg-card text-foreground hover:border-rule-2 hover:bg-surface-subtle"

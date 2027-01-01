@@ -21,7 +21,7 @@ The locked design system for Kakeibo. Every Hallmark run reads this first and al
   --font-display: "Hanken Grotesk", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Newsreader", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-serif, Georgia, serif;
   --font-outlier: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  --radius-card: 0px; --radius-pill: 2px; --rule-hair: 1px; --rule-bar: 2px;
+  --radius-card: 8px; --radius-pill: 6px; --rule-hair: 1px; --rule-bar: 2px;
   --shadow-card: none; --shadow-menu: none; --shadow-dialog: none;
 }
 ```
@@ -30,9 +30,11 @@ The locked design system for Kakeibo. Every Hallmark run reads this first and al
 - `Hanken Grotesk` sets headings, nav links, tabs, and buttons; `Newsreader` sets body copy, labels, badges, captions, and table heads at `--text-sm` (`14px`); `IBM Plex Mono` with `tabular-nums` sets numerals, currencies, dates/times, and code only.
 
 ## Controls
-- Primary: filled chart magenta (`--color-accent` / `--color-accent-ink`), `2px` radius, `36px` (`40px` at `lg+`), strictly one filled primary per screen (masthead quick-add on main-ledger views; view-primary CTA on Trips, Trip Detail, and Settings; dialogs count as their own screen).
+- Primary: filled chart magenta (`--color-accent` / `--color-accent-ink`), `6px` radius, `36px` (`40px` at `lg+`), strictly one filled primary per screen (masthead quick-add on main-ledger views; view-primary CTA on Trips, Trip Detail, and Settings; dialogs count as their own screen).
 - Secondary: `1px` ink hairline outline (`outline`) or `--color-paper-2` tinted button (`secondary`), aligned heights beside adjacent inputs; coarse-pointer hit target minimum `44px` (`2.75rem`), mobile tab targets `48px`.
-- Inputs, selects, dialogs, menus, and toasts: square `0px`/`2px` geometry, constant `1px`/`2px` ink rules, zero drop shadows, instant inset `:focus-visible` outline (`2px solid var(--color-focus)`).
+- Cards, charts, standalone wells, dialogs and menus use an `8px` outer radius (`--radius-card`). Bottom sheets round only the top corners. Table cells, calendar days and internal dividers stay square.
+- Cards, chart frames and standalone wells use the same `1px` border (`--color-rule`) on all four sides. Keep the `2px` rules on navigation bars and major table dividers.
+- Buttons, inputs, select triggers, segmented controls and toasts use a `6px` radius (`--radius-pill`). Keep the `1px`/`2px` ink rules, zero drop shadows and instant inset `:focus-visible` outline (`2px solid var(--color-focus)`).
 
 ## Motion
 - Character: still; state changes only (`--dur-micro: 120ms`, `--dur-short: 220ms`, `prefers-reduced-motion: reduce` respected). No decorative page reveals, no bounce, no chart area gradients.

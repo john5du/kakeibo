@@ -13,7 +13,7 @@
   };
 
   const dialogContentBaseClassName =
-    "fixed z-[400] flex w-full flex-col gap-0 overflow-hidden rounded-none border-x-0 border-t-2 border-b-0 border-rule-strong bg-card text-foreground " +
+    "fixed z-[400] flex w-full flex-col gap-0 overflow-hidden rounded-t-card sm:rounded-card border-x-0 border-t-2 border-b-0 border-rule-strong bg-card text-foreground " +
     "inset-x-0 p-0 " +
     "data-[state=open]:animate-slide-in-up data-[state=closed]:animate-slide-out-down " +
     "sm:inset-x-auto sm:left-[50%] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:border-2 sm:p-0 " +

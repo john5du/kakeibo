@@ -77,7 +77,7 @@
       sideOffset={6}
       collisionPadding={12}
       onCloseAutoFocus={handleCloseAutoFocus}
-      class="z-[460] min-w-[12rem] overflow-hidden rounded-none border-2 border-rule-strong bg-popover p-1 text-popover-foreground data-[state=open]:animate-fade-in-fast data-[state=closed]:animate-fade-out-fast md:hidden"
+      class="z-[460] min-w-[12rem] overflow-hidden rounded-card border-2 border-rule-strong bg-popover p-1 text-popover-foreground data-[state=open]:animate-fade-in-fast data-[state=closed]:animate-fade-out-fast md:hidden"
     >
       <DropdownMenuPrimitive.Item
         textValue="设置"

@@ -269,7 +269,7 @@
             aria-current={isToday ? "date" : undefined}
             onclick={() => selectDate(viewYear, viewMonth, day)}
             class={cn(
-              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center rounded-pill border font-mono text-sm sm:min-h-8 pointer-coarse:min-h-11",
+              "num surface-transition focus-ring-inset flex min-h-9 min-w-0 items-center justify-center border font-mono text-sm sm:min-h-8 pointer-coarse:min-h-11",
               selected
                 ? "border-primary-signal bg-selection font-semibold text-selection-foreground"
                 : isToday
