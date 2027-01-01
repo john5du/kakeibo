@@ -247,13 +247,12 @@
     }
   }
 
-  async function handleExportCSV(selection: TransactionFilterState) {
+  async function handleExportCSV() {
     // Export the text already visible in the field, including during debounce.
     if (searchInput.trim() !== filters.q) changeFilters({ q: searchInput.trim() });
     exporting = true;
     try {
-      const params = buildTransactionFilterParams({ ...selection, q: searchInput.trim() });
-      const filename = await downloadTransactionsCSV(params);
+      const filename = await downloadTransactionsCSV(currentFilterParams);
       emitToast({ level: "success", message: `已导出 ${filename}` });
     } catch (err) {
       emitToast({

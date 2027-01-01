@@ -17,7 +17,6 @@
   import { slidingIndicator } from "@/lib/sliding-indicator";
   import {
     defaultTransactionFilterState,
-    invalidTransactionRange,
     parseSourceFilter,
     SOURCE_LABELS,
     type TransactionFilterState
@@ -70,7 +69,7 @@
     activeForeignSummaries: CurrencySummary[];
     loading: boolean;
     exporting: boolean;
-    onExportCSV: (selection: TransactionFilterState) => void;
+    onExportCSV: () => void;
     onReset: () => void;
   } = $props();
 
@@ -78,7 +77,6 @@
   // Only stage edited fields so a debounced keyword can still settle while the sheet is open.
   let draft = $state.raw<Partial<TransactionFilterState> | null>(null);
   const fields = $derived(draft ? { ...filters, ...draft } : filters);
-  const fieldsInvalid = $derived(draft ? invalidTransactionRange(fields) : invalidRange);
 
   $effect(() => {
     if (!mobile.current) draft = null;
@@ -90,8 +88,10 @@
   }
 
   function applyDraft() {
-    if (!draft || fieldsInvalid) return;
-    onChange(draft);
+    if (!draft) return;
+    if (Object.entries(draft).some(([key, value]) => filters[key as keyof TransactionFilterState] !== value)) {
+      onChange(draft);
+    }
     draft = null;
   }
 
@@ -99,6 +99,32 @@
     timeMode, filterYear, filterMonth, startDate, endDate, filterDirection,
     filterCategoryId, filterAccountId, filterCurrency, filterSource
   } = $derived(filters);
+
+  const hasAppliedDialogFilters = $derived(
+    filterCategoryId !== "all" ||
+      filterAccountId !== "all" ||
+      filterCurrency !== "all" ||
+      filterSource !== "all"
+  );
+
+  const hasDialogFilters = $derived(
+    fields.filterCategoryId !== "all" ||
+      fields.filterAccountId !== "all" ||
+      fields.filterCurrency !== "all" ||
+      fields.filterSource !== "all"
+  );
+
+  function resetDialogFilters() {
+    if (hasAppliedDialogFilters) {
+      onChange({
+        filterCategoryId: "all",
+        filterAccountId: "all",
+        filterCurrency: "all",
+        filterSource: "all"
+      });
+    }
+    draft = null;
+  }
 
   function changeDirection(direction: string) {
     const category = categories.find((c) => String(c.id) === filterCategoryId);
@@ -208,29 +234,6 @@
   ].filter(Boolean).join(" / "));
 </script>
 
-{#snippet exportButton()}
-  <Button type="button" variant="outline" size="sm" disabled={exporting || fieldsInvalid} onclick={() => onExportCSV(fields)}>
-    {#if exporting}
-      <Spinner class="size-3.5" />
-    {:else}
-      <Download class="size-3.5" aria-hidden="true" />
-    {/if}
-    <span>导出 CSV</span>
-  </Button>
-{/snippet}
-
-{#snippet rangeError()}
-  <div id="range-error" role="alert" class="surface-status-destructive flex w-full flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-sm sm:px-5">
-    <span>结束日期不能早于开始日期。</span>
-    <Button
-      type="button" size="sm" variant="outline" class="ml-auto"
-      onclick={() => editFilters({ startDate: fields.endDate, endDate: fields.startDate })}
-    >
-      交换日期
-    </Button>
-  </div>
-{/snippet}
-
 {#if mobile.current}
   <div
     role="group" aria-label="收支类型"
@@ -298,7 +301,7 @@
         else filtersOpen = !filtersOpen;
       }}
       class={cn("gap-1.5 px-3 max-md:min-h-11 max-md:bg-sheet lg:hidden",
-        mobile.current && mobileChips.length && "border-primary text-primary-signal"
+        mobile.current && hasAppliedDialogFilters && "border-primary text-primary-signal"
       )}
     >
       <SlidersHorizontal class="size-4" aria-hidden="true" />
@@ -343,11 +346,21 @@
           <DialogHeader>
             <DialogTitle>筛选流水</DialogTitle>
           </DialogHeader>
-          <DialogBody>
+          <DialogBody class="space-y-3">
             {@render filterFields()}
+            <Button
+              type="button"
+              variant="ghost"
+              class="w-full text-muted-foreground"
+              disabled={!hasDialogFilters}
+              onclick={resetDialogFilters}
+            >
+              <RotateCcw class="size-4" aria-hidden="true" />
+              <span>重置筛选</span>
+            </Button>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" class="w-full" disabled={fieldsInvalid} onclick={applyDraft}>查看流水</Button>
+            <Button type="button" class="w-full" onclick={applyDraft}>查看流水</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -471,155 +484,161 @@
         </Select>
       </div>
 
-      <div class="col-span-full flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <div
-          {@attach slidingIndicator()}
-          class="relative inline-flex min-h-9 w-full overflow-hidden rounded-pill border border-input bg-sheet text-sm sm:w-auto"
-        >
-          <span
-            aria-hidden="true"
-            class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
-          ></span>
-          <button
-            type="button"
-            aria-pressed={fields.timeMode === "ym"}
-            onclick={() => editFilters({ timeMode: "ym" })}
-            class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 md:min-h-9 flex-1 items-center justify-center whitespace-nowrap px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
-              fields.timeMode === "ym"
-                ? "text-background"
-                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
-            )}
+      {#if !mobile.current}
+        <div class="col-span-full flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          <div
+            {@attach slidingIndicator()}
+            class="relative inline-flex min-h-9 w-auto overflow-hidden rounded-pill border border-input bg-sheet text-sm"
           >
-            按年月
-          </button>
-          <button
-            type="button"
-            aria-pressed={fields.timeMode === "range"}
-            onclick={() => editFilters({ timeMode: "range" })}
-            class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 md:min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
-              fields.timeMode === "range"
-                ? "text-background"
-                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
-            )}
-          >
-            自定义日期
-          </button>
-          <button
-            type="button"
-            aria-pressed={fields.timeMode === "all"}
-            onclick={() => editFilters({ timeMode: "all" })}
-            class={cn(
-              "surface-transition focus-ring-inset relative z-10 inline-flex min-h-11 md:min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-1 font-display text-sm font-medium pointer-coarse:min-h-11 sm:px-3",
-              fields.timeMode === "all"
-                ? "text-background"
-                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
-            )}
-          >
-            全部时间
-          </button>
-        </div>
-
-        {#if fields.timeMode === "ym"}
-          <div class="w-28 max-sm:flex-1">
-            <Select
-              value={fields.filterYear}
-              onValueChange={(v) => editFilters({ filterYear: v, filterMonth: v === "all" ? "all" : fields.filterMonth })}
+            <span
+              aria-hidden="true"
+              class="almanac-indicator pointer-events-none absolute top-0 left-0 z-0 h-full bg-foreground"
+            ></span>
+            <button
+              type="button"
+              aria-pressed={timeMode === "ym"}
+              onclick={() => onChange({ timeMode: "ym" })}
+              class={cn(
+                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap px-3 font-display text-sm font-medium pointer-coarse:min-h-11",
+                timeMode === "ym"
+                  ? "text-background"
+                  : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
+              )}
             >
-              <SelectTrigger size="sm" aria-label="筛选年份">
-                <span class="num font-mono">{fields.filterYear === "all" ? "全部年份" : `${fields.filterYear} 年`}</span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all" label="全部年份">全部年份</SelectItem>
-                {#each yearOptions as y (y)}
-                  <SelectItem value={String(y)} label={`${y} 年`}>
-                    <span class="num font-mono">{y} 年</span>
-                  </SelectItem>
-                {/each}
-              </SelectContent>
-            </Select>
+              按年月
+            </button>
+            <button
+              type="button"
+              aria-pressed={timeMode === "range"}
+              onclick={() => onChange({ timeMode: "range" })}
+              class={cn(
+                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-3 font-display text-sm font-medium pointer-coarse:min-h-11",
+                timeMode === "range"
+                  ? "text-background"
+                  : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
+              )}
+            >
+              自定义日期
+            </button>
+            <button
+              type="button"
+              aria-pressed={timeMode === "all"}
+              onclick={() => onChange({ timeMode: "all" })}
+              class={cn(
+                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap border-l border-border px-3 font-display text-sm font-medium pointer-coarse:min-h-11",
+                timeMode === "all"
+                  ? "text-background"
+                  : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
+              )}
+            >
+              全部时间
+            </button>
           </div>
 
-          {#if fields.filterYear !== "all"}
-            <div class="w-24 max-sm:flex-1">
+          {#if timeMode === "ym"}
+            <div class="w-28">
               <Select
-                value={fields.filterMonth}
-                onValueChange={(v) => editFilters({ filterMonth: v })}
+                value={filterYear}
+                onValueChange={(v) => onChange({ filterYear: v, filterMonth: v === "all" ? "all" : filterMonth })}
               >
-                <SelectTrigger size="sm" aria-label="筛选月份">
-                  <span class="num font-mono">{fields.filterMonth === "all" ? "全年" : `${fields.filterMonth} 月`}</span>
+                <SelectTrigger size="sm" aria-label="筛选年份">
+                  <span class="num font-mono">{filterYear === "all" ? "全部年份" : `${filterYear} 年`}</span>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all" label="全年">全年</SelectItem>
-                  {#each MONTHS as m (m)}
-                    <SelectItem value={String(m)} label={`${m} 月`}>
-                      <span class="num font-mono">{m} 月</span>
+                  <SelectItem value="all" label="全部年份">全部年份</SelectItem>
+                  {#each yearOptions as y (y)}
+                    <SelectItem value={String(y)} label={`${y} 年`}>
+                      <span class="num font-mono">{y} 年</span>
                     </SelectItem>
                   {/each}
                 </SelectContent>
               </Select>
             </div>
-          {/if}
-        {:else if fields.timeMode === "range"}
-          <div class="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
-            <label class="flex min-w-0 items-center gap-2">
-              <span class="shrink-0 text-sm sm:sr-only">开始</span>
-              <Input
-                type="date"
-                size="sm"
-                aria-label="开始日期"
-                aria-invalid={fieldsInvalid}
-                aria-describedby={fieldsInvalid ? "range-error" : undefined}
-                value={fields.startDate}
-                oninput={(e) => editFilters({ startDate: e.currentTarget.value })}
-                class="font-mono max-sm:px-2 sm:w-40"
-              />
-            </label>
-            <span class="hidden text-sm text-muted-foreground sm:inline">至</span>
-            <label class="flex min-w-0 items-center gap-2">
-              <span class="shrink-0 text-sm sm:sr-only">结束</span>
-              <Input
-                type="date"
-                size="sm"
-                aria-label="结束日期"
-                aria-invalid={fieldsInvalid}
-                aria-describedby={fieldsInvalid ? "range-error" : undefined}
-                value={fields.endDate}
-                oninput={(e) => editFilters({ endDate: e.currentTarget.value })}
-                class="font-mono max-sm:px-2 sm:w-40"
-              />
-            </label>
-          </div>
-        {/if}
 
-        {#if mobile.current && fieldsInvalid}
-          {@render rangeError()}
-        {/if}
-        <div class="ml-auto flex shrink-0 items-center gap-2 max-md:mt-1 max-md:w-full max-md:justify-between">
-          {#if hasActiveFilters || draft}
-            <Button
-              type="button" variant="ghost" size="sm" class="text-muted-foreground"
-              onclick={() => {
-                onReset();
-                draft = null;
-              }}
-            >
-              <RotateCcw class="size-3.5" aria-hidden="true" />
-              <span>重置筛选</span>
-            </Button>
+            {#if filterYear !== "all"}
+              <div class="w-24">
+                <Select
+                  value={filterMonth}
+                  onValueChange={(v) => onChange({ filterMonth: v })}
+                >
+                  <SelectTrigger size="sm" aria-label="筛选月份">
+                    <span class="num font-mono">{filterMonth === "all" ? "全年" : `${filterMonth} 月`}</span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all" label="全年">全年</SelectItem>
+                    {#each MONTHS as m (m)}
+                      <SelectItem value={String(m)} label={`${m} 月`}>
+                        <span class="num font-mono">{m} 月</span>
+                      </SelectItem>
+                    {/each}
+                  </SelectContent>
+                </Select>
+              </div>
+            {/if}
+          {:else if timeMode === "range"}
+            <div class="grid w-auto grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+              <label class="flex min-w-0 items-center gap-2">
+                <span class="sr-only">开始</span>
+                <Input
+                  type="date"
+                  size="sm"
+                  aria-label="开始日期"
+                  aria-invalid={invalidRange}
+                  aria-describedby={invalidRange ? "range-error" : undefined}
+                  value={startDate}
+                  oninput={(e) => onChange({ startDate: e.currentTarget.value })}
+                  class="w-40 font-mono"
+                />
+              </label>
+              <span class="text-sm text-muted-foreground">至</span>
+              <label class="flex min-w-0 items-center gap-2">
+                <span class="sr-only">结束</span>
+                <Input
+                  type="date"
+                  size="sm"
+                  aria-label="结束日期"
+                  aria-invalid={invalidRange}
+                  aria-describedby={invalidRange ? "range-error" : undefined}
+                  value={endDate}
+                  oninput={(e) => onChange({ endDate: e.currentTarget.value })}
+                  class="w-40 font-mono"
+                />
+              </label>
+            </div>
           {/if}
-          {@render exportButton()}
+
+          <div class="ml-auto flex shrink-0 items-center gap-2">
+            {#if hasActiveFilters}
+              <Button type="button" variant="ghost" size="sm" class="text-muted-foreground" onclick={onReset}>
+                <RotateCcw class="size-3.5" aria-hidden="true" />
+                <span>重置筛选</span>
+              </Button>
+            {/if}
+            <Button type="button" variant="outline" size="sm" disabled={exporting || invalidRange} onclick={onExportCSV}>
+              {#if exporting}
+                <Spinner class="size-3.5" />
+              {:else}
+                <Download class="size-3.5" aria-hidden="true" />
+              {/if}
+              <span>导出 CSV</span>
+            </Button>
+          </div>
         </div>
-      </div>
+      {/if}
     </div>
   {/snippet}
 
   <!-- Live Hairline-Ruled Summary Strip integrated inside the well -->
   {#if invalidRange}
-    {#if !draft}
-      {@render rangeError()}
-    {/if}
+    <div id="range-error" role="alert" class="surface-status-destructive flex w-full flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-sm sm:px-5">
+      <span>结束日期不能早于开始日期。</span>
+      <Button
+        type="button" size="sm" variant="outline" class="ml-auto"
+        onclick={() => onChange({ startDate: endDate, endDate: startDate })}
+      >
+        交换日期
+      </Button>
+    </div>
   {:else if result}
     <div
       class="summary-grid grid grid-cols-2 border-t border-border bg-sheet/60 md:grid-cols-4"
