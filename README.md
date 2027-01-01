@@ -8,23 +8,23 @@
 
 ## 界面预览
 
-截图使用模拟数据。
+截图使用模拟数据，桌面端与移动端均支持浅色 / 深色双主题与响应式适配。
 
-| 年度记账本（浅色） | 年度记账本（深色） |
-| :---: | :---: |
-| ![年度记账本浅色模式](./docs/screenshots/yearly-light.png) | ![年度记账本深色模式](./docs/screenshots/yearly-dark.png) |
+### 桌面端
 
-| 月度收支与日历 | 旅行花费对比 |
+| 月度记账本（浅色） | 年度记账本（深色） |
 | :---: | :---: |
-| ![月度累计收支与日历](./docs/screenshots/monthly-light.png) | ![旅行花费对比](./docs/screenshots/trips-light.png) |
+| ![月度记账本浅色模式](./docs/screenshots/desktop-monthly-light.png) | ![年度记账本深色模式](./docs/screenshots/desktop-yearly-dark.png) |
 
-| 交易流水（多币种） | 专项旅行账本（AA 分摊） |
+| 专项旅行账本（AA 分摊） | 出金总览与资金流向（深色） |
 | :---: | :---: |
-| ![交易流水深色模式](./docs/screenshots/transactions-dark.png) | ![专项旅行账本浅色模式](./docs/screenshots/trip-detail-light.png) |
+| ![专项旅行账本浅色模式](./docs/screenshots/desktop-trip-detail-light.png) | ![出金总览与资金流向深色模式](./docs/screenshots/desktop-offramp-overview-dark.png) |
 
-| 出金总览与资金流向 | USDT 成本池趋势（深色） |
-| :---: | :---: |
-| ![出金总览与资金流向](./docs/screenshots/offramp-overview-light.png) | ![USDT 成本池趋势深色模式](./docs/screenshots/offramp-cost-dark.png) |
+### 移动端
+
+| 月度账本（浅色） | 交易流水（深色） | 旅行花费对比（浅色） | 出金成本池（深色） |
+| :---: | :---: | :---: | :---: |
+| ![移动端月度账本浅色模式](./docs/screenshots/mobile-monthly-light.png) | ![移动端交易流水深色模式](./docs/screenshots/mobile-transactions-dark.png) | ![移动端旅行花费对比浅色模式](./docs/screenshots/mobile-trips-light.png) | ![移动端出金成本池深色模式](./docs/screenshots/mobile-offramp-cost-dark.png) |
 
 ## 核心特性
 
