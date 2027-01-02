@@ -3,12 +3,14 @@
     ChevronDown,
     ChevronUp,
     KeyRound,
+    ScrollText,
     RefreshCw,
     RotateCcw,
     Search,
     Smartphone
   } from "@lucide/svelte";
 
+  import EmptyState from "@/components/ui/empty-state.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import { Badge, type BadgeVariant } from "@/components/ui/badge";
   import Pagination from "@/components/kakeibo/pagination.svelte";
@@ -305,9 +307,7 @@
   {:else if logs.error}
     <ErrorPanel embedded error={logs.error} title="加载操作日志失败" reset={logs.reload} />
   {:else if !result || result.items.length === 0}
-    <div class="empty-state px-4 py-12 text-center font-body text-sm text-muted-foreground">
-      {hasActiveFilters ? "无匹配日志" : "暂无操作日志"}
-    </div>
+    <EmptyState icon={ScrollText} title={hasActiveFilters ? "无匹配日志" : "暂无操作日志"} />
   {:else}
     <div class="divide-y divide-border">
       {#each displayItems as { item, meta } (item.id)}
@@ -364,7 +364,7 @@
                   type="button"
                   variant="ghost"
                   size="sm"
-                  class="ml-auto shrink-0 px-2 text-sm text-muted-foreground hover:text-foreground"
+                  class="ml-auto shrink-0 px-2 text-sm text-muted-foreground hover:text-foreground max-sm:-mr-2"
                   aria-expanded={Boolean(expanded[item.id])}
                   onclick={() => toggleDetail(item.id)}
                 >

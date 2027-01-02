@@ -101,13 +101,6 @@
     filterCategoryId, filterAccountId, filterCurrency, filterSource
   } = $derived(filters);
 
-  const hasAppliedDialogFilters = $derived(
-    filterCategoryId !== "all" ||
-      filterAccountId !== "all" ||
-      filterCurrency !== "all" ||
-      filterSource !== "all"
-  );
-
   const hasDialogFilters = $derived(
     fields.filterCategoryId !== "all" ||
       fields.filterAccountId !== "all" ||
@@ -218,6 +211,9 @@
   const mobileChips = $derived(activeFilterChips.filter((chip) =>
     chip.key !== "direction" && (chip.key !== "time" || (timeMode === "range" && startDate !== endDate))
   ));
+  const amountChars = $derived(result
+    ? maxCNYLength(result.summary.incomeCny, result.summary.expenseCny, result.summary.netCny)
+    : 0);
 
   const filterDescription = $derived([
     timeMode === "range"
@@ -254,19 +250,6 @@
       </button>
     {/each}
   </div>
-  {#if mobileChips.length}
-    <div class="mb-2 flex flex-wrap items-center gap-1.5">
-      {#each mobileChips as chip (chip.key)}
-        <button
-          type="button" onclick={chip.clear} aria-label={`移除筛选：${chip.label}`}
-          class="focus-ring inline-flex min-h-11 max-w-full items-center gap-1 rounded-pill bg-selection px-2 text-sm text-primary-signal"
-        >
-          <span class={["[overflow-wrap:anywhere]", chip.key === "time" && "num"]}>{chip.label}</span>
-          <X class="size-3.5 shrink-0" aria-hidden="true" />
-        </button>
-      {/each}
-    </div>
-  {/if}
 {/if}
 
 <div class={mobile.current ? "almanac-sheet" : "almanac-well"}>
@@ -299,12 +282,14 @@
         else filtersOpen = !filtersOpen;
       }}
       class={cn("gap-1.5 px-3 max-md:min-h-11 max-md:bg-sheet lg:hidden",
-        mobile.current && hasAppliedDialogFilters && "border-primary text-primary-signal"
+        mobile.current && mobileChips.length > 0 && "border-primary-signal text-primary-signal"
       )}
     >
       <SlidersHorizontal class="size-4" aria-hidden="true" />
       <span>{!mobile.current && filtersOpen ? "收起" : "筛选"}</span>
-      {#if !mobile.current && activeFilterChips.length > 0 && !filtersOpen}
+      {#if mobile.current && mobileChips.length}
+        <span class="num text-xs">{mobileChips.length}</span>
+      {:else if !mobile.current && activeFilterChips.length > 0 && !filtersOpen}
         <span class="num rounded-pill bg-primary px-1.5 py-0.5 font-mono text-[11px] leading-none text-primary-foreground">
           {activeFilterChips.length}
         </span>
@@ -339,6 +324,23 @@
     {/if}
 
     {#if mobile.current}
+      {#if mobileChips.length}
+        <div role="group" aria-label="已应用的筛选" class="col-span-full -my-1 flex min-w-0 flex-wrap gap-x-1.5">
+          {#each mobileChips as chip (chip.key)}
+            <button
+              type="button" onclick={chip.clear} aria-label={`移除筛选：${chip.label}`}
+              class="focus-ring-inset flex min-h-11 max-w-full shrink-0 items-center rounded-pill text-left text-xs text-primary-signal"
+            >
+              <span class="inline-flex min-h-8 items-center gap-1 rounded-pill bg-selection px-1.5 py-1">
+                <span class={["[overflow-wrap:anywhere]", chip.key === "time" && "num"]}>
+                  {chip.key === "time" ? transactionRangeLabel(startDate, endDate, { compact: true }) : chip.label}
+                </span>
+                <X class="size-3.5 shrink-0" aria-hidden="true" />
+              </span>
+            </button>
+          {/each}
+        </div>
+      {/if}
       <Dialog bind:open={() => draft !== null, (open) => (draft = open ? {} : null)}>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
@@ -640,7 +642,8 @@
   {:else if result}
     <div
       class="summary-grid grid grid-cols-2 border-t border-border bg-sheet/60 md:grid-cols-4"
-      style:--amount-chars={maxCNYLength(result.summary.incomeCny, result.summary.expenseCny, result.summary.netCny)}
+      style:--amount-chars={amountChars}
+      data-long={amountChars > 16}
     >
       <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
         <div class="font-body text-sm text-muted-foreground">{mobile.current ? "收入" : "筛选总收入"}</div>
@@ -705,7 +708,7 @@
       <div class="min-w-0 px-2 py-2 min-[360px]:px-3 sm:py-3 lg:px-5">
         <div class="font-body text-sm text-muted-foreground">{mobile.current ? "笔数" : "匹配笔数"}</div>
         <div class="num mt-0.5 font-mono text-base font-medium text-foreground">
-          {result.summary.count} 笔
+          {result.summary.count}<span class="hidden md:inline"> 笔</span>
         </div>
         {#if activeForeignSummaries.length > 0}
           <div class="mt-1 space-y-0.5">
@@ -766,5 +769,21 @@
   @media (width < 48rem) {
     .summary-grid > div:nth-child(3) { border-left: 0; }
     .summary-grid > div:nth-child(n+3) { border-top: 1px solid var(--border); }
+  }
+  @media (width < 23rem) {
+    .summary-grid[data-long="true"] { grid-template-columns: 1fr; }
+    .summary-grid[data-long="true"] > div {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: baseline;
+    }
+    .summary-grid[data-long="true"] > div + div {
+      border-left: 0;
+      border-top: 1px solid var(--border);
+    }
+    .summary-grid[data-long="true"] > div > :not(:first-child) {
+      grid-column: 2;
+      text-align: right;
+    }
   }
 </style>

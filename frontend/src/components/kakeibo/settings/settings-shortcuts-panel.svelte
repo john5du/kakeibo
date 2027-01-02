@@ -294,17 +294,21 @@
       {:else}
         <div class="divide-y divide-border">
           {#each tokens as tok (tok.id)}
-            <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-                <span class="font-display text-sm font-medium text-foreground [overflow-wrap:anywhere]">{tok.name}</span>
-                <code class="rounded-pill bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                  {tok.tokenPrefix}…
-                </code>
-                {#if tok.isActive}
-                  <Badge variant="success">生效中</Badge>
-                {:else}
-                  <Badge variant="secondary">已吊销</Badge>
-                {/if}
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-4 py-3 sm:flex-nowrap sm:px-5">
+              <div class="contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1.5">
+                <div class="flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1.5 sm:contents">
+                  <span class="font-display text-sm font-medium text-foreground [overflow-wrap:anywhere]">{tok.name}</span>
+                  <div class="inline-flex items-center gap-2">
+                    <code class="rounded-pill bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                      {tok.tokenPrefix}…
+                    </code>
+                    {#if tok.isActive}
+                      <Badge variant="success">生效中</Badge>
+                    {:else}
+                      <Badge variant="secondary">已吊销</Badge>
+                    {/if}
+                  </div>
+                </div>
                 <span class="font-body text-xs text-muted-foreground">
                   {#if tok.lastUsedAt}
                     最近使用 <span class="num font-mono">{formatFullDateTime(tok.lastUsedAt)}</span>
@@ -314,12 +318,13 @@
                 </span>
               </div>
 
-              <div class="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+              <div class="ml-auto flex shrink-0 items-center gap-1.5 max-sm:-mr-2">
                 {#if tok.isActive}
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
+                    aria-label={`吊销 ${tok.name}`}
                     class="border-warning-border text-warning-muted hover:bg-warning-soft hover:text-warning-muted"
                     onclick={() => {
                       revokingToken = tok;
@@ -333,6 +338,7 @@
                   type="button"
                   variant="ghost"
                   size="sm"
+                  aria-label={`删除 ${tok.name}`}
                   class="text-muted-foreground hover:text-destructive-muted"
                   onclick={() => {
                     deletingToken = tok;

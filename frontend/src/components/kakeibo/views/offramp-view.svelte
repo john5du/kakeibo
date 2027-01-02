@@ -249,21 +249,19 @@
                 : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground"
             )}
           >
-            <span class="contents">
-              <tab.icon class="hidden size-4 shrink-0 md:block" aria-hidden="true" />
-              {#if alertCountByTab[tab.id] > 0}
-                <span
-                  class={cn(
-                    "num rounded-pill px-1 py-0.5 text-[11px] leading-none max-md:absolute max-md:top-0.5 max-md:right-1 max-md:px-0.5 max-md:py-0 max-md:text-[10px] md:order-last",
-                    activeTab === tab.id ? "bg-background/20 text-background" : "bg-warning-soft text-warning-muted"
-                  )}
-                >
-                  {alertCountByTab[tab.id]}
-                </span>
-              {/if}
-            </span>
+            <tab.icon class="hidden size-4 shrink-0 md:block" aria-hidden="true" />
             <span class="md:hidden">{tab.shortLabel}</span>
             <span class="hidden md:inline">{tab.label}</span>
+            {#if alertCountByTab[tab.id] > 0}
+              <span
+                class={cn(
+                  "num rounded-pill px-1 py-0.5 text-[11px] leading-none max-md:absolute max-md:top-0.5 max-md:right-0.5 max-md:min-w-3.5 max-md:px-0.5 max-md:py-0 max-md:leading-3.5",
+                  activeTab === tab.id ? "bg-background text-foreground" : "bg-warning-soft text-warning-muted"
+                )}
+              >
+                {alertCountByTab[tab.id]}<span class="sr-only"> 条提醒</span>
+              </span>
+            {/if}
           </button>
         {/each}
       </div>

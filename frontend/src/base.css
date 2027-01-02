@@ -97,6 +97,11 @@ button:enabled, [role="button"]:not([aria-disabled="true"]) {
   html {
     scroll-padding-bottom: calc(5.25rem + var(--mobile-nav-bottom));
   }
+  /* The dialog covers both bars. Reserving their space can scroll the page
+     behind it when revealing a menu option, which dismisses the menu. */
+  html:has([data-dialog-content][data-state="open"]) {
+    scroll-padding-block: 0;
+  }
 }
 .num {
   font-family: var(--font-outlier);

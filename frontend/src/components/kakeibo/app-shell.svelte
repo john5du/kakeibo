@@ -720,6 +720,19 @@
 {/if}
 
 <style>
+  @media (30rem <= width < 48rem) and (height < 32rem) {
+    nav.mobile-nav {
+      margin-inline: auto;
+      max-width: 26rem;
+    }
+    nav.mobile-nav button {
+      min-height: 3rem;
+      flex-direction: row;
+      gap: var(--space-xs);
+      font-size: var(--text-sm);
+    }
+  }
+
   /* Move the page in layers. Transforming their common parent would unpin the bottom bar. */
   @media (width < 48rem) {
     .app-shell > :is(header, div, nav) {

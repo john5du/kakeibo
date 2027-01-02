@@ -291,11 +291,11 @@
               <div class="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span class="font-body text-sm font-medium text-foreground">{row.label}</span>
                 {#if row.netQuantity && decimalToNumber(row.netQuantity) > 0}
-                  <span class="num font-mono text-xs text-muted-foreground">
+                  <span class="num font-mono text-xs text-muted-foreground max-sm:order-last max-sm:basis-full">
                     {formatQty(row.netQuantity, 2)} {row.currency}
                   </span>
                 {/if}
-                <span class="num font-mono text-xs text-muted-foreground">({row.count} 笔)</span>
+                <span class="text-xs text-muted-foreground"><span class="num">{row.count}</span> 笔</span>
               </div>
               <div class="num shrink-0 text-right font-mono text-sm sm:flex sm:items-baseline sm:gap-1.5">
                 <span class={cn("block font-medium sm:inline", pnlTextClass(row.costDiffCny))}>
@@ -345,7 +345,7 @@
             <div class="flex items-baseline justify-between gap-3">
               <div class="flex items-baseline gap-2">
                 <span class="font-display text-sm font-semibold text-foreground">{breakdownTotal.label}</span>
-                <span class="num font-mono text-xs text-muted-foreground">({breakdownTotal.count} 笔)</span>
+                <span class="text-xs text-muted-foreground"><span class="num">{breakdownTotal.count}</span> 笔</span>
               </div>
               <div class="num shrink-0 text-right font-mono">
                 <span class={cn("text-sm font-semibold", pnlTextClass(breakdownTotal.costDiffCny))}>
@@ -473,20 +473,22 @@
       <div class="divide-y divide-border">
         {#each priorityBatches as b (b.id)}
           <div class="flex flex-col gap-2 px-4 py-3 hover:bg-surface-subtle/40 sm:px-6 md:flex-row md:items-center md:justify-between">
-            <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <button
                 type="button"
                 onclick={() => onEditBatch(b)}
-                class="focus-ring inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                class="focus-ring inline-flex min-w-0 flex-wrap items-center gap-x-1.5 text-left text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal max-md:-my-1"
               >
                 <span class="num font-mono">{b.withdrawalDate}</span>
                 <span class="font-body">{b.routeSource}</span>
               </button>
               <span class="font-body text-xs text-muted-foreground">{ROUTE_TYPE_LABELS[b.routeType]}</span>
-              <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
-              {#if b.checkStatus && b.checkStatusCode !== "ok"}
-                <Badge variant={checkBadgeVariant(b.checkStatusCode)}>{b.checkStatus}</Badge>
-              {/if}
+              <div class="flex flex-wrap gap-1.5 max-md:basis-full">
+                <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
+                {#if b.checkStatus && b.checkStatusCode !== "ok"}
+                  <Badge variant={checkBadgeVariant(b.checkStatusCode)}>{b.checkStatus}</Badge>
+                {/if}
+              </div>
             </div>
 
             <dl class="batch-totals grid shrink-0 gap-x-4 gap-y-1 text-xs md:text-right">

@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { Layers } from "@lucide/svelte";
+  import { ArrowLeftRight, Layers } from "@lucide/svelte";
+  import EmptyState from "@/components/ui/empty-state.svelte";
   import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpRecord from "./offramp-record.svelte";
   import { Badge } from "@/components/ui/badge";
   import {
     checkBadgeVariant,
+    formatCheckStatus,
     entryModeBadgeVariant,
     formatCashbackRatePct,
     formatHKDUsageLabel,
@@ -100,9 +102,11 @@
   </div>
 
   {#if filteredHKD.length === 0}
-    <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <p class="font-display text-base font-semibold">{hkdUsages.length ? "暂无匹配记录" : "暂无记录"}</p>
-    </div>
+    <EmptyState
+      icon={ArrowLeftRight}
+      title={hkdUsages.length ? "暂无匹配记录" : "暂无 HKD 去向"}
+      description={hkdUsages.length ? "切换去向类型查看其他记录。" : "可记录港币刷卡消费或换汇。"}
+    />
   {:else}
     <div class="divide-y divide-border">
       {#each filteredHKD as u (u.id)}
@@ -119,6 +123,8 @@
                 <span class="font-body text-sm font-medium text-foreground">
                   {HKD_USAGE_TYPE_LABELS[u.usageType]}
                 </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
                 {#if u.channelCode}
                   <Badge variant="outline" class="font-mono text-xs">{u.channelCode}</Badge>
                 {/if}
@@ -129,7 +135,7 @@
                   <Badge variant="outline" class="text-xs">跨 {u.splitCount} 批</Badge>
                 {/if}
                 <Badge variant={checkBadgeVariant(u.checkStatusCode)} class="text-xs">
-                  {u.checkStatus || "OK"}
+                  {formatCheckStatus(u.checkStatus || "OK")}
                 </Badge>
               </div>
 
@@ -144,7 +150,7 @@
                   {#if u.allocations.length > 0}
                     <button
                       type="button"
-                      class="focus-ring inline-flex items-center gap-1 text-primary-signal hover:underline"
+                      class="focus-ring inline-flex items-center gap-1 text-primary-signal max-lg:min-h-11 hover:underline"
                       onclick={() => onOpenAllocations(u)}
                       aria-label={`查看 ${formatHKDUsageLabel(u)} 关联批次（${u.allocations.length} 批）`}
                     >

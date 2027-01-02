@@ -56,12 +56,13 @@ export function defaultTransactionFilterState(today = ledgerToday()): Transactio
   };
 }
 
-export function transactionRangeLabel(startDate: string, endDate: string): string {
+export function transactionRangeLabel(startDate: string, endDate: string, { compact = false } = {}): string {
   if (!startDate && !endDate) return "全部时间";
   if (startDate === endDate) return startDate;
   if (!startDate) return `截至 ${endDate}`;
   if (!endDate) return `${startDate} 起`;
-  return `${startDate} 至 ${endDate}`;
+  const sameYear = startDate.slice(0, 4) === endDate.slice(0, 4);
+  return `${startDate} 至 ${compact && sameYear ? endDate.slice(5) : endDate}`;
 }
 
 export function selectTransactionRange(

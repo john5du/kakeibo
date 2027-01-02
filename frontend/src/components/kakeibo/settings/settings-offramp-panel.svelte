@@ -155,11 +155,11 @@
         <span class="font-body text-muted-foreground [overflow-wrap:anywhere]" title={r.note}>{r.note}</span>
       {/if}
     </div>
-    <div class="inline-flex shrink-0 items-center gap-0.5">
-      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => openEditRule(r)} aria-label="编辑返现规则">
+    <div class="inline-flex shrink-0 items-center max-md:-mr-2 md:gap-0.5">
+      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => openEditRule(r)} aria-label={`编辑返现规则 ${r.channelCode} ${r.effectiveDate}`}>
         <Pencil class={options.compactIcon === false ? "size-3.5" : "size-3"} aria-hidden="true" />
       </Button>
-      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => confirmDeleteRule(r)} aria-label="删除返现规则">
+      <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive-muted" onclick={() => confirmDeleteRule(r)} aria-label={`删除返现规则 ${r.channelCode} ${r.effectiveDate}`}>
         <Trash2 class={options.compactIcon === false ? "size-3.5" : "size-3"} aria-hidden="true" />
       </Button>
     </div>
@@ -266,7 +266,7 @@
                         {/if}
                       </div>
 
-                      <div class="inline-flex shrink-0 items-center gap-1">
+                      <div class="inline-flex shrink-0 items-center max-md:-mr-2 md:gap-1">
                         <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => openEditChannel(ch)} aria-label={`编辑 ${ch.code}`}>
                           <Pencil class="size-3.5" aria-hidden="true" />
                         </Button>

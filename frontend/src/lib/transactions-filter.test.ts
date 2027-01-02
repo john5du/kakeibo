@@ -68,6 +68,13 @@ describe("transactions-filter", () => {
     expect(transactionRangeLabel("", "")).toBe("全部时间");
   });
 
+  it("omits only a repeated year in compact range labels", () => {
+    const compact = { compact: true };
+    expect(transactionRangeLabel("2026-01-01", "2026-12-31", compact)).toBe("2026-01-01 至 12-31");
+    expect(transactionRangeLabel("2025-12-01", "2026-01-01", compact)).toBe("2025-12-01 至 2026-01-01");
+    expect(transactionRangeLabel("", "2026-12-31", compact)).toBe("截至 2026-12-31");
+  });
+
   it("keeps other filters when picking a date range or all dates and resets pagination", () => {
     const initial = readTransactionFiltersFromSearch("?year=2025&month=8&dir=expense&acc=2&q=tea&page=3", today);
     const range = selectTransactionRange(initial, "2025-08-01", "2025-09-01");

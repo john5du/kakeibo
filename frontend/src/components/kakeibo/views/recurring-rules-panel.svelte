@@ -1,5 +1,6 @@
 <script lang="ts">
   import { CalendarClock, Pencil, Plus, Trash2 } from "@lucide/svelte";
+  import EmptyState from "@/components/ui/empty-state.svelte";
   import ErrorPanel from "@/components/error-panel.svelte";
   import TransactionDialog from "@/components/kakeibo/dialogs/transaction-dialog.svelte";
   import { Badge } from "@/components/ui/badge";
@@ -110,11 +111,7 @@
       <Spinner class="size-4" />加载中…
     </div>
   {:else if !rules.length}
-    <div class="empty-state px-4 py-10 text-center md:space-y-2 text-sm sm:py-14">
-      <CalendarClock class="mx-auto md:mb-3 size-7 text-muted-foreground" aria-hidden="true" />
-      <h3 class="font-display text-base font-semibold">暂无自动记账规则</h3>
-      <p class="text-muted-foreground">可为工资、房租或订阅设置定时记账。</p>
-    </div>
+    <EmptyState icon={CalendarClock} title="暂无自动记账规则" description="可为工资、房租或订阅设置定时记账。" />
   {:else}
     <ul class="divide-y divide-border">
       {#each rows as { rule, category, account, label, unavailable, feeSplit } (rule.id)}
@@ -188,7 +185,7 @@
               {/if}
             </div>
 
-            <div class="actions flex shrink-0 items-center justify-end text-muted-foreground">
+            <div class="actions flex shrink-0 items-center justify-end text-muted-foreground max-md:-mr-2">
               <Switch checked={rule.isActive} disabled={busy || unavailable} class="rule-switch"
                 title={rule.isActive ? "暂停" : "恢复"} aria-label={`启用自动记账 ${label}`}
                 onCheckedChange={(active) => toggle(rule, active)} />

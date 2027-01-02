@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { ArrowUpDown, ChevronDown, ChevronRight, Plus } from "@lucide/svelte";
+  import { Coins, ArrowUpDown, ChevronDown, ChevronRight, Plus } from "@lucide/svelte";
+  import EmptyState from "@/components/ui/empty-state.svelte";
   import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpCostChart from "@/components/kakeibo/offramp/offramp-cost-chart.svelte";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
-  import { checkBadgeVariant, formatCostPeriodLabel, formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
+  import { checkBadgeVariant, formatCheckStatus, formatCostPeriodLabel, formatQty, formatRate } from "@/components/kakeibo/offramp/formatters";
   import { decimalToNumber, formatCNY, maxCNYLength } from "@/lib/format";
-  import { cn } from "@/lib/utils";
+  import OfframpRecord from "./offramp-record.svelte";
   import type { ComputedCostPeriod } from "@/lib/types";
 
   let {
@@ -37,29 +38,24 @@
   {/if}
 
   <div class="almanac-sheet overflow-hidden">
-    <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div class="almanac-rule-firm sheet-heading flex flex-wrap items-center justify-between gap-1.5 px-4 py-3 sm:px-6">
       <h2 class="font-display text-base font-semibold">原池成本</h2>
-      <div class="flex flex-wrap items-center gap-2 max-[390px]:w-full max-[390px]:[&>button]:flex-1">
+      <div class="flex flex-wrap items-center gap-1.5">
         {#if periods.length > 1}
-          <Button type="button" variant="outline" size="sm" onclick={() => (reverseOrder = !reverseOrder)}>
+          <Button type="button" variant="ghost" size="sm" class="gap-1 px-1.5 text-muted-foreground" onclick={() => (reverseOrder = !reverseOrder)}>
             <ArrowUpDown class="size-3.5" aria-hidden="true" />
-            <span>{reverseOrder ? "时间正序" : "最新倒序"}</span>
+            <span>{reverseOrder ? "最新在前" : "最早在前"}</span>
           </Button>
         {/if}
-        <Button type="button" variant="outline" size="sm" onclick={onAddZeroMonth}>
+        <Button type="button" variant="outline" size="sm" class="gap-1 px-2 sm:px-3" title="补录零买入月" onclick={onAddZeroMonth}>
           <Plus class="size-3.5" aria-hidden="true" />
-          <span>补 0 买入月</span>
+          <span>补空月</span>
         </Button>
       </div>
     </div>
 
     {#if periods.length === 0}
-      <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
-        <p class="font-display text-base font-semibold text-foreground">暂无成本期次</p>
-        <p class="max-w-md font-body text-sm text-muted-foreground">
-          录入每月买入后自动计算移动加权均价。
-        </p>
-      </div>
+      <EmptyState icon={Coins} title="暂无成本期次" description="录入每月买入后，系统会计算移动加权均价。" />
     {:else}
       <!-- Mobile Card List -->
       <div class="divide-y divide-border lg:hidden">
@@ -67,43 +63,38 @@
           {const hasBatchOut = $derived(decimalToNumber(p.batchOutUsdt) > 0)}
           {const hasDirectOut = $derived(decimalToNumber(p.directOutUsdt) > 0)}
           <div>
-            <div class="space-y-2.5 px-4 py-3.5">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0 space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-expanded={expandedId === p.id}
-                      onclick={() => toggleExpand(p.id)}
-                      class="focus-ring inline-flex min-h-9 items-center gap-1 font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal pointer-coarse:min-h-11"
-                    >
-                      {#if expandedId === p.id}
-                        <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
-                      {:else}
-                        <ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
-                      {/if}
-                      <span class="num">{formatCostPeriodLabel(p.periodCode)}</span>
-                    </button>
-                    {#if p.manualOutCost}
-                      <Badge variant="warning" class="text-xs">手动 {formatRate(p.manualOutCost, 4)}</Badge>
+            <OfframpRecord
+              kind="cost"
+              longAmounts={maxCNYLength(p.investedCny, p.endingCostCny ?? "0") > 13}
+            >
+              {#snippet identity()}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-expanded={expandedId === p.id}
+                    onclick={() => toggleExpand(p.id)}
+                    class="focus-ring inline-flex min-h-9 items-center gap-1 font-mono text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal pointer-coarse:min-h-11"
+                  >
+                    {#if expandedId === p.id}
+                      <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
+                    {:else}
+                      <ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
                     {/if}
-                    <Badge variant={checkBadgeVariant(p.checkStatusCode)} class="text-xs">{p.checkStatus}</Badge>
-                  </div>
-                  {#if p.note}
-                    <p class="font-body text-xs text-muted-foreground [overflow-wrap:anywhere]">{p.note}</p>
+                    <span class="num">{formatCostPeriodLabel(p.periodCode)}</span>
+                  </button>
+                  {#if p.manualOutCost}
+                    <Badge variant="warning" class="text-xs">手动 {formatRate(p.manualOutCost, 4)}</Badge>
                   {/if}
+                  <Badge variant={checkBadgeVariant(p.checkStatusCode)} class="text-xs">{formatCheckStatus(p.checkStatus)}</Badge>
                 </div>
-                <div class="inline-flex shrink-0 items-center gap-0.5">
-                  <OfframpRowActions label={formatCostPeriodLabel(p.periodCode)} onEdit={() => onEdit(p)} onDelete={() => onDelete(p)} />
-                </div>
-              </div>
-
-              <div class={cn(
-                "grid gap-x-4 gap-y-2.5 border-t border-border pt-2.5 text-left [overflow-wrap:anywhere]",
-                maxCNYLength(p.investedCny, p.endingCostCny ?? "0") > 14
-                  ? "min-[384px]:grid-cols-2 min-[384px]:max-md:[&>div:nth-child(even)]:text-right md:grid-cols-4 md:text-right"
-                  : "grid-cols-2 max-sm:[&>div:nth-child(even)]:text-right sm:grid-cols-4 sm:text-right"
-              )}>
+                {#if p.note}
+                  <p class="font-body text-xs text-muted-foreground [overflow-wrap:anywhere]">{p.note}</p>
+                {/if}
+              {/snippet}
+              {#snippet actions()}
+                <OfframpRowActions label={formatCostPeriodLabel(p.periodCode)} onEdit={() => onEdit(p)} onDelete={() => onDelete(p)} />
+              {/snippet}
+              {#snippet figures()}
                 <div class="min-w-0">
                   <p class="font-body text-xs text-muted-foreground">投入 / 入池</p>
                   <p class="num font-mono text-sm {decimalToNumber(p.investedCny) > 0 ? 'text-foreground' : 'text-muted-foreground'}">
@@ -118,14 +109,13 @@
                 </div>
 
                 <div class="min-w-0">
-                  <p class="font-body text-xs text-muted-foreground">本期转出</p>
+                  <p class="font-body text-xs text-muted-foreground">本期转出 USDT</p>
                   {#if !hasBatchOut && !hasDirectOut}
                     <p class="num font-mono text-sm text-muted-foreground">—</p>
                   {:else}
                     {#if hasBatchOut}
                       <p class="num font-mono text-sm text-foreground">
-                        批次 {formatQty(p.batchOutUsdt, 2)}
-                        <span class="text-xs text-muted-foreground">({p.batchOutCount})</span>
+                        <span class="text-xs text-muted-foreground">{p.batchOutCount} 批</span> {formatQty(p.batchOutUsdt, 2)}
                       </p>
                     {/if}
                     {#if hasDirectOut}
@@ -137,8 +127,8 @@
                 </div>
 
                 <div class="min-w-0">
-                  <p class="font-body text-xs text-muted-foreground">期末结余</p>
-                  <p class="num font-mono text-sm font-medium text-foreground">{formatQty(p.endingUsdt, 3)} USDT</p>
+                  <p class="font-body text-xs text-muted-foreground">期末结余 USDT</p>
+                  <p class="num font-mono text-sm font-medium text-foreground">{formatQty(p.endingUsdt, 3)}</p>
                   <p class="num font-mono text-xs text-muted-foreground">
                     {p.endingCostCny ? formatCNY(p.endingCostCny) : "—"}
                   </p>
@@ -151,8 +141,8 @@
                     本期 {formatRate(p.periodAutoAvg, 4)}
                   </p>
                 </div>
-              </div>
-            </div>
+              {/snippet}
+            </OfframpRecord>
 
             {#if expandedId === p.id}
               <div class="almanac-well px-4 py-3">
@@ -179,7 +169,7 @@
                   </div>
                   <div>
                     <span class="font-body text-muted-foreground">直刷状态</span>
-                    <p class="font-body text-foreground">{p.directCheckStatus || "—"}</p>
+                    <p class="font-body text-foreground">{formatCheckStatus(p.directCheckStatus) || "—"}</p>
                   </div>
                 </div>
               </div>
@@ -276,7 +266,7 @@
 
                 <td class="px-4 py-2.5 text-right align-top whitespace-nowrap sm:px-6">
                   <div class="inline-flex items-center justify-end gap-2">
-                    <Badge variant={checkBadgeVariant(p.checkStatusCode)}>{p.checkStatus}</Badge>
+                    <Badge variant={checkBadgeVariant(p.checkStatusCode)}>{formatCheckStatus(p.checkStatus)}</Badge>
                     <div class="inline-flex items-center gap-0.5">
                       <OfframpRowActions label={formatCostPeriodLabel(p.periodCode)} onEdit={() => onEdit(p)} onDelete={() => onDelete(p)} />
                     </div>
@@ -310,7 +300,7 @@
                       </div>
                       <div>
                         <span class="font-body text-muted-foreground">直刷检查状态</span>
-                        <p class="font-body text-foreground">{p.directCheckStatus || "—"}</p>
+                        <p class="font-body text-foreground">{formatCheckStatus(p.directCheckStatus) || "—"}</p>
                       </div>
                     </div>
                   </td>

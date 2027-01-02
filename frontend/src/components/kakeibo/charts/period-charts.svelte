@@ -52,7 +52,7 @@
         onclick={() => onSelect(period)}
       >
         {daily ? `${period} 日流水` : `${period} 月账单`}
-        <span class="num ml-1 text-xs font-normal text-muted-foreground">{active.count} 笔</span>
+        <span class="ml-1 text-xs font-normal text-muted-foreground"><span class="num">{active.count}</span> 笔</span>
         {#if !futurePeriod}
           <ChevronRight class="size-3.5" aria-hidden="true" />
         {/if}
@@ -137,6 +137,11 @@
   }
   @container (width < 22rem) {
     .chart-values[data-long="true"] { width: 100%; }
+  }
+  @container (width < 18rem) {
+    .chart-caption > button { gap: var(--space-3xs); }
+    .chart-values > span { gap: var(--space-2xs); }
+    .chart-values .num { font-size: 0.8125rem; }
   }
   @media (width < 40rem) {
     .chart-heading, .chart-caption {

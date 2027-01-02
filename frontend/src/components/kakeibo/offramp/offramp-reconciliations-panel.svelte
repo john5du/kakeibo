@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ClipboardCheck } from "@lucide/svelte";
+  import EmptyState from "@/components/ui/empty-state.svelte";
   import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpRecord from "./offramp-record.svelte";
   import { Badge } from "@/components/ui/badge";
@@ -77,30 +79,28 @@
   </div>
 
   {#if !latestRecon}
-    <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
-      <p class="font-display text-base font-semibold text-foreground">暂无核对记录</p>
-    </div>
+    <EmptyState icon={ClipboardCheck} title="暂无核对记录" description="新增快照后，可对照累计返现与已兑金额。" />
   {:else}
     <!-- Latest Snapshot Summary -->
     <div class="space-y-3 p-4 [overflow-wrap:anywhere] sm:p-6">
-      <div class="flex items-start justify-between gap-2">
+      <div class="flex items-center justify-between gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <Badge variant="info" class="text-xs">最新快照</Badge>
           <span class="num font-mono text-sm font-semibold text-foreground">{latestRecon.reconcileDate}</span>
           <span class="font-mono text-xs text-muted-foreground">{latestRecon.channelCode}</span>
-          {#if latestRecon.note}
-            <span class="font-body text-xs text-muted-foreground">{latestRecon.note}</span>
-          {/if}
         </div>
-        <div class="inline-flex shrink-0 items-center gap-1">
+        <div class="inline-flex shrink-0 items-center max-lg:-mr-2 lg:gap-1">
           <OfframpRowActions label="核对快照" onEdit={() => onEdit(latestRecon)} onDelete={() => onDelete(latestRecon)} />
         </div>
       </div>
+      {#if latestRecon.note}
+        <p class="font-body text-xs text-muted-foreground">{latestRecon.note}</p>
+      {/if}
 
       <div class={["grid gap-px overflow-clip rounded-card border border-border bg-border lg:grid-cols-4",
         hasLongAmounts(latestRecon) ? "grid-cols-1 min-[460px]:grid-cols-2" : "grid-cols-2"]}>
         <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
-          <p class="font-body text-xs text-muted-foreground">App 累计返现</p>
+          <p class="font-body text-xs text-muted-foreground">累计返现 USD</p>
           <p class="num font-mono text-base font-medium text-foreground sm:text-lg">{formatQty(latestRecon.appTotalCashbackUsd, 2)}</p>
         </div>
         <div class="min-w-0 space-y-1 bg-card p-3 sm:p-3.5">
@@ -145,9 +145,8 @@
               {/snippet}
               {#snippet figures()}
                 <div>
-                  <p class="font-body text-xs text-muted-foreground">App 累计返现</p>
+                  <p class="font-body text-xs text-muted-foreground">累计返现 USD</p>
                   <p class="num font-mono text-sm font-medium text-foreground">{formatQty(rec.appTotalCashbackUsd, 2)}</p>
-                  <p class="num font-mono text-xs text-muted-foreground">USD</p>
                 </div>
                 <div>
                   <p class="font-body text-xs text-muted-foreground">已兑 USDC / 未兑</p>

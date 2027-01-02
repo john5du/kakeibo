@@ -132,7 +132,7 @@
           <p class="text-xs text-muted-foreground">可只填开始或结束日期。两项都留空时查看全部流水。</p>
         {/if}
       {:else if view === "yearly"}
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid gap-2" style:grid-template-columns={`repeat(${Math.min(3, years.length)}, minmax(0, 1fr))`}>
           {#each years as y (y)}
             <Button
               type="button"

@@ -59,7 +59,7 @@
       {#each ranked.slice(0, expanded ? undefined : 5) as { trip, amount } (trip.id)}
         <button type="button" onclick={() => onSelect(trip.id)}
           class="group comparison surface-transition focus-ring-inset grid min-h-11 w-full items-center gap-x-4 gap-y-1 px-4 py-2 text-left text-sm hover:bg-surface-subtle/50 sm:px-6">
-          <span class="truncate font-medium" title={trip.name}>{trip.name}</span>
+          <span class="min-w-0 font-medium max-sm:line-clamp-2 max-sm:text-balance max-sm:[overflow-wrap:anywhere] sm:truncate" title={trip.name}>{trip.name}</span>
           <span class="bar flex h-3 bg-surface-subtle" aria-hidden="true">
             <span class={["bar-fill", posted ? "bg-info" : "bg-primary-signal"]} style:width={`${peak ? decimalToNumber(amount) / peak * 100 : 0}%`}></span>
           </span>

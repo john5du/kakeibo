@@ -24,7 +24,7 @@
 <section class="almanac-sheet">
   <div class="almanac-rule-firm sheet-heading flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
     <h2 class="text-base">月度账单汇总</h2>
-    <span class="flex items-center gap-1.5 text-sm text-muted-foreground">
+    <span class="flex items-center gap-1.5 text-sm text-muted-foreground max-md:text-xs">
       <CalendarDays class="size-4" aria-hidden="true" />选择月份查看明细
     </span>
   </div>
@@ -56,7 +56,7 @@
         </tr>
       {/each}
     </tbody>
-    <tfoot class="border-t-2 border-rule-strong bg-surface-subtle/70 font-semibold">
+    <tfoot class="border-t border-border bg-surface-subtle/70 font-semibold md:border-t-2 md:border-rule-strong">
       <tr>
         <th scope="row" class="font-display font-semibold">全年合计</th>
         {@render amounts(data)}

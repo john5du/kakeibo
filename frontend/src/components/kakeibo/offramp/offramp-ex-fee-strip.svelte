@@ -1,6 +1,6 @@
 <script lang="ts">
   import { formatRate, formatSignedCNY, formatSignedPct, pnlTextClass } from "@/components/kakeibo/offramp/formatters";
-  import { formatCNY } from "@/lib/format";
+  import { formatCNY, maxCNYLength } from "@/lib/format";
   import { cn } from "@/lib/utils";
 
   let {
@@ -19,7 +19,10 @@
 </script>
 
 <div class="border-t border-dashed border-border/80 bg-surface-subtle/35 px-4 py-2 [overflow-wrap:anywhere] sm:px-6">
-  <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted-foreground sm:grid-cols-4 sm:text-right lg:hidden">
+  <dl
+    class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted-foreground sm:grid-cols-4 sm:text-right lg:hidden"
+    data-long={maxCNYLength(feeCny, grossSpendCny, exFeeCostDiffCny ?? "0") > 13}
+  >
     <div>
       <dt>手续费</dt>
       <dd class="num text-sm text-warning-muted">{formatCNY(feeCny)}</dd>
@@ -81,3 +84,15 @@
     <div class="w-[4.75rem] shrink-0 pointer-coarse:w-[5.75rem]" aria-hidden="true"></div>
   </div>
 </div>
+
+<style>
+  @media (width < 24rem) {
+    dl[data-long="true"] { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-xs); }
+    dl[data-long="true"] > div { display: contents; }
+    dl[data-long="true"] dt { text-align: left; }
+    dl[data-long="true"] dd { text-align: right; }
+  }
+  @media (40rem <= width < 48rem) {
+    dl[data-long="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>

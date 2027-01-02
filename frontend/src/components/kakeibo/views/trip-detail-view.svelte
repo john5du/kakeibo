@@ -223,8 +223,8 @@
       {#if detail}
         <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div class="min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
-            <div class="flex flex-wrap items-center gap-2.5 max-md:min-h-7 max-md:pr-11">
-              <h1 class={detail.trip.name.length > 16 ? "text-lg sm:text-2xl" : "text-xl sm:text-2xl"}>{detail.trip.name}</h1>
+            <div class="max-md:min-h-7 max-md:pr-11 max-md:text-balance max-md:leading-7 max-md:[&>div]:align-middle md:flex md:flex-wrap md:items-center md:gap-2.5">
+              <h1 class="inline mr-2 text-[1.25rem] leading-snug [overflow-wrap:anywhere] md:mr-0 md:text-2xl">{detail.trip.name}</h1>
               {#if detail.trip.status === "ongoing"}
                 <Badge variant="warning">进行中</Badge>
               {:else}
@@ -386,7 +386,7 @@
                         <span class="num font-mono text-sm font-medium text-foreground">
                           {formatCNY(cat.amountCny)}
                         </span>
-                        <span class="num w-12 text-right font-mono text-xs text-muted-foreground">
+                        <span class="num min-w-[7ch] text-right text-xs text-muted-foreground">
                           {cat.percentage}%
                         </span>
                       </span>
@@ -414,7 +414,7 @@
             <div class="divide-y divide-border px-4 sm:px-6">
               {#each detail.accountBreakdown as acc (acc.accountId)}
                 <div class="flex flex-wrap items-center justify-between gap-2 py-3 [overflow-wrap:anywhere]">
-                  <div>
+                  <div class="min-w-0 flex-1 basis-28">
                     <div class="font-body text-sm font-medium text-foreground">{acc.accountName}</div>
                     <div class="font-body text-sm text-muted-foreground">
                       <span class="num font-mono text-xs">{acc.count}</span> 笔消费

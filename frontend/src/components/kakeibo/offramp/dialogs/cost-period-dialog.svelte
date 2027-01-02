@@ -90,7 +90,7 @@
 <Dialog bind:open>
   <DialogContent size="sm" busy={submitting}>
     <DialogHeader>
-      <DialogTitle>{editing ? "编辑成本期次" : presetZeroMonth ? "补 0 买入月" : "新增成本期次"}</DialogTitle>
+      <DialogTitle>{editing ? "编辑成本期次" : presetZeroMonth ? "补录零买入月" : "新增成本期次"}</DialogTitle>
       <DialogDescription>
         按月记录买入投入；无买入但有直刷的月份填 0。
       </DialogDescription>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight } from "@lucide/svelte";
+  import { Layers, ChevronDown, ChevronRight } from "@lucide/svelte";
+  import EmptyState from "@/components/ui/empty-state.svelte";
   import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpRecord from "./offramp-record.svelte";
   import { Badge } from "@/components/ui/badge";
@@ -74,16 +75,18 @@
   </div>
 
   {#if filtered.length === 0}
-    <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-10 text-center sm:py-14">
-      <p class="font-display text-base font-semibold text-foreground">{batches.length ? "暂无匹配批次" : "暂无批次"}</p>
-    </div>
+    <EmptyState
+      icon={Layers}
+      title={batches.length ? "暂无匹配批次" : "暂无出金批次"}
+      description={batches.length ? "切换批次状态查看其他记录。" : "新增批次后，可查看到账金额和剩余金额。"}
+    />
   {:else}
     <div class="divide-y divide-border">
       {#each filtered as b (b.id)}
         <div class={cn(b.recordStatus === "void" && "opacity-60")}>
           <OfframpRecord
             kind="batch"
-            longAmounts={maxCNYLength(b.batchTotalCostCny ?? "0", b.realizedCny ?? "0", b.costDiffCny ?? "0") > 13}
+            longAmounts={maxCNYLength(b.batchTotalCostCny ?? "0", b.directCnyArrival ?? "0", b.realizedCny ?? "0", b.costDiffCny ?? "0") > 13}
           >
             {#snippet identity()}
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -91,7 +94,7 @@
                   type="button"
                   aria-expanded={expandedId === b.id}
                   onclick={() => toggleExpand(b.id)}
-                  class="focus-ring inline-flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal"
+                  class="focus-ring inline-flex min-w-0 flex-wrap items-center gap-x-1.5 text-left text-sm font-semibold text-foreground hover:underline hover:decoration-primary-signal max-lg:min-h-11"
                 >
                   {#if expandedId === b.id}
                     <ChevronDown class="size-4 text-muted-foreground" aria-hidden="true" />
@@ -101,6 +104,8 @@
                   <span class="num font-mono">{b.withdrawalDate}</span>
                   <span class="font-body">{b.routeSource}</span>
                 </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
                 <Badge variant={closureBadgeVariant(b.closureStatusCode)}>{b.closureStatus}</Badge>
                 <Badge variant="outline">{RECORD_STATUS_LABELS[b.recordStatus]}</Badge>
                 {#if b.checkStatus && b.checkStatusCode !== "ok"}
@@ -135,13 +140,20 @@
               </div>
 
               <div>
-                <p class="font-body text-xs text-muted-foreground">HKD 到账 / 剩余</p>
-                <p class="num font-mono text-sm text-foreground">
-                  {b.hkdArrivalAmount ? formatQty(b.hkdArrivalAmount, 4) : "—"}
-                </p>
-                <p class="num font-mono text-xs text-muted-foreground">
-                  余 {b.remainingHkd ? formatQty(b.remainingHkd, 4) : "—"}
-                </p>
+                {#if b.routeType === "to_hkd"}
+                  <p class="font-body text-xs text-muted-foreground">HKD 到账 / 剩余</p>
+                  <p class="num font-mono text-sm text-foreground">
+                    {b.hkdArrivalAmount ? formatQty(b.hkdArrivalAmount, 4) : "—"}
+                  </p>
+                  <p class="num font-mono text-xs text-muted-foreground">
+                    余 {b.remainingHkd ? formatQty(b.remainingHkd, 4) : "—"}
+                  </p>
+                {:else}
+                  <p class="font-body text-xs text-muted-foreground">CNY 到账</p>
+                  <p class="num font-mono text-sm text-foreground">
+                    {b.directCnyArrival ? formatCNY(b.directCnyArrival) : "—"}
+                  </p>
+                {/if}
               </div>
 
               <div>

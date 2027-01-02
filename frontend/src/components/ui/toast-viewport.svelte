@@ -116,7 +116,7 @@
 
 {#if toasts.length > 0}
   <div
-    class="pointer-events-none fixed inset-x-3 top-[calc(3.625rem+0.75rem+var(--dev-banner-h,0px)+env(safe-area-inset-top))] z-[500] flex flex-col items-center gap-2 sm:inset-x-4"
+    class="pointer-events-none fixed inset-x-3 z-[500] flex flex-col items-center gap-2 max-md:bottom-[calc(4.625rem+var(--mobile-nav-bottom))] sm:inset-x-4 md:top-[calc(4.375rem+var(--dev-banner-h,0px)+env(safe-area-inset-top))]"
   >
     {#each toasts as toast (toast.id)}
       <div
@@ -126,8 +126,8 @@
         in:fly={{ y: -8, duration: prefersReducedMotion(false) ? 0 : 200, easing: cubicOut }}
         out:fly={{ y: -6, duration: prefersReducedMotion(false) ? 0 : 150, easing: cubicIn }}
         animate:flip={{ duration: prefersReducedMotion(false) ? 0 : 180 }}
-        onmouseenter={() => pauseToast(toast.id)}
-        onmouseleave={() => resumeToast(toast.id)}
+        onpointerenter={(event) => { if (event.pointerType === "mouse") pauseToast(toast.id); }}
+        onpointerleave={(event) => { if (event.pointerType === "mouse") resumeToast(toast.id); }}
         onfocusin={() => pauseToast(toast.id)}
         onfocusout={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {

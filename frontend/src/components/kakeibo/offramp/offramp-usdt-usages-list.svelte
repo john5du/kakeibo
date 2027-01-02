@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { ArrowLeftRight } from "@lucide/svelte";
+  import EmptyState from "@/components/ui/empty-state.svelte";
   import OfframpRowActions from "@/components/kakeibo/offramp/offramp-row-actions.svelte";
   import OfframpRecord from "./offramp-record.svelte";
   import { Badge } from "@/components/ui/badge";
   import {
     checkBadgeVariant,
+    formatCheckStatus,
     formatCashbackRatePct,
     formatCostPeriodLabel,
     formatQty,
@@ -60,9 +63,7 @@
   </div>
 
   {#if reversedUSDT.length === 0}
-    <div class="empty-state flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <p class="font-display text-base font-semibold">暂无记录</p>
-    </div>
+    <EmptyState icon={ArrowLeftRight} title="暂无 USDT 去向" description="可手动录入直刷消费，或同步当月流水。" />
   {:else}
     <div class="divide-y divide-border">
       {#each reversedUSDT as u (u.id)}
@@ -75,15 +76,15 @@
               <div class="flex flex-wrap items-center gap-2">
                 <span class="num font-mono text-sm font-semibold text-foreground">{u.periodInput}</span>
                 <Badge variant="outline" class="font-mono text-xs">{u.channelCode}</Badge>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 font-body text-xs text-muted-foreground">
                 {#if u.isCashbackRateLocked}
                   <Badge variant="secondary" class="text-xs">锁定</Badge>
                 {/if}
                 <Badge variant={checkBadgeVariant(u.checkStatusCode)} class="text-xs">
-                  {u.checkStatus}
+                  {formatCheckStatus(u.checkStatus)}
                 </Badge>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-xs text-muted-foreground">
                 <span>返现 <span class="num text-foreground">{formatCashbackRatePct(u.appliedCashbackRate)}</span></span>
                 <span>取价 <span class="num font-mono text-foreground">{formatCostPeriodLabel(u.pricingPeriodCode)}</span></span>
                 {#if u.ledgerTxCount}

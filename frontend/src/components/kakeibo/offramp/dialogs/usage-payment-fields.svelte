@@ -26,7 +26,7 @@
 
 <div class="form-pair items-end">
   <div class="space-y-1.5">
-    <label for={amountId} class="block font-body text-sm font-medium text-foreground">毛额 {currency}（返现前）</label>
+    <label for={amountId} class="block font-body text-sm font-medium text-foreground">返现前毛额 {currency}</label>
     <Input
       id={amountId}
       type="text"
@@ -38,14 +38,14 @@
     />
   </div>
   <div class="space-y-1.5">
-    <label for={cnyId} class="block font-body text-sm font-medium text-foreground">消费 CNY（已扣手续费）</label>
+    <label for={cnyId} class="block font-body text-sm font-medium text-foreground">消费 CNY（不含费）</label>
     <Input id={cnyId} type="text" inputmode="decimal" placeholder="0.00" bind:value={spendCny} class="num" {required} />
   </div>
 </div>
 
 <div class="form-pair items-center sm:items-end">
   <div class="space-y-1.5">
-    <label for={feeId} class="block font-body text-sm font-medium text-foreground">支付手续费 CNY（选填）</label>
+    <label for={feeId} class="block font-body text-sm font-medium text-foreground">手续费 CNY（选填）</label>
     <Input id={feeId} type="text" inputmode="decimal" placeholder="0.00" bind:value={feeCny} class="num" />
   </div>
   <div class="pb-1.5 font-body text-xs text-muted-foreground">

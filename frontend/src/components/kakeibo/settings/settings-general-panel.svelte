@@ -269,10 +269,10 @@
 
   <!-- Section: Appearance -->
   <section class="space-y-2.5">
-    <h2 class="font-display text-base font-semibold text-foreground">外观</h2>
-    <div class="almanac-sheet divide-y divide-border">
-      <div class="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
-        <span class="min-w-0 font-display text-sm font-medium text-foreground">主题</span>
+    <h2 class="font-display text-base font-semibold text-foreground">外观<span class="sm:hidden">主题</span></h2>
+    <div class="almanac-sheet max-sm:contents">
+      <div class="contents sm:flex sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+        <span class="hidden min-w-0 font-display text-sm font-medium text-foreground sm:block">主题</span>
         <div
           role="group"
           aria-label="选择外观主题"
@@ -290,7 +290,7 @@
               aria-pressed={active}
               onclick={() => theme.setTheme(opt.value)}
               class={cn(
-                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap px-2 font-display text-sm pointer-coarse:min-h-11",
+                "surface-transition focus-ring-inset relative z-10 inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap px-1 font-display text-sm max-sm:min-h-12 sm:px-2 pointer-coarse:min-h-11",
                 index > 0 && "border-l border-border",
                 active
                   ? "font-semibold text-background"

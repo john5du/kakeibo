@@ -8,6 +8,7 @@ import {
   formatBatchLabel,
   formatBatchRefLabel,
   formatCashbackRatePct,
+  formatCheckStatus,
   formatCostPeriodLabel,
   formatHKDUsageLabel,
   formatOfframpAlertLabel,
@@ -19,6 +20,12 @@ import {
 import type { ComputedBatch, ComputedHKDUsage, ComputedUSDTUsage } from "@/lib/types";
 
 describe("offramp status badge variants", () => {
+  it("localizes successful checks without rewriting warnings or missing results", () => {
+    expect(formatCheckStatus("OK")).toBe("正常");
+    expect(formatCheckStatus("当日池余额不足")).toBe("当日池余额不足");
+    expect(formatCheckStatus("")).toBe("");
+  });
+
   it("maps structured closure status codes deterministically", () => {
     expect(closureBadgeVariant("closed")).toBe("success");
     expect(closureBadgeVariant("partial")).toBe("info");

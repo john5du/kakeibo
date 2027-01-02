@@ -23,13 +23,14 @@
         onclick={() => (categoryId = String(category.id))}
         class={cn(
           "surface-transition focus-ring-inset flex min-h-11 min-w-0 flex-nowrap items-center justify-center gap-1 rounded-pill border px-1 py-1.5 font-display text-[13px] font-medium sm:min-h-9 sm:px-1.5 sm:text-sm pointer-coarse:min-h-11",
+          (category.name.length > 4 || !category.isActive) && "max-sm:col-span-2",
           selected
             ? "border-primary-signal bg-selection text-selection-foreground"
             : "border-border bg-sheet hover:border-rule-2 hover:bg-surface-subtle"
         )}
       >
         {#if category.emoji}<span class="shrink-0" aria-hidden="true">{category.emoji}</span>{/if}
-        <span class="min-w-0 leading-snug [overflow-wrap:anywhere]">{category.name}</span>
+        <span class="min-w-0 leading-snug text-balance [overflow-wrap:anywhere]">{category.name}</span>
         {#if !category.isActive}<span class="shrink-0 text-[11px] text-muted-foreground">停用</span>{/if}
       </button>
     {:else}

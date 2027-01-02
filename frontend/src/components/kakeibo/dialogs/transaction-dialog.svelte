@@ -321,12 +321,12 @@
     <form id="tx-form" onsubmit={handleSubmit} oninput={() => (formError = null)} class="flex min-h-0 flex-1 flex-col">
       <DialogBody class="space-y-3.5">
         <div class={cn(
-          "grid gap-2 sm:gap-3",
+          "grid items-center gap-2 sm:gap-3",
           !editing && !recurring && "max-sm:grid-cols-[minmax(0,3fr)_minmax(11.5rem,5fr)] sm:max-md:grid-cols-2 sm:short-screen:grid-cols-2"
         )}>
           <div
             {@attach slidingIndicator()}
-            class="relative grid max-h-16 grid-cols-2 overflow-hidden rounded-pill border border-input bg-sheet"
+            class="relative grid h-full max-h-16 grid-cols-2 overflow-hidden rounded-pill border border-input bg-sheet"
           >
             <span
               aria-hidden="true"
@@ -386,7 +386,9 @@
                   aria-hidden="true"
                 />
                 <div class="min-w-0 max-md:py-1">
-                  <div class="font-body text-sm font-medium text-foreground">记入旅行</div>
+                  <div class="font-body text-sm font-medium text-foreground">
+                    {#if isTrip && activeTrip}<span class="md:hidden">全额</span>{/if}记入旅行
+                  </div>
                   <p
                     id="tx-trip-hint"
                     aria-live="polite"
@@ -398,7 +400,8 @@
                     )}
                   >
                     {#if activeTrip}
-                      {isTrip ? "将全额记入" : "开启后记入"}<span class="inline-block max-w-full">「{activeTrip.name}」</span>
+                      <span class="line-clamp-2 text-balance md:hidden" title={activeTrip.name}>{activeTrip.name}</span>
+                      <span class="hidden md:inline">{isTrip ? "将全额记入" : "开启后记入"}「{activeTrip.name}」</span>
                     {:else if tripsLoading}
                       正在检查进行中的旅行…
                     {:else if isTrip}

@@ -201,11 +201,11 @@
               <div class="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-6">
                 <!-- Left Info -->
                 <div class="min-w-0 space-y-1.5">
-                  <div class="flex flex-wrap items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2 max-md:gap-y-1">
                     <button
                       type="button"
                       onclick={() => selectTrip(trip.id)}
-                      class="focus-ring min-w-0 [overflow-wrap:anywhere] text-left font-display text-base font-semibold text-foreground hover:underline hover:decoration-primary-signal max-md:-my-2"
+                      class="focus-ring min-w-0 [overflow-wrap:anywhere] text-left font-display text-base font-semibold text-foreground hover:underline hover:decoration-primary-signal max-md:-my-2 max-md:py-2 max-md:text-balance"
                     >
                       {trip.name}
                     </button>
@@ -223,7 +223,7 @@
                     <p class="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{trip.note}</p>
                   {/if}
 
-                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-body text-sm text-muted-foreground">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 font-body text-xs text-muted-foreground sm:gap-x-4 sm:text-sm">
                     <span class="inline-flex items-center gap-1.5">
                       <CalendarRange class="size-3.5 shrink-0" aria-hidden="true" />
                       {#if trip.firstExpenseAt && trip.lastExpenseAt}
@@ -237,7 +237,7 @@
                         <span>暂无消费记录</span>
                       {/if}
                     </span>
-                    <span><span class="num font-mono text-foreground">{trip.expenseCount}</span> 笔明细</span>
+                    <span class="max-md:ml-auto"><span class="num text-foreground">{trip.expenseCount}</span> 笔<span class="hidden min-[360px]:inline">明细</span></span>
                   </div>
 
                   {#if trip.foreignTotals.length > 0}
@@ -286,14 +286,14 @@
                     </div>
                   </div>
 
-                  <div class="flex items-center justify-end gap-1 border-t border-border pt-1 max-md:-mb-2 md:border-t-0 md:pt-0">
+                  <div class="flex items-center justify-end border-t border-border pt-1 max-md:-mb-2 md:gap-1 md:border-t-0 md:pt-0">
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`编辑旅行 ${trip.name}`}
                       title="编辑旅行"
-                      class="text-muted-foreground hover:text-foreground"
+                      class="text-muted-foreground hover:text-foreground max-md:-ml-2"
                       onclick={(e) => openEditTrip(trip, e)}
                     >
                       <Pencil class="size-3.5" aria-hidden="true" />

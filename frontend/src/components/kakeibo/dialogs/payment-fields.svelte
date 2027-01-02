@@ -167,8 +167,8 @@
     </legend>
     <div class={cn(
       "grid grid-cols-2 gap-1.5 sm:grid-cols-3",
-      availableAccounts.length % 3 === 0
-        ? "min-[360px]:grid-cols-3 max-[360px]:[&>button:last-child:nth-child(odd)]:col-span-2"
+      availableAccounts.length % 3 === 0 && availableAccounts.every((account) => account.name.length <= 3 && !account.feeEnabled)
+        ? "grid-cols-3"
         : "max-sm:[&>button:last-child:nth-child(odd)]:col-span-2"
     )}>
       {#each availableAccounts as acc (acc.id)}
@@ -291,7 +291,7 @@
               type="button"
               onclick={() => (draft.note = item.note)}
               title={item.note}
-              class="surface-transition focus-ring-inset min-h-7 min-w-0 max-w-[14rem] shrink-0 truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover pointer-coarse:min-h-11"
+              class="surface-transition focus-ring-inset min-h-7 min-w-0 max-w-[14rem] shrink-0 truncate max-sm:max-w-[40%] rounded-pill border border-border bg-surface-subtle px-2.5 py-0.5 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover pointer-coarse:min-h-11"
             >
               {item.note}
             </button>
@@ -317,7 +317,7 @@
             type="button"
             onclick={() => (draft.note = item.note)}
             title={item.note}
-            class="surface-transition focus-ring-inset min-h-8 min-w-0 max-w-[14rem] shrink-0 truncate rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover sm:min-h-7 sm:max-w-full sm:py-0.5 pointer-coarse:min-h-11"
+            class="surface-transition focus-ring-inset min-h-8 min-w-0 max-w-[14rem] shrink-0 truncate max-sm:max-w-[40%] rounded-pill border border-border bg-surface-subtle px-2.5 py-1 font-body text-xs text-foreground hover:border-rule-2 hover:bg-surface-hover sm:min-h-7 sm:max-w-full sm:py-0.5 pointer-coarse:min-h-11"
           >
             {item.note}
           </button>

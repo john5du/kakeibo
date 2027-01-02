@@ -50,7 +50,7 @@
     return diff || a.sortOrder - b.sortOrder || a.id - b.id;
   }));
   const peak = $derived(items.reduce((max, item) => Math.max(max, decimalToNumber(item.amountCny)), 0));
-  const longRows = $derived(formatCNY(peak).length > 11 || items.some((item) => item.name.length > 8));
+  const longAmounts = $derived(formatCNY(peak).length > 11);
   const showChart = $derived(items.length > 0 && peak > 0);
 
   function setDimension(next: ExpenseBreakdownDimension) {
@@ -77,9 +77,9 @@
 </script>
 
 {#snippet breakdownTable()}
-  <table data-long={longRows} class="w-full border-collapse text-left text-sm" aria-label={`${title}汇总`}>
+  <table data-long={longAmounts} class="w-full border-collapse text-left text-sm" aria-label={`${title}汇总`}>
     <thead>
-      <tr class="border-b border-rule-2 bg-surface-subtle/50 text-muted-foreground">
+      <tr class="border-b border-border bg-surface-subtle/50 text-muted-foreground md:border-rule-2">
         <th scope="col">{itemLabel}</th>
         <th scope="col" class="count">笔数</th>
         <th scope="col">占比</th>
@@ -109,36 +109,38 @@
             showChart && highlightedId === item.id && "bg-surface-subtle",
             !item.count && "text-muted-foreground"
           )}
-          onmouseenter={() => {
-            if (showChart) highlightedId = item.id;
+          onpointerenter={(event) => {
+            if (showChart && event.pointerType === "mouse") highlightedId = item.id;
           }}
-          onmouseleave={() => {
-            if (showChart) highlightedId = null;
+          onpointerleave={(event) => {
+            if (showChart && event.pointerType === "mouse") highlightedId = null;
           }}
         >
           <td>
             <button
               type="button"
               class="row-link flex items-center gap-1.5 text-left font-medium"
-              onfocus={() => {
-                if (showChart) highlightedId = item.id;
+              onfocus={(event) => {
+                // Touch focus must not resize the chart and move the row before click.
+                if (showChart && event.currentTarget.matches(":focus-visible")) highlightedId = item.id;
               }}
               onblur={() => {
-                if (showChart) highlightedId = null;
+                if (highlightedId === item.id) highlightedId = null;
               }}
               onclick={() => handleSelect(item)}
             >
-              {#if showChart}
-                <span
-                  class={cn("size-2 shrink-0", !item.count && "opacity-35")}
-                  style:background-color={item.color || "var(--color-ink)"}
-                  aria-hidden="true"
-                ></span>
-              {/if}
-              <span class="min-w-0 [overflow-wrap:anywhere]">
-                {#if item.emoji}<span aria-hidden="true">{item.emoji}</span> {/if}{item.name}
+              <span class="inline-flex min-w-0 items-start gap-1 [overflow-wrap:anywhere]">
+                {#if showChart}
+                  <span
+                    class={cn("mt-1.5 mr-0.5 size-2 shrink-0", !item.count && "opacity-35")}
+                    style:background-color={item.color || "var(--color-ink)"}
+                    aria-hidden="true"
+                  ></span>
+                {/if}
+                {#if item.emoji}<span aria-hidden="true">{item.emoji}</span>{/if}
+                <span class="min-w-0 text-balance">{item.name}</span>
               </span>
-              <span class="mobile-count num shrink-0 text-xs font-normal text-muted-foreground">{item.count} 笔</span>
+              <span class="mobile-count shrink-0 text-xs font-normal text-muted-foreground"><span class="num">{item.count}</span> 笔</span>
             </button>
           </td>
           <td class="count num text-xs text-muted-foreground">{item.count}</td>
@@ -309,14 +311,26 @@
     }
   }
   @container (width < 26rem) {
-    .count { display: none; }
-    .mobile-count { display: block; }
+    .row-link { width: 100%; }
+    /* Only the name should wrap. A long account must not push the amounts
+       out of their columns in every other row. */
+    td:first-child { width: 100%; }
+    :is(th, td):last-child { padding-left: var(--space-sm); }
     td:last-child { font-size: 0.8125rem; }
-    /* Reserve a full line for long account names, then align the figures below. */
-    table[data-long="true"], table[data-long="true"] :is(thead, tbody) { display: block; }
-    table[data-long="true"] tr {
+  }
+  @container (width < 23rem) {
+    /* Very wide amounts need the whole row. Keep the column headers and
+       each pair of figures on the same tracks. */
+    table[data-long="true"] {
       display: grid;
-      grid-template-columns: 1fr auto auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    table[data-long="true"] :is(thead, tbody, tr) {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
+    table[data-long="true"] tr {
       align-items: center;
     }
     table[data-long="true"] td { height: auto; }
@@ -327,11 +341,17 @@
     }
     table[data-long="true"] td:nth-child(3) { grid-column: 2; }
     table[data-long="true"] .row-link {
-      width: 100%;
       flex-wrap: nowrap;
+    }
+    table[data-long="true"] .count { display: none; }
+    table[data-long="true"] .mobile-count {
+      display: block;
+      margin-left: auto;
+      white-space: nowrap;
     }
   }
   @container (width < 21rem) {
+    th { font-size: var(--text-xs); }
     .row-link { column-gap: var(--space-2xs); }
     td:last-child { font-size: var(--text-xs); }
     :is(th, td):first-child { padding-left: var(--space-sm); }

@@ -133,7 +133,7 @@
     <DialogHeader>
       <DialogTitle>{editing ? "编辑旅行明细" : "记一笔"}</DialogTitle>
       <DialogDescription>
-        <span class="block truncate" title={tripName}>{editing ? tripName : `全额记入旅行「${tripName}」`}</span>
+        <span class="line-clamp-2 md:line-clamp-1" title={tripName}>{editing ? tripName : `全额记入旅行「${tripName}」`}</span>
       </DialogDescription>
     </DialogHeader>
 

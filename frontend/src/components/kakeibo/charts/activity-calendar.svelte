@@ -84,10 +84,12 @@
       class="focus-ring-inset inline-flex min-h-9 items-center gap-1 font-display font-semibold hover:text-primary-signal pointer-coarse:min-h-11"
       onclick={() => onSelect(period)}
     >
-      {period} 日 <span class="num ml-1 text-xs font-normal text-muted-foreground">{active.count} 笔</span>
+      {period} 日流水 <span class="ml-1 text-xs font-normal text-muted-foreground"><span class="num">{active.count}</span> 笔</span>
       <ChevronRight class="size-3.5" aria-hidden="true" />
     </button>
-    <span>{income ? "收入" : "支出"} <span class="num font-medium">{formatCNY(active[field])}</span></span>
+    <span class="ml-auto text-right text-xs text-muted-foreground">{income ? "收入" : "支出"}
+      <span class={["num ml-1 text-sm font-medium", income ? "text-success-muted" : "text-primary-signal"]}>{formatCNY(active[field])}</span>
+    </span>
   </div>
 </section>
 

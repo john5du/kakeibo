@@ -87,6 +87,10 @@ export function closureBadgeVariant(code: OfframpClosureStatusCode | undefined):
   }
 }
 
+export function formatCheckStatus(status: string): string {
+  return status === "OK" ? "正常" : status;
+}
+
 export function checkBadgeVariant(code: OfframpCheckStatusCode | undefined): BadgeVariant {
   switch (code) {
     case undefined:

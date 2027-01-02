@@ -14,6 +14,7 @@
   } = $props();
 
   const settlement = $derived("sourceType" in entry && entry.sourceType === "trip_settlement");
+  const recurring = $derived("sourceType" in entry && entry.sourceType === "recurring");
   const direction = $derived("direction" in entry ? entry.direction : null);
   const label = $derived(direction ? "流水" : "旅行明细");
   const amount = $derived(formatCNY(entry.amountCny, { signed: direction === "income" }));
@@ -30,31 +31,34 @@
 </script>
 
 <div data-long={amount.length > 11 || (entry.categoryName?.length ?? 0) > 10}
+  data-extra={recurring || (entry.accountName?.length ?? 0) > 6}
   class="entry surface-transition relative grid items-center gap-x-2 px-4 pt-2.5 pb-1 text-sm hover:bg-surface-subtle/45 md:gap-x-4 md:px-6 md:py-3">
   <time datetime={entry.occurredAt} class="num text-xs text-muted-foreground">
     {formatShortDateTime(entry.occurredAt)}
   </time>
 
   <div class="description min-w-0 space-y-1 [overflow-wrap:anywhere]">
-    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span class="inline-flex min-w-0 items-baseline gap-1 font-display font-medium leading-snug">
+    <div class="identity flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span class="category inline-flex min-w-0 items-baseline gap-1 font-display font-medium leading-snug">
         {#if entry.categoryEmoji}<span class="leading-none" aria-hidden="true">{entry.categoryEmoji}</span>{/if}
-        <span>{entry.categoryName ?? "未分类"}</span>
+        <span class="text-balance">{entry.categoryName ?? "未分类"}</span>
       </span>
-      {#if entry.accountName}
-        <Badge variant="secondary" class="px-1.5">{entry.accountName}</Badge>
-      {/if}
-      {#if settlement}
-        <Badge variant="info" class="gap-1 px-1.5">
-          <Compass class="size-3" aria-hidden="true" />
-          旅行结账
-        </Badge>
-      {:else if "sourceType" in entry && entry.sourceType === "recurring"}
-        <Badge variant="outline" class="gap-1 px-1.5">
-          <CalendarClock class="size-3" aria-hidden="true" />
-          自动记账
-        </Badge>
-      {/if}
+      <div class="tags contents">
+        {#if entry.accountName}
+          <Badge variant="secondary" class="px-1.5">{entry.accountName}</Badge>
+        {/if}
+        {#if settlement}
+          <Badge variant="info" class="gap-1 px-1.5">
+            <Compass class="size-3" aria-hidden="true" />
+            旅行结账
+          </Badge>
+        {:else if recurring}
+          <Badge variant="outline" class="gap-1 px-1.5">
+            <CalendarClock class="size-3" aria-hidden="true" />
+            自动记账
+          </Badge>
+        {/if}
+      </div>
     </div>
     {#if entry.note}
       <p class="text-muted-foreground">{entry.note}</p>
@@ -117,7 +121,7 @@
 
 <style>
   .entry {
-    grid-template-areas: "description amount" "payment payment" "note note" "time actions";
+    grid-template-areas: "description amount" "payment payment" "tags tags" "note note" "time actions";
     grid-template-columns: minmax(0, 1fr) auto;
   }
   time { grid-area: time; }
@@ -127,7 +131,15 @@
   .actions { grid-area: actions; }
   @media (width < 48rem) {
     .description, .amount { display: contents; }
-    .description > div { grid-area: description; align-self: start; }
+    .identity, .category { grid-area: description; align-self: start; }
+    .entry[data-extra="true"] .identity { display: contents; }
+    .entry[data-extra="true"] .tags {
+      grid-area: tags;
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2xs) var(--space-xs);
+      margin-top: var(--space-2xs);
+    }
     .description > p { grid-area: note; margin-top: var(--space-2xs); }
     .amount > span { grid-area: amount; align-self: start; }
     .payment {
@@ -138,7 +150,7 @@
   }
   @media (width < 26rem) {
     .entry[data-long="true"] {
-      grid-template-areas: "description description" "amount amount" "payment payment" "note note" "time actions";
+      grid-template-areas: "description description" "amount amount" "payment payment" "tags tags" "note note" "time actions";
     }
     .entry[data-long="true"] .amount > span { margin-top: var(--space-2xs); }
   }

@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
 
   let { kind, identity, figures, actions, longAmounts = false }: {
-    kind: "batch" | "usage" | "reconciliation";
+    kind: "cost" | "batch" | "usage" | "reconciliation";
     identity: Snippet;
     figures: Snippet;
     actions: Snippet;
@@ -11,10 +11,10 @@
 </script>
 
 <div class="record grid items-start gap-x-3 gap-y-2.5 px-4 py-3 text-xs [overflow-wrap:anywhere] hover:bg-surface-subtle/40 sm:px-6 lg:items-center lg:gap-4 lg:py-3.5">
-  <div class="min-w-0 space-y-1.5">
+  <div class="identity min-w-0 lg:space-y-1.5">
     {@render identity()}
   </div>
-  <div class="actions inline-flex items-center gap-1">
+  <div class="actions inline-flex items-center lg:gap-1">
     {@render actions()}
   </div>
   <div
@@ -31,11 +31,22 @@
   .actions { grid-area: 1 / 2; }
   .figures { grid-column: 1 / -1; }
   @media (width < 64rem) {
-    .actions { margin: -0.375rem -0.5rem 0 0; }
+    .record {
+      padding-top: var(--space-xs);
+      row-gap: var(--space-2xs);
+    }
+    /* Only the first line shares a row with the edit and delete controls. */
+    .identity { display: contents; }
+    .identity > :global(:first-child) { min-height: 2.75rem; }
+    .identity > :global(:not(:first-child)) { grid-column: 1 / -1; }
+    .actions { margin-right: -0.5rem; }
     .figures {
       border-top: 1px solid var(--color-rule);
+      margin-top: var(--space-2xs);
       padding-top: var(--space-xs);
     }
+  }
+  @media (width < 40rem) {
     .figures > :global(:nth-child(even)) { text-align: right; }
   }
   @media (width < 24rem) {

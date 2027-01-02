@@ -98,7 +98,7 @@
   <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
     {@render ledgerTabs()}
     {#if data}
-      <div class="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground lg:order-none lg:ml-auto lg:mr-3 lg:w-auto lg:text-sm">
+      <div class="order-last flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground min-[360px]:gap-x-4 lg:order-none lg:ml-auto lg:mr-3 lg:w-auto lg:text-sm">
         {#if "months" in data}
           <span>记账起始 <span class="num text-foreground">{data.trackingStartDate ?? "—"}</span></span>
           <span>已记 <span class="num text-foreground">{data.trackedDays}</span> 天</span>
@@ -139,7 +139,9 @@
       <div class="almanac-sheet empty-state px-4 py-8 text-center sm:px-6 sm:py-12 md:space-y-2">
         <BookOpen class="mb-1 size-7 text-muted-foreground md:hidden" aria-hidden="true" />
         <h2 class="text-base">{period}暂无流水</h2>
-        <p class="text-sm text-balance text-muted-foreground">切换{monthly ? "月份" : "年份"}查看其他账单，<span class="inline-block">或点<span class="md:hidden">右上角「＋」</span><span class="hidden md:inline">「记一笔」</span>记录收支。</span></p>
+        <p class="text-sm text-muted-foreground">
+          <span class="max-md:block">切换{monthly ? "月份" : "年份"}查看其他账单，</span>或点<span class="md:hidden">右上角「＋」</span><span class="hidden md:inline">「记一笔」</span>记录收支。
+        </p>
       </div>
       {#if !monthly}
         <details class="group space-y-4 sm:space-y-5">

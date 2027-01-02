@@ -221,6 +221,32 @@
     font-size: var(--text-md);
   }
 
+  @media (30rem <= width < 48rem) and (height < 32rem) {
+    :global(.settings-drawer) {
+      --inset: var(--space-md);
+      padding-top: calc(env(safe-area-inset-top) + var(--space-xs));
+      padding-bottom: max(var(--space-xs), env(safe-area-inset-bottom));
+    }
+    .drawer-header { margin-bottom: var(--space-2xs); }
+    nav {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      padding-bottom: var(--space-2xs);
+    }
+    .drawer-footer {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      column-gap: var(--space-sm);
+      padding-top: var(--space-2xs);
+    }
+    .drawer-item, .drawer-footer .drawer-item {
+      gap: var(--space-xs);
+      font-size: var(--text-sm);
+    }
+    .drawer-item :global(svg) { width: 1.25rem; height: 1.25rem; }
+  }
+
   :global(.settings-drawer-scrim) {
     left: var(--settings-drawer-width);
     border-radius: clamp(1.75rem, 10vw, 3rem) 0 0 clamp(1.75rem, 10vw, 3rem);
